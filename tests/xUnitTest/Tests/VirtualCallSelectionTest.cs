@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -97,7 +98,7 @@ public class VirtualCallSelectionTest
         var c = MinimalEmissionTest.Analyze(Types.Replace("n: i32) -> i32 => n + 10", "other: i32) -> i32 => other + 10", StringComparison.Ordinal) + "()");
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.Method is MemberAccessKoto { Left: BaseReferenceKoto }).CallOf()!;
         Assert.Equal("B", call.VirtualImplementingType!.Symbol!.Name);
-        Assert.Equal(BindingFailure.OverrideContractMismatch, call.VirtualImplementation!.FailureOf());
+        Assert.Equal(BindingRequirement.OverrideContractMismatch, call.VirtualImplementation!.FailureOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
 

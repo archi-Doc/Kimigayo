@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -523,13 +525,12 @@ public sealed partial class Binding
         if (IsRecovery(syntax, out _))
         {
             this.BindNode(syntax, scope);
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the recovery's record.
+            this.RecordFirst(syntax, BindingRequirement.InvalidTypeFormation); // SPEC 23.1.2: rests on the recovery's record.
             return null;
         }
 
         if (IsArrayHole(syntax))
         {
-            this.Consulted(syntax);
             return this.inferredArrayLengths.GetValueOrDefault(syntax);
         }
 
@@ -537,7 +538,7 @@ public sealed partial class Binding
         if (!this.LengthTypeEvidence(syntax, scope, ref type) ||
             !this.EvaluateLength(syntax, scope, type ?? BoundType.ISize, out var value, out var symbolic))
         {
-            this.Fail(syntax, BindingFailure.InvalidTypeFormation); // Bare (SPEC 23.1.2): rests on the length name's record where it stands at this node (BindLengthName).
+            this.RecordFirst(syntax, BindingRequirement.InvalidTypeFormation); // SPEC 23.1.2: rests on the length name's record where it stands at this node (BindLengthName).
             return null;
         }
 
@@ -548,7 +549,7 @@ public sealed partial class Binding
             // obligation reaches Final unproven (DECISIONS BU-85).
             if ((scope.Function is not { } function || !IsSignatureLength(syntax, function)) && !this.ProveLength(symbolic, scope.Function))
             {
-                this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
+                this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
                 return null;
             }
 
@@ -558,7 +559,7 @@ public sealed partial class Binding
 
         if (!TryLiteral(BoundType.ISize, value, false, out _))
         {
-            this.Record(syntax, BindingFailure.InvalidTypeFormation, []);
+            this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
             return null;
         }
 
@@ -605,7 +606,7 @@ public sealed partial class Binding
         }
 
         var established = this.BindLengthName(syntax, scope);
-        if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || syntax.BindingFailure != BindingFailure.None ||
+        if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || this.RecordedFailure(syntax) != BindingRequirement.None ||
             (type is not null && !ReferenceEquals(type, established)))
         {
             return false;
@@ -655,7 +656,7 @@ public sealed partial class Binding
         }
         else if (syntax is IdentifierNameKoto or MemberAccessKoto or TypeSemanticsKoto { Type: null })
         {
-            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || syntax.BindingFailure != BindingFailure.None)
+            if (!ReferenceEquals(this.BindLengthName(syntax, scope), type) || HirTables.Symbol(syntax) is not { } symbol || this.RecordedFailure(syntax) != BindingRequirement.None)
             {
                 return false;
             }
@@ -681,10 +682,15 @@ public sealed partial class Binding
                     // Its ordinary arithmetic Types must remain fixed during evaluation.
                     if (HirTables.State(variable) != BindingState.Resolved)
                     {
+                        if (!this.MayBeConstant(initializer, symbol.Scope))
+                        {
+                            return false; // The length's own failure; the initializer binds with the bodies.
+                        }
+
                         this.BindNode(variable, symbol.Scope);
                     }
 
-                    if (variable.BindingFailure != BindingFailure.None ||
+                    if (this.RecordedFailure(variable) != BindingRequirement.None ||
                         !this.EvaluateLength(initializer, symbol.Scope, type, out value, out symbolic))
                     {
                         return false;
@@ -752,6 +758,43 @@ public sealed partial class Binding
         Complete(syntax, type);
         return true;
     }
+
+    // SPEC 4.2, 8.3.3: whether an initializer uses only the forms of a Constant-readable Binding, asked before it is bound: a header's length may name its
+    // static before the proofs answer, and integer constants and their arithmetic ask none. A question only: it publishes and records nothing of the use
+    // (ProbePath), since a member's left may be a value (SPEC 9.6), which its own binding decides. Each name's declared Type is read (DeclaredValueType, which
+    // may bind its header), not its value; a cycle is the header's (ReenterHeader) or the evaluation's (activeLengthConstants). A recovery node's binding
+    // keeps its record's place.
+    private bool MayBeConstant(Koto initializer, BindingScope scope) => initializer switch
+    {
+        NumberLiteralKoto number => number.IsInteger,
+        ParenthesizedKoto grouped => this.MayBeConstant(grouped.Operand, scope),
+        UnaryKoto { Akind: KotoKind.PrefixPlus or KotoKind.PrefixMinus } unary => this.MayBeConstant(unary.Operand, scope),
+        BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent } binary =>
+            this.MayBeConstant(binary.Left, scope) && this.MayBeConstant(binary.Right, scope),
+        IdentifierNameKoto name => this.NamesInteger(this.ProbePath(name.IdentifierName, scope, name, LookupRole.Value)),
+        MemberAccessKoto { Right: IdentifierNameKoto right } member => this.MemberMayBeConstant(member.Left, right.IdentifierName, scope),
+        _ => IsRecovery(initializer, out _),
+    };
+
+    // MayBeConstant of a member access, by the end of its left's Type path (SPEC 9.6), an arm per PathEnd: the constant a member names is a group's (SPEC 4.2).
+    private bool MemberMayBeConstant(Koto left, string name, BindingScope scope)
+    {
+        var path = this.ProbePath(left, scope, LookupRole.Qualifier, OmittedBeforeMember);
+        return path.End switch
+        {
+            // Another declaration's member is no constant: a Type's is a Case, a function (SPEC 6.1) or needs a receiver, a module's root binding is no
+            // Constant-readable one.
+            PathEnd.Selected => path.Symbol is { Declaration: GroupKoto { IsRoot: false } } group &&
+                this.NamesInteger(this.LookupMember(this.OwnType(group)!, name, scope, LookupRole.Value).Member),
+            PathEnd.Projection => true, // In an associated Type, which only the binding forms (SPEC 8.5.2): it may name a group; EvaluateLength refuses the rest.
+            PathEnd.Unresolved => false, // No Type or group: at most a value, whose member is no constant; or a name not readable yet, which the next length asks again.
+            PathEnd.Ambiguous or PathEnd.QualificationStop or PathEnd.Refused => false, // The Type path fails, so again at most a value's member.
+            _ => throw new UnreachableException(), // None: a use without a lookup, never an evaluation's end.
+        };
+    }
+
+    private bool NamesInteger(BindingSymbol? symbol)
+        => symbol is not null && this.DeclaredValueType(symbol) is { IsInteger: true, Semantics: SemanticsKind.Owner };
 
     private BoundType? BindLengthName(Koto syntax, BindingScope scope)
     {

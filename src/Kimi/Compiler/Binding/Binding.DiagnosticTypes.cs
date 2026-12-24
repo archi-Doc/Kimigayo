@@ -266,7 +266,7 @@ public sealed partial class Binding
             {
                 // SPEC 7.7: a closure Type has no written name; its components are the captured environment, so it is shown by
                 // the signature of its anonymous function, also when the closure node itself failed, as at a call argument.
-                Emit("closure ", BoundClosure.Of(current)?.Signature);
+                Emit("closure ", ClosureDef.Of(current)?.Signature);
                 return;
             }
 

@@ -201,7 +201,7 @@ public sealed class HoverImprovementsTest
         Assert.True(c.Bind().IsComplete);
         HirTables.Publish(c);
         var rows = KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x.ToString() is "x" or "let x" && HirTables.Op(x) == HirOp.Syntax)
-            .Select(static x => $"{HirTables.AdjustOf(x).Acquire} {HirTables.Failure(x)}");
+            .Select(x => $"{HirTables.AdjustOf(x).Acquire} {x.FailureOf(c)}");
         Assert.Contains("Move None", rows);
         Assert.DoesNotContain(rows, static x => !x.EndsWith(" None", StringComparison.Ordinal));
         Assert.NotNull(At(Hover(c), source.IndexOf(binding, StringComparison.Ordinal)).Info.Variable);

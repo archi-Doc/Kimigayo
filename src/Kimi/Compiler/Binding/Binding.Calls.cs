@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -49,7 +50,7 @@ public sealed partial class Binding
 
             // A question, not the argument's lookup (R7-N1e2-1R): whether its spelling also names a Type, in a Type position's row.
             // It publishes nothing: the argument is then looked up once, as a length (a value) or by its BindType.
-            if (isLength && this.ProbePath(argumentName, scope, UseRow(argumentName), 0) is not null)
+            if (isLength && this.ProbePath(argumentName, scope, UseRow(argumentName), 0).Symbol is not null)
             {
                 var typeSlot = false;
                 var lengthSlot = false;
@@ -71,7 +72,7 @@ public sealed partial class Binding
             }
 
             evaluation.ExplicitLengths[i] = isLength ? this.BindLength(syntax, scope) : null;
-            if (evaluation.ExplicitLengths[i] is null && syntax.BindingFailure == BindingFailure.None)
+            if (evaluation.ExplicitLengths[i] is null && this.RecordedFailure(syntax) == BindingRequirement.None)
             {
                 this.BindType(syntax, scope);
             }
@@ -93,7 +94,7 @@ public sealed partial class Binding
             // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
             if (pin.Symbol is null)
             {
-                return this.Record(call, BindingFailure.Internal, []);
+                return this.Record(call, BindingRequirement.Internal, []);
             }
 
             var pinned = GroupOf(pin);
@@ -126,9 +127,9 @@ public sealed partial class Binding
         else if (callee is MemberAccessKoto member && member.Right is not NumberLiteralKoto)
         {
             // The callee is checked in its own frame: what its lookup consults is its prerequisite, not the call's.
-            var frame = this.BeginConsultation(member);
+            var frame = this.BeginSite(member);
             group = this.Member(member, scope, out recorded, expected);
-            this.EndConsultation(member, frame);
+            this.EndSite(frame);
         }
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
         {
@@ -151,9 +152,9 @@ public sealed partial class Binding
                 group = function;
                 if (named is MemberAccessKoto calleeMember)
                 {
-                    var frame = this.BeginConsultation(calleeMember);
+                    var frame = this.BeginSite(calleeMember);
                     group = this.Member(calleeMember, scope, out recorded, expected);
-                    this.EndConsultation(calleeMember, frame);
+                    this.EndSite(frame);
                 }
             }
         }
@@ -162,7 +163,7 @@ public sealed partial class Binding
         {
             return ConstructsCase(call, group) // Then the callee is the call's Method: it is no generic name.
                 ? this.BindEnumConstruction(call, callee, this.PublishedTarget(callee, group, expected), call, scope, expected)
-                : this.Record(call, BindingFailure.NotCallable, []);
+                : this.Record(call, BindingRequirement.NotCallable, []);
         }
 
         IdentityClasses? read = null; // the callable rows' reading (TryCallable), which a not-callable record reads (ReadIdentityLimit)
@@ -205,7 +206,7 @@ public sealed partial class Binding
                 // takes no call it is not callable: the rule of a callee whose symbol is no function's (below), taken before the arguments
                 // are prepared against a group, so they are bound on their own (CompleteUnselected).
                 return callableType is null ? this.CompleteUntyped(call, callee)
-                    : this.ReadIdentityLimit(call, scope, read) ? null : this.Record(call, BindingFailure.NotCallable, []);
+                    : this.ReadIdentityLimit(call, scope, read) ? null : this.Record(call, BindingRequirement.NotCallable, []);
             }
         }
 
@@ -222,7 +223,7 @@ public sealed partial class Binding
                 return this.CompleteDependent(call, callee);
             }
 
-            this.FailMissing(callee, scope, BindingFailure.MissingName, this.RequirementRead(callee), recorded);
+            this.FailMissing(callee, scope, BindingRequirement.MissingName, this.RequirementRead(callee), recorded);
             return this.CompleteUntyped(call, callee);
         }
 
@@ -232,7 +233,7 @@ public sealed partial class Binding
             // the rule of the invocation callee's exit (above); here the arguments were prepared in the call's frame, so a failed one is
             // the call's prerequisite.
             return this.BindReference(callee, group, scope) is null ? this.CompleteUntyped(call, callee)
-                : this.ReadIdentityLimit(call, scope, read) ? null : this.Record(call, BindingFailure.NotCallable, []);
+                : this.ReadIdentityLimit(call, scope, read) ? null : this.Record(call, BindingRequirement.NotCallable, []);
         }
 
         return this.SelectFromGroup(call, callee, generic, this.CallTargetOf(callee, group), candidates, unknownArgument, scope, expected);
@@ -245,7 +246,6 @@ public sealed partial class Binding
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
     // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).
-    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? SelectFromGroup(InvocationKoto call, Koto? callee, GenericsKoto? generic, in CallTarget target, in FunctionGroup candidates, bool unknownArgument, BindingScope scope, BoundType? expected)
     {
         var group = target.Symbol!;
@@ -253,12 +253,12 @@ public sealed partial class Binding
         var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
 
         // SPEC 6.3.4, 7.3.2-7.3.3: a group with a receiver shape acquires the call's Receiver Expression whole, a use that a special
-        // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, and the
-        // call's own judgments continue: its adaptations and verdict read the failed receiver (RefusedReceiver). Fail, not Record: the
-        // method's Transitional (R7-E5).
+        // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, beside its
+        // own failure (the use reads the receiver's row, not its verdict), and the call's own judgments continue: its adaptations and
+        // verdict read the failed receiver (RefusedReceiver).
         if (shape.Receiver && target.Receiver is { } callReceiver && Receiver(callReceiver) is { Whole: false })
         {
-            this.Fail(callReceiver, BindingFailure.InvalidAssignment);
+            this.Record(callReceiver, BindingRequirement.InvalidAssignment, []);
         }
 
         // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
@@ -286,7 +286,7 @@ public sealed partial class Binding
             {
                 // Both namespaces can supply a spelling. Do not silently choose a kind before candidate-local dual-namespace binding is
                 // available.
-                return this.RecordPending(call, BindingFailure.Unsupported, []);
+                return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
 
             // SPEC 10.6 (ArgFlow ruling 188): the call's resolution, its selection and every run of it on BU-240's split, is one count,
@@ -317,7 +317,7 @@ public sealed partial class Binding
                 // SPEC 10.1 makes before inference, which read no argument's Type: the shape contracts and the explicit Type arguments'
                 // own records above, and NoApplicable below when no candidate passes step 1's count and kinds and step 2's matching;
                 // every other outcome rests on the part.
-                return this.CompleteUntyped(call, this.FirstFailedPart(call));
+                return this.CompleteUntyped(call);
             }
 
             if (selection == CallSelection.FailedSignature)
@@ -325,12 +325,6 @@ public sealed partial class Binding
                 // A candidate whose own signature failed, such as a nested borrow without its Origin (`ref/uniq/i32`), stays
                 // pending at every call; the selection rests on that failure (SPEC 23.1.2).
                 return this.CompleteDependent(call, evaluation.FailedPendingSignature!);
-            }
-
-            if (selection == CallSelection.OriginsAlone)
-            {
-                // SPEC 15.6.1, 10.1 (P7-F14 2, temporary until G443): the selection rests on Origins alone: one located Unsupported_Kd.
-                return this.RecordPending(call, BindingFailure.Unsupported, []);
             }
 
             if (selection == CallSelection.UnformedSplit)
@@ -354,14 +348,12 @@ public sealed partial class Binding
             if (selection == CallSelection.Unproven)
             {
                 // SPEC 8.3.3: an Unknown premise that can affect the selection defers it. Omitted header Types rest on the call. The located
-                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides. Before
-                // the proof gate, the closed gate's located limit, final (EarlyInferredBody).
-                return this.EarlyInferredBody ? this.Record(call, BindingFailure.Unsupported, [])
-                    : evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
+                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides.
+                return evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
                     : evaluation.PendingCount == 1 && evaluation.CallableLimits == 0 && evaluation.ConstraintFailure is { } constraint ? this.FailPendingConstraint(call, constraint)
                     : evaluation.PendingCount == 1 && evaluation.PendingJudgment is { } judgment ? this.FailPendingJudgment(call, judgment)
-                    : evaluation.PendingCount != 0 && evaluation.CallableLimits == evaluation.PendingCount ? this.FailWaitingSelection(call, BindingFailure.Unsupported)
-                    : this.FailWaitingSelection(call, BindingFailure.UnprovenConstraint);
+                    : evaluation.PendingCount != 0 && evaluation.CallableLimits == evaluation.PendingCount ? this.FailWaitingSelection(call, BindingRequirement.Unsupported)
+                    : this.FailWaitingSelection(call, BindingRequirement.UnprovenConstraint);
             }
 
             if (selection == CallSelection.IncompleteSignature)
@@ -383,7 +375,7 @@ public sealed partial class Binding
             if (LacksRequirementSubject(candidates.Requirements, evaluated[winnerIndex].Symbol!))
             {
                 // SPEC 8.6.4 (F's rulings N1-7 (1), N1-13 B3): the selected candidate, never a gathered group's first, is read.
-                this.FailUnselected(evaluation.CalleeSite, BindingFailure.MissingName, null);
+                this.FailUnselected(evaluation.CalleeSite, BindingRequirement.MissingName, null);
                 return this.CompleteUntyped(call, evaluation.CalleeSite);
             }
 
@@ -478,7 +470,7 @@ public sealed partial class Binding
             // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
             // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
             this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
-            this.CompleteUntyped(call, this.FirstFailedPart(call));
+            this.CompleteUntyped(call);
             return false;
         }
 
@@ -495,7 +487,7 @@ public sealed partial class Binding
         // rests on its cause (RestSelection).
         if (state == CandidateApplicability.Pending)
         {
-            this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+            this.RecordSelection(call, BindingRequirement.UnprovenConstraint);
             return false;
         }
 
@@ -510,7 +502,7 @@ public sealed partial class Binding
         for (var i = 0; i < PartCount(call); i++)
         {
             var argument = PartAt(call, i);
-            if (this.KindOf(argument) == PartKind.Function && Core(argument).Node! is FunctionKoto literal && BoundClosure.Of(literal) is { } closure &&
+            if (this.KindOf(argument) == PartKind.Function && Core(argument).Node! is FunctionKoto literal && ClosureDef.Of(literal) is { } closure &&
                 this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
                 !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {
@@ -520,14 +512,13 @@ public sealed partial class Binding
         }
 
         this.CandidateFacts(selected, null, CandidateFlags.Selected, receivers: receivers);
-        this.RecordSelection(call, BindingFailure.NoApplicableCandidate);
+        this.RecordSelection(call, BindingRequirement.NoApplicableCandidate);
         return false;
     }
 
     // SPEC 10.8, 15.3.6, 15.3.7, 8.2.3 (the pipeline's FB and CP): the selected candidate's judgments over the solution WC completed, then
     // the callee's publication and the call's plan. The call's Type, or null when it rests or fails on its record; `defaults` is rented
     // for the caller to return.
-    [Transitional("R7", Reason = "The MissingType Fail after JudgeSelected records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's clause records; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? PublishSelected(in CallEvaluation evaluation, in FunctionGroup candidates, int winner, in CandidateShape shape, out BoundDefaultArgument[]? defaults)
     {
         defaults = null;
@@ -542,7 +533,7 @@ public sealed partial class Binding
         {
             if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
             {
-                return this.RecordPending(call, BindingFailure.MissingType, []);
+                return this.RecordPending(call, BindingRequirement.MissingType, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
             }
         }
 
@@ -561,7 +552,7 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.5, 10.8.1 (PLAN G1831): the construction formed its Type here, as a written one is formed at BindConstructedType;
                 // its own failure, naming the Type it formed (Instance, read by its adapter row), before any query asks at that Type.
-                return this.Record(call, BindingFailure.InvalidTypeFormation, [new(ProblemFactKind.Instance, this.FactSite(call), this.report.Keep(selectedType))]);
+                return this.Record(call, BindingRequirement.InvalidTypeFormation, [new(ProblemFactKind.Instance, this.FactSite(call), this.report.Keep(selectedType))]);
             }
 
             if (!this.ValidateFixedConstruction(evaluation, candidates, shape, selectedType, winner))
@@ -579,7 +570,7 @@ public sealed partial class Binding
         if (symbol.Type is not { } returnType ||
             this.CallType(returnType, selected, solveFrame.Types, evaluation.Scope, evaluation.Self, evaluation.OriginsOf(winner), evaluation.InputsOf(winner), selectedType, solveFrame.Lengths) is not { } instance)
         {
-            return this.RecordPending(call, BindingFailure.MissingType, []);
+            return this.RecordPending(call, BindingRequirement.MissingType, []);
         }
 
         var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
@@ -601,7 +592,7 @@ public sealed partial class Binding
                 // Pending effect verification is an implementation boundary, not a
                 // completed public NotProven guarantee (SPEC 12.7).
                 var pendingEffects = receiverOperation.ObjectCompatibility == ConstraintProof.Unknown;
-                return pendingEffects ? this.RecordPending(call, BindingFailure.Unsupported, []) : this.Record(call, BindingFailure.UnprovenConstraint, []);
+                return pendingEffects ? this.RecordPending(call, BindingRequirement.Unsupported, []) : this.Record(call, BindingRequirement.UnprovenConstraint, []);
             }
         }
 
@@ -618,12 +609,12 @@ public sealed partial class Binding
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
         if (!completed)
         {
-            return this.CompleteUntyped(call, this.FirstFailedPart(call));
+            return this.CompleteUntyped(call);
         }
 
         if (!formed)
         {
-            return this.Fail(call, BindingFailure.MissingType, unresolved: true); // Fail, not Record: the method's Transitional (R7-E5).
+            return this.RecordFirst(call, BindingRequirement.MissingType, pending: true); // Beside its clause records.
         }
 
         // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
@@ -670,10 +661,10 @@ public sealed partial class Binding
 
         if (this.ExecutedTarget(symbol, evaluation.Self) is not { } executed)
         {
-            return this.Record(call, BindingFailure.Internal, []); // SPEC 22.1: the catalog links every linked constructor.
+            return this.Record(call, BindingRequirement.Internal, []); // SPEC 22.1: the catalog links every linked constructor.
         }
 
-        if (RefusedReceiver(evaluation.Target.Receiver))
+        if (this.RefusedReceiver(evaluation.Target.Receiver))
         {
             // Rule W (DECISIONS BU-79): the call's own verdict over its refused receiver rests on that record; it is never published.
             return this.CompleteDependent(call, evaluation.Target.Receiver!);
@@ -724,7 +715,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.FailWaitingSelection(call, BindingFailure.Ambiguous);
+        return this.FailWaitingSelection(call, BindingRequirement.Ambiguous);
     }
 
     // SPEC 10.1, 15.1.5 (R7-P2 commit 4, folded into R7-E3 E3b-1): the NoneApplicable outcome. A bare Place that was the only obstacle names
@@ -739,10 +730,10 @@ public sealed partial class Binding
     {
         var (call, evaluated) = (evaluation.Call, evaluation.Evaluated);
         var acquisition = LastAcquisition(in evaluation);
-        var failure = acquisition?.Kind ?? BindingFailure.NoApplicableCandidate;
-        if (failure != BindingFailure.NoApplicableCandidate && acquisition is { } absent)
+        var failure = acquisition?.Kind ?? BindingRequirement.NoApplicableCandidate;
+        if (failure != BindingRequirement.NoApplicableCandidate && acquisition is { } absent)
         {
-            var records = this.RecordedFailure(call) == BindingFailure.None;
+            var records = this.RecordedFailure(call) == BindingRequirement.None;
             this.AcquisitionFacts(this.candidateFacts, call, failure, absent.Place, absent.Object);
             this.RecordSelection(call, failure); // The selection's one guard (R7-E4 ruling 6, D2).
             if (records)
@@ -754,10 +745,15 @@ public sealed partial class Binding
         }
 
         var argumentCount = PartCount(call);
+        Koto? guess = null;
+        var fits = 0;
         for (var i = 0; i < evaluation.Count; i++)
         {
+            var function = (FunctionKoto)evaluated[i].Symbol!.Declaration;
             var operations = evaluation.OperationsOf(i);
             var receiver = operations[argumentCount];
+            fits = Math.Max(fits, function.Parameters.Count - (evaluation.Target.Receiver is null ? 0 : 1));
+            guess ??= GuessedArgument(in evaluation, i);
             (Koto, BoundType, BoundType?)? pair = null;
             var flags = CandidateFlags.None;
             for (var a = 0; pair is null && a < argumentCount; a++)
@@ -780,7 +776,12 @@ public sealed partial class Binding
             }
 
             var receivers = evaluated[i].ClosureReceiver is { } closure ? (closure.Actual, closure.Required, closure.Parameter) : ((SemanticsKind, SemanticsKind, int)?)null;
-            this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
+            this.CandidateFacts(function, evaluated[i].ConstraintFailure, flags, pair, receivers, evaluated[i].CheckedFailure);
+        }
+
+        if ((GuessedPart(call, fits) ?? MisplacedPart(call) ?? guess) is { } input)
+        {
+            this.candidateFacts.Add(this.Cause(input)); // No candidate takes the arguments as they were read.
         }
 
         return this.FailWaitingSelection(call, failure);

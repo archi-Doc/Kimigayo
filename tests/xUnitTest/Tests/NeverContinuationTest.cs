@@ -326,7 +326,7 @@ public class NeverContinuationTest
     public void ANeverElementLiteralThatDoesNotFitItsJoinIsAMismatch(string statement)
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
-        Assert.Contains(c.Binding.Issues, static x => x.Node is IfKoto && x.Failure == BindingFailure.TypeMismatch);
+        Assert.Contains(c.Binding.Issues, static x => x.Node is IfKoto && x.Failure == BindingRequirement.TypeMismatch);
     }
 
     // SPEC 23.1.2: a conflict in a join formed part by part is one record, at the join whose sources conflict, also when a later use
@@ -341,7 +341,7 @@ public class NeverContinuationTest
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return t.0\n");
         var issue = Assert.Single(c.Binding.Issues);
-        Assert.Equal(BindingFailure.TypeMismatch, issue.Failure);
+        Assert.Equal(BindingRequirement.TypeMismatch, issue.Failure);
     }
 
     // SPEC 14.9.2 step 3 ("a literal result is not fixed before outer constraints"), 23.1.2 (DECISIONS BU-43): a conflict among literal
@@ -359,7 +359,7 @@ public class NeverContinuationTest
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
         var issue = Assert.Single(c.Binding.Issues);
-        Assert.Equal(BindingFailure.TypeMismatch, issue.Failure);
+        Assert.Equal(BindingRequirement.TypeMismatch, issue.Failure);
         Assert.Same(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First(), issue.Node);
     }
 
@@ -381,7 +381,7 @@ public class NeverContinuationTest
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
         var root = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First();
         Assert.Equal(2, c.Binding.Issues.Count);
-        Assert.Single(c.Binding.Issues, x => x.Failure == BindingFailure.TypeMismatch && ReferenceEquals(x.Node, root));
+        Assert.Single(c.Binding.Issues, x => x.Failure == BindingRequirement.TypeMismatch && ReferenceEquals(x.Node, root));
     }
 
     // SPEC 23.1.2 (DECISIONS BU-43): an unreadable character literal is bound as `char`, its lexer record standing for it, so a join
@@ -422,7 +422,7 @@ public class NeverContinuationTest
     public void ATypeHoldingNeverRelatesOnlyByIdentity(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.Contains(c.Binding.Issues, static x => x.Failure is BindingFailure.TypeMismatch or BindingFailure.NoApplicableCandidate);
+        Assert.Contains(c.Binding.Issues, static x => x.Failure is BindingRequirement.TypeMismatch or BindingRequirement.NoApplicableCandidate);
     }
 
     // SPEC 3.8, 10.7: Never fitting at a value position, and 10.7's result compatibility (R <: Q or R is Never) at an implementation's
@@ -443,7 +443,7 @@ public class NeverContinuationTest
     public void ANeverParameterRanksNoCandidate()
     {
         var c = MinimalEmissionTest.Analyze(Stop + "func f(x: Never) -> i32 => 1\nfunc f(x: i32) -> i32 => 2\nlet r = f(stop())\n");
-        Assert.Contains(c.Binding.Issues, static x => x.Failure == BindingFailure.Ambiguous);
+        Assert.Contains(c.Binding.Issues, static x => x.Failure == BindingRequirement.Ambiguous);
     }
 
     // SPEC 14.9.2 step 3: a literal holding Never that a join types late fits a Target Result Type fixed by an outer expectation through

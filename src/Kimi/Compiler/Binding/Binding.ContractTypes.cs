@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -392,7 +393,7 @@ public sealed partial class Binding
                         // proven to agree, one Type wherever both heads hold: the first, by declaration order (O-639 (e) A1c).
                         var start = this.bindingScratch.Count;
                         var selection = this.OuterSelection(formed.Image, result, classes!, -1);
-                        var refused = selection.Limited ? this.RefuseProof(q.Scope, BindingFailure.AnalysisLimit) : null; // a closed table's own-selection read past the limit (SPEC 8.3.3 Limits)
+                        var refused = selection.Limited ? this.RefuseProof(q.Scope, BindingRequirement.AnalysisLimit) : null; // a closed table's own-selection read past the limit (SPEC 8.3.3 Limits)
                         rest = selection.Error ?? refused;
                         if (this.FirstInstanceRow(start) is var k && k >= 0)
                         {
@@ -442,6 +443,7 @@ public sealed partial class Binding
 
                 if (rest is not null)
                 {
+                    this.scopeAnswers++;
                     this.contractRests.TryAdd((result, q.Scope), this.ConstraintScope(rest).FailedCause(rest));
                 }
 

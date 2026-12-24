@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -525,8 +526,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.AddPrerequisite(row.Obligation.Use, row.Atom.Binder!);
-                this.Record(row.Obligation.Use, BindingFailure.Unsupported, []);
+                this.Record(row.Obligation.Use, BindingRequirement.Unsupported, this.FailedInput(row.Atom.Binder) is { } input ? [input] : []);
             }
         }
 
@@ -562,7 +562,7 @@ public sealed partial class Binding
             {
                 foreach (var call in calls)
                 {
-                    this.RecordBeside(call, BindingFailure.Unsupported, [LocatedFact(call, call.Span)]);
+                    this.RecordBeside(call, BindingRequirement.Unsupported, [LocatedFact(call, call.Span)]);
                 }
 
                 this.itemRegions.Remove(end);

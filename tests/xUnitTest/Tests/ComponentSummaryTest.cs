@@ -9,9 +9,9 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>The per-declaration component summaries (SPEC 15.2.3, 15.3.5; docs/dev/DECISIONS.md BU-22): Owned of a nominal instance read
-/// through its declaration's summary, never by instantiating storage; a projection family's or a limit's located Unsupported_Kd at its
-/// stored Type. Rows follow the component-summary prototype's cases (docs/archive/Sketches/A5 Step 2/ComponentSummaryPrototype.md), Owned
-/// column; the Transferable column waits for unit 2b-4.</summary>
+/// through its declaration's summary, never by instantiating storage, and Transferable (SPEC 15.2.4; R7-M642) through the same; a projection
+/// family's or a limit's located Unsupported_Kd at its stored Type. Rows follow the component-summary prototype's cases
+/// (docs/archive/Sketches/A5 Step 2/ComponentSummaryPrototype.md).</summary>
 public class ComponentSummaryTest
 {
     private const string SiteNodes = "contract Tree\n    associate Child is Tree\ncontract OTree: Tree, Owned\n    Self.(Tree).Child is OTree\nstruct TreeNode<T>\n    T is Tree\n    let v: T\n    let kids: Array<TreeNode<T.(Tree).Child>>\n";
@@ -125,60 +125,90 @@ public class ComponentSummaryTest
         "struct D13<T>\n    Self is HasItem\n    associate HasItem.Item is D12<D12<T>.Item>.Item\n" +
         "contract HP\n    associate Item\n    associate B is Copy\n    D0<Self.(HP).Item>.Item is Copy\nstruct W\n    Self is HP\n    associate HP.Item is D13<i32>.Item\n    associate HP.B is ";
 
-    // The prototype's id, the queried Type, its premises (U a Type parameter when they name it) and SPEC's Owned, with a projection
-    // family's located U as Error (F5 (a)). The Origin rows name an input Origin `a` or prove `x.a == static`.
+    // The prototype's id, the queried Type, its premises (U a Type parameter when they name it) and SPEC's Owned and Transferable, with a
+    // projection family's located U as Error (F5 (a)). The Origin rows name an input Origin `a` or prove `x.a == static`.
     [Theory]
-    [InlineData("c1", "i32", "", ConstraintProof.Proven)]
-    [InlineData("c2", "string", "", ConstraintProof.Proven)]
-    [InlineData("c3", "rc/Item", "", ConstraintProof.Proven)]
-    [InlineData("c5", "ref/i32 during static", "", ConstraintProof.Proven)]
-    [InlineData("c6", "ref/i32 during a", "", ConstraintProof.Unknown)]
-    [InlineData("c7", "arc/Holder", "", ConstraintProof.Proven)]
-    [InlineData("c12", "raw/i32", "", ConstraintProof.Proven)]
-    [InlineData("c18", "obj/Base", "", ConstraintProof.Proven)]
-    [InlineData("c21", "obj/Holder", "", ConstraintProof.Proven)]
-    [InlineData("c23", "Array<rc/Item>", "", ConstraintProof.Proven)]
-    [InlineData("c24", "Dictionary<i32, rc/Item>", "", ConstraintProof.Proven)]
-    [InlineData("c29", "[0 of rc/Item]", "", ConstraintProof.Proven)]
-    [InlineData("c30", "Phantom<rc/Item>", "", ConstraintProof.Proven)]
-    [InlineData("c31", "Phantom<ref/i32 during a>", "", ConstraintProof.Unknown)]
-    [InlineData("c33", "Msg", "", ConstraintProof.Proven)]
-    [InlineData("c34", "Hook", "", ConstraintProof.Proven)]
-    [InlineData("c39", "Text.FixedBuffer during a", "", ConstraintProof.Refuted)]
-    [InlineData("c40", "Box<Text.FixedBuffer during a>", "", ConstraintProof.Refuted)]
-    [InlineData("c41", "Node<i32>", "origin x.a == static", ConstraintProof.Proven)]
-    [InlineData("c42", "Node<i32>", "", ConstraintProof.Unknown)]
-    [InlineData("r1", "Nest<i32>", "", ConstraintProof.Proven)]
-    [InlineData("r1b", "Nest<Text.FixedBuffer during a>", "", ConstraintProof.Refuted)]
-    [InlineData("r3", "Nest15<i32>", "", ConstraintProof.Proven)]
-    [InlineData("r4", "Linked<i32>", "", ConstraintProof.Proven)]
-    [InlineData("r5", "Chain<i32>", "", ConstraintProof.Proven)]
-    [InlineData("r5b", "Chain<ref/i32 during a>", "", ConstraintProof.Unknown)]
-    [InlineData("r6", "Chain<rc/Item>", "", ConstraintProof.Proven)]
-    [InlineData("r7", "NodeFix<i32>", "", ConstraintProof.Proven)]
-    [InlineData("r8", "Box<Box<i32>>", "", ConstraintProof.Proven)]
-    [InlineData("r9", "Ping<i32>", "", ConstraintProof.Proven)]
-    [InlineData("r10", "Ping<Text.FixedBuffer during a>", "", ConstraintProof.Refuted)]
-    [InlineData("r11", "D1<Text.FixedBuffer during a>", "", ConstraintProof.Refuted)]
-    [InlineData("r12", "Grow<Item>", "", ConstraintProof.Proven)]
-    [InlineData("p1", "PHold<U>", "U is Has and Owned", ConstraintProof.Unknown)]
-    [InlineData("p2", "PHold<U>", "U is OHas", ConstraintProof.Proven)]
-    [InlineData("p5", "PHold<Cfg>", "", ConstraintProof.Proven)]
-    [InlineData("p6", "Fold<U>", "U is OHas", ConstraintProof.Proven)]
-    [InlineData("p6b", "Fold<U>", "U is Has and Owned", ConstraintProof.Unknown)] // Fold's summary keeps T.(Has).Out.
-    [InlineData("p7", "Fold<Cfg>", "", ConstraintProof.Proven)]
-    [InlineData("f1", "TreeNode<U>", "U is OTree", ConstraintProof.Error)]
-    [InlineData("f2", "TreeNode<U>", "U is Tree and Owned", ConstraintProof.Error)]
-    [InlineData("f5", "Walk<U>", "U is Seq and Owned", ConstraintProof.Error)]
-    [InlineData("fa", "FoldR<U>", "U is RHas and Owned", ConstraintProof.Error)] // F-a: a conformance binding lengthens the projection.
-    [InlineData("w1", "Whole<Cfg>", "", ConstraintProof.Proven)]
-    public void OwnedFollowsTheDeclarationSummaries(string id, string type, string premises, ConstraintProof expected)
+    [InlineData("c1", "i32", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c2", "string", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c3", "rc/Item", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c5", "ref/i32 during static", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c6", "ref/i32 during a", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("c7", "arc/Holder", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c12", "raw/i32", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c18", "obj/Base", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c21", "obj/Holder", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c23", "Array<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c24", "Dictionary<i32, rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c29", "[0 of rc/Item]", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c30", "Phantom<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c31", "Phantom<ref/i32 during a>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("c33", "Msg", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c34", "Hook", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c39", "Text.FixedBuffer during a", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("c40", "Box<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("c41", "Node<i32>", "origin x.a == static", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c42", "Node<i32>", "", ConstraintProof.Unknown, ConstraintProof.Refuted)]
+    [InlineData("r1", "Nest<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r1b", "Nest<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("r3", "Nest15<i32>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("r4", "Linked<i32>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("r5", "Chain<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r5b", "Chain<ref/i32 during a>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("r6", "Chain<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("r7", "NodeFix<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r8", "Box<Box<i32>>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r9", "Ping<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r10", "Ping<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("r11", "D1<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("r12", "Grow<Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("p1", "PHold<U>", "U is Has and Owned", ConstraintProof.Unknown, ConstraintProof.Unknown)]
+    [InlineData("p2", "PHold<U>", "U is OHas", ConstraintProof.Proven, ConstraintProof.Unknown)]
+    [InlineData("p5", "PHold<Cfg>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("p6", "Fold<U>", "U is OHas", ConstraintProof.Proven, ConstraintProof.Unknown)]
+    [InlineData("p6b", "Fold<U>", "U is Has and Owned", ConstraintProof.Unknown, ConstraintProof.Unknown)] // Fold's summary keeps T.(Has).Out.
+    [InlineData("p7", "Fold<Cfg>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("f1", "TreeNode<U>", "U is OTree", ConstraintProof.Error, ConstraintProof.Error)]
+    [InlineData("f2", "TreeNode<U>", "U is Tree and Owned", ConstraintProof.Error, ConstraintProof.Error)]
+    [InlineData("f5", "Walk<U>", "U is Seq and Owned", ConstraintProof.Error, ConstraintProof.Error)]
+    [InlineData("fa", "FoldR<U>", "U is RHas and Owned", ConstraintProof.Error, ConstraintProof.Error)] // F-a: a conformance binding lengthens the projection.
+    [InlineData("w1", "Whole<Cfg>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    public void IntrinsicsFollowTheDeclarationSummaries(string id, string type, string premises, ConstraintProof owned, ConstraintProof transferable)
     {
         var generic = premises.Contains('U', StringComparison.Ordinal) ? "<U>" : string.Empty;
         var c = CompilationTestHelper.ParseSuccess(Prelude + $"func inspect{generic}(x: {type})\n    {(premises.Length == 0 ? "()" : premises + "\n    ()")}");
         Assert.True(c.Bind().IsComplete, id + ": " + Describe(c));
         var f = Function(c, "inspect");
-        Assert.Equal(expected, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
+        Assert.Equal(owned, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
+        Assert.Equal(transferable, CompilationTestHelper.Transferable(Prelude, type, premises));
+    }
+
+    // SPEC 15.2.4, 3.3.1, 8.15.2, 15.3.5 (DECISIONS R7-M642): what a declaration's storage leaves to its instance beside its formals'
+    // Transferable: an object layer's `T is Sealed` (cell), through a binding of a constructed Type as well (item), and a binder's layer
+    // `s/X`, whose Semantics the instance knows (lens; grow, where X grows without end; pick, stored by a binding, whose reader walks no
+    // argument). An argument whose own Semantics is unknown leaves such a layer to no one: the located limit (fwd).
+    [Theory]
+    [InlineData("cell", "Cell<Item>", ConstraintProof.Proven)]
+    [InlineData("cell-open", "Cell<Base>", ConstraintProof.Refuted)]
+    [InlineData("left", "Left", ConstraintProof.Refuted)]
+    [InlineData("item", "Keep<Q<Item>>", ConstraintProof.Proven)]
+    [InlineData("item-open", "Keep<Q<Base>>", ConstraintProof.Refuted)]
+    [InlineData("lens", "Lens<Item>", ConstraintProof.Proven)]
+    [InlineData("lens-arc", "Lens<arc/Item>", ConstraintProof.Refuted)] // It stores arc/Base.
+    [InlineData("grow", "GrowPair<Item, i32>", ConstraintProof.Proven)]
+    [InlineData("grow-arc", "GrowPair<arc/Item, i32>", ConstraintProof.Refuted)] // It stores arc/Opn<i32>.
+    [InlineData("pick", "Reads<PickQ<arc/Item>>", ConstraintProof.Proven)]
+    [InlineData("pick-rc", "Reads<PickQ<rc/Item>>", ConstraintProof.Refuted)]
+    [InlineData("fwd", "Fwd<i32>", ConstraintProof.Error)]
+    public void TransferableAsksEveryLayerOfItsInstance(string id, string type, ConstraintProof expected)
+    {
+        const string Declarations = Prelude + "struct Cell<T>\n    T is ObjectPayload\n    let item: arc/T\nstruct Left\n    let right: Option<arc/Right>\nstruct Right\n    let left: Option<arc/Left>\n    let item: Option<rc/Item>\n" +
+            "struct Q<T>\n    Self is Has\n    associate Has.Out is T\n    let q: i32\nstruct Keep<T>\n    T is Has\n    T.(Has).Out is ObjectPayload\n    let item: arc/T.(Has).Out\n" +
+            "struct Lens<s/T>\n    s is owner or arc\n    T is ObjectPayload\n    let item: s/T\n    let below: s/Base\n" +
+            "struct GrowPair<s/T, U>\n    s is owner or arc\n    T is ObjectPayload\n    let item: s/T\n    let top: s/Opn<U>\n    let next: Option<arc/GrowPair<s/T, Opn<U>>>\n" +
+            "struct Pick<s/T>\n    s is owner or arc or rc\n    T is ObjectPayload\n    Self is Has\n    associate Has.Out is s/Item\n    let p: i32\n" +
+            "contract K\n    associate B is Has\nstruct PickQ<s/T>\n    s is owner or arc or rc\n    T is ObjectPayload\n    Self is K\n    associate K.B is Pick<s/T>\n    let p: i32\nstruct Reads<T>\n    T is K\n    let v: Option<T.(K).B.(Has).Out>\n" +
+            "struct Any<s/T> {a}\n    let b: s/Base during a\nstruct Fwd<T> {a}\n    let x: Any<T>{v}\n        origin v.a == a\n";
+        Assert.True(CompilationTestHelper.Transferable(Declarations, type) == expected, id);
     }
 
     // F5 (a): a requirement resting on a projection family reports one located Unsupported_Kd at the stored Type naming the family's
@@ -217,7 +247,9 @@ public class ComponentSummaryTest
     // P < U < L < R < E (DECISIONS BU-22): a limit is a value of the proofs that combine it, the connectives, a clause list and a
     // candidate's applicability; only where the verdict is no longer combined and is L does it answer Error resting on the site, whose
     // one record a failing check takes (its own derived); an exact refutation or proof elsewhere decides. Readers that record their own
-    // failure, such as a common Function conversion, rest on it too (SPEC 23.1.2). An unread family raises nothing.
+    // failure, such as a common Function conversion, rest on it too (SPEC 23.1.2). An unread family raises nothing. A mapping that forms no
+    // Type under a binder's layer writes into no trial (u1, u2: the calls and the declarations in both orders): the limit has the stored
+    // Type's one place whichever call walks the summary first.
     [Theory]
     [InlineData("a1", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: (TreeNode<U>, Text.FixedBuffer during a))\n    U is OTree\n    reject(x@move)", "")]
     [InlineData("a2", "func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree\n    reject(x@move)", Site)]
@@ -233,7 +265,10 @@ public class ComponentSummaryTest
     [InlineData("f2", "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let f: () -> () = func [x@move] () => ()\n    ()", Site)]
     [InlineData("g1", "func inspect<U>(x: TreeNode<U>)\n    U is OTree\n    let y = x@move\n    ()", "")]
     [InlineData("h1", Need + "func inspect<U>(x: FoldR<U>)\n    U is RHas and Owned\n    need(x@move)", "Unsupported_Kd Option<obj/FoldR<P2<T>>>")]
+    [InlineData("ot", "func need<T>(x: T)\n    T is Owned and Transferable\n    ()\nfunc inspect<U>(x: TreeNode<U>)\n    U is OTree and Transferable\n    need(x@move)", Site)]
     [InlineData("two", Need + "func inspect<U>(a: TreeNode<U>)\n    U is OTree\n    need(a@move)\nfunc again<U>(a: TreeNode<U>)\n    U is Tree and Owned\n    need(a@move)", Site)]
+    [InlineData("u1", "func ask<T>() -> i32\n    T is Transferable\n    return 0\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nfunc q0() -> i32 => ask<H<Q>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q2() -> i32 => ask<Option<H<Q>>>()", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
+    [InlineData("u2", "func q2() -> i32 => ask<Option<H<Q>>>()\nfunc q1() -> i32 => ask<H<Q>>()\nfunc q0() -> i32 => ask<H<Q>>()\nstruct H<X>\n    X is K\n    let p: Two<arc/Item, X.(K).B>\nstruct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\nstruct Q\n    Self is K\n    associate K.B is i32\ncontract K\n    associate B\nfunc ask<T>() -> i32\n    T is Transferable\n    return 0", "Unsupported_Kd Two<arc/Item, X.(K).B>")]
     public void ALimitIsSettledWhereItsVerdictIsNoLongerCombined(string id, string source, string records)
     {
         var c = CompilationTestHelper.ParseSuccess(Prelude + source);
@@ -613,7 +648,7 @@ public class ComponentSummaryTest
     // is then an invalid declaration, so `Z<U> is V` is Error in Z's own clause and in Y's read (8.3.1, 8.3.2): no L, and in C2's conjunction
     // that Error yields to the refutation (the owner's O-711 (A), PLAN G1928; before, InvalidConstraint_Kd, Q13 counted). Every other record
     // is implementation-defined (23.1.2); the base clause's pair of Unsat records is G1279's.
-    [InlineData("guard", "g-ctx-i", SiteNodes + SiteContract + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n    public init() => ()\n" + Y2ReadsZ, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | InvalidConstraint_Kd: Self is V | InvalidConstraint_Kd: associate V.A is TreeNode<U> | NoApplicableOverload_Kd: public init() => () | UnsatisfiedConstraint_Kd: Self is C2")]
+    [InlineData("guard", "g-ctx-i", SiteNodes + SiteContract + "open struct Base<T>\n    T is Copy\n    public var count: i32 = 1\nstruct Z<U>: Base<Plain>\n    U is OTree\n    Self is V\n    associate V.A is TreeNode<U>\n    associate V.B is i32\n    public init() => ()\n" + Y2ReadsZ, "UnsatisfiedConstraint_Kd: struct Z<U>: Base<Plain> | NoApplicableOverload_Kd: public init() => () | UnsatisfiedConstraint_Kd: Self is C2")]
     [InlineData("guard", "g-nest-r", SiteNodes + SiteContract + "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n" + YReadsZ, "UnsatisfiedConstraint_Kd: Self is V | ...")]
     [InlineData("guard", "g-nest-c", SiteNodes + SiteContract + "struct Z<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is i32\n" + YReadsZ, "")]
     public void LimitsAndStoredProjectionsHaveTheirVerdicts(string unit, string form, string program, string records)

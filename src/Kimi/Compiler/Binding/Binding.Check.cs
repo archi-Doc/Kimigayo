@@ -14,8 +14,8 @@ namespace Kimi.Compiler;
 //   collection of the issues, which ends the pass's failure production (producing: a refusal after it fails no node, Binding.RefuseProof).
 // - Inputs: the bound nodes, the obligations, the needed sites and paths, the facts the pass recorded.
 // - Outputs: every failure the pass decides; the published HIR columns of a Final pass; the pass summary, issues and derived issues: in a
-//   Final pass a node without a failure publishes its problems that set no slot but Origin records and owning-layer borrows (a located
-//   limit, a Defect), and is counted limited (BindingResult.LimitedCount), so the Bind is not complete.
+//   Final pass every problem of a node (CollectIssues); a node without a failure of which one rejects a part (a located limit, a Defect) is
+//   counted limited (BindingResult.LimitedCount), so the Bind is not complete.
 // - Invariants: every step that decides a failure runs before the publication, so the published columns describe the pass's final
 //   facts; PublishHir() after a Final pass returns its version without work. CheckBound runs the same three steps again.
 // - Prohibitions: the counting decides no failure and writes no fact the publisher reads.
@@ -93,7 +93,6 @@ public sealed partial class Binding
             this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
 
-            this.SettleSpecificationLinks();
             this.PublishNeededLimits();
             this.FailNeededSites();
             this.SettleDerivedUses();
@@ -104,7 +103,7 @@ public sealed partial class Binding
             var node = this.nodes[i];
             // API and constraint validation can invalidate a target or Type after call selection; a node whose own selection calls a
             // declaration that failed (CallPlan.Called: a call's target, a Property use's accessors) rests on that failure (SPEC 23.1.2).
-            if (this.InvalidCalledDeclaration(node) is { } invalidTarget && node.BindingFailure == BindingFailure.None)
+            if (this.InvalidCalledDeclaration(node) is { } invalidTarget && this.RecordedFailure(node) == BindingRequirement.None)
             {
                 this.CompleteDependent(node, invalidTarget);
             }
@@ -113,12 +112,12 @@ public sealed partial class Binding
                 // A call's verdict at its use (VerdictUse); a synthesized call rests on its failed consumer, failed before or by this verdict.
                 // DECISIONS BU-240 (G812 ruling 159): an obligation whose premise was Unknown at a split's mark rests (CallPlan.PremiseReadsMark).
                 var consumer = this.synthesizedCalls.GetValueOrDefault(invocation);
-                if (consumer is not { BindingFailure: not BindingFailure.None } && !call.PremiseReadsMark)
+                if ((consumer is null || this.RecordedFailure(consumer) == BindingRequirement.None) && !call.PremiseReadsMark)
                 {
                     this.RequireCallVerdicts(node, call, mode);
                 }
 
-                if (consumer is { BindingFailure: not BindingFailure.None })
+                if (consumer is not null && this.RecordedFailure(consumer) != BindingRequirement.None)
                 {
                     this.CompleteDependent(node, consumer);
                 }
@@ -137,9 +136,10 @@ public sealed partial class Binding
                 }
             }
 
-            if (mode == BindingMode.Final && node.BindingFailure is BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch && this.UnformedFieldRead(node) is { } unformed)
+            if (mode == BindingMode.Final && this.UnformedInput(node) is { } unformed)
             {
-                this.Rest(node, RestRole.Part, unformed); // Derived from the Field's formation failure (IsDerived).
+                // It failed after the check that read it: one more cause of that check's problem, which each failure UnformedInput reads recorded.
+                this.report.AddCause(this.SlotProblem(node), this.FactSite(unformed));
             }
 
             if (HirTables.State(node) == BindingState.Unvisited)
@@ -155,7 +155,7 @@ public sealed partial class Binding
             // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
             if (this.VerdictUse(undecided) is var use && !this.Refused(use))
             {
-                this.RecordPending(use, BindingFailure.Unsupported, []);
+                this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
         }
 
@@ -202,16 +202,16 @@ public sealed partial class Binding
     private void RequireCallTypes(Koto node, CallPlan call, BindingMode mode, BindingSymbol target)
     {
         var use = this.VerdictUse(node);
-        var frame = this.BeginJudgment(use);
+        var frame = this.BeginSite(use);
         this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, this.Library.PresentedTarget(target));
-        this.EndConsultation(use, frame);
+        this.EndSite(frame);
     }
 
     // SPEC 23.1.2, 11.3 (PLAN G214): the node a call's verdict (its Type's formation, its step five) is recorded at, failed with its
     // Type: an invocation's (or a call its own selection failed) is itself, a synthesized call's its consumer, whose witness call it is
     // (an iteration's entry or step, an index, a view, a range, a requirement, a write, a Property use's accessor call), at its span.
     private Koto VerdictUse(Koto node)
-        => node.BindingFailure == BindingFailure.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
+        => this.RecordedFailure(node) == BindingRequirement.None && node is InvocationKoto call && this.synthesizedCalls.GetValueOrDefault(call) is { } consumer
             ? consumer : node;
 
     // Whether the Final check refused `use`, or a part of the written Type that it is.
@@ -232,33 +232,33 @@ public sealed partial class Binding
         foreach (var call in this.synthesizedOrder)
         {
             var consumer = this.synthesizedCalls.GetValueOrDefault(call)!;
-            if (call.BindingFailure != BindingFailure.None && consumer.BindingFailure == BindingFailure.None)
+            if (this.RecordedFailure(call) != BindingRequirement.None && this.RecordedFailure(consumer) == BindingRequirement.None)
             {
-                this.CompleteDependent(consumer, call);
+                this.CompleteUntyped(consumer, call);
             }
         }
     }
 
-    // The pass's part of the summary (PassPart.Counts): each node's state, counted once the failures are decided, and each failed node's
-    // issue, or its derived issue: the pass's own nodes, then the nodes of other modules it failed (PassPart.ForeignFailures), in the
+    // The pass's part of the summary (PassPart.Counts): each node's state, counted once the failures are decided, and each node's
+    // issues and derived issues (CollectIssues): the pass's own nodes, then the nodes of other modules it failed (PassPart.ForeignFailures), in the
     // order it failed them. Such a node was counted by its own pass in its earlier state, so the pass adds the state it recorded and
     // takes the earlier one off: the Bind's Result counts every node once, by its final state. A CheckBound rerun keeps the list (its
-    // Fail calls return at the recorded failures), so the record is published once again, not twice.
+    // failing verdicts keep the recorded failures), so the record is published once again, not twice.
     private void CountStates(BindingMode mode)
     {
         Span<int> counts = stackalloc int[4]; // Resolved, Unresolved, Invalid; and Resolved with a published problem (limited).
         for (var i = 0; i < this.nodes.Count; i++)
         {
             counts[Tally(HirTables.State(this.nodes[i]))]++;
-            counts[3] += this.CollectIssue(this.nodes[i], mode) ? 1 : 0;
+            counts[3] += this.CollectIssues(this.nodes[i], mode) ? 1 : 0;
         }
 
         for (var i = 0; i < this.foreignFailures.Count; i++)
         {
-            var (node, before, state, _) = this.foreignFailures[i];
+            var (node, before, state) = this.foreignFailures[i];
             counts[Tally(state)]++;
             counts[Tally(before)]--;
-            counts[3] += this.CollectIssue(node, mode) ? 1 : 0;
+            counts[3] += this.CollectIssues(node, mode) ? 1 : 0;
         }
 
         this.pass.Part.Counts = new(mode, counts[0], counts[1], counts[2], counts[3]);
@@ -271,28 +271,32 @@ public sealed partial class Binding
         };
     }
 
-    // A failed node's issue of a Final pass, or its derived issue, with its problems; a node without a failure publishes its problems that
-    // set no slot (a located limit, RecordBeside, or a report's Defect; its Origin records and owning-layer borrows are
-    // ReportOutsideIssues'). True when such a node published one: a rejected part, so the Bind is not complete (BindingResult.LimitedCount).
-    private bool CollectIssue(Koto node, BindingMode mode)
+    // DIAGNOSTICS 4.3 (SPEC 23.1.2): a node's issues of a Final pass, one for each problem linked to it, in recording order, each derived by
+    // what its own check named (IsDerived) or direct. A Resolved node that a problem failed was resolved after it (a pending cycle's
+    // binding): that problem alone is overtaken and stays out; a record beside it (an Origin record, an owning-layer borrow, a located
+    // limit) is not, and may be the program's only one. True when a Resolved node published one that rejects a part of it (a located limit,
+    // RecordBeside, or a report's Defect), so the Bind is not complete (BindingResult.LimitedCount); an Origin record or an owning-layer
+    // borrow beside its node rejects none (DECISIONS BU-126; SPEC 5.7 J4).
+    private bool CollectIssues(Koto node, BindingMode mode)
     {
-        var failure = mode == BindingMode.Final && this.RecordedState(node) != BindingState.Resolved ? this.RecordedFailure(node) : BindingFailure.None;
-        if (failure == BindingFailure.None)
+        var first = mode == BindingMode.Final ? this.FirstProblem(node) : -1;
+        var resolved = first >= 0 && this.RecordedState(node) == BindingState.Resolved;
+        var overtaken = resolved ? this.SlotProblem(node) : -1;
+        var limited = false;
+        for (var i = first; i >= 0; i = this.report.Next(i))
         {
-            if (mode != BindingMode.Final || this.RecordedFailure(node) != BindingFailure.None)
+            if (i == overtaken)
             {
-                return false;
+                continue;
             }
 
-            var published = this.issues.Count + this.derivedIssues.Count;
-            this.CollectProblems(node);
-            return this.issues.Count + this.derivedIssues.Count != published;
+            var problem = this.report.Problem(i);
+            BindingIssue issue = new(node, problem.Code) { Failure = (BindingRequirement)problem.Requirement.Kind, Problem = i };
+            (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
+            limited |= resolved && issue.Failure is not (BindingRequirement.OriginRelation or BindingRequirement.OriginContract or BindingRequirement.OwningLayerBorrow);
         }
 
-        var slot = this.SlotProblem(node);
-        this.CollectProblem(node, failure, this.SlotCode(failure, slot), slot);
-        this.CollectProblems(node);
-        return false;
+        return limited;
     }
 
     /// <summary>The `synthesizedCalls` family's one accessor (DECISIONS BU-220): a pass family, each call Binding synthesized in the pass with

@@ -185,7 +185,7 @@ public class SpecializationBindingTest
     // so a second `self` or a `self` that is no receiver has a record of its own at the function, beside the header's formation, which rests on
     // the length's record: two problems of one requirement at two keys, never a compiler defect. With a receiver the length's record is alone.
     [Theory]
-    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b
+    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b: the repeated name is its own (SPEC 9.1; R7-E5 a1)
     [InlineData("self: i32, v: [2 of i32]", "2*InvalidTypeFormation_Kd")] // sp4
     [InlineData("self: ref/Self, v: [2 of i32]", "1*InvalidTypeFormation_Kd")] // sp4v
     public void AReceiversFailureIsReportedBesideAFailedLength(string parameters, string records)
@@ -315,7 +315,7 @@ public class SpecializationBindingTest
     [InlineData("w2 C-331", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("w6 C-331", "func apply2<T>(x: ref/i32, f: T) -> i32 => 0\nspecialize func apply2<() -> ref/i32 during x>(x: ref/i32, f: () -> ref/i32 during x) -> i32 => 1", "specialize func apply2<() -> ref/i32 during x>(x: ref/i32, f: () -> ref/i32 during x) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C23 i4", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box during static>(x: ref/Box) -> i32 => 2", "specialize func f<Box during static>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 1|specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", "specialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", "specialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
@@ -397,7 +397,7 @@ public class SpecializationBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         var specialization = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Single(static x => x.IsSpecialization);
-        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Compiler.BindingFailure.None), (specialization.StateOf(), specialization.FailureOf()));
+        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Diagnostics.BindingRequirement.None), (specialization.StateOf(), specialization.FailureOf()));
         Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => ReferenceEquals(x.Node, specialization));
         Assert.Equal((row, records), (row, string.Join('|', MirTargetSide.MirSide(c).OrderBy(static x => x.Node.Span.Start).Select(static x => $"{x.Code}: {x.Node}"))));
     }

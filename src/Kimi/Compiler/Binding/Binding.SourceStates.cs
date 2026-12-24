@@ -12,9 +12,9 @@
 // - Invariants: a closed clause (ClosedClause) holds a closed condition (SPEC 6.1.4's role, RolePart), one that names no input of its
 //   declaration, Contract arguments and a Contract's Self included, and only that part is proven; an unbound clause other than a Self
 //   clause or an `associate` counts as closed (its answer Unknown). One writer, PublishSourceStates, run after
-//   ExpandContractPremises and where each ValidateConformances starts; every state is Pending from the pass's start (ResetSourceStates)
-//   and while its own check runs, so a check reaching its own declaration again reads no evidence (SPEC 8.3.3 Recursion). A
-//   publication makes every declaration with nothing to prove Valid before any round, then runs rounds over the Pending ones until a
+//   ExpandContractPremises and where VerifyConformances and ValidateConformances start; every state is Pending from the pass's start
+//   (ResetSourceStates) and while its own check runs, so a check reaching its own declaration again reads no evidence (SPEC 8.3.3
+//   Recursion). A publication makes every declaration with nothing to prove Valid before any round, then runs rounds over the Pending ones until a
 //   round changes no state and no limit presence (whether a Pending one rests on a limit, BU-22's L), each in a fresh capability epoch
 //   (no answer computed from a Pending read outlives its round); after the last state change the limits restart from none. The first
 //   round runs in declaration order, each later one over the Pending ones in the order of the Pending states the previous round's
@@ -24,7 +24,7 @@
 //   with a limit: the round after the last state change restarts the limits; R7-C2e2 e2-6). A read the order misses costs a round: an
 //   answer the round's epoch kept hides its reads, and a read can appear only after another source settles (AvailableContractPremise
 //   returns at the first state not Proven), so such reads can chain; a chain of them, like a limit carried around a cycle of reads, can
-//   still take a round per link (C3's scheduler). A state still Pending after the rounds is a final Unknown, resting on a limit or not,
+//   still take a round per link (PLAN G170). A state still Pending after the rounds is a final Unknown, resting on a limit or not,
 //   order-free; which of several limits it rests on follows BU-22's first read, on which no record depends (each limit's site is needed
 //   by its own clause's check).
 // - Prohibitions: no check run by a reader; no report or failure here (callers decide); no state kept across passes; no mode or bool
@@ -40,7 +40,7 @@ public sealed partial class Binding
     private readonly List<BindingSymbol> sourceDeclarations = new();
 
     // A round's Pending declarations in check order, then the next round's (OrderPendingSources). The order's record (this list, the
-    // reads, their starts, the walk and the reader) goes with the rounds when C3's scheduler replaces them (BU-59, PLAN G170).
+    // reads, their starts, the walk and the reader) goes with the rounds when a scheduler replaces them (BU-59, PLAN G170).
     private readonly List<BindingSymbol> sourceOrder = new();
 
     // The Pending states each check of the round read (ReadSourceState), grouped by reader in check order, and where each reader's reads begin.
@@ -147,7 +147,7 @@ public sealed partial class Binding
                 this.sourceReader = symbol;
                 var frame = this.BeginSite(symbol.Declaration); // A site frame: the state's declaration publishes it.
                 var proof = this.CheckClosedDeclarationConstraints((DeclarationContainerKoto)symbol.Declaration);
-                this.ResumeConsultation(frame);
+                this.EndSite(frame);
                 this.sourceReader = null;
                 var cause = this.ProofCause(proof);
                 stateChanged |= proof != ConstraintProof.Unknown;

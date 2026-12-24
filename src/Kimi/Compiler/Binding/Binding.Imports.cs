@@ -177,6 +177,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.NoteAnswer(alias);
         var imported = stage.Imported;
         var ambiguous = !this.MergeImport(use, accessible, ref imported);
         var limited = !ambiguous && alias.Environment is { } environment && stage.Import.Environment is { } previous && !ReferenceEquals(previous, environment);

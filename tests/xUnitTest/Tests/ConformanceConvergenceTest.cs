@@ -395,7 +395,7 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     [InlineData(ConcreteCycle, "clean")]
     [InlineData(ConcreteCycleDeclaredBackwards, "1*DeclarationOrderWarning_Kd")]
     [InlineData(ImplementationNamesAContractItsTypeLacks, "2*UnsatisfiedConstraint_Kd")]
-    [InlineData(ResultMismatchBesideASignature, "1*IncompatibleContractImplementation_Kd 1*InvalidConstraint_Kd")]
+    [InlineData(ResultMismatchBesideASignature, "1*IncompatibleContractImplementation_Kd")]
     public void AConformanceFormsNoSignature(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // SPEC 8.3.1, DECISIONS Q13: a declaration that failed but keeps its signature supplies evidence, and its own record stays (SuppliesNoEvidence).
@@ -736,8 +736,8 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // is the base rule's dependent, derived since G1141-in B1). The n-forms this theory held are V since O-639 (e) A4, read in
     // AnEvidenceReadingNoDependentPartHolds.
     [Theory]
-    [InlineData("cyc1", "contract M\ncontract C\n    associate Item is M\nstruct S\n    Self is C\n    associate C.Item is Option<S.(C).Item>\n", "")]
-    [InlineData("cyc2", "contract M\ncontract C\n    associate Item is M\ncontract D\n    associate Y\nstruct Pair<A, B>\n    Self is M\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Pair<S.(D).Y, i32>\n    associate D.Y is Pair<S.(C).Item, i32>\n", "")]
+    [InlineData("cyc1", "contract M\ncontract C\n    associate Item is M\nstruct S\n    Self is C\n    associate C.Item is Option<S.(C).Item>\n", "InvalidAssociatedType_Kd@5:5")] // The cycle's first record (23.1.2), as below.
+    [InlineData("cyc2", "contract M\ncontract C\n    associate Item is M\ncontract D\n    associate Y\nstruct Pair<A, B>\n    Self is M\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Pair<S.(D).Y, i32>\n    associate D.Y is Pair<S.(C).Item, i32>\n", "InvalidAssociatedType_Kd@9:5")]
     // R7-C2e2 e2-5b (design-e25b-p0.md section 3 and its review's twins, F's CC-37 and CC-38; PLAN G629), labelled from SPEC before any
     // run. Active from commit 5: an inherited path's verification forms its heir's base clause while open (8.6.2, 8.1.3: ih-x0, ih-kc at the
     // heir's base clause, as t08's records, InlineLayoutTest's T08Records; the struct's InvalidTypeFormation_Kd is derived since G1141-in
@@ -758,8 +758,8 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // R7-C2e2 e2-5b 3a (design-e25b-p0.md R3.1.1; guards of the evidence memo and the batch, dev's records): c1-g, a read with a guard
     // hit, as cyc2 (8.2.3's unbounded Types are open), and its batch twin c1-gb, where dev's batch serves an entry cut under a push
     // outside it (Z a hole; no record moves).
-    [InlineData("c1-g", "contract M\ncontract C\n    associate Item is M\n    associate Y is M\n    func get(self: ref/Self) -> Pair<Self.Item, Self.Y>\nstruct Pair<A, B>\n    Self is M\nstruct S\n    Self is C\n    associate C.Item is Pair<S.(C).Y, i32>\n    associate C.Y is Pair<S.(C).Item, i32>\n    public func get(self: ref/Self) -> Pair<S.(C).Item, S.(C).Y> => $abort(\"x\")\n", "")]
-    [InlineData("c1-gb", "contract M\ncontract C\n    associate Item is M\n    associate Y is M\n    associate Z\n    func get(self: ref/Self) -> Pair<Self.Item, Self.Z>\nstruct Pair<A, B>\n    Self is M\nstruct S\n    Self is C\n    associate C.Item is Pair<S.(C).Y, i32>\n    associate C.Y is Pair<S.(C).Item, i32>\n    public func get(self: ref/Self) -> Pair<S.(C).Item, S.(C).Y> => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd@10:5")]
+    [InlineData("c1-g", "contract M\ncontract C\n    associate Item is M\n    associate Y is M\n    func get(self: ref/Self) -> Pair<Self.Item, Self.Y>\nstruct Pair<A, B>\n    Self is M\nstruct S\n    Self is C\n    associate C.Item is Pair<S.(C).Y, i32>\n    associate C.Y is Pair<S.(C).Item, i32>\n    public func get(self: ref/Self) -> Pair<S.(C).Item, S.(C).Y> => $abort(\"x\")\n", "InvalidAssociatedType_Kd@9:5")]
+    [InlineData("c1-gb", "contract M\ncontract C\n    associate Item is M\n    associate Y is M\n    associate Z\n    func get(self: ref/Self) -> Pair<Self.Item, Self.Z>\nstruct Pair<A, B>\n    Self is M\nstruct S\n    Self is C\n    associate C.Item is Pair<S.(C).Y, i32>\n    associate C.Y is Pair<S.(C).Item, i32>\n    public func get(self: ref/Self) -> Pair<S.(C).Item, S.(C).Y> => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd@10:5 InvalidAssociatedType_Kd@10:5")]
     // R7-C2e2 e2-5b 3a' (CC-53 B2; the 3a review's twins), labelled from SPEC before any run, 2b's records: a requirement's parameter
     // projected on a built-in receiver under an invalid premise (8.6.3: `i32 is K<T>`): with the qualifier abstract (g2, B2's
     // regression: the identification refutes, as with the concrete qualifier of g2b) and with the implementation writing the same
@@ -1126,20 +1126,19 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // goes without that judge, which leaves them clean or Resource records. A binding on the cycle names no Type after the failed Binding,
     // inferred as written (F's C2 ruling 261), so a published body using the cyclic Type by value adds no generation limit: an inferred
     // one's S.get (InlineCycleInferred, InlineCycleInferredWithAValue) gave GenerationResourceLimit_Kd once PLAN G1071's gate published it.
-    // PLAN G1278 (G1278-A, Q13; F's G1278-3): `S.get`'s Function node carries the `Box<S>` written in its result, whose own record stays, so
-    // the Function's restating InvalidConstraint_Kd goes (InlineCycleInferred, InlineCycleInferredWithAValue, InlineCycleWrittenWithAMethod).
+    // Every use of the binding rests on its record (SPEC 23.1.2; R7-E5 c2-rw).
     [Theory]
-    [InlineData(InlineCycleDirect, "Library", "1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleThroughOption, "Library", "2*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleWithAValue, "Application", "2*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleInferred, "Library", "1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleInferredForARequirement, "Library", "3*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleInTupleAndArray, "Library", "1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleThroughTwoTypes, "Library", "2*InvalidConstraint_Kd 2*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleThroughAnotherContract, "Library", "2*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleGrowing, "Library", "1*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleInferredWithAValue, "Library", "2*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
-    [InlineData(InlineCycleWrittenWithAMethod, "Library", "2*InvalidConstraint_Kd 1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleDirect, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleThroughOption, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleWithAValue, "Application", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleInferred, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleInferredForARequirement, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleInTupleAndArray, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleThroughTwoTypes, "Library", "2*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleThroughAnotherContract, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleGrowing, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleInferredWithAValue, "Library", "1*InvalidInlineLayout_Kd")]
+    [InlineData(InlineCycleWrittenWithAMethod, "Library", "1*InvalidInlineLayout_Kd")]
     public void ABindingOnlyInlineCycleIsItsBindingsError(string source, string outputKind, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source, outputKind));
 

@@ -15,7 +15,7 @@
 //   definition's (CallPlan.DeclaredSignature). A Closure's atoms reach a value call's result only through that Closure's own call, which
 //   images them, so a result naming an atom of a Closure that does not enclose the call is a broken contract, the located
 //   InternalInvariant_Kd (F1's former limit; C-488 C3, R7-M53).
-// - Inputs: the call, the callee's call signature (TryCallable; a Closure Type's definition, BoundClosure.Of) and its receiver mode.
+// - Inputs: the call, the callee's call signature (TryCallable; a Closure Type's definition, ClosureDef.Of) and its receiver mode.
 //   Outputs: the call's plan (CallPlan.SetValue, SetCaseReceiver) and its result Type, or a failure at the call.
 // - Invariants: a bound call's result names no input or reserved atom of its callee's binder (otherwise the call is Unsupported_Kd);
 //   the images are this call's alone. A value call selects no callee, so an argument's failed acquisition (a bare Place without its
@@ -27,6 +27,7 @@
 // - Prohibitions: no judgment of the callee's body; no second copy of the substitution (Binding.Storage's SubstituteStoredOrigins).
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -46,7 +47,7 @@ public sealed partial class Binding
 
     // What one formation of a value call's callee acquisition gives (FormValueCallee): formed; formed, lending the callee's or the handle's
     // Place, whose static root AcquireValueCallee judges in the call's mode (JudgeSelectedInput); or the failure whose record it makes at the
-    // call on its callee: a write, an object authority, a required transfer or a located limit. A BindingFailure cannot carry it:
+    // call on its callee: a write, an object authority, a required transfer or a located limit. A BindingRequirement cannot carry it:
     // AccessFailure's Unsupported is not RecordLocated's limit.
     private enum CalleeOutcome : byte
     {
@@ -249,7 +250,7 @@ public sealed partial class Binding
     private BoundType? CallableClosure(BoundType type, BindingScope scope)
     {
         var owner = CallableCore(type)!;
-        if (BoundClosure.Of(owner) is not null)
+        if (ClosureDef.Of(owner) is not null)
         {
             return owner;
         }
@@ -269,10 +270,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
-    // (`several`); with them there is no single signature S. A Closure Type's signature and receiver are its definition's
-    // (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63, R4-M152). `read` is the premise rows' reading
-    // (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses nothing (G1406-64). `instance`: a Function Item's
-    // signature under its binding before that view's class form, which its call's result premises read (WellFormedPremises' input contract).
+    // (`several`); with them there is no single signature S, nor with one found over a cut supply (LinkRowLimit). A Closure Type's
+    // signature and receiver are its definition's (ClosureDef.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
+    // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
+    // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
+    // call's result premises read (WellFormedPremises' input contract).
     private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read, out BoundType? instance)
     {
         several = false;
@@ -297,7 +299,7 @@ public sealed partial class Binding
         if (this.CallableClosure(owner, scope) is { } closureType)
         {
             signature = this.ClosureSignature(closureType)!;
-            receiver = BoundClosure.Of(closureType)!.Receiver;
+            receiver = ClosureDef.Of(closureType)!.Receiver;
             return true;
         }
 
@@ -311,7 +313,7 @@ public sealed partial class Binding
         // depth and whatever its spelling (ContractSolver's FirstRows).
         signature = null!;
         receiver = SemanticsKind.Owner;
-        var start = this.premiseRows.Count;
+        var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
         read = this.FirstRows(owner, scope, this.premiseRows);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
@@ -339,6 +341,7 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        several |= signature is not null && this.LinkCuts != cuts; // SPEC 8.3.3: that it is the only one rests on the rows past the cut
         return !several && signature is not null;
     }
 
@@ -367,7 +370,7 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingFailure.None);
+        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingRequirement.None);
         var adapted = (BoundType?)null;
         if (!unsupported && receiver == SemanticsKind.Ref)
         {
@@ -409,7 +412,7 @@ public sealed partial class Binding
             case CalleeOutcome.TransferRequired:
                 if (!this.ProofRestsOnLimit(call, copy))
                 {
-                    this.FailAcquisition(call, BindingFailure.TransferRequired, call.Method!);
+                    this.FailAcquisition(call, BindingRequirement.TransferRequired, call.Method!);
                 }
 
                 return false;
@@ -490,7 +493,6 @@ public sealed partial class Binding
         return receiverType.Semantics == SemanticsKind.Owner ? CalleeOutcome.LendsCallee : CalleeOutcome.Formed;
     }
 
-    [Transitional("R7", Reason = "A part's structural misfit fails the call with no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's NoApplicableCandidate from an earlier part of the same fit loop or from AcquireValueCallPart, so a Record per misfit may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected, BoundType? itemInstance)
     {
         var signature = row.Signature.FunctionType!;
@@ -498,17 +500,17 @@ public sealed partial class Binding
         // the receiver checks below read the bound callee, which a generic application never is.
         if (call.Method is GenericsKoto)
         {
-            return this.Record(call, BindingFailure.NoApplicableCandidate, []);
+            return this.Record(call, BindingRequirement.NoApplicableCandidate, []);
         }
 
         // SPEC 7.7.3, 10.1.1, 23.1.2: the callee's acquisition and the argument match (MapValueCallArguments) are independent requirements
         // of the call, neither reading an argument part, so the match is judged whatever the acquisition gave, its record beside the
-        // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's consultation (CompleteUnselected),
+        // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's site (CompleteUnselected),
         // none a prerequisite of either record.
         var acquired = this.AcquireValueCallee(call, scope, receiver, out var receiverOperation);
         if (!row.ArgumentMap.Valid)
         {
-            return this.Record(call, BindingFailure.NoApplicableCandidate, []);
+            return this.Record(call, BindingRequirement.NoApplicableCandidate, []);
         }
 
         if (!acquired)
@@ -538,7 +540,7 @@ public sealed partial class Binding
         // holds wherever an exclusive one does, SPEC 15.6.2; its static root is judged once, above), so its failure is a broken contract
         // (DECISIONS BU-102).
         var closureType = this.CallableClosure(this.CalledThrough(HirTables.TypeOf(call.Method!)!, scope), scope);
-        var decider = receiver == SemanticsKind.Uniq && closureType is not null && BoundClosure.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
+        var decider = receiver == SemanticsKind.Uniq && closureType is not null && ClosureDef.Of(closureType)!.CaseFreeReceiver == SemanticsKind.Ref ? closureType : null;
         var sharedReceiver = default(BoundArgumentOperation);
         if (decider is not null && this.FormValueCallee(call, scope, SemanticsKind.Ref, out sharedReceiver, out _) is not (CalleeOutcome.Formed or CalleeOutcome.LendsCallee or CalleeOutcome.LendsHandle))
         {
@@ -632,7 +634,7 @@ public sealed partial class Binding
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
                     if (failure.Kind == ComparisonFailureKind.Shape && !erasure && this.RestedFit(at, parameter, failure) is null)
                     {
-                        this.Fail(call, BindingFailure.NoApplicableCandidate); // Fail, not Record: the method's Transitional (R7-E5).
+                        this.Record(call, BindingRequirement.NoApplicableCandidate, []); // One record, however many parts misfit.
                     }
                     else
                     {
@@ -680,7 +682,7 @@ public sealed partial class Binding
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.
             if (!formed)
             {
-                return failedFit is null ? this.CompleteUntyped(call, this.FirstFailedPart(call)) : this.CompleteDependent(call, failedFit);
+                return failedFit is null ? this.CompleteUntyped(call) : this.CompleteDependent(call, failedFit);
             }
 
             var result = this.ValueCallResult(
@@ -782,7 +784,6 @@ public sealed partial class Binding
     // argument fits structurally, a bare Place without its spelling is recorded at the call (the first, SPEC 15.1.5). A part that fails,
     // or misfits (the call's record), takes no operation (rule W), and so does a refused one, whose lent Type is read for structure only
     // (R7-M95 E4a-4, superseding BU-96 for its own relation). `formed` turns false unless the part is taken and acquired.
-    [Transitional("R7", Reason = "A part's misfit fails the call with no problem (R7-E3 E3b-1, ruling 8 (2)): it runs once per argument, so its input is the call's NoApplicableCandidate from an earlier argument, and a Record per misfit may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private void AcquireValueCallPart(
         InvocationKoto call,
         int i,
@@ -807,7 +808,7 @@ public sealed partial class Binding
         if (!this.AdaptInput(source, FixedPattern.Open(parameter), actual, scope, null, null, out var adapted, out var quality, out var kind, deferAcquisition: true) ||
             (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source)))
         {
-            this.Fail(call, BindingFailure.NoApplicableCandidate); // Fail, not Record: the method's Transitional (R7-E5).
+            this.Record(call, BindingRequirement.NoApplicableCandidate, []); // One record, however many parts misfit.
             formed = false;
             return;
         }
@@ -845,11 +846,11 @@ public sealed partial class Binding
         OriginInference? solved)
     {
         var result = signature.Components[1];
-        var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && BoundClosure.Of(binder) is not null ? binder : null;
+        var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && ClosureDef.Of(binder) is not null ? binder : null;
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {
-            return this.Record(call, BindingFailure.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
+            return this.Record(call, BindingRequirement.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
         }
 
         if (ownBinder is null)
@@ -861,7 +862,7 @@ public sealed partial class Binding
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
-            ? this.Record(call, BindingFailure.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
+            ? this.Record(call, BindingRequirement.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, call, default);

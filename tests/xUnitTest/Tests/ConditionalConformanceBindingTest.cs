@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Reflection;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
@@ -166,11 +167,64 @@ public class ConditionalConformanceBindingTest
         Assert.Equal((records, records), (DiagnosticCorpus.RecordProfile(Head + a + b), DiagnosticCorpus.RecordProfile(Head + b + a)));
     }
 
+    // SPEC 8.9.2: two pairs of one Type ask one question, each in its own view: `T is Copy` where T is V and V is Option<W>, W string or i32; `T.E is
+    // i32` where T is V and V is Es or Ei. A pair's scopes are lent (Binding.LendScope), and two stores answer by the scope alone: a capability
+    // work (`Option<W> is Copy`) and a closed root (T's identities). So a pair that asked one keeps its scopes for the pass: lent again, they gave
+    // the second pair the first one's answer, a false record after `meets` and a lost one after `apart`.
+    [Theory]
+    [InlineData("T is Copy", "V is Option<W>, W is string", "V is Option<W>, W is i32")]
+    [InlineData("T is K, T.(K).E is i32", "V is Es", "V is Ei")]
+    public void APairOfPathsAnswersInItsOwnView(string left, string apart, string meets)
+    {
+        CompilationTestHelper.AssertRecordsAtLines("apart first", TwoPairs(left, apart, meets), $"IncompatibleContractImplementation_Kd: Self is B2<V> when {meets}");
+        CompilationTestHelper.AssertRecordsAtLines("meets first", TwoPairs(left, meets, apart), $"IncompatibleContractImplementation_Kd: Self is B1<V> when {meets}");
+    }
+
+    // SPEC 8.9.1: the same of two premises of one function: `Option<X> is Copy` where U is Option<X> and the specifications of K2's E meet, X string or i32.
+    [Theory]
+    [InlineData("string", "i32")]
+    [InlineData("i32", "string")]
+    public void APairOfPremisesAnswersInItsOwnView(string first, string second)
+    {
+        var source = "contract K2<X, Y>\n    associate E\nfunc f<T, U, X>(t: T)\n    U is Copy\n    T is K2<U, X>\n" +
+            $"    T is K2<Option<X>, {first}>\n    T is K2<Option<X>, {second}>\n    T.(K2<U, X>).E is i32\n" +
+            $"    T.(K2<Option<X>, {first}>).E is string\n    T.(K2<Option<X>, {second}>).E is string\n    ()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(first, source, "InvalidAssociatedType_Kd: func f<T, U, X>(t: T)");
+    }
+
+    // A pass lends the same scopes in the same order, the kept ones included, so a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void KeptPairScopesRebindWithoutAllocation()
+    {
+        var c = MinimalEmissionTest.Analyze(TwoPairs("T is Copy", "V is Option<W>, W is string", "V is Option<W>, W is string"));
+        Assert.True(c.Binding.Result.IsComplete, Describe(c));
+        Assert.NotEqual(0, PairScopes(c, "lentScopes"));
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+    }
+
+    // SPEC 8.9.2 (Q-1562): no scope is kept per pair where no store took an answer under one: 64 pairs share the scopes that 8 lend.
+    [Fact]
+    public void PairsOfPathsShareTheirScopes()
+    {
+        Assert.Equal((0, Pool(8)), (PairScopes(Pairs(64), "lentScopes"), Pool(64)));
+
+        static int Pool(int pairs) => PairScopes(Pairs(pairs), "scopePool");
+
+        static Compilation Pairs(int pairs)
+        {
+            var c = MinimalEmissionTest.Analyze("contract A\n    associate E is i32\n    property item: E has get\ncontract B: A\n" +
+                string.Concat(Enumerable.Range(0, pairs).Select(static x => $"struct S{x}<T>\n    Self is A when T is Copy\n    Self is B when T is Owned\n    public var item: i32\n")) + "public func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, Describe(c));
+            return c;
+        }
+    }
+
     // SPEC 8.9.2, 23.1.2: `Bad`'s failed conformance decides whether two conditions can meet, so the pair's mappings rest on it; the associated
     // Types are compared where the heads meet, whatever the conditions, so their disagreement is recorded beside it at both clauses.
     [Theory]
     [InlineData("associate X", "", "        associate P.X is i32\n", "        associate P.X is string\n", "IncompatibleContractImplementation_Kd: Self is A when V is Show | IncompatibleContractImplementation_Kd: Self is B when V is Bad | MissingContractImplementation_Kd: Self is Show")]
-    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "InvalidConstraint_Kd: Self is A when V is Show | MissingContractImplementation_Kd: Self is Show")]
+    [InlineData("func f(self: ref/Self) -> i32", "    public func f(self: ref/Self) -> i32 => 1\n", "", "", "MissingContractImplementation_Kd: Self is Show")]
     public void AFailedConditionLeavesTheAssociatedTypesCompared(string requirement, string member, string left, string right, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             requirement,
@@ -1683,8 +1737,8 @@ public class ConditionalConformanceBindingTest
     }
 
     // R7-E2 E2-5a (probe c4, labelled from SPEC 8.7 and 23.1.2 first): each closed-Contract clause is its own failed requirement, and the
-    // clause's unsatisfied use rests on its own rejected registration, which it reads: no UnsatisfiedConstraint_Kd beside them (the slot's
-    // first failure until R7-E5, D-924). A regression row for the records E2-5's first prototype published at each clause.
+    // clause's unsatisfied use rests on its own rejected registration, which it reads: no UnsatisfiedConstraint_Kd beside them. A regression
+    // row for the records E2-5's first prototype published at each clause.
     [Theory]
     [InlineData("c4", "struct S\n    Self is PrimitiveInteger\n    Self is PrimitiveInteger", "ClosedContractConformance_Kd: Self is PrimitiveInteger")]
     public void ARepeatedClosedClauseAddsNoUnsatisfiedRecord(string form, string program, string records)
@@ -1740,6 +1794,18 @@ public class ConditionalConformanceBindingTest
             .Replace("struct H\n    Self is M\n", $"struct H{binders}\n{clauses}    Self is M{binders}\n", StringComparison.Ordinal)));
         return profile;
     }
+
+    // Two Contracts, each with two paths of S whose references meet where T is V: one under `left`, one under `first`, then under `second`.
+    private static string TwoPairs(string left, string first, string second)
+        => "contract K\n    associate E\ncontract Ei: K\n    Self.(K).E is i32\ncontract Es: K\n    Self.(K).E is string\n" +
+            string.Concat(Enumerable.Range(1, 2).Select(static x => $"contract P{x}<U>\n    func f{x}(self: ref/Self, u: ref/U) -> i32\ncontract A{x}<U>: P{x}<U>\ncontract B{x}<U>: P{x}<U>\n")) +
+            "struct S<T, V, W>\n    var value: i32\n" +
+            string.Concat(new[] { first, second }.Select((right, x) => $"    Self is A{x + 1}<T> when {left}\n        public func f{x + 1}(self: ref/Self, u: ref/T) -> i32 => 1\n" +
+                $"    Self is B{x + 1}<V> when {right}\n        public func f{x + 1}(self: ref/Self, u: ref/V) -> i32 => 2\n")) + "public func main() => ()\n";
+
+    // The scopes that ContractAgreement's pool holds (scopePool), or lends still (lentScopes).
+    private static int PairScopes(Compilation c, string field)
+        => typeof(Binding).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding) switch { System.Collections.ICollection pool => pool.Count, int lent => lent, _ => -1 };
 
     private static DeclarationContainerKoto Container(Compilation c, string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<DeclarationContainerKoto>().Single(x => x.Name == name);
 

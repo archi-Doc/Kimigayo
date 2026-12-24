@@ -19,7 +19,7 @@ public sealed partial class Binding
     /// <summary>Gets the containment work of the current pass: the Pattern positions keyed and the pairwise checks.</summary>
     internal long PatternContainmentWork { get; private set; }
 
-    private static bool ContainsPattern(BoundMatch plan, int earlier, int later)
+    private static bool ContainsPattern(PatternPlan plan, int earlier, int later)
     {
         var a = plan.PositionStorage[earlier];
         var b = plan.PositionStorage[later];
@@ -55,7 +55,7 @@ public sealed partial class Binding
     }
 
     // Whether a Pattern has no Wildcard and no Binding: it contains a Pattern only of its own structure.
-    private static bool IsStructure(BoundMatch plan, int pattern)
+    private static bool IsStructure(PatternPlan plan, int pattern)
     {
         for (var i = pattern; i < plan.PositionStorage[pattern].End; i++)
         {
@@ -68,7 +68,7 @@ public sealed partial class Binding
         return true;
     }
 
-    private void WarnContainedPatterns(BoundMatch plan)
+    private void WarnContainedPatterns(PatternPlan plan)
     {
         var structures = this.structureArms ??= new(this.patternStructures);
         var general = this.generalArms;
@@ -119,7 +119,7 @@ public sealed partial class Binding
     // what ContainsPattern compares when the earlier Pattern has no Wildcard and no Binding.
     private sealed class StructureComparer : IEqualityComparer<int>
     {
-        public BoundMatch Plan { get; set; } = null!;
+        public PatternPlan Plan { get; set; } = null!;
 
         public bool Equals(int x, int y)
         {

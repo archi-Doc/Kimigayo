@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -13,7 +14,7 @@ public sealed partial class Binding
     // so its work is forgotten after its outermost request (ForgetDependentCapabilities) and its asker judges it once the body is bound
     // (JudgeErasedOwned). Its second source (SPEC 8.3.3 "held pending"; R7-E3 E3e ruling 20): a program path's Unknown read before the
     // pass's final conformance decision (ResolveConformance; conformancesDecided), a verdict that waits on the bound bodies' validations
-    // (ValidateConformances' final reset), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
+    // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
     private const int BodyBinding = -1;
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
@@ -52,6 +53,21 @@ public sealed partial class Binding
     private static SyntaxFormKoto? ConditionalPremises(Koto node)
         => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
             syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
+
+    // SPEC 23.1.2: an Error over an Invalid conformance (a duplicate or colliding clause, a disagreement) rests on the record that made it
+    // so, at its first failed path's use, or at that path's clause where the use inherits it.
+    private ConstraintProof ErrorFrom(BoundConformance conformance)
+    {
+        foreach (var path in this.impls.PathsOf(conformance))
+        {
+            if ((this.HasFailureCauses(path.Use) ? path.Use : this.HasFailureCauses(path.Declaration) ? path.Declaration : null) is { } failed)
+            {
+                return this.ErrorFrom(failed);
+            }
+        }
+
+        return ConstraintProof.Error;
+    }
 
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
@@ -112,8 +128,14 @@ public sealed partial class Binding
                     }
 
                     // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
-                    valid &= HirTables.Constraint(condition) is { } requirement && PositiveRequirement(requirement) &&
-                        (subject?.Symbol ?? HirTables.Symbol(SubjectBase(condition.Left))) is { } parameter && ContainerSlot(container, parameter) >= 0;
+                    if (HirTables.Constraint(condition) is not { } requirement || !PositiveRequirement(requirement) ||
+                        (subject?.Symbol ?? HirTables.Symbol(SubjectBase(condition.Left))) is not { } parameter || ContainerSlot(container, parameter) < 0)
+                    {
+                        // SPEC 23.1.2: a condition that failed by its own check, or the name it could not resolve, is an input; one that
+                        // formed and is no condition of the container's Parameters (SPEC 8.8.1) is the conformance's own failure.
+                        this.Record(syntax, BindingRequirement.InvalidConstraint, (this.FailedInput(condition) ?? this.FailedInput(this.MissingRequirementName(condition))) is { } input ? [input] : []);
+                        valid = false;
+                    }
                 }
 
                 this.ExpandScopeContractPremises(scope);
@@ -126,7 +148,6 @@ public sealed partial class Binding
             }
             else
             {
-                this.Record(syntax, BindingFailure.InvalidConstraint, []);
                 this.FailFacts(scope, syntax); // R7-C3: an invalid condition's premises fail with its judgment, never the environment
             }
         }
@@ -146,7 +167,7 @@ public sealed partial class Binding
 
         if (this.OperandContexts(type).Invalid || this.DeclarationFailed(contract.Declaration))
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(this.InvalidOperandContext(type) ?? contract.Declaration);
         }
 
         // SPEC 8.6.1, 8.9, 9.7.1: the one conformance the Contract's reference selects, the own reference of the Contract that a member of its
@@ -159,7 +180,7 @@ public sealed partial class Binding
 
         if (identity.Invalid)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(identity);
         }
 
         var key = new Obligation(type, contract, null);
@@ -371,9 +392,9 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        if (this.InvalidDeclarationContext(declaration))
+        if (this.InvalidDeclarationContextCause(declaration) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         this.BeginProof(site);
@@ -455,37 +476,30 @@ public sealed partial class Binding
 
         // The conditional conformance's own failure, as its owner decides it: a premise error keeps the context (SPEC 8.2.3), so the
         // conditions are judged and the error is the scope's one record, not the target's again: the reading check rests on it.
-        if (premises.Parent is { } conditional && this.ReadFailedDeclaration(conditional) is not null)
+        if (premises.Parent is { } conditional && this.ReadFailedDeclaration(conditional) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
-        this.BeginProof(site);
+        this.BeginProof(site); // The conditions are a clause list, judged clause by clause as any other (JudgeClause; G351a).
         var result = ConstraintProof.Proven;
         ClauseFact? conditions = null;
         for (var i = 0; i < premises.Operands.Length; i++)
         {
             var condition = (IsKoto)premises.Operands[i];
-            var bound = this.SubstitutedPremise(condition, type, scope);
-            var limit = this.ScopeReads.Limit;
-            var proof = bound is null ? ConstraintProof.Unknown : this.ProveConstraint(bound, scope, QuerySite.Nested);
-            if (proof != ConstraintProof.Proven)
-            {
-                var onLimit = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                conditions = FirstAtVerdict(conditions, new(condition, bound, proof, onLimit));
-            }
-
-            result = CombineProof(result, proof, true);
+            var judged = this.JudgeClause(condition, HirTables.Constraint(condition), this.SubstitutedPremise(condition, type, scope), scope);
+            conditions = FirstAtVerdict(conditions, judged with { Order = i });
+            result = CombineProof(result, judged.Outcome, true);
         }
 
         var verdict = this.EndProof(result);
-        this.LeaveClause(conditions, result); // The conditions are a clause list (G351a).
+        this.LeaveClause(conditions, result);
         return verdict;
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
-    // proves it and an inferred header's walk follows it (DemandPremiseHeaders). A Type's clause writes no Contract's Self, so one in it here
-    // is of `type`'s arguments, the Self of the Contract around `scope`, never `type` (PLAN G2956).
+    // proves it. A Type's clause writes no Contract's Self, so one in it here is of `type`'s arguments, the Self of the Contract around `scope`,
+    // never `type` (PLAN G2956).
     private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
         => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, null) : null;
 }

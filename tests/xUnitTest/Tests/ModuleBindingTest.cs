@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -106,6 +107,14 @@ public partial class ModuleBindingTest
         Assert.True(compilation.Analyze().IsVerified);
         compilation.Kotonoha.AddSource(new SourceDocument("bad.kimi", "func bad() => Child.Api.value()"));
         Assert.False(compilation.Bind().IsComplete);
+    }
+
+    // SPEC 4.2, 8.3.3 (PLAN G2975 (b2)): a length's constant may read another module's static through its groups.
+    [Fact]
+    public void ALengthReadsAnotherModulesConstant()
+    {
+        var c = Create("group G\n    public let n: i32 = Lib.Outer.Inner.m + 1\n    public let a: [G.n of i32] = [1, 2, 3]\npublic func main() => ()", "public group Outer\n    public group Inner\n        public let m: i32 = 2");
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Fact]
@@ -462,7 +471,7 @@ public partial class ModuleBindingTest
         Assert.Empty(TestDiagnostics.Of(c, "library.kimi"));
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.CodeContext.Kotonoha == c.SourceModules[1] && x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.CodeContext.Kotonoha == c.SourceModules[1] && x.Node.FailureOf() == BindingRequirement.Access);
         }
 
         foreach (var module in c.SourceModules)
@@ -492,7 +501,7 @@ public partial class ModuleBindingTest
     {
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "public func main() => ()", "public group Api\n    contract C\n        associate Element\n    public struct Source\n        Self is C\n        associate C.Element is i32\n    public enum Result\n        Item(Source.(C).Element)", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.CodeContext.Kotonoha == c.SourceModules[1] && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.CodeContext.Kotonoha == c.SourceModules[1] && x.Node.FailureOf() == BindingRequirement.Access);
     }
 
     [Theory]
@@ -544,7 +553,7 @@ public partial class ModuleBindingTest
             Assert.Equal(valid, Assert.IsType<InvocationKoto>(function.ExpressionBody).CallOf() is not null);
             if (!valid)
             {
-                Assert.Contains(c.Binding.Issues, x => x.Node.CodeContext.Kotonoha == c.SourceModules[1] && x.Node.FailureOf() == BindingFailure.Access);
+                Assert.Contains(c.Binding.Issues, x => x.Node.CodeContext.Kotonoha == c.SourceModules[1] && x.Node.FailureOf() == BindingRequirement.Access);
             }
         }
     }
@@ -591,7 +600,8 @@ public partial class ModuleBindingTest
     [InlineData(true, "private", true)]
     public void ImportedInheritedNamesUseTheDerivedModulesAccess(bool defaults, string access, bool valid)
     {
-        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct S: Base\n    public func f() => ()", "public group Api\n    public open struct Base\n        " + access + " func f(self: ref/Self) => ()", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
+        var library = "public group Api\n    public open struct Base\n        " + access + " func f(self: ref/Self) => ()";
+        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct S: Base\n    public func f() => ()", library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
         {
@@ -599,6 +609,10 @@ public partial class ModuleBindingTest
         }
 
         Verify();
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(
+            valid ? [] : [("DuplicateBinding_Kd", "root.kimi", "f()", "declaration", library.IndexOf("f(self", StringComparison.Ordinal))],
+            TestDiagnostics.Of(c).Select(static x => (x.Code, x.Path!, x.Text!, Assert.Single(x.Related!).Role, x.Related![0].Span!.Value.Start)));
         void Verify()
         {
             Assert.Equal(valid, c.Bind().IsComplete);
@@ -606,7 +620,7 @@ public partial class ModuleBindingTest
             Assert.Equal(valid ? BindingState.Resolved : BindingState.Invalid, structure.StateOf());
             if (!valid)
             {
-                Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, structure) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+                BindingReportTest.AssertAnInheritedNameIsRepeated(c, structure);
             }
         }
     }

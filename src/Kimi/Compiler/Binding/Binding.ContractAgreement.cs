@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 //   conditions (a refutation in an independently valid view, RefutedOverlapInputs over CollisionScope, or a concrete mismatch,
 //   DisjointConformanceFacts); 8.9.2's agreement of a scope's premise specifications of one projection through two references that may
 //   coincide (ValidateAssociatedOverlapAgreement).
-// - Entries: VerifyAgreements, once per final run of ValidateConformances (Binding.Contracts), after every path's verdict
+// - Entries: VerifyAgreements, once per run of ValidateConformances (Binding.Contracts), after every path's verdict
 //   (JudgeConformancePath) and InvalidateAssociatedEvidence; ValidateAssociatedOverlapAgreement, per scope, from
 //   ValidateContractDeclarations in its owner's site frame; VerifyCollisions, once per pass at completion's end (Binding.Bind after
 //   PrepareAssociatedInference, O-639 (e) A1b): 8.6.1's duplicates and 8.9.1's collisions of a Type's direct conformances on completed
@@ -41,20 +41,18 @@ namespace Kimi.Compiler;
 //   refusal (ReadIdentityLimit), the earlier identity's Invalid and the verdicts dropped on the groups' later members (DropRefusedVerdicts);
 //   an associated Type's limit refusal as its own record at the declaration (KeyRefused, a requirement's own judge outside a proof), on
 //   which a pair's use rests where no requirement of the pair differs (O-639 (e) OE-189).
-//   The overlap scopes (OverlapScopes on the left path, contractOverlapScopes, collisionScopes, and the agreement's overlaps of two
-//   identities, discoveredOverlaps and writtenOverlaps, O-639 (e) A3) are its own; ContractSolver reads OverlapScopes' views' serials at
-//   each publication.
+//   The scopes of its questions (scopePool: LendScope, ReturnScopes) are its own: two identities' overlap for the pass (WrittenOverlap,
+//   O-639 (e) A3), an overlap of two paths or premises and its collision view for the pair's questions alone.
 // - Invariants: the order is every identity's agreement within its reference, in InPass registration order, then each Type's pairs of
 //   identities to one Contract declaration, in ByType order (a check's proofs read an earlier check's Invalid through ResolveConformance);
 //   a residual term never excludes; a path's specifications are compared, never an excuse for the overlap; every reference the relation
 //   reads is ReferenceOf's (DECISIONS R4-M253).
-// - Prohibitions: no path agreement before every path's verdict in the final run (ValidateAssociatedOverlapAgreement, a scope's
+// - Prohibitions: no path agreement before every path's verdict in ValidateConformances' run (ValidateAssociatedOverlapAgreement, a scope's
 //   premises, runs earlier, from ValidateContractDeclarations); no record of its own outside the sites above; no second entry for paths.
-// - Staged (R11): A1c makes the agreement per (pair, associated Type) a held state, after which the order above decides nothing.
+// - Temporary (PLAN G3325 (b)): whether the order above still decides anything, now that a pair's agreement on an associated Type is held.
 public sealed partial class Binding
 {
-    private readonly Dictionary<(BindingScope Parent, BindingSymbol Left, BindingSymbol Right), BindingScope> contractOverlapScopes = new();
-    private readonly Dictionary<BindingScope, BindingScope> collisionScopes = new(ReferenceEqualityComparer.Instance); // CollisionScope's, per overlap scope
+    private readonly List<BindingScope> scopePool = new(); // LendScope's, the first lentScopes in use: none at each pass's start (ResetPass)
     private readonly List<(BoundConstraint A, BoundConstraint B)> associatedOverlapPairs = new();
 
     // ValidateBoundConformanceAgreement's copy of an identity pair's collision substitution (ReferencesRelate's), read by the pair's overlap
@@ -62,14 +60,17 @@ public sealed partial class Binding
     private readonly Dictionary<CollisionTerm, CollisionTerm> relationSubstitution = new();
 
     // The pass's overlaps (O-639 (e) A3): one parentless scope per pair of identities whose references may meet as written (WrittenOverlap,
-    // its memo by pair, null for a pair that never meets), reused in place (overlapCount in use); read by the pair's agreement entries
-    // (HeldEntry.Overlap) and its verdict (ValidateBoundConformanceAgreement). Reset by Discovery's DiscoverAgreements each pass,
-    // capacities kept.
-    private readonly List<BindingScope> discoveredOverlaps = new();
-
+    // its memo by pair, null for a pair that never meets), lent for the pass; read by the pair's agreement entries (HeldEntry.Overlap) and
+    // its verdict (ValidateBoundConformanceAgreement). Emptied by Discovery's DiscoverAgreements each pass, capacity kept.
     private readonly Dictionary<(BoundConformance, BoundConformance), BindingScope?> writtenOverlaps = new();
 
-    private int overlapCount;
+    private int lentScopes;
+
+    // The answers that a store took under a scope that its readers then trust with no view serial: RequestCapability's works (to the next
+    // publication), FileClosure's filings and ContractTypes' contractRests (to the next pass). A scope one of them names keeps its view so
+    // long (ReturnScopes). Every other store keyed by a scope checks its view's serial, which a changed view moves, but enumerateSupplies: it
+    // reads of the scope only the Self of the Contract around it, which its key's Type and shape name.
+    private int scopeAnswers;
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a's screen, A1c; DECISIONS R7-M271): whether `a` and `b` store one object for `key` (equal stored
     // Types are interned, so one object agrees and reads nothing). Readers: discovery's agreement entries (none for such a pair) and
@@ -90,25 +91,29 @@ public sealed partial class Binding
         => relation switch { ReferenceRelation.One => ConstraintProof.Proven, ReferenceRelation.Apart => ConstraintProof.Refuted, _ => ConstraintProof.Unknown };
 
     // SPEC 8.9.2: the overlap of two paths of one Type over `a`'s conformance scope: `a`'s whole conditions and what holds where the pair's
-    // references are one (FillOverlap over the relation's substitution; nothing within one reference). Kept with `a`
-    // (BoundConformancePath.OverlapScopes; both paths share their Type, so their store) and refilled in place at each call.
+    // references are one (FillOverlap over the relation's substitution; nothing within one reference). The pair's agreement is the Type's,
+    // so a limit reached in it is the Type's one refusal, never the block's of `a`'s conditions.
     private BindingScope OverlapScope(BoundConformancePath a, BoundConformancePath b)
+        => this.FillOverlap(this.LendScope(a.Declaration, a.Type.Declaration), a.Scope, a.Contract, b.Contract, this.relationSubstitution);
+
+    // A scope of this component's questions, lent from one pool with an empty view of its own (BindingScope.Lend), so that no view is kept
+    // per pair: to its pair's end (ReturnScopes), or for the pass (WrittenOverlap's, outside every pair).
+    private BindingScope LendScope(Koto owner, Koto declaration)
     {
-        var scopes = a.OverlapScopes ??= new();
-        BindingScope? scope = null;
-        for (var i = 0; i < scopes.Count && scope is null; i++)
+        if (this.lentScopes == this.scopePool.Count)
         {
-            scope = ReferenceEquals(scopes[i].Right, b) ? scopes[i].Scope : null;
+            this.scopePool.Add(new(owner, declaration));
         }
 
-        if (scope is null)
-        {
-            scopes.Add((b, scope = new BindingScope(a.Declaration, a.Type.Declaration))); // SPEC 8.9.2: the pair's agreement is the Type's.
-        }
-
-        this.FillOverlap(scope, a.Scope, a.Contract, b.Contract, this.relationSubstitution);
+        var scope = this.scopePool[this.lentScopes++];
+        scope.Lend(owner, declaration);
         return scope;
     }
+
+    // The end of the questions begun at (`lent`, `answers`), lentScopes and scopeAnswers then: the scopes lent since are free, unless a
+    // store took an answer since that names a scope with no serial (scopeAnswers): then they stay lent until the next pass's reset.
+    private void ReturnScopes(int lent, int answers)
+        => this.lentScopes = answers == this.scopeAnswers ? lent : this.lentScopes;
 
     // SPEC 8.4.3, 8.6.1 (11) (O-639 (e) A1b; DECISIONS R4-M253, R7-M271): the reference a relation of `type`'s bound references reads for a
     // Contract symbol, the one form of every reference ReferencesRelate, TypeHeadScope and a held reference entry read: a bound reference at
@@ -128,7 +133,7 @@ public sealed partial class Binding
             {
                 this.failedCause = null;
                 this.conformanceChecks++;
-                var frame = this.BeginJudgment(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
+                var frame = this.BeginSite(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
                 var agreement = this.VerifyConformanceAgreement(identity);
                 this.conformanceChecks--;
                 var explicitPath = false;
@@ -140,14 +145,14 @@ public sealed partial class Binding
                 if (explicitPath || agreement == ConstraintProof.Error)
                 {
                     // SPEC 8.9.2 (G1141-B2 W2): the agreement's failure is its first path's use's record, so that clause's own verdict.
-                    if (this.RequireConstraintInFrame(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
+                    if (this.RequireConformance(this.impls.PathsOf(identity)[0].Use, agreement, mode, frame) && this.impls.PathsOf(identity)[0] is { InheritedFrom: null } first)
                     {
                         HirTables.WriteClauseFailed(first.Declaration, true);
                     }
                 }
                 else
                 {
-                    this.DropConsultation(frame);
+                    this.EndSite(frame);
                 }
             }
         }
@@ -352,7 +357,7 @@ public sealed partial class Binding
         if (identity.Invalid)
         {
             this.RecordAgreementLimit(identity);
-            return ConstraintProof.Error;
+            return this.ErrorFrom(identity);
         }
 
         var proof = ConstraintProof.Proven;
@@ -394,8 +399,8 @@ public sealed partial class Binding
                     identity.Invalid = true;
                     a.Overridden();
                     b.Overridden();
-                    this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
-                    this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
+                    this.Record(a.Declaration, BindingRequirement.IncompatibleImplementation, []);
+                    this.Record(b.Declaration, BindingRequirement.IncompatibleImplementation, []);
 
                     // SPEC 8.9.2 (G1141-B2 W2): the disagreement's records are each direct path's clause's own verdict; an inherited path's
                     // clause is its base's, which has no failure of its own (8.6.2).
@@ -409,18 +414,14 @@ public sealed partial class Binding
                         HirTables.WriteClauseFailed(b.Declaration, true);
                     }
 
-                    proof = CombineProof(proof, ConstraintProof.Error, true);
+                    proof = CombineProof(proof, this.ErrorFrom(identity), true);
                 }
                 else if (agree != ConstraintProof.Proven)
                 {
                     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): no requirement of the pair differs, so its answer rests on a condition's
                     // failed input (Error) or on a key's refusal (or a held key), never a disagreement: its use rests on the refusal in the
-                    // agreement's frame (ReadIdentityLimit, the record writer's form).
-                    proof = CombineProof(proof, ConstraintProof.Error, true);
-                    if (limit is { } at)
-                    {
-                        this.ReadIdentityLimit(a.Use, at.Joint, at.Read);
-                    }
+                    // agreement's frame (ReadIdentityLimit, the record writer's form), and the answer on that use.
+                    proof = CombineProof(proof, limit is { } at && this.ReadIdentityLimit(a.Use, at.Joint, at.Read) ? this.ErrorFrom(a.Use) : ConstraintProof.Error, true);
                 }
             }
         }
@@ -451,7 +452,7 @@ public sealed partial class Binding
         {
             if (this.heldEntries[e] is { Fact.Kind: HeldKind.Agreement, LimitUse: { } use } limited && ReferenceEquals(use, limited.Use) && paths.Contains(limited.Fact.Path!))
             {
-                this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                this.RecordNumbered(use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                 return true;
             }
         }
@@ -463,29 +464,19 @@ public sealed partial class Binding
     // premises. The ordinary bounded prover must establish consistency there; a residual term is never disjointness. The substitution is that
     // of ValidateAssociatedOverlapAgreement's own MayUnify, read at once; two paths' overlap is OverlapScope's.
     private BindingScope ContractOverlapScope(BindingScope parent, BindingSymbol left, BindingSymbol right)
-    {
-        var key = (parent, left, right);
-        if (!this.contractOverlapScopes.TryGetValue(key, out var scope))
-        {
-            this.contractOverlapScopes.Add(key, scope = new(parent.Owner));
-        }
-
-        this.FillOverlap(scope, parent, left, right, this.collisionSubstitutions);
-        return scope;
-    }
+        => this.FillOverlap(this.LendScope(parent.Owner, parent.Declaration), parent, left, right, this.collisionSubstitutions);
 
     // SPEC 8.9.1 steps 2-4, 8.9.2: an overlap's facts, where two bound references coincide: the collision substitution of the test that found
     // that they may meet, as its caller holds it (never the member another unification left), and the two references, made one; none where
-    // they are one reference; refilled in place under `parent`. Writers: ContractOverlapScope (a scope's premises), OverlapScope (two paths;
-    // the relation's substitution) and WrittenOverlap (no parent, the references as written, its own MayUnify's; O-639 (e) A3).
-    private void FillOverlap(BindingScope scope, BindingScope? parent, BindingSymbol left, BindingSymbol right, Dictionary<CollisionTerm, CollisionTerm> substitution)
+    // they are one reference; in `scope`, lent empty, under `parent`. Writers: ContractOverlapScope (a scope's premises), OverlapScope (two
+    // paths; the relation's substitution) and WrittenOverlap (no parent, the references as written, its own MayUnify's; O-639 (e) A3).
+    private BindingScope FillOverlap(BindingScope scope, BindingScope? parent, BindingSymbol left, BindingSymbol right, Dictionary<CollisionTerm, CollisionTerm> substitution)
     {
-        scope.Reset();
         scope.Parent = parent;
         var environment = scope.Constraints ??= new();
         if (ReferenceEquals(left, right))
         {
-            return;
+            return scope;
         }
 
         foreach (var (variable, target) in substitution)
@@ -494,6 +485,7 @@ public sealed partial class Binding
         }
 
         this.AddConstraintFact(environment, this.InternConstraint(new(ConstraintKind.TypeIdentity, left.Type, right.Type)));
+        return scope;
     }
 
     // SPEC 8.9.1 steps 2-4 on the references as written, 8.9.2 (14b) (O-639 (e) A3): two identities' overlap, one per identity pair and
@@ -511,13 +503,7 @@ public sealed partial class Binding
         if (ReferenceEquals(left.Contract.Declaration, right.Contract.Declaration) &&
             this.MayUnify(this.ReferenceOf(left.Contract, left.Type), this.ReferenceOf(right.Contract, left.Type)))
         {
-            if (this.overlapCount == this.discoveredOverlaps.Count)
-            {
-                this.discoveredOverlaps.Add(new(left.Type.Declaration));
-            }
-
-            overlap = this.discoveredOverlaps[this.overlapCount++];
-            this.FillOverlap(overlap, null, left.Contract, right.Contract, this.collisionSubstitutions);
+            overlap = this.FillOverlap(this.LendScope(left.Type.Declaration, left.Type.Declaration), null, left.Contract, right.Contract, this.collisionSubstitutions);
         }
 
         this.writtenOverlaps[(left, right)] = overlap;
@@ -563,13 +549,7 @@ public sealed partial class Binding
     // references made one) and the Type's inputs, the facts RefutedOverlapInputs reads (a generic input's, never a specification).
     private BindingScope CollisionScope(BindingScope original, BindingScope overlap)
     {
-        if (!this.collisionScopes.TryGetValue(overlap, out var scope))
-        {
-            this.collisionScopes.Add(overlap, scope = new(overlap.Owner));
-        }
-
-        scope.Reset();
-        scope.Parent = null;
+        var scope = this.LendScope(overlap.Owner, overlap.Owner);
         var environment = scope.Constraints ??= new();
         foreach (var fact in overlap.Constraints!.DirectFacts)
         {
@@ -670,20 +650,18 @@ public sealed partial class Binding
                 continue; // SPEC 8.9.1 step 1 in this scope (8.2.3 premise consistency): the premises' ContractType forms may meet
             }
 
+            var (lent, answers) = (this.lentScopes, this.scopeAnswers);
             var overlap = this.ContractOverlapScope(scope, left.Contract, right.Contract);
-            if (this.RefutedOverlapInputs(scope, overlap, scope.Owner))
-            {
-                continue;
-            }
-
-            if (!this.SameConformanceType(a.RequiredType, b.RequiredType, overlap, scope.Owner))
+            var agree = this.RefutedOverlapInputs(scope, overlap, scope.Owner) || this.SameConformanceType(a.RequiredType, b.RequiredType, overlap, scope.Owner);
+            this.ReturnScopes(lent, answers);
+            if (!agree)
             {
                 this.FailPremise(environment, a, scope.Owner); // R7-C3 gate 2: the disagreeing specifications fail (b where it is this one's)
                 this.FailPremise(environment, b, scope.Owner);
                 var (l, r, item) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration), this.FactSite(left.Symbol.Declaration));
                 this.RecordNumbered(
                     scope.Owner,
-                    BindingFailure.InvalidAssociatedType,
+                    BindingRequirement.InvalidAssociatedType,
                     [
                         new(ProblemFactKind.Related, l, 0),
                         new(ProblemFactKind.Instance, l, this.report.Keep(left.Contract.Type!)),
@@ -753,7 +731,7 @@ public sealed partial class Binding
                                     var (l, r) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration));
                                     this.RecordNumbered(
                                         a.Use,
-                                        BindingFailure.IncompatibleImplementation,
+                                        BindingRequirement.IncompatibleImplementation,
                                         [
                                             new(ProblemFactKind.Related, l, 0),
                                             new(ProblemFactKind.Instance, l, this.report.Keep(left.Contract.Type!)),
@@ -796,6 +774,16 @@ public sealed partial class Binding
             return agree;
         }
 
+        var (lent, answers) = (this.lentScopes, this.scopeAnswers);
+        var mapped = this.MappingsAgree(a, b);
+        this.ReturnScopes(lent, answers);
+        return mapped == ConstraintProof.Proven ? agree : mapped;
+    }
+
+    // PathsAgree's mappings, in the views of the pair alone (LendScope), which its caller returns: Proven where the pair is excluded or
+    // each mapping of either path is the other's, Refuted where one is not, Error where a condition rests on a failed input.
+    private ConstraintProof MappingsAgree(BoundConformancePath a, BoundConformancePath b)
+    {
         // Only a refutation in an independently valid view excludes. Each is asked over one path's scope before the other's facts join it.
         var (left, right) = (this.OverlapScope(a, b), this.OverlapScope(b, a));
         var self = this.SelfType(a.Type);
@@ -803,7 +791,7 @@ public sealed partial class Binding
         if (ab == ConstraintProof.Refuted || ba == ConstraintProof.Refuted || this.RefutedOverlapInputs(a.Scope, left, a.Use) ||
             this.RefutedOverlapInputs(b.Scope, right, a.Use) || this.DisjointConformanceFacts(a.Scope, b.Scope))
         {
-            return agree;
+            return ConstraintProof.Proven;
         }
 
         if (ab == ConstraintProof.Error || ba == ConstraintProof.Error)
@@ -814,7 +802,7 @@ public sealed partial class Binding
         // The intersection holds every premise of b's too, read along b's scope chain where b keeps them (a declared path's in its block,
         // an inherited path's in its own scope).
         this.AddOverlapFacts(left, b.Scope);
-        return this.SameNormalizedMappings(a, b, left, a.Use) && this.SameNormalizedMappings(b, a, left, a.Use) ? agree : ConstraintProof.Refuted;
+        return this.SameNormalizedMappings(a, b, left, a.Use) && this.SameNormalizedMappings(b, a, left, a.Use) ? ConstraintProof.Proven : ConstraintProof.Refuted;
     }
 
     // SPEC 8.9.2 as revised (O-639 (e) A1a; DECISIONS R7-M271): two paths of one Type to one Contract declaration agree on their associated
@@ -938,11 +926,11 @@ public sealed partial class Binding
     private HeldFactAnswer HeldAgreementAnswer(BoundConformancePath a, BoundConformancePath b, BoundRequirement key, BindingScope? overlap)
     {
         var proof = this.AssociatedTypeAgrees(a, b, key, overlap, out var limit);
-        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingFailure.AnalysisLimit) : null);
+        return new(proof, null, proof == ConstraintProof.Unknown && limit is { } at ? this.RecordedRefusal(at.Joint, BindingRequirement.AnalysisLimit) : null);
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) OE-189): a key's reading past the limit, refused as that key's own (ReadIdentityLimit's form
-    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendConsultation), so the refusal settles at once at
+    // for a requirement's own judge outside a proof: no node, and no frame open, SuspendSite), so the refusal settles at once at
     // the declaration, which keeps its context (RefusedAt), no record of the pair rests on it and the agreement's frame does not read it;
     // the pair's record writer rests its use on it where no requirement of the pair differs (VerifyConformanceAgreement,
     // ValidateBoundConformanceAgreement). Its callers are AssociatedTypeAgrees (the key match, the bindings, a missing counterpart), so a held
@@ -952,9 +940,9 @@ public sealed partial class Binding
     // counterpart and forms no Refuted (a missing counterpart does, and asks the heads). `limit`: the first such reading.
     private bool KeyRefused(BindingScope joint, IdentityClasses? read, ref (BindingScope Joint, IdentityClasses Read)? limit)
     {
-        var frame = this.SuspendConsultation();
+        var frame = this.SuspendSite();
         var refused = this.ReadIdentityLimit(null, joint, read);
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         if (refused)
         {
             limit ??= (joint, read!);
@@ -1009,7 +997,7 @@ public sealed partial class Binding
     private void ReportDisagreement(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
         var facts = this.report.Facts(index);
-        var associated = (BindingFailure)problem.Requirement.Kind == BindingFailure.InvalidAssociatedType;
+        var associated = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.InvalidAssociatedType;
         var right = associated ? 3 : 2;
         var first = DiagnosticTypeName(this.report.Value(facts[1]));
         var second = DiagnosticTypeName(this.report.Value(facts[right + 1]));

@@ -20,8 +20,8 @@ namespace Kimi.Compiler;
 // one's result rows are set aside only by its other rows (WellFormedPremises.DefinitionProves).
 // Must not: choose rows by syntax or by the caller; judge a fit (RelationWalk) or a region (RegionTable); record or explain a failure.
 // Temporary (removal condition): calls, constructions, written Types and associated applications still list their rows in their own
-// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result clauses are no premise
-// until RR-2 owes an instantiated result (G2234). A conformance's comparison rests, in every request and in its solve, on what each use of
+// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result gives its layers alone:
+// its Types' clauses are proven where that signature occurs, from the premises there and its inputs, and are no premise (15.3.4). A conformance's comparison rests, in every request and in its solve, on what each use of
 // the conformance owes and on nothing else (8.6.1, 8.6.3; CallableInstance.Requirement): what its requirement writes, which a call through
 // the Contract proves; the well-formedness of the bindings that the Contract declaring the requirement declares or inherits, never a
 // child's (O-820), and of its bound reference's arguments, with what these use as evidence, which each use of it as evidence proves
@@ -73,8 +73,8 @@ public sealed partial class Binding
     // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
     // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
     // through it proves a relation between fixed Origins). The rows are read at each request (the rows grow while the comparison runs),
-    // never in the base (a failed comparison drops its own), and from the environment's comparison: a request that sets the sink aside, so
-    // as to leave no row for one operand of a meet, reads them too. They add no column to the environment's key.
+    // never in the base (a failed comparison drops its own), and from the environment's comparison, whose sink each request of the comparison
+    // carries, that for one operand of a meet too (CallableInstance.MeetOperand). They add no column to the environment's key.
     private void AssumeOwed(OriginPremiseEnvironment environment)
     {
         if (environment.Shorter is null || environment.Comparison.Rows is not { } rows)
@@ -323,7 +323,7 @@ public sealed partial class Binding
     // Whether the comparison of `actual` with `required` whose row sink is `rows` publishes supplies to it (CallableInstance.Supplies): a value that is no Closure is called in
     // shared mode, as a nested Function Type is, and a call of a Closure needs its own mode.
     private bool Supplies(BoundType required, List<BindingObligation>? rows, BoundType? actual)
-        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref);
+        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref);
 
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a callable that a body converts or hands on relates by this comparison is a source in that body, also where
     // the comparison's premises prove it, so that no row asks it: each relation that holds is published to the comparison's row sink, marked (SupplyOnly), where the
@@ -437,8 +437,8 @@ public sealed partial class Binding
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
     // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
-    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone (the comparison without its row
-    //   sink): by one operand, as the fit reads it, or whole, by a premise that names the meet (ProvesOriginOutlives);
+    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone: by one operand, as the fit reads
+    //   it but with no row (CallableInstance.MeetOperand), or whole, by a premise that names the meet (ProvesOriginOutlives);
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
     //   BoundedInitializer).
@@ -482,10 +482,10 @@ public sealed partial class Binding
             return true;
         }
 
-        var premises = comparison with { Rows = null };
+        var operand = comparison with { MeetOperand = true };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.ComparedFit(longer, shorter.Operands[i], use, premises, condition, clause))
+            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition, clause))
             {
                 return true;
             }

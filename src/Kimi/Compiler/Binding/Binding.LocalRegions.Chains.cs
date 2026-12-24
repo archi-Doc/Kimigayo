@@ -21,8 +21,8 @@ namespace Kimi.Compiler;
 // One table says what a node met is to the walk (NodeOf).
 // Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region; a
 // request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a met node
-// is to CloseChains. A
-// `let` region's declaration keeps LowerEnds (15.3.6's exception).
+// is to CloseChains. What a
+// `let` region's declaration fixes from lower bounds is no end of this walk: CaseStrongest compares the bounds as recorded (15.3.6's exception).
 public sealed partial class Binding
 {
     // What a node of a body's recorded relations is to the walk for lower bounds (NodeOf): an end (End) and followed (Inner). None: it rests
@@ -266,9 +266,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.15.2: the ceiling of an exact request of `member` whose end is the meet `end`: `read`, its read at the least case (LongerRead), where
     // each operand that it reads there has one value in every case of the request, those that add borrows of `u` (RegionTable.Binders, which
-    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, but a nested
-    // body cannot read an open call's region that it names (cao-v), and a published position would read its operands in the weakest case alone.
-    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling once a published position reads its entries in turn from each case on (PLAN G2601) and a nested body's oracle reads an open call's region without a source (PLAN G2678).")]
+    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, and both
+    // readers that could not read it now do (a nested body, an open call's region that it names, R7-M501; a published position, its operands in
+    // every admitted case, R7-M527), so this member goes with PLAN G2705.
+    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling (PLAN G2705).")]
     private BoundOrigin? MeetCeiling(BoundOrigin end, BoundOrigin read, BoundOrigin member, BorrowPattern u)
     {
         for (var i = 0; !u.IsNone && i < end.Operands.Count; i++)
@@ -712,6 +713,11 @@ public sealed partial class Binding
     // gives a candidate that it bounds nothing (Meets), as an operand its own ends (OwnEnds), and a published position its sources (15.8.2).
     private bool Stands(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body, borrows);
 
+    // SPEC 15.6.5 ("a meet with an operand that has no choice gives none"): whether `operand`, of a meet, is a region without a candidate, which gives its own ends in
+    // its place: one that stands, or a call's that its call left so (Gives).
+    private bool HasNoChoice(BoundOrigin operand, ExecutableBody body, BorrowPattern borrows)
+        => this.Stands(operand, body, borrows) || (IsCallRegion(operand) && !this.Gives(operand, body, null));
+
     // SPEC 15.3.6: whether `end` stands, or each operand of it does: as a bound it gives a candidate nothing ("a meet of such regions alone"; EndsIn).
     private bool EachStands(BoundOrigin end, ExecutableBody body, BorrowPattern? borrows)
     {
@@ -875,7 +881,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.3.6: whether `operand`, of an end of `region`, gives its own ends in the case: one on `region`'s reading cycle
-    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate); they are then `own`: each end that its chains
+    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate, HasNoChoice); they are then `own`: each end that its chains
     // reach there, kept or not (GatheredEnds; that walk reads no candidate, so it cannot come back to `region`), but one that lies within it
     // (LeadsUp, as EndsIn leaves it out), so that every value read for them lies past the cycle in the partition, whose edges follow each operand
     // that this member reads on (ReadingCycle: the two change together; an end that the walk does not keep names no region of the body). With none
@@ -889,7 +895,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!this.OnRegionCycle(operand, region, body, borrows) && !this.Stands(operand, region.Body, borrows) &&
+        if (!this.OnRegionCycle(operand, region, body, borrows) && !this.HasNoChoice(operand, region.Body, borrows) &&
             !(FollowedIn(operand, region.Body) && this.ReadsVarPath(operand, this.Region(operand)) && !this.HasCandidate(operand, borrows)))
         {
             return false;
@@ -963,10 +969,6 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether `region` is on the `var` path and reads its lower bounds in the case whose borrows are `borrows` (CaseLowers).
     private bool ReadsLowers(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).Lowers;
-
-    // Whether `region` is on the `var` path and its variable covariant in the case whose borrows are `borrows`: no lower bound forms its candidate
-    // there, also where its upper ones reach nothing.
-    private bool CovariantIn(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).At == OriginVariance.Covariant;
 
     // The position of `region`'s variable in the case whose borrows are `borrows` (CasePosition) and its direction there (CaseLowers), over the
     // rows alone; Unused and false off the `var` path (ReadsVarPath).

@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -12,18 +13,11 @@ public sealed partial class Binding
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
 
-    // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' final reset;
+    // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
     // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (BodyBinding's second source,
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
-
-    // SPEC 8.3.3 Finality, 11.6 (PLAN G2588, G381, G552): whether the forming body binds before the proof gate opens (contractHeadersReady),
-    // where the gate's Unknown is no proof's: only the initializer of a static that a header's length names (BindLength).
-    // A reader that would defer or record on that Unknown records one located Unsupported_Kd instead, final, so no
-    // later binding meets it: the Unproven selection, the waiting re-trial's Pending (CheckDefaulted) and the final unproven
-    // requirement (RequireConstraint). An Unknown applicability left to Check records nothing. Removal: R7-D2 d3 (a gate read by demand).
-    private bool EarlyInferredBody => !this.contractHeadersReady && this.formingBody.IsBody;
 
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
@@ -180,6 +174,7 @@ public sealed partial class Binding
         this.associatedApplications.Clear();
         this.ambiguousAssociatedMatches?.Clear();
         this.memberSelections.Clear();
+        this.receiverOperations.Clear();
         this.requirementCursor = 0;
     }
 
@@ -349,20 +344,22 @@ public sealed partial class Binding
         {
             if (state == DeclState.Running)
             {
-                this.Record(contract, BindingFailure.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
+                this.Record(contract, BindingRequirement.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
             }
 
             return state == DeclState.Done;
         }
 
         var valid = HirTables.State(contract) != BindingState.Invalid;
-        for (var i = 0; i < contract.Bases.Count; i++)
+        Koto? failed = null; // The first base, parent Contract or member that failed.
+        var parents = contract.Bases;
+        for (var i = 0; i < parents.Count; i++)
         {
-            var syntax = contract.Bases[i];
+            var syntax = parents[i];
             if (!IsRefinementName(syntax))
             {
-                this.Record(syntax, BindingFailure.InvalidConstraint, []);
-                valid = false;
+                this.Record(syntax, BindingRequirement.InvalidConstraint, []);
+                (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
 
@@ -392,16 +389,16 @@ public sealed partial class Binding
                 if (parent is null)
                 {
                     var site = this.UnselectedTypeSite(name, out var recorded);
-                    this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null, recorded);
+                    this.FailMissing(site, this.scopes[contract], BindingRequirement.MissingType, null, recorded);
                     RestOnInner(name, site);
                     RestOnInner(syntax, name);
                 }
                 else
                 {
-                    this.Record(syntax, BindingFailure.InvalidConstraint, []);
+                    this.Record(syntax, BindingRequirement.InvalidConstraint, []);
                 }
 
-                valid = false;
+                (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
 
@@ -411,7 +408,7 @@ public sealed partial class Binding
                 Complete(syntax, BoundType.Unit);
                 HirTables.WriteSymbol(name, parent);
                 Complete(name, BoundType.Unit);
-                valid = false;
+                (valid, failed) = (false, failed ?? parent.Declaration);
                 continue;
             }
 
@@ -431,7 +428,7 @@ public sealed partial class Binding
                 // SPEC 23.1.2: the reference holds its failure, its own record or a part's (BindContractReference); the parent, which only
                 // reads it, adds none.
                 RestOnInner(syntax, name);
-                valid = false;
+                (valid, failed) = (false, failed ?? syntax);
                 continue;
             }
 
@@ -479,8 +476,8 @@ public sealed partial class Binding
             {
                 // An effect specification is checked with the bounds of the Contract (BindEffectBound); a misplaced specialization
                 // (SPEC F.6.2) is no member: it stands for its placement Error, so the Contract's verdict does not rest on it.
-                this.Record(member, BindingFailure.InvalidConstraint, []);
-                valid = false;
+                this.Record(member, BindingRequirement.InvalidConstraint, []);
+                (valid, failed) = (false, failed ?? member);
             }
         }
 
@@ -510,9 +507,12 @@ public sealed partial class Binding
 
         if (!valid)
         {
-            // SPEC 23.1.2: invalid over a failed refinement or its own cycle, which it reads: the slot's first failure keeps it derived (no
-            // record of its own beside them) until R7-E5's per-problem inputs (D-924; probe c1).
-            this.Fail(contract, BindingFailure.InvalidConstraint);
+            // SPEC 23.1.2: invalid over a failed base or member, each with its record, or over its own cycle, a same-node input (probe c1).
+            if (failed is not null)
+            {
+                this.Record(contract, BindingRequirement.InvalidConstraint, [this.Cause(failed)]);
+            }
+
             this.FailQuery(shape.Symbol, DeclQueryKind.Refinement);
             return false;
         }
@@ -552,6 +552,54 @@ public sealed partial class Binding
                 destination.Add(symbol);
             }
         }
+    }
+
+    // SPEC 8.4.3, 8.5.2, 23.1.2: the failed parent that a search for `name` in the table of `contract`, a Contract or a reference to it, read,
+    // null for none: at any level above it, a written reference that names no Contract, a reference whose arguments failed where its Contract
+    // has `name`, or the declaration of a parent that failed itself, where its own table has `name` or it closed a cycle, which left its
+    // table open. Every other table is known without `name`, which answers the search whatever failed there.
+    private Koto? FailedParent(BindingSymbol contract, string name)
+    {
+        if (this.QueryRecord(HirTables.Symbol(contract.Declaration)!, DeclQueryKind.Refinement) is not { } searched)
+        {
+            return null;
+        }
+
+        var (pending, visits) = (this.prerequisitePending, this.prerequisiteVisits);
+        Koto? found = null;
+        pending.Push(searched);
+        while (found is null && pending.TryPop(out var failed))
+        {
+            if (!visits.Add(failed))
+            {
+                continue;
+            }
+
+            if (this.RecordedFailure(failed) == BindingRequirement.Cycle || (!ReferenceEquals(failed, searched) && HirTables.Symbol(failed)!.Contract!.HasAssociated(name)))
+            {
+                found = failed;
+                break;
+            }
+
+            var parents = ((ContractKoto)failed).Bases;
+            for (var i = 0; found is null && i < parents.Count; i++)
+            {
+                var reference = parents[i];
+                var parent = HirTables.Symbol(UseNode(reference))?.Contract;
+                if (parent is null || (this.ReadFailed(reference) && parent.HasAssociated(name)))
+                {
+                    found = reference;
+                }
+                else if (this.QueryRecord(parent.Symbol, DeclQueryKind.Refinement) is { } declaration)
+                {
+                    pending.Push(declaration);
+                }
+            }
+        }
+
+        pending.Clear();
+        visits.Clear();
+        return found;
     }
 
     // The intake of `type is contract` in `scope`, the proof's (ProveConformance) and its evidence's (Binding.ConformanceConditions): the
@@ -643,48 +691,56 @@ public sealed partial class Binding
         return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
     }
 
-    private void ValidateConformances(BindingMode mode, bool final)
+    // SPEC 8.6, 8.6.1 (PLAN G3021): every path of the pass verified at its own use before any body, no verdict required there: the publication
+    // of the conformances' conditions reads what each verification maps (the witnesses, PublishEvidence) and demands none, and a pass that
+    // published verifies again with them (SettlePublishedConformances). The verdicts and their records are ValidateConformances'.
+    private void VerifyConformances()
     {
-        this.contractHeadersReady = true;
-        if (final)
-        {
-            // Body/header validation may invalidate an earlier declaration-side witness of the sources. The Kimi library's
-            // declarations are valid and fixed (a malformed library fails the pass), so a library conformance proven before the
-            // bodies stays proven, and only an unproven one is judged again: the sources' are the program part (ImplTable's store rule).
-            // From here a program path's answer is its verdict (conformancesDecided).
-            this.conformancesDecided = true;
-            this.WithdrawConformances();
-        }
-
         this.PublishSourceStates();
         for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
         {
-            this.JudgeConformancePath(this.impls.InPass.Paths[i], mode, final);
+            var conformance = this.impls.InPass.Paths[i];
+            this.failedCause = null;
+            var frame = this.BeginSite(conformance.Use);
+            _ = this.VerifyConformance(conformance);
+            this.EndSite(frame);
+        }
+    }
+
+    // SPEC 8.6, 23.1.2: every program path's verdict with its records, after the bodies: their validation may invalidate a declaration-side
+    // witness of the sources, so what an earlier demand proved is withdrawn first. The Kimi library's declarations are valid and fixed (a
+    // malformed library fails the pass), so a library conformance stays proven: the sources' are the program part (ImplTable's store rule).
+    // From here a program path's answer is its verdict (conformancesDecided).
+    private void ValidateConformances(BindingMode mode)
+    {
+        this.conformancesDecided = true;
+        this.WithdrawConformances();
+        this.PublishSourceStates();
+        for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
+        {
+            this.JudgeConformancePath(this.impls.InPass.Paths[i], mode);
         }
 
-        if (final)
+        this.InvalidateAssociatedEvidence();
+        this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
+        for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            this.InvalidateAssociatedEvidence();
-            this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
-            for (var i = 0; i < this.projectionUses.Count; i++)
-            {
-                var use = this.projectionUses[i];
-                this.failedCause = null;
-                var frame = this.BeginJudgment(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-                this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
-            }
+            var use = this.projectionUses[i];
+            this.failedCause = null;
+            var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+            this.RequireConformance(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
         }
     }
 
     // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
-    // the first run knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
-    private void SettlePublishedConformances(BindingMode mode)
+    // its first verification knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
+    private void SettlePublishedConformances()
     {
         if (this.publishesConditions == true)
         {
             this.WithdrawConformances();
             this.ClearCapabilityResults();
-            this.ValidateConformances(mode, false);
+            this.VerifyConformances();
         }
     }
 
@@ -701,18 +757,17 @@ public sealed partial class Binding
         }
     }
 
-    // One conformance path's judgment at its use, the path walk's step in both runs of ValidateConformances (R7-D2 R-b): the path is
-    // verified in a frame at its use that takes the proof's reads of other nodes. In the final run an explicit path's verdict is
-    // required in that frame, except an Unsupported path in Final mode, whose frame is dropped and whose use fails as the limit's one
-    // location (SPEC 12.7, 23.1.1); otherwise (the first run, an inherited path) the frame is dropped. `final` goes with R7-D2 B-1.
-    private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode, bool final)
+    // One conformance path's judgment at its use, ValidateConformances' step (R7-D2 R-b): the path is verified in a frame at its use that
+    // takes the proof's reads of other nodes. An explicit path's verdict is required in that frame, except an Unsupported path in Final
+    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped.
+    private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode)
     {
         this.failedCause = null;
-        var frame = this.BeginJudgment(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+        var frame = this.BeginSite(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
         var proof = this.VerifyConformance(conformance);
-        if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
+        if (conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
         {
-            if (this.RequireConstraintInFrame(conformance.Use, proof, mode, frame))
+            if (this.RequireConformance(conformance.Use, proof, mode, frame))
             {
                 HirTables.WriteClauseFailed(conformance.Declaration, true); // G1141-B2 W1b: the clause's requirement failed its use
             }
@@ -720,10 +775,10 @@ public sealed partial class Binding
             return;
         }
 
-        this.DropConsultation(frame);
-        if (final && conformance.InheritedFrom is null)
+        this.EndSite(frame);
+        if (conformance.InheritedFrom is null)
         {
-            this.RecordConstraint(conformance.Use, BindingFailure.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
+            this.RecordConstraint(conformance.Use, BindingRequirement.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }
@@ -820,7 +875,7 @@ public sealed partial class Binding
 
                         if (sameSignature && (differentLabels || !SameGenericShape(a, b)))
                         {
-                            this.Record(contract, BindingFailure.InvalidConstraint, []);
+                            this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }
                     }
                 }
@@ -831,9 +886,8 @@ public sealed partial class Binding
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint && (this.InaccessibleConstraint(constraint, shape.Symbol) ??
                     (HirTables.TypeOf(shape.ClauseStorage[i].Left) is { } subject ? this.InaccessibleType(subject, shape.Symbol, shape.Symbol) : null)) is { } inaccessible)
                 {
-                    // The clause's own record; the Contract keeps its failure beside it until R7-E5 (ValidateConstraintProjectionAccess' y2).
                     this.RecordAccess(shape.ClauseStorage[i], inaccessible, null);
-                    this.Fail(contract, BindingFailure.Access);
+                    this.RecordAccessOwner(contract, shape.ClauseStorage[i]);
                 }
             }
 

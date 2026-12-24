@@ -139,9 +139,9 @@ public class CopyOperationTest
     // copy beside a failed premise is valid where a valid premise proves it (8.3.2); a Non-Copy operand the premise does not name keeps the
     // copy's own record (13.5.3, 3.5.2).
     [Theory]
-    [InlineData("T is Copyy\n    return v@copy", "InvalidConstraint_Kd: f<T>(v: T) -> T\n    T is Copyy\n    return v@copy|UnresolvedBinding_Kd: Copyy")]
-    [InlineData("T is Copy\n    T is Missing\n    return v@copy", "InvalidConstraint_Kd: f<T>(v: T) -> T\n    T is Copy\n    T is Missing\n    return v@copy|UnresolvedBinding_Kd: Missing")]
-    [InlineData("T is Missing\n    let text = \"a\"\n    let b = text@copy\n    return v", "InvalidConstraint_Kd: f<T>(v: T) -> T\n    T is Missing\n    let text = \"a\"\n    let b = text@copy\n    return v|UnresolvedBinding_Kd: Missing|NonCopyOperand_Kd: text@copy")]
+    [InlineData("T is Copyy\n    return v@copy", "UnresolvedBinding_Kd: Copyy")]
+    [InlineData("T is Copy\n    T is Missing\n    return v@copy", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("T is Missing\n    let text = \"a\"\n    let b = text@copy\n    return v", "UnresolvedBinding_Kd: Missing|NonCopyOperand_Kd: text@copy")]
     public void ACopyOverAFailedPremiseIsThatPremisesDependent(string body, string records)
         => Assert.Equal(records.Split('|'), RawPointerSyntaxTest.Records("func f<T>(v: T) -> T\n    " + body));
 

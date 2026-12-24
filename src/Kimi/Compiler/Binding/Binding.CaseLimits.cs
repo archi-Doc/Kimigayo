@@ -108,7 +108,7 @@ public sealed partial class Binding
             {
                 if (binder.Bit == BorrowPattern.All || (MixesOwner(binder.Admitted) && binder.NotOwner(binder.Admitted) == BorrowPattern.All))
                 {
-                    this.Record(binder.Target.Declaration, BindingFailure.Unsupported, []);
+                    this.Record(binder.Target.Declaration, BindingRequirement.Unsupported, []);
                 }
             }
         }
@@ -117,17 +117,17 @@ public sealed partial class Binding
         {
             if (this.EmptyingEnvironment(this.ConstraintScope(definition)) is not { Use: var failed })
             {
-                this.Record(definition, BindingFailure.Internal, []);
+                this.Record(definition, BindingRequirement.Internal, []);
             }
             else if (!ReferenceEquals(failed, definition))
             {
                 this.AddPrerequisite(definition, failed);
-                this.Fail(definition, BindingFailure.InvalidConstraint);
+                this.Record(definition, BindingRequirement.InvalidConstraint, this.FailedInput(failed) is { } input ? [input] : []);
             }
         }
         else if (count > PairBinder.CaseBound)
         {
-            this.Record(definition, BindingFailure.CaseLimit, []);
+            this.Record(definition, BindingRequirement.CaseLimit, []);
         }
     }
 
@@ -142,7 +142,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.Record(at, BindingFailure.Unsupported, []);
+            this.Record(at, BindingRequirement.Unsupported, []);
         }
     }
 
@@ -155,7 +155,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (this.RecordedFailure(definition) == BindingFailure.None)
+        if (this.RecordedFailure(definition) == BindingRequirement.None)
         {
             this.CheckCaseBound(definition);
         }
@@ -173,13 +173,13 @@ public sealed partial class Binding
     private bool PartsVerified(Koto definition)
     {
         var owner = definition is PropertyAccessorKoto accessor ? accessor.Parent! : definition;
-        var (own, its) = (HirTables.Failure(definition), HirTables.Failure(owner));
-        if (own == BindingFailure.None && its == BindingFailure.None && HirTables.State(owner) != BindingState.Invalid)
+        var (own, its) = (this.RecordedFailure(definition), this.RecordedFailure(owner));
+        if (own == BindingRequirement.None && its == BindingRequirement.None && HirTables.State(owner) != BindingState.Invalid)
         {
             return true;
         }
 
-        if (own == BindingFailure.Unsupported || its == BindingFailure.Unsupported || this.ResourceFailed(definition) || this.ResourceFailed(owner) ||
+        if (own == BindingRequirement.Unsupported || its == BindingRequirement.Unsupported || this.ResourceFailed(definition) || this.ResourceFailed(owner) ||
             this.PremiseClosureLimited(owner))
         {
             return false;
@@ -192,7 +192,7 @@ public sealed partial class Binding
     // SPEC 8.3.4: a Semantics requirement read from a set that admits no case (a case adaptation's rows, a pair layer's follow or
     // selection) is the Error of the environment that emptied it, its one record: the node rests on it, never a record of its own.
     private BoundType? RestOnEmptiedSet(Koto node, BindingScope scope)
-        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Record(node, BindingFailure.Internal, []);
+        => this.EmptyingEnvironment(scope) is { Use: var failed } ? this.CompleteDependent(node, failed) : this.Record(node, BindingRequirement.Internal, []);
 
     // The failed environment on a scope chain, as the cause a reader rests on (its premise failure, whose Use is the node that failed it):
     // a set its premises empty is an Error proof, which fails those premises (ValidateConstraintEnvironments, FailPremise; R7-C3 gate 2),
@@ -275,10 +275,9 @@ public sealed partial class Binding
     // null), rests on, as published, the proof channel's cause (ReadVerdict): the environment that emptied a set on the judgment's scope
     // chain (EmptyingEnvironment), else the definition's failure: its CaseLimit, a Resource record whose dependent the use becomes
     // (ProofRestsOnLimit), when CheckCaseBound ran, else the earlier failure that kept it from running (a repeated Signature). A judgment
-    // that precedes the bound (an inferred Property's initializer bound at its header) demands it, decided once, so the definition has a
-    // failure here, never a cause-less Error. The one remaining gap: an emptied set demanded before SettlePremiseFailures fails the
-    // definition with InternalInvariant_Kd in CheckCaseBound, which an inferred Property's initializer in a struct whose clauses empty a
-    // pair binder's set reaches (pre-existing; an open PLAN issue).
+    // that precedes the bound (a constant that a header's length names) demands it, decided once, so the definition has a failure here, never
+    // a cause-less Error. The one remaining gap: an emptied set demanded before SettlePremiseFailures fails the definition with
+    // InternalInvariant_Kd in CheckCaseBound, which such a constant in a struct whose clauses empty a pair binder's set reaches (PLAN G1740).
     private PremiseFailure NoCaseCause(Koto definition, BindingScope scope)
     {
         if (this.EmptyingEnvironment(scope) is { } emptied)
@@ -286,7 +285,7 @@ public sealed partial class Binding
             return emptied;
         }
 
-        if (this.RecordedFailure(definition) == BindingFailure.None)
+        if (this.RecordedFailure(definition) == BindingRequirement.None)
         {
             this.CheckCaseBound(definition);
         }

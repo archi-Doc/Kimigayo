@@ -688,7 +688,7 @@ public partial class CallableOriginForwardingTest
     // conversion's record at the Item (itselctl1n, frselctl1n, G514's t4q, kt_bad, the defaulted pair's kdd_bad, which dev accepted;
     // dev's records were NoApplicableOverload_Kd), as at a Case payload (xd_bad, kd_bad; ks3, ks4, kd_ok, xd_ok and the Closure payload
     // xcl_ok valid, xcl_bad its record); itselctl1 and G519's Item forms r06n and r06 are accepted. A function reference that needs S
-    // stays R7-P4 T2's (u2, u2g Explicit). The Middle's consent rows (C-387): the selected callee's result decides the Loan (d-selI
+    // stays PLAN G379 (b)'s (u2, u2g Explicit). The Middle's consent rows (C-387): the selected callee's result decides the Loan (d-selI
     // its conflict, d-selR none; dev selected the generic one), an erasure beside a generic `F` candidate is incomparable (e-owv; dev
     // accepted it; e-owu, a `var` region, likewise), and an Origin nested in an input's result or referent is proven by premises (c-nfnv, c-nrefv2). G379 (a)
     // Revision 3 (SPEC 7.7.4, 10.1 step 5, 10.2, 15.6.1, 15.6.5; the owner's O-404): an erasure's receiver and Owned conditions decide its
@@ -836,8 +836,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("ks4", PlainK + StaticOptionK + NestedHost + "    return ks(.Some(h4))\n", "")]
     [InlineData("xcl_ok", PlainK + OptionK + NestedHost + "    let c = func (x: ref/i32) -> i32 => 5\n    return ko(s, .Some(c@move))\n", "")]
     [InlineData("xcl_bad", PlainK + OptionK + NestedHost + "    let c = func (x: ref/i32 during static) -> i32 => 5\n    return ko(s, .Some(c@move))\n", "UnprovenOriginContract_Kd c@move")]
-    [InlineData("u2 [T2]", Pick + UseStaticResult + "    return use(pick)\n", "UnprovenOriginContract_Kd pick", Explicit = true)] // until R7-P4 T2 (PLAN G379 (b))
-    [InlineData("u2g [T2]", "func identity<T>(v: T) -> T => v@move\n" + UseStaticResult + "    return use(identity)\n", "UnprovenOriginContract_Kd identity", Explicit = true)] // until R7-P4 T2 (PLAN G379 (b))
+    [InlineData("u2 [T2]", Pick + UseStaticResult + "    return use(pick)\n", "UnprovenOriginContract_Kd pick", Explicit = true)] // until PLAN G379 (b)
+    [InlineData("u2g [T2]", "func identity<T>(v: T) -> T => v@move\n" + UseStaticResult + "    return use(identity)\n", "UnprovenOriginContract_Kd identity", Explicit = true)] // until PLAN G379 (b)
     [InlineData("d-selI", SelW + SelA + SelK, "ComparisonLoanConflict_Kd z = 2")]
     [InlineData("d-selR", "func h(f: (ref/i32 during a) -> i32, a: ref/i32, b: ref/i32, w: ref/i32, n: i32) -> ref/i32 during a => a\nfunc h<T>(f: (ref/i32 during b) -> i32, a: ref/i32, b: ref/i32, w: ref/i32, n: T) -> ref/i32 during w => w\n" + SelK, "")]
     [InlineData("e-owu", "func run(f: () -> ref/i32 during static) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc t(x: ref/i32 during static) -> i32\n    var s = x\n    let c = func [s] () => s\n    return run(c@move)\n", "AmbiguousBinding_Kd run(c@move)")] // an erasure beside an Exact match (SPEC 10.4), whatever is assigned later (10.1); O-406 (a)'s limit until PLAN G2331
@@ -1086,9 +1086,9 @@ public partial class CallableOriginForwardingTest
 
     // SPEC 4.3.1 Places, 10.5.1, 10.8 (PLAN G378): a whole's formed Type is one of its slot's bindings, so its parts' Origins meet the slot's other
     // bindings in either order, in a call (w-a, w-b) as in a construction (e-a); FnB used as FnC needs `(b and c)` at param-of-param, which `origin b
-    // outlives a` proves, and w-n without it keeps the record. A place whose parts differ only in a contravariant Origin gives no binding (b2*, C1's
-    // interim until G443), and a single typed part differing from the standing binding at a contravariant position binds as the typed twin c-1t's
-    // argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
+    // outlives a` proves, and w-n without it keeps the record. Parts that differ in a contravariant Origin meet at the call's variable
+    // (PLAN G1421), which is `c` where it is proven to outlive the others (b2v-*, 15.3.6; as c-1v), and a single typed part differing from
+    // the standing binding at a contravariant position binds as the typed twin c-1t's argument does: R7-M73's skeleton finds no contravariant candidate (c-1, c-1r; the located limit until G443). a5-*: the result carries the local
     // Loan in both orders. n4, n4r, n4n: the Type a literal forms beside a typed part at one place is a binding too, in a construction as well
     // (n4c), and at every bare slot: one a Constraint reads (n5*; n5t: a source's own temporary ends with it, SPEC 3.6, and its Loan alone
     // refuses it), one a contravariant binding bounds (n6*; n8: that binding's Origin never becomes the empty place's, whichever argument stands
@@ -1115,8 +1115,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("guard", "n8", "func run<T>(f: (T) -> i32, s: T) -> T => s@move\nfunc k(q: bool, a: ref/i32, b: ref/i32, g: ((Option<ref/i32 during a>, i32)) -> i32, t: (Option<ref/i32 during b>, i32)) -> Option<ref/i32 during b>\n    origin b outlives a\n    return run(g@move, if q => t@move else => (.None, 2)).0\n", "")]
     [InlineData("guard", "b2-a", ContraWhole + "    return tri(t@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(t@move, (f@move, 1), (g@move, 2))")]
     [InlineData("guard", "b2-b", ContraWhole + "    return tri(t@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(t@move, (g@move, 2), (f@move, 1))")]
-    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "Unsupported_Kd: return tri(tc@move, (f@move, 1), (g@move, 2))")]
-    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "Unsupported_Kd: return tri(tc@move, (g@move, 2), (f@move, 1))")]
+    [InlineData("guard", "b2v-a", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (f@move, 1), (g@move, 2))\n", "")]
+    [InlineData("guard", "b2v-b", ContraWhole + "    origin c outlives a\n    origin c outlives b\n    return tri(tc@move, (g@move, 2), (f@move, 1))\n", "")]
     [InlineData("guard", "c-1", ContraWhole + "    return pair(t@move, (g@move, 2))\n", "Unsupported_Kd: return pair(t@move, (g@move, 2))")]
     [InlineData("guard", "c-1r", ContraWhole + "    return pair((g@move, 2), t@move)\n", "Unsupported_Kd: return pair((g@move, 2), t@move)")]
     [InlineData("guard", "c-1v", ContraWhole + "    origin c outlives b\n    return pair(tc@move, (g@move, 2))\n", "")]
@@ -1217,7 +1217,7 @@ public partial class CallableOriginForwardingTest
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
     // G216 (a) U2.1 r2-3 (DECISIONS BU-43 amendment): SPEC 23.1.2, 10.5: a call's fit takes an argument that failed with its own record
-    // as fitting every candidate the evidence walk keeps, so a later use of the call's result (a consultation re-selecting it) adds no
+    // as fitting every candidate the evidence walk keeps, so a later use of the call's result (a selection made again) adds no
     // NoApplicableOverload_Kd beside the argument's one contract (na5a, na5, na5b, st1). A call no candidate admits by another argument
     // keeps its own record (na5d; its Closure is never judged); na1, na5c and st1b (no later use) are unchanged. An untyped failed part
     // is not this row's (ar2: an operator's untyped Closure keeps the call's NoApplicableOverload_Kd, U1.6h's). The operand is bound
@@ -1508,6 +1508,7 @@ public partial class CallableOriginForwardingTest
     [InlineData("vd_bad", "func kd(f: (i32) -> i32, q: ref/i32) -> i32 => 0\n\n" + NestedHost + "    let g = kd\n    return g(func [] (x) => undefinedName2, undefinedName)\n", "UnresolvedBinding_Kd undefinedName; UnresolvedBinding_Kd undefinedName2", null)]
     [InlineData("va_bad", ClosurePlace + "    return g(c, undefinedName)\n", "TransferRequired_Kd c; UnresolvedBinding_Kd undefinedName", null)]
     [InlineData("va2_bad", ClosurePlace + "    return g(c, s)\n", "TransferRequired_Kd c", null)]
+    [InlineData("va3_bad", ClosurePlace + "    return g(c, true)\n", "NoApplicableOverload_Kd g(c, true); TransferRequired_Kd c", null)] // R7-E5 b2-else: a misfit reads its argument alone (SPEC 10.2, 23.1.2).
     [InlineData("r17_two_acq_bad", TwoAcquisitions, "TransferRequired_Kd c; TransferRequired_Kd values", null)]
     [InlineData("w04_cl", K6 + NestedHost + "    let g = k6\n    return g(s, undefinedName)\n", "UnprovenOriginRelation_Kd s; UnresolvedBinding_Kd undefinedName", null)]
     [InlineData("w12_fit", "func k9(q: ref/i32, f: (ref/i32) -> i32, x: ref/i32 during static) -> i32\n    origin q outlives static\n    return 0\n\nfunc hf2(x: ref/i32 during static) -> i32 => 5\n\n" + TwoHost + "    let g = k9\n    return g(s, hf2, p)\n", "UnprovenOriginContract_Kd hf2; UnprovenOriginRelation_Kd p; UnprovenOriginRelation_Kd s", null)]

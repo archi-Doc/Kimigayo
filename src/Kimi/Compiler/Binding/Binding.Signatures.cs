@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -213,9 +214,7 @@ public sealed partial class Binding
         // introduces one of its sets (OriginCandidate's rule, PLAN G2437).
         var (saved, clause) = (this.EnterBody(default), this.bindingConstraintTypes);
         this.bindingConstraintTypes &= !this.clausesBindable;
-        var inferring = this.inferringHeader;
-        this.inferringHeader = symbol.Property is { IsStored: true, Declaration.TypeKoto: null }; // SPEC 11.6's walk (DemandContainedHeaders)
-        var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (DemandContainedHeaders; PLAN G2945):
+        var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (a body's function's header; PLAN G2945):
         var evaluation = (this.candidateTrials, this.resolutionWork, this.resolutionLimited); // its fits record (RecordsFacts), and its resolutions count their own.
         this.candidateTrials = 0;
         try
@@ -242,14 +241,13 @@ public sealed partial class Binding
         finally
         {
             (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
-            this.inferringHeader = inferring;
             (this.candidateTrials, this.resolutionWork, this.resolutionLimited) = evaluation;
             this.ResumeJudge(judge);
         }
     }
 
-    // The Signature kind's re-entry rule (Binding.DeclQuery's row; SPEC 11.6 "Cycles between inferred initializers are errors", SPEC 9):
-    // a demand of a Property's header while it is computed and its Type is not yet formed is CyclicBinding_Kd at the declaration, and the
+    // The Signature kind's re-entry rule (Binding.DeclQuery's row; SPEC 4.2 "cyclic initializers are excluded", SPEC 9): a demand of a
+    // Property's header while it is computed and its Type is not yet formed (its Type names the Property in a length) is CyclicBinding_Kd at the declaration, and the
     // query fails (Error), so a use of the Property in the pass, in the computation the re-entry interrupted too, rests on that record. The
     // cycle is recorded once per pass, at the header that started first (DECISIONS BU-105). Any other header's re-entry reads its output
     // as far as formed and records nothing (SPEC 10.5, 10.8).
@@ -257,7 +255,7 @@ public sealed partial class Binding
     {
         if (symbol.Property is not null && symbol.Type is null)
         {
-            this.RecordPending(symbol.Declaration, BindingFailure.Cycle, []);
+            this.RecordPending(symbol.Declaration, BindingRequirement.Cycle, []);
             this.FailQuery(symbol, DeclQueryKind.Signature);
         }
     }
@@ -295,8 +293,8 @@ public sealed partial class Binding
                             {
                                 // SPEC 23.1.2: a declaration that already failed, such as one whose receiver forms no Type, keeps its first
                                 // failure, the input this mismatch rests on.
-                                this.Fail(fa, BindingFailure.ReceiverShapeMismatch);
-                                this.Fail(b.Declaration, BindingFailure.ReceiverShapeMismatch);
+                                this.RecordFirst(fa, BindingRequirement.ReceiverShapeMismatch);
+                                this.RecordFirst(b.Declaration, BindingRequirement.ReceiverShapeMismatch);
                             }
                         }
                     }
@@ -362,10 +360,10 @@ public sealed partial class Binding
                     {
                         // SPEC 23.1.2: as a member group's mismatch, a requirement that already failed keeps its first failure, the input
                         // this mismatch rests on.
-                        this.Fail(contract, BindingFailure.ReceiverShapeMismatch);
+                        this.RecordFirst(contract, BindingRequirement.ReceiverShapeMismatch);
                         if (ReferenceEquals(members[i].Symbol.Declaration.Parent, contract))
                         {
-                            this.Fail(members[i].Symbol.Declaration, BindingFailure.ReceiverShapeMismatch);
+                            this.RecordFirst(members[i].Symbol.Declaration, BindingRequirement.ReceiverShapeMismatch);
                         }
                     }
                 }

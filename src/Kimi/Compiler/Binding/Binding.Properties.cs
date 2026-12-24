@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -54,15 +55,6 @@ public sealed partial class Binding
     // The Type an accessor's use takes: a `get` result or a stored `set` input; none for a computed `set`.
     private static BoundType? UsedType(BoundAccessor accessor)
         => accessor.Kind == PropertyAccessorKind.Get ? accessor.Result : accessor.Property.IsStored ? accessor.Input : null;
-
-    // SPEC 11.3, 11.6 (O-639 (e) A4-2): a written stored accessor's signature reads its Property's Type (its `value` and result inherit
-    // omitted Origins from the storage Type), so it is bound where that Type is published, once in the pass: by the header, unless the
-    // header left an inferred stored Type unformed with its initializer not failed (it rests on a part, or read a header still being
-    // computed), then by the variable binding that binds the initializer again and publishes its Type (BindVariableCore). Until then its
-    // Types are unformed, as a standard accessor's are. A failed initializer's Type is final, so the header binds them.
-    private static bool SignaturesWaitForType(BoundProperty property)
-        => property.IsStored && property.Type is null && property.Declaration.TypeKoto is null &&
-            property.Declaration.InitializerKoto is { } initializer && HirTables.State(initializer) != BindingState.Invalid;
 
     // SPEC 11.3, 11.4: the Type an accessor's use takes, a `get` result or a stored `set` input, is its Property's Type. A mismatch is
     // judged between formed Types only (one whose formation fails judges nothing), once per pass, so the declaration check that reports
@@ -122,68 +114,9 @@ public sealed partial class Binding
         this.BindAccessorReceiver(property.Getter);
         this.BindAccessorReceiver(property.Setter);
         var getterScope = property.Getter.Declaration is { } get ? this.scopes[get] : scope;
-        property.Symbol.Type = syntax.TypeKoto is { } type ? this.BindType(type, property.IsStored ? scope : getterScope) : null;
-        property.LeftBodies?.Clear();
-        // Only an initializer can infer storage. Accessor bodies never supply its Type.
-        if (property.IsStored && property.Type is null && syntax.TypeKoto is null && syntax.InitializerKoto is { } initializer)
-        {
-            var saved = this.EnterBody(InitializerBody(property.Symbol));
-            try
-            {
-                property.Symbol.Type = this.StoredInitializerType(initializer, this.BindNode(initializer, scope));
-            }
-            finally
-            {
-                this.LeaveBody(saved);
-            }
-        }
-
-        if (!SignaturesWaitForType(property))
-        {
-            this.BindAccessorSignatures(property);
-        }
-    }
-
-    // SPEC 15.3.2 ("initializers never infer it"), 11.6 ("Storage binds every required Origin explicitly"), 15.4.2; the owner's O-1066 (B):
-    // an initializer is an executable body for its own inference regions, but no such local region leaves as a hidden Origin of the stored
-    // Type; only an Origin that is no local region of that body leaves. So the stored Type is the initializer's Type with each region of the
-    // initializer's body read as its published value (RegionValuesAt: a `let` region's value, a call's region fixed at its call), read
-    // inside the body once its waiting closes have published (CompletePendingCloses). Where it still names a local region, the regions'
-    // published state decides (ReadRegionState; a Function part keeps its own): one with no value one Origin can name (Absent: a
-    // construction's or call's region with none, a local's region with none or a local one, a value per Semantics case, which would be a
-    // hidden slot of the stored Type) is MissingOriginBinding_Kd at the initializer, the node that delivers the value (as a misfit does,
-    // BindVariableCore); one whose value is pending (Undecided: a `var` region, which publishes no value before its body, the layer unit,
-    // is bound (O-799 (P)), a waiting close or a pending atom) is the located Unsupported_Kd there (an open issue). Either way the Property
-    // has no Type and its uses read a failed declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
-    // header published none (BindVariableCore).
-    private BoundType? StoredInitializerType(Koto initializer, BoundType? type)
-    {
-        if (type is null)
-        {
-            return null;
-        }
-
-        this.CompletePendingCloses(); // The body's relations are complete: its waiting `let` closes publish their values (O-799 (P)).
-        var stored = this.RegionValuesAt(type, initializer);
-        var state = this.ReadRegionState(stored);
-        return state == RegionValueState.None ? stored
-            : this.RecordedFailure(initializer) != BindingFailure.None ? null // Rule W: it failed already, the header's own record included.
-            : this.Record(initializer, state == RegionValueState.Absent ? BindingFailure.MissingOrigin : BindingFailure.Unsupported, []);
-    }
-
-    // The header's accessor signatures (SignaturesWaitForType: where the Property's Type is published).
-    private void BindAccessorSignatures(BoundProperty property)
-    {
-        var saved = this.EnterBody(default); // A header's part (BindHeader), also where the variable binding binds it.
-        try
-        {
-            this.BindAccessorSignature(property.Getter);
-            this.BindAccessorSignature(property.Setter);
-        }
-        finally
-        {
-            this.formingBody = saved;
-        }
+        property.Symbol.Type = this.BindType(syntax.TypeKoto!, property.IsStored ? scope : getterScope); // SPEC 11.6: stated, or the parser's recovery Type.
+        this.BindAccessorSignature(property.Getter); // SPEC 11.3: they read the Property's Type.
+        this.BindAccessorSignature(property.Setter);
     }
 
     private void BindAccessorReceiver(BoundAccessor accessor)
@@ -273,11 +206,7 @@ public sealed partial class Binding
 
     private BoundType? BindImplicitSetterInput(BoundProperty property, BoundAccessor setter, BindingScope scope)
     {
-        if (property.Declaration.TypeKoto is not { } syntax)
-        {
-            return null;
-        }
-
+        var syntax = property.Declaration.TypeKoto!;
         if (property.Type is { } completed && !completed.CarriesAnyOrigin)
         {
             return completed;
@@ -294,7 +223,7 @@ public sealed partial class Binding
             for (var i = start; i < visitor.Snapshots.Count; i++)
             {
                 var node = visitor.Snapshots[i].Node;
-                if (node.BindingFailure != BindingFailure.None)
+                if (this.RecordedFailure(node) != BindingRequirement.None)
                 {
                     this.RecordCopy(setter.Binder, node);
                 }
@@ -328,7 +257,7 @@ public sealed partial class Binding
                 this.RecordAccess(declaration!, inaccessible, use.Use);
             }
 
-            this.RequireConstraint(declaration!, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), declaration!), mode);
+            this.RequireOutcome(declaration!, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), declaration!), mode, use.Use); // The projection states its subject's requirement.
         }
 
         for (var i = 0; i < this.nodes.Count; i++)
@@ -343,11 +272,11 @@ public sealed partial class Binding
             var domain = syntax.IsContractRequirement ? HirTables.Symbol(property.Symbol.Scope.Owner)! : property.Symbol;
             if (property.Type is { } type && this.InaccessibleType(type, domain, domain) is { } inaccessible)
             {
-                this.RecordAccess(syntax, inaccessible, syntax.TypeKoto); // An inferred Type is checked as a written one, at the Property.
+                this.RecordAccess(syntax, inaccessible, syntax.TypeKoto);
             }
 
             // SPEC 23.1.2 (E3e Revision 2): a Property whose written Type holds a failed occurrence rests on it at its certificate.
-            var failedType = syntax.BindingFailure == BindingFailure.None ? this.FailedWrittenType(syntax) : null;
+            var failedType = this.RecordedFailure(syntax) == BindingRequirement.None ? this.FailedWrittenType(syntax) : null;
             if (failedType is not null)
             {
                 this.CompleteDependent(syntax, failedType);
@@ -355,16 +284,17 @@ public sealed partial class Binding
 
             var proof = this.ValidateAccessor(property.Getter);
             proof = CombineProof(proof, this.ValidateAccessor(property.Setter), true);
-            property.IsVerified = proof == ConstraintProof.Proven && syntax.BindingFailure == BindingFailure.None && failedType is null && !this.InvalidDeclarationContext(syntax);
+            property.IsVerified = proof == ConstraintProof.Proven && this.RecordedFailure(syntax) == BindingRequirement.None && failedType is null && !this.InvalidDeclarationContext(syntax);
 
             // SPEC 23.1.2: an accessor's own declaration Error explains the Property's failed verification; a second record at
-            // the Property would restate it. Every other failure is the Property's own problem.
+            // the Property would restate it, as one of a Property that already failed for want of a Type would. Every other failure is the
+            // Property's own problem, or names the failed declaration context its accessors read.
             var explainedByAccessor = proof == ConstraintProof.Error &&
                 ((property.Getter.Declaration is { } getter && (HirTables.State(getter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(getter))) ||
                 (property.Setter.Declaration is { } setter && (HirTables.State(setter) == BindingState.Invalid || this.HasUnresolvedPrerequisite(setter))));
-            if (proof != ConstraintProof.Proven && !explainedByAccessor)
+            if (proof != ConstraintProof.Proven && !explainedByAccessor && (property.Type is not null || this.RecordedFailure(syntax) == BindingRequirement.None))
             {
-                this.RequireConstraint(syntax, proof, mode, this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner));
+                this.RequireConstraint(syntax, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(property.Symbol.Scope.Owner) ?? this.InvalidDeclarationContextCause(syntax) : null);
             }
         }
     }
@@ -390,7 +320,7 @@ public sealed partial class Binding
         {
             // SPEC 11.3.2: a word broader than its Property's: no declaration's accessibility fails to cover a use, so no fact (the
             // Property bounds the word, not RecordAccess' role 0).
-            this.RecordNumbered(syntax, BindingFailure.Access, []);
+            this.RecordNumbered(syntax, BindingRequirement.Access, []);
             return ConstraintProof.Error;
         }
 
@@ -402,7 +332,7 @@ public sealed partial class Binding
                 ? !this.IsReceiverType(accessor.Receiver, HirTables.Symbol(owner)!)
                 : accessor.Receiver is not null)
             {
-                this.Record(syntax!, BindingFailure.InvalidTypeFormation, []);
+                this.Record(syntax!, BindingRequirement.InvalidTypeFormation, []);
                 return ConstraintProof.Error;
             }
 
@@ -410,7 +340,7 @@ public sealed partial class Binding
             // declaration error adds no body errors; a use that only the written shape rejects rests on it (ReceiverRestsOnAccessorShape).
             if (instance && AccessorReceiverShapeMismatch(accessor))
             {
-                this.Record(syntax!, BindingFailure.AccessorReceiverShape, []);
+                this.Record(syntax!, BindingRequirement.AccessorReceiverShape, []);
                 return ConstraintProof.Error;
             }
         }
@@ -567,10 +497,9 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            this.Snapshots.Add(new(node, HirTables.Meaning(node), HirTables.Symbol(node), HirTables.State(node), node.BindingFailure, binding.UnlinkProblems(node)));
+            this.Snapshots.Add(new(node, HirTables.Meaning(node), HirTables.Symbol(node), HirTables.State(node), binding.UnlinkProblems(node)));
             HirTables.WriteMeaning(node, null);
             HirTables.WriteState(node, BindingState.Unvisited);
-            node.BindingFailure = BindingFailure.None;
             node.VisitChildren(this);
         }
 
@@ -582,7 +511,6 @@ public sealed partial class Binding
                 HirTables.WriteMeaning(saved.Node, saved.Meaning);
                 HirTables.WriteSymbol(saved.Node, saved.Symbol);
                 HirTables.WriteState(saved.Node, saved.State);
-                saved.Node.BindingFailure = saved.Failure;
                 binding.RestoreProblems(saved.Node, saved.Problems);
             }
 
@@ -590,6 +518,6 @@ public sealed partial class Binding
         }
 
         internal readonly record struct Snapshot(
-            Koto Node, object? Meaning, BindingSymbol? Symbol, BindingState State, BindingFailure Failure, (int First, int Last, ushort Slot) Problems);
+            Koto Node, object? Meaning, BindingSymbol? Symbol, BindingState State, (int First, int Last, int Slot) Problems);
     }
 }

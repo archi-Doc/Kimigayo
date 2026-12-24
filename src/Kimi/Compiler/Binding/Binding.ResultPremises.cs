@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -23,7 +24,7 @@ public sealed partial class Binding
     // function (SPEC 15.3.4). Repeated invariant occurrences and declared conditions constrain the same solution. A required signature
     // over an open evidence region (SPEC 10.8) is compared the same way, under the same premises, row sink and well-formedness proof, for
     // both definitions (board D-822's B1: no premise-free known-signature comparison beside it). None of its readers reads the definition's
-    // signature verdict, so every part is compared, one that failed where written too (no wildcard; DECISIONS Q13 rule W, ContractFits).
+    // signature verdict, so every part is compared, one that failed where written too (DECISIONS Q13 rule W).
     internal OwedContract DefinitionContractFits(BoundType item, BoundType required, Koto use, List<BindingObligation>? rows)
     {
         if (item.Kind is not (BoundTypeKind.FunctionItem or BoundTypeKind.Closure) || item.Symbol is not { Declaration: FunctionKoto function } symbol)
@@ -37,20 +38,7 @@ public sealed partial class Binding
             return OwedContract.Refused;
         }
 
-        var origins = this.originScratch.Rent(function.Origins.Count);
-        var inputCount = InputOriginCount(function);
-        var inputs = this.originScratch.Rent(inputCount);
-        Array.Clear(origins, 0, function.Origins.Count);
-        Array.Clear(inputs, 0, inputCount);
-        try
-        {
-            return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null, default, origins, inputs, 0);
-        }
-        finally
-        {
-            this.originScratch.Return(inputs, clearArray: true);
-            this.originScratch.Return(origins, clearArray: true);
-        }
+        return this.ContractFits(use, symbol, this.ContractComparison(required, rows, item), null, item, null);
     }
 
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).
@@ -572,7 +560,7 @@ public sealed partial class Binding
     private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved)
     {
         this.SupplyHanded(parameter, at);
-        if (parameter.StoresOrigin && (supplied is null || at.BindingFailure == BindingFailure.None))
+        if (parameter.StoresOrigin && (supplied is null || this.RecordedFailure(at) == BindingRequirement.None))
         {
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, actual, WellFormedSubject.Input, definition, at, default))
@@ -634,7 +622,7 @@ public sealed partial class Binding
     // and may store by it.
     private void SupplyInput(BoundType pattern, in CallSubstitution pairs, BoundType input, Koto at, Koto? definition, OriginInference? solved)
     {
-        if (!input.StoresOrigin || !this.formingBody.IsBody || at.BindingFailure != BindingFailure.None)
+        if (!input.StoresOrigin || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)
         {
             return;
         }
@@ -729,7 +717,7 @@ public sealed partial class Binding
     // Type is not their value's.
     private BoundType FormInferredType(BoundType type, Koto owner, Koto value, BoundType? initializer = null)
     {
-        if (value.BindingFailure != BindingFailure.None)
+        if (this.RecordedFailure(value) != BindingRequirement.None)
         {
             return type;
         }
@@ -757,9 +745,15 @@ public sealed partial class Binding
     }
 
     // Whether a relation of the Type that `owner` takes from `value` is held, so stated elsewhere (FormInferredType's list), in the case whose borrows are `inCase`.
-    // Whether an anchor's reader states it is asked as that reader asks it (EndsAtAnchor), of every case at once.
+    // Whether an anchor's reader states it is asked as that reader asks it (EndsAtAnchor), of every case at once. One whose end as written is a region
+    // of `owner` is its own, so not held, whatever value that region has by now (EndPlace).
     private bool HeldByValue(BoundOrigin longer, BoundOrigin shorter, Koto owner, Koto value, BorrowPattern inCase)
     {
+        if (HoldsOpenFrom(longer, owner) || HoldsOpenFrom(shorter, owner))
+        {
+            return false;
+        }
+
         var (read, end) = (this.ReadInCase(longer, BodyOwner(value), inCase), this.ReadInCase(shorter, BodyOwner(value), inCase));
         return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
 
@@ -770,7 +764,7 @@ public sealed partial class Binding
     // (AddReceiverPremises). A relation of one that ends at a raw anchor of the evaluating body has no statement yet (EndsAtAnchor): the
     // Closure's creation states it, a row at `literal` in the layer's Semantics cases, so what the body gives back at the anchor is judged
     // (A5's chains read an anchor as an inner node). Every other relation is its binding's (FormInferredType).
-    private void RelateCarriedAnchors(BoundClosure plan, FunctionKoto literal)
+    private void RelateCarriedAnchors(ClosureDef plan, FunctionKoto literal)
     {
         for (var i = 0; i < plan.Storage.Count; i++)
         {

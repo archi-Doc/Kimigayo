@@ -1,6 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// The published closure definition (C2; ClosureDef, plan 5.3; DECISIONS R4-M126, R4-M145).
+// The published closure definition (C2; plan 5.3; DECISIONS R4-M126, R4-M145).
 // - Responsibility: what a binding of an anonymous function publishes: each capture's source and environment binding (Storage), the
 //   enclosing regions its environment carries (Carried), the environment Type, the signature, whether the body
 //   infers the result (InfersResult), and the call receiver facts (SPEC 7.7.3): the strongest requirement over every admitted case
@@ -11,8 +11,7 @@
 //   (Storage and Carried), Binding.ClosureReceivers (the receiver facts), Binding.ClosureInstances (Slots, SlotOf),
 //   Binding.Indexing (the pass's reset, ResetPass). The evaluating body is the literal's symbol's (BindingSymbol.DeclaringBody,
 //   written by the index walk, DECISIONS BU-258's rule).
-// - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody) and the header typing of a
-//   Property's frame (Binding.TypedByHeader; DECISIONS BU-275); Receiver for acquisition and every receiver reader (value calls,
+// - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody); Receiver for acquisition and every receiver reader (value calls,
 //   candidate selection and Callable proofs, effects and the MIR builder); the cause for the write record; for a view of one admitted
 //   case, that case's
 //   receiver: CaseFreeReceiver unless it is Shared, else Exclusive where a capture with BareReborrows has an exclusive layer as its
@@ -52,7 +51,7 @@ public readonly record struct BoundCapture(BindingSymbol Source, BindingSymbol E
 }
 
 /// <summary>A retained capture environment, signature and call receiver.</summary>
-public sealed class BoundClosure
+public sealed class ClosureDef
 {
     public IReadOnlyList<BoundCapture> Captures => this.Storage;
 
@@ -111,15 +110,15 @@ public sealed class BoundClosure
 
     internal List<BindingSymbol> SymbolPool { get; } = new();
 
-    // The Type route to a closure's definition (ClosureDef, plan 5.3; DECISIONS R5-M63 (1), R4-M152): a Closure Type's literal's
+    // The Type route to a closure's definition (plan 5.3; DECISIONS R5-M63 (1), R4-M152): a Closure Type's literal's
     // definition (the literal route), whatever its creation's outcome (Binding.BindClosure clears the signature first; its substitution
     // is TyCtxt.SubstOfClosure of the Type); null for any other Type.
-    internal static BoundClosure? Of(BoundType? closure)
+    internal static ClosureDef? Of(BoundType? closure)
         => closure is { Kind: BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto function } ? Of(function) : null;
 
     // The literal route to a closure's definition (the file's Access paragraph: R5-M63 (1) as amended, R4-M152): the literal's plan once
     // its latest binding published it (Published); null for a named function, an unbound literal and until the definition is published.
-    internal static BoundClosure? Of(FunctionKoto literal)
+    internal static ClosureDef? Of(FunctionKoto literal)
         => HirTables.ClosureStorage(literal) is { Published: true } plan ? plan : null;
 
     // The pass's start (the index walk's reset of the literal, before any binding or demand of it; PLAN G230-H (i)): the environment

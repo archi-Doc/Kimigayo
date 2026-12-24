@@ -12,25 +12,28 @@ namespace Kimi.Compiler;
 //   a conformance the limit refused (an associated Type, ResolveAssociated; an inherited path's declared Self with premises, its scope,
 //   VerifyInheritedConformance) is refused at its own site (RefusedConformance); the conformance's own check reads the refusal's
 //   condition without that effect (HeightRefused, CheckConformance's guard: it is not verified). Any check whose evidence read a refused node
-//   derives its outcome from the record, as from every Resource record (Binding.Diagnostics.Prerequisites.cs, RestsOnRecoveryOrLimit).
+//   derives its outcome from the record, as from every Resource record (Binding.Diagnostics.Prerequisites.cs, IsDerived).
 // - Inputs: a formed Type and the running site (runningSite, D-QS; PLAN G651 U1): the walk's (BindNode's node, BindType's syntax); a
-//   judgment frame's use, the node a validation check's Language record names (a Constraint clause, then its owner; a constructed Type
+//   site's use, the node a validation check's Language record names (a Constraint clause, then its owner; a constructed Type
 //   node; an environment's owner; an agreement's first path); a site frame's element, whose facts a pass publishes (a source state's
 //   declaration, an override's premises, the conformance PrepareAssociatedBindings resolves); a declaration query's computation at its
 //   declaration (PLAN G651 a2, F1: an inherited conformance's base clause, an override header's function); a judgment's proof query's
 //   site frame, opened at its node by the outermost proof scope where none is open (BeginProof, OpenQuerySite; R7-C6 a), and a pass
 //   step's element that forms Types outside a proof, where none is open (OpenQuerySite; PLAN G651 a2, F2). A frame is a site only
 //   while the pass produces its failures (RunSite).
-// - Outputs: the site's failure (BindingFailure.TypeHeightLimit, one record a site); a refused node publishes no Type, so a node
+// - Outputs: the site's failure (BindingRequirement.TypeHeightLimit, one record a site); a refused node publishes no Type, so a node
 //   reading it rests on it (SPEC 23.1.2, 8.3.3 Limits) and a later failure of the same node is not recorded; inside a capability work's
 //   evaluation during the run, the proof's limit, the site's declaration's refusal (RefuseProof: one record a declaration and limit),
 //   so a verdict cached with it gives every later reader that record (R7-C6 a: the capability proof's limit; a proof keeps no growth
-//   bound of its own).
+//   bound of its own); a refusal in the run that no capability work, site or formation takes, one record a binder beside the declaration
+//   whose Type is formed, the substitution's binder (RefuseHeight; RecordBeside).
 // - Invariants: one compare per check, no table; Binding's walks recurse at most the limit plus a written layer's syntax depth
-//   (BU-112), inside the compile stack's margin (DECISIONS U-D2's entry). A refusal outside every consultation frame during the run
-//   is a broken contract: InternalInvariant_Kd at the unit's input, never a silent null (a pass step no frame covers yet, until PLAN G651
-//   a2-a4 frame the step; a4 makes it a throw), but inside a capability work, whose refusal is RefuseProof's at the work scope's
-//   declaration (R7-M38's no-frame rule). After the run it is answered to the innermost after-run owner (PLAN G651 U2b R1): the
+//   (BU-112), inside the compile stack's margin (DECISIONS U-D2's entry). Every refusal, not every growth, has an owner, never
+//   a silent null. Outside every site during the run it is, inside a capability work, RefuseProof's at the work scope's
+//   declaration (R7-M38's no-frame rule), else the record beside the binder: it fails no node, the Bind is not complete (CollectIssues),
+//   and the binder counts as holding a limit (HoldsLimit). Every nearer owner is asked first, so a height record beside a declaration
+//   shows a missing nearer site (a conformance whose reference passes the limit at its Type, whose clause IMPL 21.3.2 names).
+//   After the run a refusal is answered to the innermost after-run owner (PLAN G651 U2b R1): the
 //   instance collector's answer frame (R7-T1; TyCtxt.OpenAnswer, CloseAnswer: every substitution the collector, Layout or a witness
 //   causes is inside it), an after-run site (a MIR driver's body site and the node sites inside it; Binding's after-Check walk and the
 //   editor boundary, whose marks are dropped; TyCtxt.OpenBodySite, OpenSite) or a capability work's evaluation (OpenCapabilityOwner,
@@ -42,7 +45,7 @@ namespace Kimi.Compiler;
 //   innermost owner (AnswerSite): in the frame the collector's readers record it; in a site it marks the site, whose driver records
 //   each mark through MirReport's least-use table (R5-M171); with no owner it is a broken contract, thrown (R13.1; code generation
 //   opens none: it runs on an accepted program, whose Types the collector formed). A refusal the frame took that no formation owned is
-//   R7-T1's broken contract, which the collector's run throws after the frame's close. After the run a consultation frame fails no
+//   R7-T1's broken contract, which the collector's run throws after the frame's close. After the run a site fails no
 //   node (RunSite; G881b N6). SubstituteType's family (SubstituteType, ContractType, StoredType, KeptType, StorageInstance, the
 //   identity judge, proof normalization, the relations' context-free fits) takes no site: its refusal reads the frame its caller holds
 //   open; the proof entries and openers name their judgment's site (QuerySite, PLAN G651 a1), where the outermost proof scope opens the
@@ -52,10 +55,6 @@ public sealed partial class Binding
 {
     /// <summary>H, the greatest height a Type may have (IMPL A.4).</summary>
     internal const int TypeHeightLimit = 8192;
-
-    // A refusal without a site in this pass (a broken contract, published by ReportFailures: the library's freeze's record too).
-    [Transitional("G651 a4", Reason = "A refusal has no site only during the run, in a pass step no consultation frame covers (RefuseHeight's in-run arm; the proof entries and openers name their site, a1, and SubstituteType's family reads the open frame); after the run it is answered to an owner or thrown (PLAN G651 U2b R13.1). a4 frames the last such step and makes that arm the throw, removing this flag, RecordSitelessHeightRefusal, ReportFailures' report of it and ResetPass' clear.")]
-    private bool sitelessHeightRefusal;
 
     // The answer frame (OpenAnswer) and the innermost formation in it (OpenFormation): whether a frame is open and whether a refusal was
     // answered to the formation, else to the frame. The after-run form of the one frame a refusal reads (R7-M54; F's C8 ruling 13): the
@@ -96,7 +95,7 @@ public sealed partial class Binding
     private Koto? RunSite => this.producing ? this.runningSite.Node : null;
 
     /// <summary>Opens the answer frame of the instance collector's run (TyCtxt.OpenAnswer, its only opener; R7-T1): a refusal of a Type
-    /// higher than the limit inside it, with no consultation frame open, is answered, not recorded; it is the innermost after-run owner,
+    /// higher than the limit inside it, with no site open, is answered, not recorded; it is the innermost after-run owner,
     /// so it closes any open site until <see cref="CloseAnswer(OwnerState)"/>.</summary>
     /// <returns>The state it opens in, which <see cref="CloseAnswer(OwnerState)"/> restores.</returns>
     internal OwnerState OpenAnswer()
@@ -206,8 +205,8 @@ public sealed partial class Binding
 
     // RefusedConformance's condition, which the conformance's own check reads without the reader effect (CheckConformance's guard;
     // G1141-B2).
-    private static bool HeightRefused(BoundConformancePath path)
-        => path.Declaration.BindingFailure == BindingFailure.TypeHeightLimit || path.RootPath.Declaration.BindingFailure == BindingFailure.TypeHeightLimit ||
+    private bool HeightRefused(BoundConformancePath path)
+        => this.RecordedFailure(path.Declaration) == BindingRequirement.TypeHeightLimit || this.RecordedFailure(path.RootPath.Declaration) == BindingRequirement.TypeHeightLimit ||
             path is { InheritedFrom: not null, Premises: not null, DeclaredSelf: null };
 
     /// <summary>Opens the retention input site (PLAN G651 U2b R11 OP1 Rev 2): input <paramref name="slot"/> of a callee's contract (-1: its
@@ -284,7 +283,7 @@ public sealed partial class Binding
         (this.answer, this.owner, this.markStart) = (parent.Answer, (parent.Kind, parent.Subject), parent.Start);
         if (parent.Frame is { } frame)
         {
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 
@@ -296,26 +295,26 @@ public sealed partial class Binding
     }
 
     // A refusal of a Type higher than the limit, recorded at the current site, else answered to the open frame's innermost formation,
-    // else during the run the site-less record (PLAN G651 a4's arm) and after it the innermost after-run owner's; null, the refused
+    // else during the run beside `former`, the substitution's binder, and after it the innermost after-run owner's; null, the refused
     // formation's image. Inside a capability work's evaluation during the run the refusal is the proof's limit (L, DECISIONS BU-22): the
     // site's declaration's refusal (RefuseProof: one record a declaration and limit, at the declaration's first refused site; with no
     // frame open the work scope's declaration, R7-M38), on which a later refusal of the declaration and every reader of a verdict cached
-    // with it rest (SPEC 8.3.3 Limits, 23.1.2; O-321 (b); RestsOnRecoveryOrLimit): the engine's works are keyed by a scope, not a
+    // with it rest (SPEC 8.3.3 Limits, 23.1.2; O-321 (b)): the engine's works are keyed by a scope, not a
     // declaration, so a nested block's or Closure's work forms the Type again (R7-C6 a, F's C8 rulings 6 and 13). Every other frame, a
     // validation pass's included, keeps its own record (BU-161; F's C2 ruling 257 (2)). After the run the work is an after-run owner
     // (OpenCapabilityOwner; C8 ruling 30): a formation opened inside it is nearer and takes the refusal (R4 Rev 2, C-R4), else the work's
     // AnswerSite answers Unknown with no record, as the round bound's (R7-M38: a lint's, MIR's or the editor's question is no judgment).
-    private BoundType? RefuseHeight()
+    private BoundType? RefuseHeight(Koto former)
     {
         if (this.producing && this.capabilityConsumer is { } work)
         {
-            this.RefuseProof(this.RunSite is { } judged ? this.ConstraintScope(judged) : work.Scope, BindingFailure.TypeHeightLimit);
+            this.RefuseProof(this.RunSite is { } judged ? this.ConstraintScope(judged) : work.Scope, BindingRequirement.TypeHeightLimit);
             return null;
         }
 
         if (this.RunSite is { } site)
         {
-            return this.Record(site, BindingFailure.TypeHeightLimit, []);
+            return this.Record(site, BindingRequirement.TypeHeightLimit, []);
         }
 
         if (this.answer.Open)
@@ -326,19 +325,15 @@ public sealed partial class Binding
 
         if (this.producing)
         {
-            this.RecordSitelessHeightRefusal(); // A pass step no consultation frame covers (PLAN G651 a4).
+            // SPEC 23.1.1, IMPL 21.3.2: no nearer owner in the run. An accessor's function stands for its accessor, a node of the pass that
+            // CountStates visits, as in its substitution (OriginBinder).
+            var at = former is FunctionKoto function ? OriginBinder(function) : former;
+            this.RecordBeside(at, BindingRequirement.TypeHeightLimit, []);
             return null;
         }
 
         this.AnswerSite(null); // No formation after the run: the innermost after-run owner's, none the throw (PLAN G651 U2b R3.1, R13.1).
         return null;
-    }
-
-    // G651's site-less broken contract during the run: a refusal in a pass step no consultation frame covers (PLAN G651 a4).
-    private void RecordSitelessHeightRefusal()
-    {
-        this.sitelessHeightRefusal = true;
-        this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input);
     }
 
     // A node's Type under the limit: null when the node was refused while it formed or its own Type passes the limit, which is then
@@ -348,10 +343,10 @@ public sealed partial class Binding
         var over = OverHeight(type);
         if (over)
         {
-            this.Record(node, BindingFailure.TypeHeightLimit, []);
+            this.Record(node, BindingRequirement.TypeHeightLimit, []);
         }
 
-        if (!over && node.BindingFailure != BindingFailure.TypeHeightLimit)
+        if (!over && this.RecordedFailure(node) != BindingRequirement.TypeHeightLimit)
         {
             return type;
         }
@@ -366,14 +361,14 @@ public sealed partial class Binding
     // Type; a reader without one rests on it.
     private bool RefusedConformance(BoundConformancePath path)
     {
-        if (!HeightRefused(path))
+        if (!this.HeightRefused(path))
         {
             return false;
         }
 
         if (this.RunSite is not null)
         {
-            this.RefuseHeight();
+            this.RefuseHeight(path.Declaration);
         }
 
         return true;
@@ -388,7 +383,7 @@ public sealed partial class Binding
 /// <param name="Subject">Its site's subject.</param>
 /// <param name="Start">The open body site's first mark.</param>
 /// <param name="Frame">The running frame a retention input site opened during the run replaced (Binding.OpenRetentionSite), else null.</param>
-internal readonly record struct OwnerState((bool Open, bool Answered) Answer, Binding.AfterRunOwner Kind, SourceRef Subject, int Start, (int Start, Binding.QuerySite Site, bool Held, Koto? Judged)? Frame = null);
+internal readonly record struct OwnerState((bool Open, bool Answered) Answer, Binding.AfterRunOwner Kind, SourceRef Subject, int Start, Binding.QuerySite? Frame = null);
 
 /// <summary>A read of a published height refusal in an after-run site (PLAN G651 U2b R2): the refused instance's Type, or null for a
 /// substitution's refusal (keyed by its subject, as the collector's Formed keys its forming site); the innermost site's subject; whether

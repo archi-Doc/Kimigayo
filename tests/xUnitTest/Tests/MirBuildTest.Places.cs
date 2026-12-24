@@ -164,7 +164,7 @@ public sealed partial class MirBuildTest
             var literal = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<NumberLiteralKoto>().Single(static x => x.ToString() == "1");
             if (rejected)
             {
-                HirTables.Of(literal).Failures[literal.SyntaxId] = BindingFailure.TypeMismatch;
+                HirTables.Of(literal).States[literal.SyntaxId] = BindingState.Invalid;
             }
 
             var program = c.BuildMir();
@@ -584,7 +584,7 @@ public sealed partial class MirBuildTest
     }
 
     // SPEC 15.1.6 (DECISIONS BU-270): a bare stored `ref` Subject of a match or a `for` forms no borrow, so its Subject Place holds the
-    // Type its binding read (BoundMatch.SubjectType), the parameter's own with its named Origin, never the Type at the construct's region
+    // Type its binding read (PatternPlan.SubjectType), the parameter's own with its named Origin, never the Type at the construct's region
     // (tests/mir/iterations.mir's `sum`).
     [Theory]
     [InlineData("func f(r: ref/Option<i32>) -> i32\n    return match r\n        .Some(let n) => n\n        .None => 0\n", "r")]

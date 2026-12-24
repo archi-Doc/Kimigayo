@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -350,17 +351,13 @@ public sealed partial class Binding
             resting = this.FailedTypeSource(use, carrier);
             if (resting is null)
             {
-                this.Record(use, BindingFailure.InvalidOrigin, []);
-            }
-            else
-            {
-                this.Consulted(resting);
+                this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
             return null;
         }
 
-        this.RecordPending(use, BindingFailure.MissingOrigin, []);
+        this.RecordPending(use, BindingRequirement.MissingOrigin, []);
         return null;
     }
 
@@ -372,14 +369,14 @@ public sealed partial class Binding
     // (Binding.Problems' invariant). Only this binder's own checks record at a written Origin node while it can be bound again.
     private BoundOrigin? BindOrigin(Koto syntax, BindingScope scope)
     {
-        if (this.RecordedFailure(syntax) != BindingFailure.None)
+        if (this.RecordedFailure(syntax) != BindingRequirement.None)
         {
             this.ClearFailure(syntax);
         }
 
         if (IsRecovery(syntax, out _))
         {
-            this.Record(syntax, BindingFailure.InvalidOrigin, []);
+            this.Record(syntax, BindingRequirement.InvalidOrigin, []);
             return null;
         }
 
@@ -411,11 +408,6 @@ public sealed partial class Binding
             if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
-                if (failedOperand is not null)
-                {
-                    this.Consulted(failedOperand);
-                }
-
                 result = SelectedOrigin(syntax, ref type, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
@@ -441,12 +433,12 @@ public sealed partial class Binding
                     // SPEC 15.2.1, 15.3.2: the projection's own failure: a slot the Type does not declare, with the Type's declaration
                     // related (role 1, "header" or "type"), a Type without slots, a scalar Origin (`a.z`), which has no Type, or a value
                     // without a Type whose source has no record to rest on (FailedTypeSource).
-                    this.Record(syntax, BindingFailure.InvalidOrigin, type?.Symbol is { Schema: not null } symbol ? [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)] : []);
+                    this.Record(syntax, BindingRequirement.InvalidOrigin, type?.Symbol is { Schema: not null } symbol ? [new(ProblemFactKind.Related, this.FactSite(symbol.Declaration!), 1)] : []);
                 }
             }
             else if (found is false)
             {
-                this.Record(syntax, BindingFailure.InvalidOrigin, []); // SPEC 15.3.4: `input` names no Origin, value or set.
+                this.Record(syntax, BindingRequirement.InvalidOrigin, []); // SPEC 15.3.4: `input` names no Origin, value or set.
             }
         }
         else
@@ -472,7 +464,7 @@ public sealed partial class Binding
             }
             else if (result is not null)
             {
-                this.Record(syntax, BindingFailure.InvalidOrigin, []);
+                this.Record(syntax, BindingRequirement.InvalidOrigin, []);
             }
         }
 
@@ -486,7 +478,7 @@ public sealed partial class Binding
     // written entry, a local's declaration), and rests (BindOrigin's CompleteDependent) on the record that part's failure is, its own or
     // the one it rests on (ReportedRecord, the test of dependence on an input), which stays failed when a header binds the part again
     // (a located limit leaves its Type Resolved, DIAGNOSTICS 4.3). Otherwise it keeps its own record, as a value whose Type has no borrow
-    // Origin does (SPEC 15.2.1). Its two callers make the read a value use makes (Consulted), so the running frame rests on the part
+    // Origin does (SPEC 15.2.1). Its two callers name it, so the record rests on the part
     // whatever the name's lookup read (PLAN G2190: a capture's reads nothing).
     // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
     // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
@@ -547,7 +539,7 @@ public sealed partial class Binding
         var nameNode = use is MemberAccessKoto member ? member.Left : use;
         if (target.Kind == OriginTargetKind.Duplicate)
         {
-            this.Record(use, BindingFailure.Duplicate, []);
+            this.Record(use, BindingRequirement.Duplicate, []);
             return null;
         }
 
@@ -559,7 +551,7 @@ public sealed partial class Binding
             }
 
             carrier = this.BindOriginSetType(target.Set!, current);
-            repeated = RepeatedSet(target.Set!) ? target.Set : null;
+            repeated = this.RepeatedSet(target.Set!) ? target.Set : null;
             return true;
         }
 
@@ -774,7 +766,7 @@ public sealed partial class Binding
             // the inherited contract's, which the input row above cannot give (an input's nested layer is an error): a located limit
             // until a Type argument position of its own completes it. A restated input whose target is found inherits the layer
             // instead (CompleteImplementationOrigins rebinds it).
-            this.Record(use, BindingFailure.Unsupported, []);
+            this.Record(use, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -836,7 +828,7 @@ public sealed partial class Binding
                 {
                     // DECISIONS R7-M372, R7-M640 (kept): an input whose cases clause binding has not settled (PairSlotCases) leaves
                     // the default unknown: a located limit, as a specialization argument's below.
-                    this.Record(use, BindingFailure.Unsupported, []);
+                    this.Record(use, BindingRequirement.Unsupported, []);
                     return null;
                 }
             }
@@ -845,7 +837,7 @@ public sealed partial class Binding
             {
                 if (!guaranteedBorrow && exclusive)
                 {
-                    this.Record(use, BindingFailure.MissingOrigin, []);
+                    this.Record(use, BindingRequirement.MissingOrigin, []);
                     return null;
                 }
 
@@ -859,7 +851,7 @@ public sealed partial class Binding
                 // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
                 // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
                 // instead of this syntax walk (InSpecializationArgument).
-                this.Record(use, BindingFailure.Unsupported, []);
+                this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }
 
@@ -884,7 +876,7 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, set);
         }
 
-        if (use is TypeSemanticsKoto repeated && RepeatedSet(repeated))
+        if (use is TypeSemanticsKoto repeated && this.RepeatedSet(repeated))
         {
             return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
         }
@@ -899,12 +891,12 @@ public sealed partial class Binding
                 return this.OpenOrigin(use, aggregateSlot);
             }
 
-            _ = this.Record(use, BindingFailure.Unsupported, []);
+            _ = this.Record(use, BindingRequirement.Unsupported, []);
             return null;
         }
 
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers.
-        this.Record(use, BindingFailure.MissingOrigin, []);
+        this.Record(use, BindingRequirement.MissingOrigin, []);
         return null;
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
@@ -979,7 +971,7 @@ public sealed partial class Binding
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
-        if (slot.BindingFailure != BindingFailure.None || this.deferredDefaults[slot] is not { } row)
+        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { } row)
         {
             return;
         }
@@ -1064,7 +1056,7 @@ public sealed partial class Binding
         }
         else
         {
-            this.Record(use, BindingFailure.MissingOrigin, []);
+            this.Record(use, BindingRequirement.MissingOrigin, []);
         }
 
         return null;

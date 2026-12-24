@@ -100,7 +100,7 @@ public sealed class HirColumnsTest
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha);
         var read = nodes.OfType<MemberAccessKoto>().Single(x => Source.Substring(x.Span.Start, x.Span.Length) == "p.x");
-        var plan = BoundMatch.Of(c.Binding, nodes.OfType<MatchKoto>().Single())!;
+        var plan = PatternPlan.Of(c.Binding, nodes.OfType<MatchKoto>().Single())!;
         var index = plan.PositionStorage.FindIndex(static x => x is { Kind: BoundPatternKind.Binding, Parent: >= 0 });
         var bound = plan.Positions[index].Source;
         Assert.Equal((HirOp.Field, HirPlaceKind.Field), (HirTables.Op(read), HirTables.PlaceOf(read).Kind));
@@ -354,7 +354,7 @@ public sealed class HirColumnsTest
                 problems.Add($"{where} views {Binding.FormOf(node)} {BoundEnumConstruction.Of(binding, node)?.Type}");
             }
 
-            if (op == HirOp.Closure && (BoundClosure.Of((FunctionKoto)node) is not { EnvironmentType: { } environment, Signature: not null } || reader.Types.SubstOfClosure(environment) is null))
+            if (op == HirOp.Closure && (ClosureDef.Of((FunctionKoto)node) is not { EnvironmentType: { } environment, Signature: not null } || reader.Types.SubstOfClosure(environment) is null))
             {
                 problems.Add($"{where} without its closure definition");
             }

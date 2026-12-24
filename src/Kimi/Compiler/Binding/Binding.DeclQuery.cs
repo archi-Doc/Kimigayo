@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   room for sixteen kinds; a seventeenth fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
 //   it (Signature, owned by BindHeader: the symbol's and its parameters' Types). Error is a failed query's answer: its kind's rule
 //   recorded the failure at the declaration (SPEC 23.1.2), and each reader of the failed answer its row names rests on that record
-//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167).
+//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167). DirectBase's alone is no failure and has no
+//   record: the base was read too early (its row).
 // - Invariants: a state set in an earlier pass reads NotStarted (no per-symbol reset), up to the stamp's uint copy: a state not written
 //   in any of the 2^32 - 1 passes before a read aliases one 2^32 passes old (about 4.3 * 10^9 Binds of one Binding). NotStarted
 //   becomes Running only through BeginQuery, which answers the prior state (the caller computes only on NotStarted); Running becomes
@@ -25,34 +26,28 @@ namespace Kimi.Compiler;
 //   (InternalInvariant: a library fact completed in a program pass). The same holds for every declaration of the frozen library table,
 //   stamped or not (B6: SetQueryState refuses by the declaration's table). Each kind's answer for a Frozen state that is not Done is its
 //   row's "Frozen" clause.
-// - The headers gate, a not-ready answer a kind's row cites: a demand of that kind before the first ValidateConformances' step
-//   (contractHeadersReady) does not enter the row, so no Running is set and no Done is read; SignatureVerdict forms the signature
-//   outside the row at each such read (CheckSignatureTypeConstraints, counted as a walk).
 // - Kinds (one row each): Signature. Re-entry: a Property's whose Type is not yet formed is CyclicBinding_Kd at the declaration and
-//   Error (BindHeader's ReenterHeader, SPEC 11.6, 9); another header's reads no evidence and records nothing. The header frame binds
-//   only what typing the declaration needs (a literal whose Type the header fixes without its body publishes no body, TypedByHeader, and
-//   a named function waits, BindNamedFunction, both through HeaderRunningOrFailed), so a re-entry is a SPEC 11.6 cycle for every
-//   function it covers; a fact request an inferred stored Property's header makes demands the headers of the stored Properties its Type
-//   contains (DemandContainedHeaders, temporary until R7-D2 d2), so a fact about a Type containing the Property re-enters it too. Error's readers: a use of a Property left without a Type rests on the
+//   Error (BindHeader's ReenterHeader, SPEC 4.2, 9: its Type names the Property in a length); another header's reads no evidence and
+//   records nothing. Error's readers: a use of a Property left without a Type rests on the
 //   declaration's record (BindReference); the declaration's own variable binding records nothing more but its case bound, even where the interrupted
 //   computation formed the Type, and still binds its parts (BindVariableCore); DeclaredValueType (SPEC 9.6), the conformance proof
 //   (VerifyPropertyRequirement) and a use of a Property whose Type was formed read the Type only, not yet the record (PLAN G1181's
 //   remainder). Not ready: a header
 //   waiting on an associated Type is abandoned. Frozen: Done (the freeze verifies every library header Done). SignatureVerdict
 //   (Binding.ConstraintValidation.Formation): output, the state itself: Done means Proven in this pass. Re-entry: Unknown, no evidence
-//   (SPEC 8.3.3). Not ready: the headers gate; any other answer is abandoned
-//   and computed again at each read until R7-C2 (PLAN G375). A requirement's call is outside the query, and no reader runs inside
+//   (SPEC 8.3.3). Not ready: none; any other answer is abandoned
+//   and computed again at each read until PLAN G375. A requirement's call is outside the query, and no reader runs inside
 //   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
 //   form, never a kept "nothing"; G949 ruling 187). DirectBase
-//   (Binding.BaseLayers): output AdtDef.DirectBase, a clean read's name or a failed clause's; a bound clause's Type answers first.
-//   Re-entry: the chain ends there, counted (SPEC 9.5). Not ready: abandoned and counted; a read that moved the count stores nothing
-//   (interim until R7-D2 d3). Frozen: never asked (no library struct has a base clause, so DirectBase returns before its query).
+//   (Binding.BaseLayers): output AdtDef.DirectBase, the struct the clause names by itself; a bound or known clause's Type answers
+//   first. Re-entry: from the clause's own names the chain ends (SPEC 9.5); from another declaration's, Error. Error's writer: DirectBase,
+//   also for a clause that names no struct by itself; its reader: LearnBases, which learns the clause's Type and runs the declarations
+//   again, or leaves the clause's own record. Frozen: never asked (no library struct has a base clause, so DirectBase returns before its query).
 //   InheritedConformances (Binding.InheritedConformances, SPEC 8.6.2): output the struct's inherited paths in ImplTable, its answer
 //   whether it is Done; demanded by every by-type read of ImplTable once clauses are bindable. Re-entry: not Done, so the heir is
 //   abandoned; on a base cycle every member stays NotStarted for the pass, and the records are the base walk's and formation's, none
-//   here. Not ready: a reading of its clause by DirectBase that moved the not-ready count (BaseLayers' answer: in progress or not
-//   ready), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
+//   here. Not ready: its clause in progress or read too early (BaseLayers' BaseType), or its base not Done. Frozen: Done (the freeze verifies every library struct's Done).
 //   Environment (Binding.Closures' FormEnvironment; PLAN G230-H (i)): output a Closure literal's written parameter Types on their
 //   symbols and its written entries in its plan and scope, demanded by its binding after its header and by a local of its body bound
 //   before it (BindVariable). Error: an entry's record or Invalid source, or the evaluating body's Error, on which the literal rests;
@@ -87,8 +82,8 @@ namespace Kimi.Compiler;
 //   (a missing parent in Provisional mode is HasUnresolvedParents, and the shape completes). Frozen: Done (the library pass builds every
 //   library Contract; LibraryQueryFault). A bound Contract reference's shape is no query: a derived instance, current by its pass stamp
 //   (BoundContract.Version).
-// - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at R7-C2, where a failed
-//   answer is final (PLAN G375).
+// - Interims (removal stages): SignatureVerdict's not-ready path and its exclusion of a requirement's call go at PLAN G375, where a failed
+//   answer is final.
 // - Prohibitions: no output, record or message here; no per-symbol reset; no second pass stamp; no mode or bool parameter; no
 //   allocation in a query (the freeze's one domain set per compilation aside); no read and no write of a state outside this file
 //   (BindingSymbol.SetQueryState, and FreezeQueries' stamp).
@@ -178,7 +173,8 @@ public sealed partial class Binding
         }
     }
 
-    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names).
+    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry or a failed computation, as its row names); DirectBase's
+    // means read too early and records nothing (its row).
     private void FailQuery(BindingSymbol symbol, DeclQueryKind kind)
     {
         Debug.Assert(this.QueryState(symbol, kind) == DeclState.Running, "Only a running query fails.");
@@ -189,11 +185,8 @@ public sealed partial class Binding
     // readers its row names consult it, so each binding of a use in the pass reaches the same reported record.
     private Koto? QueryRecord(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) == DeclState.Error ? symbol.Declaration : null;
 
-    // SPEC 11.6 (G812 rulings 174, 176): whether the declaration's Signature query is Running or Error: its header is being computed, or
-    // a re-entry failed it (the computation the re-entry interrupted continues, and the variable binding that follows binds again only
-    // what is unresolved). An inferred Property's initializer is then bound only as far as typing it needs (TypedByHeader,
-    // BindNamedFunction); the variable binding binds what was left with its parts.
-    private bool HeaderRunningOrFailed(BindingSymbol symbol) => this.QueryState(symbol, DeclQueryKind.Signature) is DeclState.Running or DeclState.Error;
+    // Whether a query has no answer in the pass yet, not started or still being computed, read after a demand of it (StateClauses).
+    private bool QueryOpen(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) is DeclState.NotStarted or DeclState.Running;
 
     // Whether a query has not started this pass, read by a lookup that demands nothing (EnvironmentPending: OriginTargetOf's, PLAN G2497).
     private bool QueryNotStarted(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) == DeclState.NotStarted;

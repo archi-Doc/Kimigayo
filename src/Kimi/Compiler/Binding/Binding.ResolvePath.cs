@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -249,7 +250,7 @@ public sealed partial class Binding
     // Ambiguous, Refused) carries the step its walk failed at when that is not the use (`failed`: FailingSteps), which PublishedStep reads
     // back. SPEC 23.1.2: an Unresolved end's lookup read the container its failing step searched (`searched`), so one left unresolved or
     // kept as a recovery (a container SyntaxNesting emptied, DECISIONS BU-112) is the use's one read at each publication, in ReadForFailure's
-    // form, so the frame a later publication runs in reads it too (RecordRead).
+    // form, so the frame a later publication runs in reads it too.
     private void PublishUse(Koto use, PathEnd end, BindingSymbol? symbol, Koto? failed, BindingSymbol? searched)
     {
         var published = HirTables.LookupOf(use);
@@ -292,39 +293,24 @@ public sealed partial class Binding
     private ResolvedPath NamePath(Koto syntax, BindingScope scope, int arity = 0)
     {
         var mark = this.nameSteps.Count;
-        var path = this.EvaluateUse(syntax, scope, arity, out var early);
-        return this.PublishLookup(syntax, path, mark, early, scope, arity);
+        return this.PublishLookup(syntax, this.EvaluateUse(syntax, scope, arity), mark);
     }
 
     // NamePath's evaluation: the use's lookup in its row, its steps above the caller's mark, unpublished; or the published one, read. A
     // member access's left takes it before the access selects the left's reading (SPEC 9.6, Member).
-    private ResolvedPath EvaluateUse(Koto syntax, BindingScope scope, int arity, out bool early)
+    private ResolvedPath EvaluateUse(Koto syntax, BindingScope scope, int arity)
     {
         var use = UseNode(syntax);
-        early = false;
-        if (HirTables.LookupOf(use) is var published and not PathEnd.None)
-        {
-            return this.PublishedPath(use, published);
-        }
-
-        var reads = this.notReadyReads;
-        var path = this.ResolvePath(use, scope, UseRow(use), arity);
-        early = reads != this.notReadyReads;
-        return path;
+        return HirTables.LookupOf(use) is var published and not PathEnd.None ? this.PublishedPath(use, published) : this.ResolvePath(use, scope, UseRow(use), arity);
     }
 
     // NamePath's publication of an evaluated lookup (its steps above `mark`) on the use, once; a read one is returned as it is.
-    private ResolvedPath PublishLookup(Koto syntax, in ResolvedPath path, int mark, bool early, BindingScope scope, int arity)
+    private ResolvedPath PublishLookup(Koto syntax, in ResolvedPath path, int mark)
     {
         var use = UseNode(syntax);
         if (HirTables.LookupOf(use) != PathEnd.None)
         {
             return path;
-        }
-
-        if (early)
-        {
-            this.earlyReads[use] = new(scope, UseRow(use), arity, path.Symbol, null);
         }
 
         var symbol = this.PublishPath(path, mark);
@@ -333,18 +319,11 @@ public sealed partial class Binding
     }
 
     // An unqualified value name (SPEC 9.5 in the Value namespace), for a form that selects now, published: its selection and where the
-    // walk recorded a failure (Recorded). A lookup that saw a base clause not ready is an early read, noted as NamePath's (BaseLayers)
-    // with its name: a value use need not spell it (a capture's source is looked up at its function).
+    // walk recorded a failure (Recorded).
     private ResolvedPath Lookup(string name, BindingScope scope, Koto use)
     {
         var mark = this.nameSteps.Count;
-        var reads = this.notReadyReads;
         var path = this.ResolveValue(name, scope, use);
-        if (reads != this.notReadyReads)
-        {
-            this.earlyReads[use] = new(scope, LookupRole.Value, 0, path.Symbol, name);
-        }
-
         return path with { Symbol = this.PublishPath(path, mark) };
     }
 
@@ -414,10 +393,10 @@ public sealed partial class Binding
                     HirTables.WriteState(step.Use, BindingState.Resolved);
                     break;
                 case NameStepKind.AmbiguousRole:
-                    this.RecordPending(step.Use, BindingFailure.Ambiguous, []);
+                    this.RecordPending(step.Use, BindingRequirement.Ambiguous, []);
                     break;
                 case NameStepKind.Unsupported:
-                    this.RecordPending(step.Use, BindingFailure.Unsupported, []); // As the base's miss path fails the Name.
+                    this.RecordPending(step.Use, BindingRequirement.Unsupported, []); // As the base's miss path fails the Name.
                     break;
                 case NameStepKind.HiddenMember:
                     HirTables.WriteSymbol((MemberAccessKoto)step.Use, step.Symbol);
@@ -460,7 +439,7 @@ public sealed partial class Binding
             case PathEnd.Selected:
                 return targetFailed ? null : path.Symbol;
             case PathEnd.Ambiguous:
-                this.RecordPending(path.Use, BindingFailure.Ambiguous, []);
+                this.RecordPending(path.Use, BindingRequirement.Ambiguous, []);
                 return null;
             case PathEnd.QualificationStop:
                 this.RecordQualificationStop(path.Use, path.Stop);
@@ -500,7 +479,7 @@ public sealed partial class Binding
         this.RecordAccess(member, hidden, null);
     }
 
-    // An unqualified value Name completed (SPEC 9.5 in the Value namespace): judged (Supported) as Lookup reads it and ReadAgain reads it again.
+    // An unqualified value Name completed (SPEC 9.5 in the Value namespace): judged (Supported) as Lookup reads it.
     private ResolvedPath ResolveValue(string name, BindingScope scope, Koto use) => this.Supported(this.ResolveName(name, scope, use, LookupRole.Value, 0));
 
     // The evaluation alone of a spelling the program does not contain (a repair's check that a qualifier names its Container alone): what
@@ -517,12 +496,12 @@ public sealed partial class Binding
         return path;
     }
 
-    private BindingSymbol? ProbePath(Koto syntax, BindingScope scope, LookupRole role, int arity)
+    private ResolvedPath ProbePath(Koto syntax, BindingScope scope, LookupRole role, int arity)
     {
         var mark = this.nameSteps.Count;
         var path = this.ResolvePath(syntax, scope, role, arity);
         this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
-        return path.Symbol;
+        return path;
     }
 
     // SPEC 9.6: the reading of a member access's left that selects its member, decided before either reading publishes. The left's
@@ -537,7 +516,7 @@ public sealed partial class Binding
     private LeftReading ReadLeft(MemberAccessKoto member, string name, BindingScope scope, out ResolvedPath qualifierPath)
     {
         var mark = this.nameSteps.Count;
-        qualifierPath = this.EvaluateUse(member.Left, scope, OmittedBeforeMember, out var early);
+        qualifierPath = this.EvaluateUse(member.Left, scope, OmittedBeforeMember);
         var step = this.nameSteps.Count;
         var typed = qualifierPath.End == PathEnd.Selected ||
             (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.EvaluateProjection(projection, scope, mark, ref step) is not null);
@@ -576,7 +555,7 @@ public sealed partial class Binding
             return reading;
         }
 
-        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark, early, scope, OmittedBeforeMember);
+        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark);
         return reading;
     }
 
@@ -645,7 +624,7 @@ public sealed partial class Binding
     {
         valueType = null;
         var side = this.ReceiverMember(step, name, scope, receiver, out _);
-        if (this.ValuePathFailure(side, step, receiver, scope) != BindingFailure.None || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
+        if (this.ValuePathFailure(side, step, receiver, scope) != BindingRequirement.None || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
         {
             return null;
         }
@@ -688,7 +667,7 @@ public sealed partial class Binding
     private BindingSymbol? TypePathMember(MemberAccessKoto step, BindingSymbol? qualifier, BoundType? type, string name, BindingScope scope)
     {
         var side = this.QualifierSelection(step, qualifier, name, scope, type);
-        return this.TypePathFailure(side, scope, out _) == BindingFailure.None ? side.Member : null;
+        return this.TypePathFailure(side, scope, out _) == BindingRequirement.None ? side.Member : null;
     }
 
     // A qualifier declaration's own Type, whose members lookup reads (arguments and Origins never change a selection): a Type's
@@ -871,16 +850,6 @@ public sealed partial class Binding
         return PathEnd.None;
     }
 
-    // An early read (BaseLayers) evaluated again as it was read, judged as it was and publishing nothing: a value name by its name (Lookup's
-    // ResolveValue), a Type name by its syntax (NamePath's ResolvePath).
-    private BindingSymbol? ReadAgain(Koto use, in EarlyRead read)
-    {
-        var mark = this.nameSteps.Count;
-        var path = read.Name is { } name ? this.ResolveValue(name, read.Scope, use) : this.ResolvePath(use, read.Scope, read.Role, read.Arity);
-        this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
-        return path.Symbol;
-    }
-
     // A Type path's component, completed: judged (Supported) before ResolveMember hands it on as a qualifier or the path ends with it.
     private ResolvedPath ResolvePath(Koto syntax, BindingScope scope, LookupRole role, int arity = 0)
         => this.Supported(this.EvaluatePath(syntax, scope, role, arity));
@@ -1025,8 +994,8 @@ public sealed partial class Binding
     // SPEC 9.3, 7.2.3, 15.8.2: whether a value binding is visible at `use`, one row per kind: a local only after its declaration (its
     // initializer sees the outer scope), a parameter as ParameterVisible says, an environment binding only in its literal's body (the
     // literal's own header names resolve among its parameters and enclosing scopes, never to environment bindings; F's G230H-13), any
-    // other binding of the scope always. The one visibility rule of a value lookup (ValueStage), of a written Origin name
-    // (OriginCandidate) and of a literal's capture test (CanCapture, Binding.Captures). A use reaching a literal's scope lies in the
+    // other binding of the scope always. The one visibility rule of a value lookup (ValueStage) and of a written
+    // Origin name (OriginCandidate). A use reaching a literal's scope lies in the
     // literal, so one comparison with its body's start places it.
     private bool VisibleAt(BindingSymbol candidate, Koto use) => candidate switch
     {

@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -64,6 +65,7 @@ public sealed partial class Binding
         var operand = this.BindNode(test.Left, scope);
         // Use ordinary Type binding, including aliases, argument access and invalidation.
         // There is no expected Type from the operand and no fallback to a Requirement Test.
+        var (uses, applied) = (this.projectionUses.Count, this.associatedApplications.Count);
         var target = this.BindType(test.Right, scope);
         if (operand is null || target is null)
         {
@@ -73,7 +75,7 @@ public sealed partial class Binding
         // Written annotations are invalid even when the otherwise formed target has an unsupported dependency.
         if (this.ImportedOrigin(test.Right) is not null)
         {
-            return this.Record(test, BindingFailure.InvalidTypeFormation, []);
+            return this.Record(test, BindingRequirement.InvalidTypeFormation, []);
         }
 
         // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type is invalid; a struct Core whose Type
@@ -81,12 +83,13 @@ public sealed partial class Binding
         var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
-            return this.RecordPending(test, BindingFailure.Unsupported, []);
+            // SPEC 23.1.2: the inputs of a withheld target are the projections it holds, judged after the bodies.
+            return this.RecordPending(test, BindingRequirement.Unsupported, Withheld(test.Right, target) ? this.ProjectionCauses(test.Right, uses, applied) : this.FailedInput(test.Right) is { } input ? [input] : []);
         }
 
         if (associated || !IsRuntimeStructCore(target))
         {
-            return this.Record(test, BindingFailure.InvalidTypeFormation, []);
+            return this.Record(test, BindingRequirement.InvalidTypeFormation, []);
         }
 
         // SPEC 13.6.4: refinement would give the operand an object form of the target, which an opt-out forbids.
@@ -101,14 +104,14 @@ public sealed partial class Binding
         {
             if (this.HasRuntimeTypeDependency(operand))
             {
-                return this.RecordPending(test, BindingFailure.Unsupported, []);
+                return this.RecordPending(test, BindingRequirement.Unsupported, []);
             }
 
             if (operand.Kind != BoundTypeKind.Semantics ||
                 operand.Semantics is not (SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq) ||
                 !IsRuntimeStructCore(operand.Components[0]))
             {
-                return this.Fail(test, BindingFailure.TypeMismatch);
+                return this.Record(test, BindingRequirement.TypeMismatch, []);
             }
         }
 

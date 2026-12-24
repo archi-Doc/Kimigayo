@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -66,7 +67,7 @@ public sealed partial class Binding
                 }
 
                 return this.TryBindIndexer((IndexKoto)source, scope, terminal, out var indexedDictionary)
-                    ? indexedDictionary : this.Record(source, BindingFailure.Internal, []);
+                    ? indexedDictionary : this.Record(source, BindingRequirement.Internal, []);
             }
 
             if (this.TryBindViewSelection((IndexKoto)source, scope, terminal, out var view))
@@ -93,7 +94,7 @@ public sealed partial class Binding
                 // Type reaches none: CollectionBelowLayers), an implementation limit, as MIR's Place keeps the receiver's own Type; any
                 // other receiver, including a range key on an Indexable Type, cannot be indexed by the key. A Dictionary terminal never
                 // reaches here (its arm above).
-                return this.Record(source, IsSequence(terminal) ? BindingFailure.Unsupported : BindingFailure.NotIndexable, []);
+                return this.Record(source, IsSequence(terminal) ? BindingRequirement.Unsupported : BindingRequirement.NotIndexable, []);
             }
 
             if (ReferenceEquals(receiver, BoundType.Never))
@@ -118,7 +119,7 @@ public sealed partial class Binding
             if (receiver?.SafeReferent is { Kind: BoundTypeKind.Tuple })
             {
                 return this.TryBorrowedTupleElement(source, out var borrowedElement, out _)
-                    ? Complete(source, borrowedElement) : this.Fail(source, BindingFailure.TypeMismatch);
+                    ? Complete(source, borrowedElement) : this.Record(source, BindingRequirement.TypeMismatch, []);
             }
         }
 
@@ -139,7 +140,7 @@ public sealed partial class Binding
             // SPEC 3.4.3, 12.5.1: only a Tuple or a fixed array has these elements; one reached through further layers is not implemented.
             var core = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
             var limit = core is null || (!ReferenceEquals(core, receiver) && core.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray);
-            return this.Record(source, limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, []);
+            return this.Record(source, limit ? BindingRequirement.Unsupported : BindingRequirement.TypeMismatch, this.FailedInput(source.Left) is { } input ? [input] : []);
         }
 
         return Complete(source, element);

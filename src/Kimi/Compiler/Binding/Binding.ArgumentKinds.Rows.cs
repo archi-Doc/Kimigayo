@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -10,7 +11,7 @@ namespace Kimi.Compiler;
 //   argument's own position, and the child rows of an argument, the positions of its composition (ChildPositions, AddChildPosition),
 //   composed once per candidate at its first solve (RetainChildRows, the probe's state) and retained, which every later solve of the
 //   candidate (CollectPositionPremises) and its selected call's judgment (JudgePositionRows) read, each leaf at its own sub-Type; both
-//   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by a value
+//   readers stay here until PLAN G3325 (a). Its evidence leaves (IsEvidenceLeaf) are read by a value
 //   call's solve (SolveValueCallOrigins, PLAN G504), an erasure pair's only where it is its place's one part (IsOnePart, PLAN G537); the
 //   variables its rows name, by CollectPositionNames (J2, PLAN G936), and whether a candidate has a position without evidence at all
 //   (HasWaitingPosition, the same rows).
@@ -393,7 +394,7 @@ public sealed partial class Binding
             inference = solution.BeginInference();
             DiscoverPremiseOrigins(inference, type);
         }
-        else if (inference is null || FailureOf(Core(row.Part)) != BindingFailure.None)
+        else if (inference is null || this.FailureOf(Core(row.Part)) != BindingRequirement.None)
         {
             // An Evidence position that carries an Origin has begun the inference (InferFrom); a failed one (rule W, SPEC 23.1.2)
             // supplies none, as at the judge (RequireInputPremises).
@@ -446,7 +447,7 @@ public sealed partial class Binding
         this.positionRows.RemoveRange(first, this.positionRows.Count - first);
         if (!derived)
         {
-            this.Record(at, BindingFailure.Internal, []);
+            this.Record(at, BindingRequirement.Internal, []);
         }
     }
 

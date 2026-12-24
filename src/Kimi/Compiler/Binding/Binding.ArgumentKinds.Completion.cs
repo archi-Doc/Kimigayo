@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // CompleteArguments completes its arguments at its operations and erases a callable completed at a common Function Type (ErasePart);
 // CompleteValueCallPart completes a value call's part at its one candidate's parameter Type, a waiting one (WaitsForValueCallSolve) at
 // the instantiated parameter, and a resting part of a call on the split at the canonical case's open formed parameter (DECISIONS BU-240,
-// Binding.OpenForm); CompleteUnselected binds on its own each part of a call that completes none, outside its consultation. The
+// Binding.OpenForm); CompleteUnselected binds on its own each part of a call that completes none, outside its site. The
 // selection, its defaults and their re-check (SolveSelected, CheckDefaulted) stay in Binding.ArgumentKinds.cs.
 public sealed partial class Binding
 {
@@ -129,23 +129,21 @@ public sealed partial class Binding
         return this.ErasePart(node, callable, erased);
     }
 
-    // SPEC 7.7.4, 10.5: a Closure or Function Item part completed at a common Function Type is converted to it; its signature, Shared
-    // receiver and Owned environment are judged here, after selection, and a failure is the part's own record, an environment that is
-    // not Owned the Constraint record and a receiver that is not Shared a Type mismatch (SPEC 23.1.2).
+    // SPEC 7.7.4, 10.5: a Closure or Function Item part completed at a common Function Type, or the Item that a reference selected there
+    // (BindRequirementItem, BindFunctionReference), is converted to it; its signature, Shared receiver and Owned environment are judged
+    // here, after selection, and a failure is the part's own record, an environment that is not Owned the Constraint record and a receiver
+    // that is not Shared a Type mismatch (SPEC 23.1.2).
     private bool ErasePart(Koto part, BoundType actual, BoundType erased)
     {
         if (!this.ErasesToFunction(part, actual, erased, out var failure))
         {
-            // Transitional, R7-E5 (D-924; B's E3a-2 ruling): the erasure recorded its failed Origin condition, Owned part or limit at the
-            // part (ErasesToFunction), so a mismatch here is that conversion's second record; the part keeps its first failure, as a Fail
-            // does, until R7-E5's per-problem inputs (CallableOriginForwardingTest's erasure rows; probes g1-g3).
-            if (this.RecordedFailure(part) != BindingFailure.None)
+            // The erasure recorded its failed Origin condition, Owned part or limit at the part (ErasesToFunction), so a mismatch here is
+            // that conversion's second record (CallableOriginForwardingTest's erasure rows; probes g1-g3).
+            if (!this.KeepsFirst(part))
             {
-                this.Fail(part, BindingFailure.TypeMismatch);
-                return false;
+                this.FailMismatch(part, part, actual, erased, failure); // The erasure's published failure (DecideErasure; OE-419).
             }
 
-            this.FailMismatch(part, part, actual, erased, failure); // The erasure's published failure (DecideErasure; OE-419).
             return false;
         }
 
@@ -198,7 +196,7 @@ public sealed partial class Binding
     // reported once and none that only the missing expectation causes: a control-flow part's literal sources and its source calls that
     // would wait stay unbound, and the parts of a literal (LiteralPart), a contextual Case and a waiting nested call are completed
     // alike, as is a Typed part no preparation reached (after a value call's or a construction's stop). The call was decided before and
-    // reads no result of these parts, so they are bound with its consultation suspended: none is its prerequisite, and its own record
+    // reads no result of these parts, so they are bound with its site suspended: none is its prerequisite, and its own record
     // (a failed callee's) stays direct. A control-flow part already bound in this pass is not bound again. An anonymous function's body
     // is checked by Binding.Closures, unpublished and undecided (CheckUnselectedClosure, with the innermost call whose argument it is;
     // PLAN R1e); no candidate is selected again (SPEC 10.1); a deferred call is completed by its outer call.
@@ -209,7 +207,7 @@ public sealed partial class Binding
             return type;
         }
 
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
             for (var i = 0; i < PartCount(call); i++)
@@ -219,7 +217,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
 
         return type;
@@ -229,18 +227,18 @@ public sealed partial class Binding
     // of a call on the split that fails in every case of the bindings it reads, always at the same part awaiting its call (a named Call
     // or a contextual Case), is completed whole at the parameter the canonical case formed for it (each binding at its first admitted
     // Semantics), as the closed path completes an argument (CompleteValueCallPart), outside the probes and outside the call's
-    // consultation: the waiting part fails as that run found, and each part failing there is its own record, the canonical case's (a
+    // site: the waiting part fails as that run found, and each part failing there is its own record, the canonical case's (a
     // part failing only in another case gets none: BU-240's canonical completion, PLAN G886). The call rests on the waiting part unless
     // it fails by itself (BindValueCallOnSplit). Every other deferred call stays completed by its outer call (CompleteUnselectedPart):
     // what only the missing expectation causes is dependent.
     private void CompleteFailedPart(Koto argument, BoundType parameter, BindingScope scope)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         var probe = this.argumentProbe;
         this.argumentProbe = null;
         _ = this.CompleteValueCallPart(argument, parameter, scope);
         this.argumentProbe = probe;
-        this.ResumeConsultation(consultation);
+        this.EndSite(outer);
     }
 
     private void CompleteUnselectedPart(Koto part, InvocationKoto call, BindingScope scope)

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -24,7 +25,7 @@ public sealed partial class Binding
     private void IndexInvalidTestAttribute(AttributeKoto attribute)
     {
         this.ClearFailure(attribute);
-        this.Record(attribute, BindingFailure.InvalidTestDefinition, []);
+        this.Record(attribute, BindingRequirement.InvalidTestDefinition, []);
         this.nodes.Add(attribute);
     }
 
@@ -43,7 +44,7 @@ public sealed partial class Binding
             valid &= transfers.Valid;
         }
 
-        return valid ? Complete(node, BoundType.Unit) : this.Record(node, BindingFailure.InvalidTestDefinition, []);
+        return valid ? Complete(node, BoundType.Unit) : this.Record(node, BindingRequirement.InvalidTestDefinition, []);
     }
 
     // A message's transfers stay inside the message; a nested function's are its own. Root is the message during the walk only, so

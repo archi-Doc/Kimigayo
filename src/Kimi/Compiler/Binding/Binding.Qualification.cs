@@ -200,44 +200,51 @@ public sealed partial class Binding
     // the lookup's statement of what it recorded elsewhere (DECISIONS R7-M231), is null, and the site holds no failure (RecordedFailure:
     // a check inside the lookup failed it there, and the miss is that failure's dependent, SPEC 23.1.2). SPEC 23.1.2 rule W (R7-E5 b2-sel):
     // a site with no failure whose lookup recorded at another node with a reported record (FailureReported: its own, or one it rests on)
-    // reads that failed input, so it rests on it (Complete's state; no slot) and joins the open frame as Fail's read did.
-    // Transitional, R7-E5 (R7-E2 E2-4b's O-m1 (a); as RecordSelection): otherwise the slot's Fail, fact-less, which expects a failed site
-    // (a first-failure drop, until R7-E5 a1) or another node with no reported record when the miss is decided (a dependent's slot judged at
-    // publication, as Member's projection exit gives; until R7-E5 a1 at the latest), or the site itself where it only rests on a limit's
-    // refusal (a projection's miss, ReadIdentityLimit).
-    private BoundType? FailUnselected(Koto name, BindingFailure missing, Koto? recorded)
+    // reads that failed input, so it rests on it (Complete's state; no slot); a site that
+    // itself only rests (a projection's miss over a limit's refusal, ReadIdentityLimit) keeps that rest. Any other miss is recorded and
+    // names the one input it read (R7-E5 c4-node): of the lookup's statement (Member's receiver or projection) and the site's own
+    // unresolved read (UnresolvedRest) or part, the first that failed (FailedRead), else the first, whose record may be decided later. A
+    // failed use keeps its first failure.
+    private BoundType? FailUnselected(Koto name, BindingRequirement missing, Koto? recorded)
     {
-        if (recorded is not null && !ReferenceEquals(recorded, name) && this.RecordedFailure(name) == BindingFailure.None && this.FailureReported(recorded))
+        if (this.KeepsFirst(name))
         {
-            this.CompleteDependent(name, recorded);
-            this.Consulted(name);
             return null;
         }
 
-        var stop = missing is BindingFailure.MissingName or BindingFailure.MissingType ? this.QualificationStop(name) : null;
-        if (recorded is not null || this.RecordedFailure(name) != BindingFailure.None)
+        if (recorded is not null && !ReferenceEquals(recorded, name) && this.FailureReported(recorded))
         {
-            return stop is null ? this.Fail(name, missing, true) : this.Fail(name, BindingFailure.QualificationRequired);
+            this.CompleteDependent(name, recorded);
+            return null;
         }
 
+        if (ReferenceEquals(recorded, name) && this.HasFailureCauses(name))
+        {
+            return null;
+        }
+
+        var stop = missing is BindingRequirement.MissingName or BindingRequirement.MissingType ? this.QualificationStop(name) : null;
         if (stop is not { } qualification)
         {
-            return this.RecordPending(name, missing, []);
+            var stated = ReferenceEquals(recorded, name) ? null : recorded;
+            var read = this.UnresolvedRest(name, RestRole.Read) ?? this.UnresolvedPart(name);
+            var input = this.FailedRead(stated) ?? this.FailedRead(read) ?? stated ?? read;
+            return this.RecordPending(name, missing, input is null ? [] : [this.Cause(input)]);
         }
 
         // SPEC 23.1.2: the repair candidates are no input of the stopped use, which never read them (the stop ended its lookup), so they
-        // are decided with no frame open, as DirectBase binds a clause: a later Container's failed base is not the use's prerequisite.
-        var consultation = this.SuspendConsultation();
+        // are decided with no frame open, as BaseType binds a clause: a later Container's failed base is not the use's prerequisite.
+        var outer = this.SuspendSite();
         try
         {
             this.QualificationFacts(name, qualification);
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
 
-        this.Record(name, BindingFailure.QualificationRequired, CollectionsMarshal.AsSpan(this.candidateFacts));
+        this.Record(name, BindingRequirement.QualificationRequired, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return null;
     }

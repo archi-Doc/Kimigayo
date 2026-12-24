@@ -66,7 +66,7 @@ public class PatternLayerOriginTest
     {
         var c = MinimalEmissionTest.Analyze(Declarations + source + "\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var symbol = KotoTree.Walk(c.Kotonoha.RootKoto).Select(x => BoundMatch.Of(c.Binding, x)).OfType<BoundMatch>()
+        var symbol = KotoTree.Walk(c.Kotonoha.RootKoto).Select(x => PatternPlan.Of(c.Binding, x)).OfType<PatternPlan>()
             .SelectMany(static x => x.Positions).Select(static x => x.BodySymbol).First(static x => x?.Name is "x")!;
         Assert.Equal(type, c.Binding.HoverTypeName(symbol.Type!).Split(" during ")[0]);
     }

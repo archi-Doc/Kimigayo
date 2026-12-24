@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -25,7 +26,7 @@ public sealed partial class Binding
             var scope = this.scopes[module.RootKoto];
             if (scope.Types.TryGetValue("Kimi", out var reserved) || scope.Values.TryGetValue("Kimi", out reserved))
             {
-                this.RecordNumbered(reserved.Declaration, BindingFailure.Duplicate, []); // No first node: the name is reserved (SPEC 18.4.1).
+                this.RecordNumbered(reserved.Declaration, BindingRequirement.Duplicate, []); // No first node: the name is reserved (SPEC 18.4.1).
             }
 
             if (!this.moduleSymbols.TryGetValue(module, out var symbol) || !ReferenceEquals(symbol.Declaration, module.RootKoto))
@@ -40,7 +41,7 @@ public sealed partial class Binding
                 {
                     if (scope.Types.TryGetValue(name, out var conflict) || scope.Values.TryGetValue(name, out conflict))
                     {
-                        this.RecordNumbered(conflict.Declaration, BindingFailure.Duplicate, []); // No first node: a reference name.
+                        this.RecordNumbered(conflict.Declaration, BindingRequirement.Duplicate, []); // No first node: a reference name.
                     }
                 }
             }

@@ -270,7 +270,7 @@ public sealed partial class Binding
         }
 
         this.callableEffectClauses.Clear();
-        this.PrepareCallableEffects(DeclarationRank, InferredRank); // The document-local clauses after their ranks (BindDocumentLocalDeclarations).
+        this.PrepareCallableEffects(DeclarationRank, DeclarationRank); // The document-local clauses after their ranks (BindDocumentLocalDeclarations).
         this.PrepareVirtualEffectBounds();
     }
 
@@ -388,7 +388,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsVirtual || function.BindingFailure != BindingFailure.None)
+            if (!function.IsVirtual || this.RecordedFailure(function) != BindingRequirement.None)
             {
                 continue;
             }
@@ -454,7 +454,7 @@ public sealed partial class Binding
         named = found;
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
-            if (this.RecordedFailure(syntax) == BindingFailure.None && ContractApplication(syntax) is { } written)
+            if (this.RecordedFailure(syntax) == BindingRequirement.None && ContractApplication(syntax) is { } written)
             {
                 for (var i = 0; i < written.TypeArguments.Count; i++)
                 {
@@ -518,7 +518,7 @@ public sealed partial class Binding
                 name = null;
                 break;
             default:
-                this.Record(effect, BindingFailure.Internal, []);
+                this.Record(effect, BindingRequirement.Internal, []);
                 return null;
         }
 
@@ -562,13 +562,13 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: the selector's reference reads no position, so a misplaced item's selector is judged on its own, its own problem
             // beside the parser's record of the place. No verdict of the item reads that judgment, so it runs with no frame open
-            // (SuspendConsultation), as an applying item's and a Callable list's do: nothing it reads (a syntax Error among its Type
+            // (SuspendSite), as an applying item's and a Callable list's do: nothing it reads (a syntax Error among its Type
             // arguments) becomes the item's prerequisite.
             if (effect.Selector is { } written && !SelectorRestsOnParsing(written))
             {
-                var frame = this.SuspendConsultation();
+                var frame = this.SuspendSite();
                 own = this.SelectorReference(effect, this.ConstraintScope(effect), out _, out _);
-                this.ResumeConsultation(frame);
+                this.EndSite(frame);
             }
         }
 
@@ -629,7 +629,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Count, SourceRef.Of(effect), rejection.Count);
         }
 
-        this.Record(effect, BindingFailure.InvalidEffectBound, facts[..count]);
+        this.Record(effect, BindingRequirement.InvalidEffectBound, facts[..count]);
     }
 
     // SPEC 8.11.1: a rejection's record from its problem's facts: the Reason names the cause, the Note its path and the related locations

@@ -9,18 +9,16 @@ namespace Kimi.Compiler;
 // Binding.ArithmeticDiagnostics: SPEC 13.3's arithmetic records. Responsibility: the typed facts of a fixed provider route's failed
 // selection and of an explicitly declared conformance's ineligibility (13.3.3), and SPEC 13.3.4's direction contradiction
 // (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: every parameter or projection
-// occurring in an available premise of its view's chain (AbstractParts; written, or until C3 one level from a written Contract premise),
+// occurring in an available premise of its view's chain (AbstractParts; written, or until the phase of repairs one level from a written Contract premise),
 // their premises as ContractSolver's rows (FirstRows), the opposite premise likewise (OppositeRow), the pair by Binding.TypeIdentity's
 // judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: one ArithmeticDirection record per pair up to
-// identity at the owner, once per pass (directionRecorded), with both premises' uses, and the pairs met, whose own written premises the step
+// identity at the owner, once per pass (the report's record), with both premises' uses, and the pairs met, whose own written premises the step
 // fails (FailDirectionPairs). Invariant: a function of the view and
 // its parent's, whatever the premises' order, side or spelling, and at every depth the rows reach. Prohibitions: no premise taken from the
-// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until R7-C2e2's
+// facts (they give the seeds only), no identity rule of its own, and no premise failed but the pair's own. Limits, until PLAN G3284's
 // Closure(view) publishes the view's premises at every depth
 // (PLAN dm1's class 1 row; it removes the seed rule): a pair whose two Types occur in no premise of the chain, only inside Contracts'
-// clauses below the premises' Types (y3n, y3s; after C3 also y3d), and an identity supplied only at depth, no ground of the judge (x41i).
-// The seeds are exact up to identity only with PLAN G881's row (5) (EnumerateMates): until it lands, a clause instance at a class mate's
-// projection prefix is no row of a seed.
+// clauses below the premises' Types (y3n, y3s; after the phase of repairs also y3d), and an identity supplied only at depth, no ground of the judge (x41i).
 public sealed partial class Binding
 {
     private readonly List<BoundType> directionSeeds = new(); // ValidateArithmeticDirections' seeds, a stack of ranges
@@ -28,13 +26,6 @@ public sealed partial class Binding
     // The pairs the running direction judgments met, each with its operands and ordinary Contract (MetPair's key), for their step
     // (FailDirectionPairs): a stack of ranges.
     private readonly List<(PremiseRow Row, PremiseRow Other, BoundType Left, BoundType Right, KimiDeclarationId Id)> directionPairs = new();
-
-    // SPEC 13.3.4, 8.2.3: the scopes whose direction judgment recorded in the running pass, judged no more in it (ValidateArithmeticDirections),
-    // as the identity premise error is recorded once per pass (identityRecorded): a later walk would meet a recorded pair again through another
-    // derivation of its rows once the step failed the written ones (k2n: the Contract's own Self row; k2w: a supply of the pair the scope also
-    // writes). ResetPass empties it.
-    [Transitional("R7", Reason = "The direction check's own once-per-pass set beside identityRecorded, until R7-E5 a1 publishes the validation step's premise errors at a scope in one per-pass table, which KeepsPremiseErrorContext reads in place of its slot reads (the identity recorder's `owned`, `RecordedFailure(declaration) == ArithmeticDirection`); this set becomes that table's direction column.")]
-    private readonly HashSet<BindingScope> directionRecorded = new(ReferenceEqualityComparer.Instance);
 
     // SPEC 13.3.4: why the fixed provider route selects no unique requirement, in check order; the adapter explains each (DECISIONS
     // BU-111).
@@ -84,12 +75,15 @@ public sealed partial class Binding
     // contradiction is reported once, at the scope where its premises first meet (SPEC 8.2.3): a pair its parent's view holds is the
     // parent's (MetInParent), as a premise error's class its parent's table holds is (IdentityClasses.OwnError). R7-E5 c2-ard (SPEC 13.3.4,
     // 23.1.2): the judgment meets every pair of the view, each pair up to identity its own record at the owner beside any other failure of
-    // it, and a scope's judgment that records is its one of the pass (directionRecorded). The step then fails the pairs' own premises
+    // it, and a scope's judgment that records is its one of the pass (its first record at condition 0), as the identity premise error is
+    // recorded once per pass (identityRecorded): a later walk would meet a recorded pair again through another derivation of its rows once
+    // the step failed the written ones (k2n: the Contract's own Self row; k2w: a supply of the pair the scope also writes). The step then fails the pairs' own premises
     // (FailDirectionPairs, R7-M63's gate 2 over rows) and nothing else (F's C2 ruling 324). Returns the number of pairs met, the top of
     // directionPairs.
     private int ValidateArithmeticDirections(BindingScope scope)
     {
-        if (scope.Constraints is not { Facts.Count: > 0 } || this.directionRecorded.Contains(scope))
+        if (scope.Constraints is not { Facts.Count: > 0 } ||
+            this.report.Find(SourceRef.Written(scope.Owner), DiagnosticRequirement.Binding(BindingRequirement.ArithmeticDirection), 0) >= 0)
         {
             return 0;
         }
@@ -143,13 +137,8 @@ public sealed partial class Binding
             this.ValidateArithmeticRows(this.directionSeeds[i], scope, first);
         }
 
-        if (this.directionPairs.Count > first)
-        {
-            this.directionRecorded.Add(scope);
-        }
-
         this.directionSeeds.RemoveRange(start, this.directionSeeds.Count - start);
-        this.ResumeConsultation(frame);
+        this.EndSite(frame);
         return this.directionPairs.Count - first;
     }
 
@@ -187,7 +176,7 @@ public sealed partial class Binding
                 var (here, there) = (this.FactSite(this.PremiseUse(ordinary, scope)), this.FactSite(this.PremiseUse(reverse, scope)));
                 this.RecordNumbered(
                     scope.Owner,
-                    BindingFailure.ArithmeticDirection,
+                    BindingRequirement.ArithmeticDirection,
                     [
                         new(ProblemFactKind.Related, here, 0),
                         new(ProblemFactKind.Instance, here, this.report.Keep(ordinary.Symbol!.Type!)),
@@ -327,7 +316,7 @@ public sealed partial class Binding
             facts[3 + (2 * i)] = new(ProblemFactKind.Instance, source, this.report.Keep(plan.Candidates[i].Type!));
         }
 
-        return this.Record(use, BindingFailure.ArithmeticSelection, facts);
+        return this.Record(use, BindingRequirement.ArithmeticSelection, facts);
     }
 
     // The selection's record from its facts (RecordArithmeticSelection): the operator and Contract from the requirement's Contract, the

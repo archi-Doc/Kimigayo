@@ -2,6 +2,7 @@
 
 using System.Text;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -255,7 +256,7 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        // Kept with clausesBindable (DECISIONS R7-M640): a row formed while clauses bind would lack a premise written later in the scope.
+        // Kept with clausesBindable (DECISIONS R7-M640, Q39): a row formed while clauses bind would lack a premise written later in the scope.
         if (this.ClausesOpen)
         {
             throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
@@ -864,7 +865,7 @@ public sealed partial class Binding
             : occurrence with { Declaring = this.types.Rebuild(occurrence.Declaring!, arguments, occurrence.Declaring!.Origin, (BoundOrigin[])occurrence.Declaring.OriginArguments) };
     }
 
-    // W (PairSlotCases; DECISIONS R7-M372; kept with clausesBindable: R7-M640): a mixing admitted set read during clause binding
+    // W (PairSlotCases; DECISIONS R7-M372; kept with clausesBindable: R7-M640, Q39): a mixing admitted set read during clause binding
     // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
     // from `scope` whose premises are still to be expanded (after clausesBindable, a body's functions' alone: AwaitsSupply): none is a
     // Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a Container's, a conditional
@@ -1240,7 +1241,7 @@ public sealed partial class Binding
         if (this.SplitVaries(argument, use) && this.ReadsSlotSplit(declaration, slot) && this.limitArguments.Add((argument, use.Scope)))
         {
             var at = this.VerdictUse(use.Node);
-            this.RecordBeside(at, BindingFailure.Unsupported, [LocatedFact(at, at.Span)]);
+            this.RecordBeside(at, BindingRequirement.Unsupported, [LocatedFact(at, at.Span)]);
         }
     }
 

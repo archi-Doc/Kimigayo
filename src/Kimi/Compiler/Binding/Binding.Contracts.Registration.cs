@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -89,7 +90,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Record(use, BindingFailure.InvalidSelfClause, []);
+                    this.Record(use, BindingRequirement.InvalidSelfClause, []);
                     HirTables.WriteClauseFailed(use, true);
                 }
             }
@@ -101,8 +102,8 @@ public sealed partial class Binding
     // every conjunct (G1141-B2 W-l).
     private bool RefusedDeclaration(BindingSymbol contract, BindingSymbol type, IsKoto use)
     {
-        var failure = this.IsClosedContractGrant(contract, type) ? BindingFailure.ClosedContractConformance : IntrinsicContract.Of(contract.Intrinsic).Declaration;
-        if (failure == BindingFailure.None)
+        var failure = this.IsClosedContractGrant(contract, type) ? BindingRequirement.ClosedContractConformance : IntrinsicContract.Of(contract.Intrinsic).Declaration;
+        if (failure == BindingRequirement.None)
         {
             return false;
         }
@@ -129,7 +130,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.Record(syntax, BindingFailure.InvalidConstraint, []);
+                this.Record(syntax, BindingRequirement.InvalidConstraint, []);
             }
         }
     }
@@ -150,9 +151,10 @@ public sealed partial class Binding
         var type = HirTables.Symbol(container)!;
 
         // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
-        if (type.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)
+        var own = type.Schema!.GenericSlots.Count == 0 || premises.Operands.Length == 0;
+        if (own || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head)
         {
-            this.Record(syntax, BindingFailure.InvalidConstraint, []);
+            this.Record(syntax, BindingRequirement.InvalidConstraint, !own && this.FailedInput(this.MissingRequirementName(target) ?? target) is { } failed ? [failed] : []);
             return;
         }
 
@@ -179,9 +181,9 @@ public sealed partial class Binding
     // conformance declarations registered (its candidates come from the conformance table) and finds one now names an existing member;
     // its conformance declaration bound before the table filled, which is an analysis limit: a located Unsupported_Kd that stays
     // unresolved, so the clause and the Type rest on it, never a missing member. One that still finds none keeps its missing-Type
-    // record, which VerifyEarlyReads may read again. A qualified projection searches its Contract, so it finds an existing member before
+    // record. A qualified projection searches its Contract, so it finds an existing member before
     // registration. A nested Type whose 9.7.3 judgment (AlsoAssociated) found no evidence, or was read while its scope's clauses were
-    // open, is judged again by AlsoAssociated: here, once the proofs answer (BindDeclarations, after ValidateConformances) and where a
+    // open, is judged again by AlsoAssociated: here, once the proofs answer (BindDeclarations, after VerifyConformances) and where a
     // document-local rank's clauses close (BindBodyFunctionConstraints; G2588 r2.4): one that resolves both ways is ambiguous, the record its
     // timely judgment gives (BindContainerReference), though its users were bound on the nested Type; one still without evidence before
     // the proofs answer notes itself again. The note says which judgment it is (End), never where the path's lookup was published.
@@ -195,22 +197,22 @@ public sealed partial class Binding
             {
                 if (this.AlsoAssociated(type, name, use, scope))
                 {
-                    this.RecordPending(use, BindingFailure.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
+                    this.RecordPending(use, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways.
                 }
             }
-            else if (use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
+            else if (this.RecordedFailure(use) is BindingRequirement.MissingName or BindingRequirement.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
             {
                 this.ClearFailure(use); // The miss's failure leaves with its problem (the recorder's one way out, Problems.cs).
                 this.ClearRests(use);
-                this.RecordPending(use, BindingFailure.Unsupported, []);
+                this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
         }
 
         this.earlyProjections.RemoveRange(0, noted);
     }
 
-    // SPEC 8.7.3: derived structs inherit the opt-out. Nominal bases are read here, before headers bind, so that every later object
-    // formation sees the effective state; a clause not ready ends the chain, and this runs again once clauses are bindable.
+    // SPEC 8.7.3: derived structs inherit the opt-out. Every base is final here in the run that stands (LearnBases), so every
+    // later object formation sees the effective state.
     private void PublishInheritedOptOuts()
     {
         for (var n = 0; n < this.nodes.Count; n++)
@@ -223,8 +225,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.7.3: an object form over a concrete Type formed while the Constraints bind, before the opt-outs are published, is judged
-    // again by the same rule once they are (an early read of the opt-out, as BaseLayers' early reads; removed with them at R7-D2 d3, when
-    // a declaration's opt-out is read by demand).
+    // again by the same rule once they are and the clauses bound (ClausesOpen): the opt-out clauses are Self clauses, bound with the forms.
     private void VerifyEarlyObjectForms()
     {
         if (this.earlyObjectForms is not { Count: > 0 } forms)

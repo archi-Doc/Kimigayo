@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -89,7 +90,7 @@ public class NumericReplacementTest
         var replacement = ParseTestHelper.Detach(Variable(donor).InitializerKoto!, new CodeBlockKoto(variable.CodeContext));
         Assert.True(KotoHelper.Replace(variable, old, replacement));
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidLiteral && x.Node.Span == old.Span);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidLiteral && x.Node.Span == old.Span);
         Assert.False(c.Generate(TextWriter.Null));
     }
 

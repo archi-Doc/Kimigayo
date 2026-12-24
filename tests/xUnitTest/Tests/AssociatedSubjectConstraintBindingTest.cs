@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -16,7 +17,7 @@ public class AssociatedSubjectConstraintBindingTest
         var c = MinimalEmissionTest.Analyze(Source(enumeration, "string", "i32"));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
     }
@@ -49,7 +50,7 @@ public class AssociatedSubjectConstraintBindingTest
     {
         var c = MinimalEmissionTest.Analyze(Source(false, "string", "i32").Replace("x: Box<Source>", "x: " + type, StringComparison.Ordinal));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint);
     }
 
     [Theory]
@@ -80,7 +81,7 @@ public class AssociatedSubjectConstraintBindingTest
 
         // SPEC 8.6.3, 12.3, 23.1.2 (G1278-A, the Middle's C-563): the written `Box<Source>` is the one site; `.Empty` carries it and
         // publishes its plan, on the rejected program too.
-        Assert.Equal(valid ? 0 : 1, c.Binding.Issues.Count(static x => x.Node.FailureOf() == BindingFailure.UnsatisfiedConstraint));
+        Assert.Equal(valid ? 0 : 1, c.Binding.Issues.Count(static x => x.Node.FailureOf() == BindingRequirement.UnsatisfiedConstraint));
         Assert.True(c.Binding.TryGetEnumConstruction(Function(c, "make").ExpressionBody!, out _));
     }
 

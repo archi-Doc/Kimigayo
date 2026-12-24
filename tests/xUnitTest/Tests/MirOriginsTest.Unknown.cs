@@ -5,6 +5,7 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -323,7 +324,7 @@ public sealed partial class MirOriginsTest
     public void ARelationBetweenFixedOriginsIsTheStratums(string source, string site)
     {
         var c = MirBuildTest.Compile(source + Main);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         Assert.Contains(Found(c.BuildMir()), x => x.Problem.Code == DiagnosticCode.UnprovenOriginRelation_Kd && c.SyntaxOf(x.Problem.Subject).ToString()!.Split('\n')[0].Trim() == site);
     }
 
@@ -343,7 +344,7 @@ public sealed partial class MirOriginsTest
     public void ACallPositionsRelationIsTheStratums(string source, string site, DiagnosticCode code)
     {
         var c = MirBuildTest.Compile(source + Main);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         Assert.Contains(Found(c.BuildMir()), x => x.Problem.Code == code && c.SyntaxOf(x.Problem.Subject).ToString()!.Split('\n')[0].Trim() == site);
     }
 
@@ -1143,7 +1144,7 @@ public sealed partial class MirOriginsTest
             Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(h.TypeOf()!, h));
         }
 
-        Assert.Equal(BindingFailure.None, variables.Single(static x => x.NameKoto.IdentifierName == "yk").FailureOf());
+        Assert.Equal(BindingRequirement.None, variables.Single(static x => x.NameKoto.IdentifierName == "yk").FailureOf());
     }
 
     // PLAN G1904 (SPEC 15.3.6, 8.15.2, 15.6.4, 15.6.5, 23.1.1, 23.1.2; the owner's O-730 (A)): the oracle reads a carried region of a

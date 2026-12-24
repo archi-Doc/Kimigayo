@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -126,7 +127,7 @@ public sealed partial class Binding
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
             this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
-            this.Record(syntax, BindingFailure.TypeMismatch, []);
+            this.Record(syntax, BindingRequirement.TypeMismatch, []);
             return null;
         }
 
@@ -138,7 +139,7 @@ public sealed partial class Binding
         // SPEC 23.1.2 (rule W): the reference binds in a frame of its own, as a written Type does (BindType), so a null one leaves `syntax`
         // with its outcome: a record of its own, or its rest on what failed at another node (a Type argument, the qualifier, the member
         // path's 9.7.3 ambiguity). The arity check above stays outside: its record is its own and reads no argument.
-        var frame = this.BeginConsultation(syntax);
+        var frame = this.BeginSite(syntax);
         BoundType? reference;
         try
         {
@@ -150,11 +151,18 @@ public sealed partial class Binding
         }
         finally
         {
-            this.EndConsultation(syntax, frame);
-            this.Consulted(syntax);
+            this.EndSite(frame);
         }
 
-        return reference is null ? null : this.BoundContractReference(reference);
+        if (reference is null)
+        {
+            return null;
+        }
+
+        var site = this.OpenQuerySite(syntax); // IMPL 21.3.2: an ancestor's image past the height limit is refused at the written reference.
+        var bound = this.BoundContractReference(reference);
+        this.CloseQuerySite(site);
+        return bound;
     }
 
     // The Type of a written Contract reference whose arity holds, completed on its syntax levels; null where a part of it failed at that
@@ -189,7 +197,7 @@ public sealed partial class Binding
 
         if (reference.OriginArguments.Count != declaration.Schema!.Origins.Count || reference.OriginArguments.Contains(null!))
         {
-            this.Record(syntax, BindingFailure.InvalidOrigin, []);
+            this.Record(syntax, BindingRequirement.InvalidOrigin, []);
             return null;
         }
 

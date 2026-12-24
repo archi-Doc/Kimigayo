@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -198,12 +199,6 @@ public sealed partial class Binding
         // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
         // returned by TryCandidateCore.
         internal SlotSet Unknown;
-
-        // SPEC 15.6.1, 10.1 (P7-F14 2, P7-F15 Q3; temporary, removed with G443's unit, with G886 for the shared unknown write): the
-        // trial bound a slot's place or an adapted position by its first source's structure while the sources' Origins differ, so only
-        // those Origins are unknown. Written by the trial alone (BindWholes from PlaceType's kind, InferAdaptedParts); read by
-        // TryCandidate's verdict (PendingJudgmentKind.OriginsAlone) and InferPayloads.
-        internal bool OriginsAlone;
 
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
@@ -411,7 +406,7 @@ public sealed partial class Binding
                 opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
                 if (evidence > MaxSlotVariables)
                 {
-                    binding.Record(this.Call, BindingFailure.Unsupported, []);
+                    binding.Record(this.Call, BindingRequirement.Unsupported, []);
                     return;
                 }
             }
@@ -454,7 +449,7 @@ public sealed partial class Binding
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
-                    binding.Record(this.Call, BindingFailure.Unsupported, []);
+                    binding.Record(this.Call, BindingRequirement.Unsupported, []);
                     return;
                 }
             }
@@ -621,7 +616,7 @@ public sealed partial class Binding
             };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
-            // The trial's alone until R7-C2 (b) (PLAN G375).
+            // The trial's alone until PLAN G375.
             proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.

@@ -178,13 +178,13 @@ internal sealed partial class MirReport
             var derived = group.Length > 0;
             foreach (var member in group)
             {
-                derived &= Causes(this.Facts(member)) > 0;
+                derived &= ProblemFact.Causes(this.Facts(member)) > 0;
             }
 
             if (group.Length > 0)
             {
                 var first = this.Facts(group[0]);
-                this.mergedFacts.AddRange(first[..^Causes(first)]);
+                this.mergedFacts.AddRange(first[..^ProblemFact.Causes(first)]);
             }
 
             var tail = this.mergedFacts.Count;
@@ -202,7 +202,7 @@ internal sealed partial class MirReport
     private void AddCauses(int member, int tail)
     {
         var facts = this.Facts(member);
-        foreach (var cause in facts[^Causes(facts)..])
+        foreach (var cause in facts[^ProblemFact.Causes(facts)..])
         {
             var remapped = cause.Value < 0 ? cause : cause with { Value = this.owners[(int)cause.Value] };
             if (remapped.Value != this.owners[member] && CollectionsMarshal.AsSpan(this.mergedFacts)[tail..].IndexOf(remapped) < 0)

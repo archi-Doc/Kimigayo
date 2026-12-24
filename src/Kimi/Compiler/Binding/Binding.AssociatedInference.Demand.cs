@@ -828,7 +828,8 @@ public sealed partial class Binding
                 {
                     run.Pairs.Clear();
                     Koto? input = null;
-                    if (match.State == RequirementMatchState.Pending)
+                    var undecided = match.State is RequirementMatchState.Pending or RequirementMatchState.Failed;
+                    if (undecided)
                     {
                         // R7-C2e2 e2-5b (design R3.3.6 N4): the first input whose written part is not bound or holds an undecided projection
                         // (UndecidedProjection, the fact the identification read), record selection only.
@@ -843,7 +844,7 @@ public sealed partial class Binding
                         }
                     }
 
-                    this.RecordInferenceProblem(path, this.RequirementPart(waitingResult, path, path.Scope, self), match.State == RequirementMatchState.Pending ? InferenceProblem.Input : match.State == RequirementMatchState.Ambiguous ? InferenceProblem.Ambiguous : InferenceProblem.Missing, requirement, input);
+                    this.RecordInferenceProblem(path, this.RequirementPart(waitingResult, path, path.Scope, self), undecided ? InferenceProblem.Input : match.State == RequirementMatchState.Ambiguous ? InferenceProblem.Ambiguous : InferenceProblem.Missing, requirement, input);
                 }
 
                 if (match.State != RequirementMatchState.Unique || match.Member!.Declaration is not FunctionKoto implementation ||

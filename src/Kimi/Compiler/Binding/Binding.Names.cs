@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -22,8 +23,8 @@ public sealed partial class Binding
             // unresolved name the reference rests on the name's own record (SPEC 23.1.2).
             this.BindUnknownChildren(reference, scope);
             return HirTables.State(name) == BindingState.Resolved
-                ? this.Record(reference, BindingFailure.NoApplicableCandidate, [])
-                : this.RecordPending(reference, BindingFailure.Unsupported, []);
+                ? this.Record(reference, BindingRequirement.NoApplicableCandidate, [])
+                : this.RecordPending(reference, BindingRequirement.Unsupported, this.FailedInput(name) is { } input ? [input] : []);
         }
 
         // SPEC 23.1.2, 10.5 (R7-N6, G535): every explicit Type argument binds; the reference rests on the first failed one.
@@ -50,7 +51,7 @@ public sealed partial class Binding
         var path = this.Lookup(node.IdentifierName, scope, node);
         if (path.Symbol is not { } symbol)
         {
-            return this.FailUnselected(node, BindingFailure.MissingName, path.Recorded);
+            return this.FailUnselected(node, BindingRequirement.MissingName, path.Recorded);
         }
 
         return this.BindReference(node, symbol, scope);
@@ -74,10 +75,6 @@ public sealed partial class Binding
             {
                 this.BindVariable(variable, symbol.Scope);
             }
-            else
-            {
-                this.Consulted(variable);
-            }
 
             return;
         }
@@ -94,11 +91,11 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: what left a symbol without its Type, which a use of it rests on: a Property's failed header (Error, its re-entry's
-    // cycle: the declaration's record in every binding of the pass, DECISIONS BU-105), else the part that gives the header its Type; any
-    // other local's declaration; another symbol's TypeSource.
+    // cycle: the declaration's record in every binding of the pass, DECISIONS BU-105), else its written Type (SPEC 11.6); any other local's
+    // declaration; another symbol's TypeSource.
     private Koto? UntypedSource(BindingSymbol symbol) => symbol.Declaration switch
     {
-        PropertyKoto property => this.QueryRecord(HirTables.Symbol(property)!, DeclQueryKind.Signature) ?? property.TypeKoto ?? property.InitializerKoto ?? property,
+        PropertyKoto property => this.QueryRecord(HirTables.Symbol(property)!, DeclQueryKind.Signature) ?? property.TypeKoto!,
         VariableKoto variable => variable,
         _ => TypeSource(symbol),
     };
@@ -109,7 +106,7 @@ public sealed partial class Binding
         if (Receiver(node) is { } receiver && ((symbol.Declaration is FunctionKoto { BaseInitializer: { } initializer } && IsWithin(node, initializer)) ||
             (!receiver.Whole && (node.Parent is not MemberAccessKoto access || !ReferenceEquals(access.Left, node)))))
         {
-            return this.Record(node, BindingFailure.InvalidAssignment, []);
+            return this.Record(node, BindingRequirement.InvalidAssignment, []);
         }
 
         if (symbol.ConditionalDeclaration is not null && symbol.Kind != BindingSymbolKind.Function)
@@ -149,13 +146,13 @@ public sealed partial class Binding
 
                 if (group.Single is { } single && LacksRequirementSubject(group.Requirements, single))
                 {
-                    return this.FailUnselected(node, BindingFailure.MissingName, null); // A group of one is its selection (N1-13 B3).
+                    return this.FailUnselected(node, BindingRequirement.MissingName, null); // A group of one is its selection (N1-13 B3).
                 }
 
                 if (group.Single is { Declaration: FunctionKoto { IsAnonymous: false } named } && DirectCallOnly(named))
                 {
                     // SPEC 7.6, 22.6: such a function supports direct calls only. An overload group is checked after selection.
-                    return this.Record(node, BindingFailure.DirectCallFunctionValue, []);
+                    return this.Record(node, BindingRequirement.DirectCallFunctionValue, []);
                 }
             }
 
@@ -169,10 +166,6 @@ public sealed partial class Binding
             // SPEC 23.1.2 (DECISIONS BU-105): a use of a failed header (Error, its re-entry's cycle) rests on the declaration's record in
             // every binding of the pass; one of a header without a Type, on the part that gives it.
             this.QueryValueType(symbol);
-            if (symbol.Type is null && variable is PropertyKoto)
-            {
-                this.Consulted(this.UntypedSource(symbol)!);
-            }
         }
 
         if (symbol.Kind == BindingSymbolKind.Storage && symbol.Scope.Owner is PropertyAccessorKoto storageAccessor)
@@ -190,7 +183,7 @@ public sealed partial class Binding
                     (!write && (!property.Getter.IsStandard || (update && !property.Setter.IsStandard))))
                 {
                     // SPEC 6.3.4, 11.7: construction forbids inherited Field and computed access and custom accessor calls on self.
-                    return this.Record(node, BindingFailure.InvalidAssignment, []);
+                    return this.Record(node, BindingRequirement.InvalidAssignment, []);
                 }
 
                 return this.MemberRead(node, symbol, scope) is { } field ? Complete(node, field) : this.CompleteUntyped(node, this.UntypedSource(symbol));
@@ -232,7 +225,7 @@ public sealed partial class Binding
                             return null;
                         }
 
-                        return this.RecordPending(node, BindingFailure.Unsupported, [LocatedFact(node, sourceReceiver.Span)]); // SPEC 7.3: a receiver no rule lends or denies yet.
+                        return this.RecordPending(node, BindingRequirement.Unsupported, [LocatedFact(node, sourceReceiver.Span)]); // SPEC 7.3: a receiver no rule lends or denies yet.
                     }
 
                     var compatibility = kind == ArgumentOperationKind.PayloadProjection ? ConstraintProof.Proven : this.ProjectedReceiverProof(symbol, operation);
@@ -255,11 +248,6 @@ public sealed partial class Binding
             {
                 this.receiverOperations[node] = new(sourceReceiver, storedSource, storageSelection.DeclaringType, ArgumentOperationKind.StorageProjection, ArgumentAdaptation.Exact, storageSelection.Path);
             }
-        }
-
-        if (symbol.Type is null)
-        {
-            this.ConsultTypeSource(symbol);
         }
 
         return (node is MemberAccessKoto ? this.MemberRead(node, symbol, scope) : symbol.Type) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));

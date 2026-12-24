@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 // - Invariants: the trial and the plan supply the same value and judge one conjunction, under the value's Contract reference (SPEC
 //   8.6.4), read through its Substitution's Declaring, a region of the call that has a value by Semantics case at its value there
 //   (G944, CaseValue); InfersOwner holds only while a
-//   constructor's trial infers its owner's slots (10.8.1); the declared signature stays the trial's part until C2 (b) (PLAN G375).
+//   constructor's trial infers its owner's slots (10.8.1); the declared signature stays the trial's part until PLAN G375.
 // - Prohibitions: no record and no failure is written here; no second copy of the conjunction (the Final check as its own copy, BU-136);
 //   CandidateBindings holds no verdict, and no judgment but step 5's conjunction reads it.
 public sealed partial class Binding
@@ -35,16 +35,16 @@ public sealed partial class Binding
     {
         // A linked constructor is judged as the public declaration it selected (SPEC 22.1).
         var target = this.Library.PresentedTarget(call.Target);
-        if (this.InvalidDeclarationContext(target.Declaration))
+        if (this.InvalidDeclarationContextCause(target.Declaration) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         this.BeginProof(site);
         ConstraintProof proof;
         if (target.Declaration is FunctionKoto function)
         {
-            // The declared signature stays the trial's part until R7-C2 (b) (PLAN G375): read here it would fault on library declarations.
+            // The declared signature stays the trial's part until PLAN G375: read here it would fault on library declarations.
             var bindings = new CandidateBindings(
                 function,
                 target,
@@ -88,7 +88,7 @@ public sealed partial class Binding
 
     // SPEC 10.1, 8.3: the selected call's own Types, its result and conforming Type (no instantiated input: the header, PLAN G464), or the
     // result of an Item's value call: one proof, judged after the obligation in the use's frame (Binding.Check), so a Type naming a failed
-    // declaration rests on that declaration's record (RestsOnRecoveryOrLimit) where it is a limit's or a recovery's.
+    // declaration rests on that declaration's record.
     private ConstraintProof CheckCallTypes(CallPlan call, BindingScope scope, QuerySite site)
     {
         this.BeginProof(site);
@@ -116,7 +116,7 @@ public sealed partial class Binding
     // one order: the callee's Constraints, its owner Type's formation, each own binding's formation (a length slot bound, a Type slot
     // formed, an unsolved slot only where 10.8 leaves it unbound), the member's conditions. The candidate trial (SlotSolution.Prove) and
     // the selected call's obligation (CheckCallObligation) judge it over the same value; the declared signature stays the trial's
-    // (C2 (b), PLAN G375). `incomplete` and `slotOwner` are the trial's: a waiting argument's open slots (10.5.1, 10.8). Only the callee's
+    // (PLAN G375). `incomplete` and `slotOwner` are the trial's: a waiting argument's open slots (10.5.1, 10.8). Only the callee's
     // Constraints read the substitution's Origins, so only they are judged per Semantics case (CheckCaseConstraints; G944).
     private ConstraintProof StepFiveConjunction(in CandidateBindings bindings, BindingScope scope, bool incomplete, Koto? slotOwner)
     {

@@ -6,8 +6,8 @@ namespace Kimi.Compiler;
 
 // The effect facts Binding decided, in MIR terms (DECISIONS R4-M22, R4-M23): who owes `confined`, the bounds a call may use under a
 // definition's premises, what a function without a MIR body does, the bodies a call may run and the original a specialization implements,
-// whose call contract and ABI its body keeps (SPEC 8.13.2), and the Copy and Sealed facts its summaries read, all under one premise scope
-// per definition (Binding.EffectPremises).
+// whose call contract and ABI its body keeps (SPEC 8.13.2), and the Copy, Sealed and Transferable facts its summaries read, all under one
+// premise scope per definition (Binding.EffectPremises).
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BindingSymbol, CopyFacts> copies = new(); // By the definition's declaration symbol, never an instance's (a symbol is its declaration's identity, MirDefKey's), a view (ResetViews).
@@ -101,6 +101,12 @@ internal sealed partial class TyCtxt
     // SPEC 8.7.2, 16.3.3: whether a Type is proven Sealed, whose handle's destruction runs only its own destructor, under a definition's
     // premises.
     internal bool Sealed(BindingSymbol? definition, BoundType type) => binding.ProveSealed(type, binding.EffectPremises(definition), Binding.QuerySite.AfterPass) == ConstraintProof.Proven;
+
+    // SPEC 8.11.2, 15.2.4 (DECISIONS R4-M89, R7-M642): the proof that a static's Type is Transferable, under its Container's premises, which
+    // A4 asks where a body accesses an immutable one; Error for a static whose Type Binding failed. This proof is combined no further, so one that
+    // rests on a component summary's limit is Error as well, with no record of its own (Binding.JoinOrSettle).
+    internal ConstraintProof Transferable(BindingSymbol field) => field.Type is { } type
+        ? binding.ProveTransferable(type, binding.EffectPremises(field), Binding.QuerySite.AfterPass) : ConstraintProof.Error;
 
     // SPEC 8.13.3: a body a call of a function with a substitution may run, by index (Binding.Implementation); null past the last.
     internal BindingSymbol? Implementation(BindingSymbol function, Subst? subst, int index) => binding.Implementation(function, subst, index);

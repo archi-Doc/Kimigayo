@@ -428,22 +428,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("applyArg(if c => (if c => (func [] (v) => v, x) else => (func [] (w) => w, x)) else => (stop(), x))", "if c => (func [] (v) => v, x) else => (func [] (w) => w, x)")]
     [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, stop())")]
     [InlineData("first(if c => ((if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w), x) else => (stop(), x))", "if c => func [] (v: i64) -> i64 => v else => func [] (w: i64) -> i64 => w")]
+    [InlineData("first(if c => (if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
     public void AHeldJoinsOwnConflictIsReportedAlone(string use, string at)
     {
         var source = ControlFlowDeclarations + use + "\n";
         var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length)));
         Assert.Equal([(nameof(DiagnosticCode.TypeMismatch_Kd), at)], shown);
-    }
-
-    // The same conflict in a join held twice: the call's prerequisite record (PrerequisiteUnavailable_Kd at the call) still stands beside
-    // it, a record SPEC does not give (Q13, counted; PLAN G1839), until a join that waits names its failed source (R7-E5 c4-node 1c).
-    [Theory]
-    [InlineData("first(if c => (if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)) else => (stop(), x)) else => (stop(), x))", "if c => (func [] (v: i64) -> i64 => v, x) else => (func [] (w: i64) -> i64 => w, x)")]
-    public void AConflictHeldTwiceRanksBesideItsCallsPrerequisiteRecord(string use, string at)
-    {
-        var source = ControlFlowDeclarations + use + "\n";
-        var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length)));
-        Assert.Equal([(nameof(DiagnosticCode.PrerequisiteUnavailable_Kd), use), (nameof(DiagnosticCode.TypeMismatch_Kd), at)], shown.Order());
     }
 
     // The same ranking for a closure position whose result mismatches (`true`), and, as an independent failure (SPEC 23.1.2; M's Q13
@@ -565,7 +555,7 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 23.1.2, 10.1 (DECISIONS U4b, PLAN G421): a call or Case construction that stops before some of its parts (a value call's
     // failed callee, explicit Type arguments, arity or label, an earlier failed argument; a construction's earlier failed payload) binds
-    // each of them on its own, a nested call that defers there included, outside its consultation: its own problems are reported, and
+    // each of them on its own, a nested call that defers there included, outside its selection: its own problems are reported, and
     // the call's own record (a payload callee's located Unsupported_Kd) rests on none of them, nor on a part its completion already
     // reached (a contextual Case's payload, a control-flow part, a Tuple element). A named or method call prepares every argument
     // first. Each row: Binding's errors.
@@ -756,7 +746,7 @@ public partial class ApplicabilityChainRegressionTest
     // unbound slot as facts, no Note text formed at the check (G499 X1), so its warm rebind allocates nothing (SPEC 10.5, 10.8).
     [InlineData("func run<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", "UnboundTypeArgument_Kd")]
     // R7-C3 C3b-3 (TypeIdentityTest's x2): an ambiguous index key records the members its selection weighed through the same scratch (SPEC 4.7.1).
-    [InlineData("struct M<S>\n    Self is Indexable<S>\n    Self is Indexable<i32>\n    associate Indexable<S>.Element is i32\n    associate Indexable<i32>.Element is i64\n    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n    public func index(self, key: ref/S) -> ref/i32 during self => self.small@ref\n    public func index(self, key: ref/i32) -> ref/i64 during self => self.large@ref\nlet m = M<i32>.init(3, 4)\nlet k: i32 = 1\nlet b = m[k]\n()", "DuplicateBinding_Kd | DuplicateBinding_Kd | AmbiguousBinding_Kd")]
+    [InlineData("struct M<S>\n    Self is Indexable<S>\n    Self is Indexable<i32>\n    associate Indexable<S>.Element is i32\n    associate Indexable<i32>.Element is i64\n    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n    public func index(self, key: ref/S) -> ref/i32 during self => self.small@ref\n    public func index(self, key: ref/i32) -> ref/i64 during self => self.large@ref\nlet m = M<i32>.init(3, 4)\nlet k: i32 = 1\nlet b = m[k]\n()", "DuplicateBinding_Kd | AmbiguousBinding_Kd")]
     public void WarmRejectedSelectionsReuseTheirCandidateFacts(string source, string? codes)
     {
         var c = MinimalEmissionTest.Analyze(source);

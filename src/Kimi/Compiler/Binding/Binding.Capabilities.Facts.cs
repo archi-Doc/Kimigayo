@@ -173,7 +173,7 @@ public sealed partial class Binding
             while (!(borrows = borrows.Next(varying)).IsNone);
 
             this.readsUnboundedRegion |= held;
-            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
+            return rests is null ? ConstraintProof.Proven : this.ErrorFrom(rests);
         }
 
         if (this.readsUnboundedRegion)
@@ -231,6 +231,8 @@ public sealed partial class Binding
 
         internal BindingSymbol Intrinsic { get; } = intrinsic;
 
+        internal IntrinsicContract Row => IntrinsicContract.Of(this.Intrinsic.Intrinsic);
+
         internal BindingScope Scope { get; } = scope;
 
         internal bool Derivation { get; } = derivation;
@@ -241,8 +243,9 @@ public sealed partial class Binding
         // Every work starts with no evidence (SPEC 8.3.3: no coinduction is assumed); its value only rises in the information order.
         internal ConstraintProof Result { get; set; } = ConstraintProof.Unknown;
 
-        // Owned of a Type with structure (SPEC 15.3.5): a cycle of such works alone is coinductive (Binding.AssumeResidual).
-        internal bool Coinductive { get; } = intrinsic.Intrinsic == IntrinsicKind.Owned && !type.IsAbstract;
+        // A judgment over the components of a Type with structure (SPEC 15.3.5): a cycle of such works alone is coinductive
+        // (Binding.AssumeResidual).
+        internal bool Coinductive { get; } = !type.IsAbstract && IntrinsicContract.Of(intrinsic.Intrinsic).Components;
 
         // In the coinductive step, read as Proven by the other assumed works (Binding.AssumeResidual).
         internal bool Assumed { get; set; }
@@ -323,7 +326,7 @@ public sealed partial class Binding
         // that is not Proven is kept with its member, Origin, Type and the Type's slot; returns the work's Origin so far.
         internal BoundOrigin? Part(int member, ConstraintProof proof, BoundOrigin? origin, BoundOrigin? first, BoundType? type, BorrowPattern slot = default)
         {
-            if (proof == ConstraintProof.Proven || this.Intrinsic.Intrinsic != IntrinsicKind.Owned)
+            if (proof == ConstraintProof.Proven || !this.Row.StaticOrigins)
             {
                 return first;
             }

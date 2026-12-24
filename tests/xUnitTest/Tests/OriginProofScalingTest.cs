@@ -1535,7 +1535,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // of the two above (dag: two carried paths per level, 2^n paths in all; the code review's N5). Both are `var`: a `let` binding is p in
     // each nested body under the owner's O-948 (3), PLAN G2514, read in turn, and carries nothing to walk (ALetChainIsReadInTurnToItsEnd,
     // ALetDagIsReadAsItsValuesLinearly). Each Closure's carried regions are walked once per region-graph version once no body is being bound
-    // (BoundClosure.Walk, which the body's oracle reads too) and each body's oracle reads each region once, in turn included: the region
+    // (ClosureDef.Walk, which the body's oracle reads too) and each body's oracle reads each region once, in turn included: the region
     // reads grow linearly with n (the row asserts them; the time is printed). n is 15, 30, 60 for the chain and 5, 10, 20 for the dag; the
     // `var` dag has no knee (base c0f914716: 3.6 s at 40, 4.4 s at 80, CLI CPU time with about 2.6 s of start-up).
     [Theory]
@@ -2182,8 +2182,15 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         c.Binding.CheckStartup(OutputKind.Application);
         c.Analyze();
         var codes = c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(c.Problems.Select(static x => x.Code.ToString()));
-        Assert.Equal(["MissingOriginBinding_Kd", "UnprovenOriginRelation_Kd"], codes.Order());
+        Assert.Equal(["MissingOriginBinding_Kd", .. Enumerable.Repeat("UnprovenOriginRelation_Kd", binders + 1)], codes.Order());
         Assert.NotEqual(0, metrics.ChainWork);
+
+        // Each at its place: the last edge's own relation and one for each binder's omitted Origin, related to the binder, at the one Type.
+        var text = source.ToString();
+        var edge = text.IndexOf("ref/(ref/i32 during x.s) during a", StringComparison.Ordinal);
+        Assert.Equal(
+            [("UnprovenOriginRelation_Kd", edge, -1), .. Enumerable.Range(1, binders).Select(i => ("UnprovenOriginRelation_Kd", edge, text.IndexOf($"s{i}/T{i}", StringComparison.Ordinal))), ("MissingOriginBinding_Kd", text.IndexOf("zz", StringComparison.Ordinal), -1)],
+            DiagnosticCorpus.Check(text).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Related is [var related] ? related.Span!.Value.Start : -1)));
         return metrics.ChainWork;
     }
 
@@ -3613,6 +3620,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var c = Carried(OwnRegionBinders(3, "owner or ref"));
             Assert.NotEqual(0, CarriedMetrics(c).Requests);
             Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        }
+
+        // SPEC 14.9.2 steps 2-3, 15.3.6: j's region over those of a waited Case and of the join in it, each valued at its own place's end, and one more bound of
+        // a place's region (Binding.AsksPlace), which its value proves; a warm rebind and its MIR build allocate nothing.
+        [Fact]
+        public void AWarmRebindOfPlacesRegionsAllocatesNothing()
+        {
+            var c = Carried("struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+                "func tell(e: Option<E during m>, x: ref/i32 during m) -> i32 => 1\nfunc swe(o: uniq/E{m}, g: E during m.s) -> i32 => 1\n" +
+                "func f(o: Option<E{p}>, b: E{q}, d: E{r}, x: ref/i32, c: bool) -> i32\n    origin x outlives p.s\n    origin x outlives q.s\n    origin x outlives r.s\n" +
+                "    let j = if c => o@move else => .Some(if c => b@move else => d@move)\n    return tell(j@move, x)\n" +
+                "func g(a: E{p}, b: E{q}, h: E{r}, c: bool) -> i32\n    origin p.s outlives q.s\n    origin p.s outlives r.s\n" +
+                "    return swe((if c => a@move else => b@move)@uniq, h@move)\npublic func main() => ()\n");
+            Assert.NotEqual(0, CarriedMetrics(c).Requests);
+            _ = c.BuildMir();
+            Assert.Equal(0, AllocationMeasurement.Measure(() =>
+            {
+                c.Binding.Bind(BindingMode.Final);
+                _ = c.BuildMir();
+            }));
         }
 
         // A first Bind's allocation of BorrowMeet at n = 10, 20, 40, 80.
