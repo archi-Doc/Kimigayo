@@ -99,9 +99,9 @@ public sealed partial class Binding
     }
 
     // The one end of a root's place, for the member that formed the Type `type` at PlaceAt(root), once each part is fitted to it: the place's regions
-    // that it names are fixed as a call's are (FixCallRegions), then those of the waited parts fitted to them, and the relations it owes over them are stated at
-    // the root (FormInferredType). Where a waited part took the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to
-    // outlive is the located limit.
+    // that it names are fixed as a call's are (FixCallRegions), then those of the waited parts fitted to them, and the relations it owes are stated at the root
+    // (FormInferredType) where one stands at a contravariant position: the meet at any other keeps what each part's own Type states. Where a waited part took
+    // the place's Origin before this end (PlaceRoot.Asked), a part whose own that Origin is not proven to outlive is the located limit.
     private BoundType? EndPlace(Koto root, BoundType? type)
     {
         ref var row = ref CollectionsMarshal.GetValueRefOrNullRef(this.placeRoots, SourceRef.Written(root));
@@ -111,18 +111,18 @@ public sealed partial class Binding
         }
 
         row.Ended = true;
-        var (owns, asked) = (false, row.Asked);
+        var (owes, asked) = (false, row.Asked);
         foreach (var node in this.SummaryOf(type).Nodes)
         {
             if (IsPlaceRegion(node) && ReferenceEquals(node.Binder, root))
             {
-                if (!owns)
+                var place = this.Region(node)!;
+                if (place.FixedBy == RegionFixing.None)
                 {
                     this.FixCallRegions(root, type, null, [], []);
-                    owns = true;
                 }
 
-                var place = this.Region(node)!;
+                owes |= place.Row.Contravariant != default;
                 for (var i = 0; i < place.Parents.Count + place.BelowCount; i++)
                 {
                     var end = i < place.Parents.Count ? place.Parents[i].Origin : place.Below(i - place.Parents.Count).Origin;
@@ -141,7 +141,7 @@ public sealed partial class Binding
             }
         }
 
-        return owns ? this.FormInferredType(type, root, root) : type;
+        return owes ? this.FormInferredType(type, root, root) : type;
     }
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
