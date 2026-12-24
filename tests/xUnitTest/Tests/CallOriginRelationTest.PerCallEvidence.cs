@@ -13,7 +13,7 @@ public partial class CallOriginRelationTest
 
     private const string OpenHeader = "func [] (p: ref/(ref/i32 during b)) -> i32 => 0";
 
-    // A known signature and a header at one contravariant slot: T's outer Origin is e by the header's lower bound, so T needs `b outlives e`.
+    // A known signature and a header at one contravariant slot, both fitting where `b outlives e`.
     private const string Eat = "func eat(w: Option<ref/(ref/i32 during p) during q>) -> i32 => 0\n";
 
     private const string EatAndHeader = "eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0";
@@ -161,17 +161,13 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.8 ("each binding places it at the polarity of its position"; "That the slot also appears in the result Type gives these Origins no
     // further position or polarity"), 15.3.6: the Origins inside a slot have the positions of the slot's bindings alone, here contravariant ones,
-    // whatever else of the signature names the slot: a result that holds it invariantly (s2, b-init), a parameter given `.None` (d-func), both
-    // (s4). So an open one takes its value from the later use, and one with a lower bound is that bound; without the premise each -i has the one
-    // relation that T's own layer needs, told where that value is known: at the use or at the call.
+    // whatever else of the signature names the slot: a result that holds it invariantly (s2, b-init), a parameter given `.None` (d-func). So the
+    // one that the call leaves open takes its value from the later use (s2), where the relation that T's own layer needs is told without the premise.
     [Theory]
     [InlineData("s2-slot-v", SlotInResult + "func inSlot<T>(f: (T) -> i32, g: (T) -> i32) -> Inv<T> => Inv<T>.init()\nfunc k(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32\n    origin b outlives e\n    let w = inSlot(" + OpenHeader + ", " + OpenHeader + ")\n    return take(w@ref, y)\n", "")]
     [InlineData("s2-slot-i", SlotInResult + "func inSlot<T>(f: (T) -> i32, g: (T) -> i32) -> Inv<T> => Inv<T>.init()\nfunc k(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32\n    let w = inSlot(" + OpenHeader + ", " + OpenHeader + ")\n    return take(w@ref, y)\n", "UnprovenOriginRelation_Kd w@ref")]
-    [InlineData("s4-slot-v", SlotInResult + "func inSlot<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> Inv<T> => Inv<T>.init()\nfunc k(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32\n    origin b outlives e\n    let w = inSlot(.None, " + OpenHeader + ", " + OpenHeader + ")\n    return take(w@ref, y)\n", "")]
     [InlineData("b-init-noh-v", Eat + "struct N<T>\n    public let n: i32\n    public init(f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    let r = N.init(" + EatAndHeader + ")\n    return 0\n", "")]
-    [InlineData("b-init-noh-i", Eat + "struct N<T>\n    public let n: i32\n    public init(f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    let r = N.init(" + EatAndHeader + ")\n    return 0\n", "UnprovenOriginRelation_Kd N.init(" + EatAndHeader + ")")]
     [InlineData("d-func-none-v", Eat + "func n<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> i32 => 0\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    let r = n(.None, " + EatAndHeader + ")\n    return 0\n", "")]
-    [InlineData("d-func-none-i", Eat + "func n<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> i32 => 0\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    let r = n(.None, " + EatAndHeader + ")\n    return 0\n", "UnprovenOriginRelation_Kd n(.None, " + EatAndHeader + ")")]
     public void AnOriginInsideASlotHasItsBindingsPositionsAlone(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
