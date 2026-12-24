@@ -121,7 +121,7 @@ public sealed partial class Binding
 
     // A path keeps Proven (IsVerified) and Invalid, and a root the limit its completed Unknown rested on (Limit, which the gate reads once
     // the clause has failed: G1585); Unknown and a non-Invalid Error are verified again at each read (its open obligation answers Unknown):
-    // on-demand verification, staged to C3's scheduler (DECISIONS BU-59). The conforming declaration's own check is
+    // on-demand verification until it is a scheduler's node (PLAN G170; DECISIONS BU-59). The conforming declaration's own check is
     // its published source state. The verification is the path's own judgment, whichever reader asks (its conformance check, an
     // agreement, a resolution's disjunction): its verdict is kept on the path and its records are at the path's use, so every query it
     // asks names conformance.Use (QuerySite; R7-C6 a, F's C8 ruling 22: one site source, not the first reader's). SPEC 8.3.3 Limits,

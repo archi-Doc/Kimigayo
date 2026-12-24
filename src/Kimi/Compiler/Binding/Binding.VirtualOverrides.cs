@@ -431,7 +431,7 @@ public sealed partial class Binding
             // premises (s4's form) and the two results the signature check compared, whose Origins it pairs by position. Over a failed
             // premise or a failed result comparison (resultHeld) it records nothing, a same-node input (s4, x2t, x2o). Kept limits: Origin
             // binders it compared without reading that premise (s3, s6) stay unrecorded, as the declared result the signature check compares
-            // (s1, x2), until c4-node's named reads; beside the override's own result mismatch its other comparisons (binders, inputs,
+            // (s1, x2), until PLAN G1141 (a); beside the override's own result mismatch its other comparisons (binders, inputs,
             // clauses) stay unrecorded, as on dev, until it pairs Origins only within equal layers. Any other failure of the override is no
             // input of it (s3o).
             if (resultHeld && !this.HoldsFailedPremise(function) && !this.CompleteImplementationOrigins(function, slot.Original, [], [], out var incompatible, slot.DeclaringType, self))
@@ -656,7 +656,7 @@ public sealed partial class Binding
             // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the slot's result is formed through the override's inherited premises
             // (`T.(First).Element` under a refuted `Plain is First`, probe s4): over a failed premise the mismatch records nothing, a
             // same-node input; kept limit: a declared result the comparison compared without reading that premise (s1, x2) stays
-            // unrecorded, as the Origin binders at the completion (s3, s6), until c4-node's named reads. Any other failure of the override
+            // unrecorded, as the Origin binders at the completion (s3, s6), until PLAN G1141 (a). Any other failure of the override
             // is no input of this comparison (s5n's rule for the names, above).
             if (!this.HoldsFailedPremise(implementation))
             {
