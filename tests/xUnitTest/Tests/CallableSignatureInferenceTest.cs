@@ -256,7 +256,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 10.8, 10.7, 10.4 (O-1158 (A)): a result Never leaves T unbound, and what holds no unbound slot is still judged before selection: the
-    // parameters of an erasure (item, clo, head, layer) and of S at `ref/F` (f-*), the arity, a Closure's receiver and environment, with one
+    // parameters of an erasure (item, clo, head, layer) and of S at `ref/F` (f-*), the arity, a Closure's receiver (in a Tuple too) and environment, and whether F is callable at all (f-value), with one
     // record where no candidate is left; an erasure at an open position is ranked as one (class: `y` decides, T = i32 by the default). An
     // application of a binder that only a waiting nested call binds is no closed part (binder, binder-never). An
     // abstract Type's premise is no known difference (8.3.2): its candidate stays beside a proven one (10.1; f-premise, f-premise-recv). A part
@@ -279,6 +279,10 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("f-arity", NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\nfunc k() -> i32 => run(take)\n", "")]
     [InlineData("f-lone", NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
     [InlineData("f-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i32) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "")]
+    [InlineData("f-recv-tuple", NeverSources + "func run<T, F>(g: (F, i32)) -> i32\n    F is Callable<(i32) -> T>\n    return 1\nfunc run<F>(g: (F, i32)) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run((c@move, 1))\n", "")]
+    [InlineData("f-recv-or", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i32) -> T> or Callable<(i64) -> T>\n    return 1\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "NoApplicableOverload_Kd: return run(c@move)")]
+    [InlineData("f-value", "func run<T, F>(g: F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Copy\n    return 2\nfunc k(n: i32) -> i32 => run(n)\n", "")]
+    [InlineData("f-value-lone", "func run<T, F>(g: F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc k(n: i32) -> i32 => run(n)\n", "NoApplicableOverload_Kd: func k(n: i32) -> i32 => run(n)")]
     [InlineData("f-premise", NeverSources + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> Never>\n    return 2\nfunc k<G>(g: ref/G) -> i32\n    G is Callable<(i64) -> Never>\n    return run(g)\n", "AmbiguousBinding_Kd: return run(g)")]
     [InlineData("f-premise-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i64) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i64) -> Never>\n    return 2\nfunc k<G>(g: G) -> i32\n    G is Callable<uniq, (i64) -> Never>\n    return run(g@move)\n", "AmbiguousBinding_Kd: return run(g@move)")]
     [InlineData("late-arg", LateByArgument + "func k() -> i32 => run(take, hb)\n", "")]
@@ -722,14 +726,14 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // DECISIONS BU-86: a result whose callee Origin no argument substitutes (`.None` is no evidence for s) no longer leaves the candidate
     // Pending: s is a call region (SPEC 15.6.4 step 1; DECISIONS BU-104's twelfth-amendment paragraph), so the record is the Callable
     // Constraint's own, with the call's Note and the Constraint and the called declaration related (R7-E2 E2-5b, M4: a location the record
-    // names is shown), and still carries no environment judgment.
+    // names is shown), and still carries no environment judgment. T is unbound, but the clause keeps its subject (SPEC 10.8), which the Note names.
     [Fact]
     public void AnUnsubstitutedResultOriginCarriesNoEnvironmentJudgment()
     {
         var source = "func make<T, F>(f: ref/F, o: Option<ref/i32 during s>) -> Option<ref/i32 during s>\n    F is Callable<() -> T>\n    return o@move\npublic func main() -> ()\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    let r = make(c@ref, .None)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
-            (nameof(DiagnosticCode.UnprovenConstraint_Kd), "make(c@ref, .None)", "Call make requires F is Callable<() -> T>; this condition cannot be proven under the supplied bindings"),
+            (nameof(DiagnosticCode.UnprovenConstraint_Kd), "make(c@ref, .None)", "Call make requires F is Callable<() -> T>; this condition cannot be proven for closure () -> ref/Array<i32>"),
             (error.Code, Text(source, error.Span), error.Note));
         Assert.Equal(["constraint", "declaration"], error.Related!.Select(static x => x.Role));
         Assert.Equal(("F is Callable<() -> T>", "make"), (Text(source, error.Related![0].Span), error.Related![1].Label));

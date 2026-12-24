@@ -221,7 +221,7 @@ public sealed partial class Binding
         private readonly SlotSolution solution = solution;
 
         public bool Take(Koto part, BoundType position, BoundType slot)
-            => PartCore(part) is not FunctionKoto literal || this.solution.CallSignature(slot, out _) is not { } required || !this.solution.ClosedPartsRefuted(required, literal, null);
+            => PartCore(part) is not FunctionKoto literal || this.solution.CallSignature(slot) is not { } required || !this.solution.ClosedPartsRefuted(required, literal, null);
     }
 
     private ref partial struct SlotSolution : IWaitingTaker

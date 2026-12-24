@@ -676,7 +676,6 @@ public sealed partial class Binding
                 operations[^1] = new(receiver, HirTables.TypeOf(receiver!), requiredReceiver, kind, quality, receiverPath, receiverSlot, AdaptedType: adaptedReceiver);
             }
 
-            var receivers = ConstraintProof.Proven; // Those of the callables whose S keeps a slot unbound (OpenSignatureRefuted).
             var ordinaryPasses = contextualInputs ? 2 : 1;
             for (var pass = 0; pass < ordinaryPasses + (contextualCallables ? 1 : 0); pass++)
             {
@@ -693,7 +692,7 @@ public sealed partial class Binding
                     }
 
                     if (((contextualInputs || contextualCallables) && !this.TakeWaiting(argument, pattern, solution.SlotOwner, new WrittenHeaders(solution))) ||
-                        solution.OpenSignatureRefuted(pattern, argument, ref operations[i], ref receivers))
+                        solution.OpenSignatureRefuted(pattern, argument, ref operations[i]))
                     {
                         return CandidateApplicability.Inapplicable;
                     }
@@ -973,8 +972,6 @@ public sealed partial class Binding
                 proof = ConstraintProof.Proven;
             }
 
-            proof = CombineProof(proof, receivers, true);
-
             // SPEC 10.1 step 5, 7.7.4: one ordering for the step: a candidate its own Constraints or premises refute is inapplicable whatever
             // an erased argument's limit says, so the erasures' environment (which orders its own arguments so) is read only when nothing
             // has refuted the candidate; the located limit only where nothing does.
@@ -1014,7 +1011,8 @@ public sealed partial class Binding
                 row.ClosureReceiver = this.PermittedClosureReceiver(solution, waitingCallables, unsolvedSlots);
             }
 
-            // Retain only a condition actually reached after the argument/result checks and refuted itself, never one left Unknown.
+            // Retain only a condition actually reached after the argument/result checks and refuted itself, never one left Unknown beside an
+            // erased argument's environment that refutes.
             if (proof == ConstraintProof.Refuted && row.ClosureReceiver is null && failure is { Proof: ConstraintProof.Refuted })
             {
                 row.ConstraintFailure = failure;

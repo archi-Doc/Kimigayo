@@ -28,6 +28,8 @@ public class CaptureDiagnosticTest
     // An Exclusive Closure of result Never, which leaves the slot T of the Callable Constraint's signature unbound (SPEC 10.8).
     private const string Halt = "func stop() -> Never => $abort(\"s\")\nvar t = 0\nlet c = func [var t] (n: i32) -> Never\n    t = t + n\n    stop()\n";
 
+    private const string HaltRefuted = "run requires F is Callable<(i32) -> T>; this condition is refuted for closure (i32) -> Never";
+
     private const string Text = "let start = 0\nvar text = func [var start] () -> string\n    start += 1\n    return \"a\"\n";
 
     private const string Main = "\npublic func main() => ()";
@@ -427,13 +429,16 @@ public class CaptureDiagnosticTest
     // refutes, whose Note stays the Constraint's (the receiver Note displaced it). S `() -> i32` holds no slot, so the signature is no
     // evidence (SPEC 10.8; PLAN G2824: the step-3 misfit's "callable signature is () -> string" labels and Note before), and the
     // candidate missing `n` is refused before its Constraints. A common Function parameter has no Callable Constraint (its conversion
-    // condition is SPEC 7.7.4), so no Callable receiver is claimed for it (it named one). A receiver refused while S keeps T unbound does
-    // not name G's clause, which is only Unknown for Q, as refuted (it did).
+    // condition is SPEC 7.7.4), so no Callable receiver is claimed for it (it named one). A receiver refused while S keeps T unbound
+    // refutes F's own clause (SPEC 10.8), named beside G's, which is only Unknown for Q, and beside a second such receiver. An erased
+    // argument's environment that refutes (`y@ref`) leaves G's Unknown clause unnamed (it was named as refuted).
     [Theory]
     [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", new[] { "run: closure requires uniq; Callable requires ref", "run" }, "run: closure requires uniq; Callable requires ref. The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
     [InlineData("func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref, true))\")", "run(count@ref, true)", new[] { "run" }, null)]
     [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Text + "Console.writeLine(\"\\(run(text@ref))\")", "run(text@ref)", new[] { Refuted, "run", Refuted }, Refuted)]
-    [InlineData("func stop() -> Never => $abort(\"s\")\nfunc run<T, F, G>(g: F, h: G) -> i32\n    F is Callable<(i32) -> T>\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q) -> i32\n    Q is Callable<(i64) -> i32>\n    var u = 0\n    let e = func [var u] (n: i32) -> Never\n        u = u + n\n        stop()\n    return run(e@move, q@move)" + Main, "run(e@move, q@move)", new[] { "run" }, null)]
+    [InlineData("func stop() -> Never => $abort(\"s\")\nfunc run<T, F, G>(g: F, h: G) -> i32\n    F is Callable<(i32) -> T>\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q) -> i32\n    Q is Callable<(i64) -> i32>\n    var u = 0\n    let e = func [var u] (n: i32) -> Never\n        u = u + n\n        stop()\n    return run(e@move, q@move)" + Main, "run(e@move, q@move)", new[] { HaltRefuted, HaltRefuted }, HaltRefuted)]
+    [InlineData("func run<T, F, G>(g: F, h: G) -> i32\n    F is Callable<(i32) -> T>\n    G is Callable<(i32) -> T>\n    return 1\n" + Halt + "let d = func [var t] (n: i32) -> Never\n    t = t + n\n    stop()\nConsole.writeLine(\"\\(run(c@move, d@move))\")", "run(c@move, d@move)", new[] { HaltRefuted, HaltRefuted }, HaltRefuted)]
+    [InlineData("func run<G>(g: (i32) -> i32, h: G) -> i32\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q, y: i32) -> i32\n    Q is Callable<(i64) -> i32>\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)" + Main, "run(e@move, q@move)", new[] { "run" }, null)]
     public void AClosureReceiverIsNamedOnlyWhereItIsTheFailure(string source, string text, string[] labels, string? note)
     {
         var output = DiagnosticCorpus.Check(source);

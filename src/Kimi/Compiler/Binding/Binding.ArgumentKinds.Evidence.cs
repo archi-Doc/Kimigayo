@@ -206,33 +206,27 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 10.8 (Unbound slots): a typed callable argument at F while S, F's call signature, keeps a slot unbound, so that F's Constraint
-        // is not judged: what of S holds no such slot is judged here. True where S's closed parts refute its own signature (ClosedPartsRefuted);
-        // `receivers` is Refuted where its minimum call receiver misfits S's, for step 5's conjunction. An abstract Type's signature is its
-        // premises': no known difference (8.3.2, 8.10), so it refutes nothing and the candidate stays (10.1).
-        internal readonly bool OpenSignatureRefuted(BoundType pattern, in ArgumentPart source, ref BoundArgumentOperation operation, ref ConstraintProof receivers)
+        // SPEC 10.8 (Unbound slots): whether S's closed parts refute the own signature of a typed callable argument at F (ClosedPartsRefuted)
+        // while S, F's call signature, keeps a slot unbound, so that F's Constraint judges its receiver mode alone (JudgeConstraintAtom).
+        // An abstract Type's signature is its premises': no known difference (8.3.2, 8.10), so it refutes nothing and the candidate stays
+        // (10.1).
+        internal readonly bool OpenSignatureRefuted(BoundType pattern, in ArgumentPart source, ref BoundArgumentOperation operation)
         {
             var binding = this.Binding;
             if (this.CallableSlot(pattern) is not { } slot || binding.ArgumentTypeAt(source) is not { } actual || CallableCore(actual) is not { IsAbstractType: false } ||
-                this.CallSignature(slot, out var requiredReceiver) is not { } required || this.FrameType(required) is not null ||
-                !binding.TryCallable(actual, this.Scope, out var signature, out var receiver))
+                this.CallSignature(slot) is not { } required || this.FrameType(required) is not null ||
+                !binding.TryCallable(actual, this.Scope, out var signature, out _) || !this.ClosedPartsRefuted(required, null, signature))
             {
                 return false;
             }
 
-            if (this.ClosedPartsRefuted(required, null, signature))
-            {
-                operation = new(source.Node, signature, FixedPattern.Of(binding, required, this.Fixed, default).Type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
-                return true;
-            }
-
-            receivers = CallableReceiverFits(receiver, CallableReceiverMask(requiredReceiver)) ? receivers : ConstraintProof.Refuted;
-            return false;
+            operation = new(source.Node, signature, FixedPattern.Of(binding, required, this.Fixed, default).Type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+            return true;
         }
 
         // S, the call signature of a slot F, in the solution's terms; null where F has none.
-        internal readonly BoundType? CallSignature(BoundType slot, out SemanticsKind receiver)
-            => this.Binding.TryCallable(slot, this.Binding.ConstraintScope(this.Binder), out var stated, out receiver) ? this.Pattern(stated) : null;
+        internal readonly BoundType? CallSignature(BoundType slot)
+            => this.Binding.TryCallable(slot, this.Binding.ConstraintScope(this.Binder), out var stated, out _) ? this.Pattern(stated) : null;
 
         // The refutation of a known call signature at S (SPEC 10.8, 10.7, 8.2.3), an argument's own or the parts `literal`'s header writes,
         // read after the last source, so that no argument's place decides it: whether its arity, or its parts, each beside the part of S the
