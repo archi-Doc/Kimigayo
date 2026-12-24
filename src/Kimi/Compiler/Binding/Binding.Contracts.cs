@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -162,11 +163,6 @@ public sealed partial class Binding
 
     private void ResetContracts()
     {
-        foreach (var bound in this.boundContracts.Values)
-        {
-            bound.Contract!.State = 0; // The running pass's own entries (PassPart.BoundContracts): a pass never resets another's.
-        }
-
         this.ResetAssociatedInference();
         this.failedCause = null;
         this.dependence = int.MaxValue;
@@ -196,7 +192,6 @@ public sealed partial class Binding
             }
 
             var shape = HirTables.Symbol(contract)!.Contract ??= new(HirTables.Symbol(contract)!);
-            shape.State = 0;
             shape.HasUnresolvedParents = false;
             shape.AncestorStorage.Clear();
             shape.RequirementStorage.Clear();
@@ -348,18 +343,17 @@ public sealed partial class Binding
     private bool BuildContract(BoundContract shape)
     {
         var contract = (ContractKoto)shape.Symbol.Declaration;
-        if (shape.State != 0)
+        Debug.Assert(!IsBoundContractReference(shape.Symbol), "A bound reference's shape is BoundContractReference's.");
+        if (this.BeginQuery(shape.Symbol, DeclQueryKind.Refinement) is var state and not DeclState.NotStarted)
         {
-            if (shape.State == 1)
+            if (state == DeclState.Running)
             {
-                this.Record(contract, BindingFailure.Cycle, []);
-                return false;
+                this.Record(contract, BindingFailure.Cycle, []); // SPEC 8.4.3: a refinement cycle (Binding.DeclQuery, the Refinement row's re-entry).
             }
 
-            return shape.State == 2;
+            return state == DeclState.Done;
         }
 
-        shape.State = 1;
         var valid = HirTables.State(contract) != BindingState.Invalid;
         for (var i = 0; i < contract.Bases.Count; i++)
         {
@@ -509,7 +503,6 @@ public sealed partial class Binding
         // Every ancestor has fewer ancestors than any of its descendants. This gives
         // conformance verification one order in which inherited proofs are available.
         shape.AncestorStorage.Sort(static (left, right) => left.Contract!.Ancestors.Count.CompareTo(right.Contract!.Ancestors.Count));
-        shape.State = valid ? (byte)2 : (byte)3;
         for (var i = 0; i < shape.Requirements.Count; i++)
         {
             var member = shape.Requirements[i];
@@ -526,9 +519,12 @@ public sealed partial class Binding
             // SPEC 23.1.2: invalid over a failed refinement or its own cycle, which it reads: the slot's first failure keeps it derived (no
             // record of its own beside them) until R7-E5's per-problem inputs (D-924; probe c1).
             this.Fail(contract, BindingFailure.InvalidConstraint);
+            this.FailQuery(shape.Symbol, DeclQueryKind.Refinement);
+            return false;
         }
 
-        return valid;
+        this.CompleteQuery(shape.Symbol, DeclQueryKind.Refinement);
+        return true;
 
         void AddRequirement(BoundRequirement requirement)
         {
