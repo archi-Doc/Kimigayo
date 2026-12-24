@@ -12,9 +12,9 @@
 // - Invariants: a closed clause (ClosedClause) holds a closed condition (SPEC 6.1.4's role, RolePart), one that names no input of its
 //   declaration, Contract arguments and a Contract's Self included, and only that part is proven; an unbound clause other than a Self
 //   clause or an `associate` counts as closed (its answer Unknown). One writer, PublishSourceStates, run after
-//   ExpandContractPremises and where each ValidateConformances starts; every state is Pending from the pass's start (ResetSourceStates)
-//   and while its own check runs, so a check reaching its own declaration again reads no evidence (SPEC 8.3.3 Recursion). A
-//   publication makes every declaration with nothing to prove Valid before any round, then runs rounds over the Pending ones until a
+//   ExpandContractPremises and where VerifyConformances and ValidateConformances start; every state is Pending from the pass's start
+//   (ResetSourceStates) and while its own check runs, so a check reaching its own declaration again reads no evidence (SPEC 8.3.3
+//   Recursion). A publication makes every declaration with nothing to prove Valid before any round, then runs rounds over the Pending ones until a
 //   round changes no state and no limit presence (whether a Pending one rests on a limit, BU-22's L), each in a fresh capability epoch
 //   (no answer computed from a Pending read outlives its round); after the last state change the limits restart from none. The first
 //   round runs in declaration order, each later one over the Pending ones in the order of the Pending states the previous round's
