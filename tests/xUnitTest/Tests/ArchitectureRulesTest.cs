@@ -422,7 +422,7 @@ public class ArchitectureRulesTest
         "Binding.OpenOrigins.cs:OpenKnownOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenSlotOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:PerCallStandIn=1 unchanged",
-        "Binding.OpenOrigins.cs:ReplaceOpenOrigins=1 unchanged",
+        "Binding.OpenOrigins.cs:MapOrigins=1 unchanged",
         "Binding.OpenSlots.cs:FillOpenSlots=1 sufficient",
         "Binding.OpenSlots.cs:FillOpenSlots=1 unchanged",
         "Binding.OperandTypes.cs:BindOperands=2 kind",

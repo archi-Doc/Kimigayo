@@ -8,8 +8,9 @@
 // Outputs: the part's outcome as its candidate reads it (LeaveFall); the parts that a dropped candidate fell by (EvaluatedCandidate.Parts, in
 // its obligation), and whether it falls still at Final (AskAgain).
 // Invariants: a fall is taken by the innermost trial that it was found in, or again by each one that reads the part's kept verdict
-// (CheckedVerdict.Falls); one that nobody takes counts as a fit, and the part is judged where it is bound. The lists live as long as
-// the obligations that name them (ResetPass).
+// (CheckedVerdict.Falls); one that nobody takes counts as a fit, and the part is judged where it is bound. The regions of a call are the
+// selected candidate's, so Final reads the S of a dropped one over its own arguments (AtEvidence). The lists live as long as the
+// obligations that name them (ResetPass).
 // Prohibitions: no record, no bound and no second selection; the part's own binding and JudgeRefutation write those.
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -94,9 +95,9 @@ public sealed partial class Binding
     // SPEC 10.5.1, 15.3.6: whether an argument that waits for its call may bound an Origin of a slot once a candidate is selected. A function's name and a literal bound none.
     private bool BoundsToCome(InvocationKoto call)
     {
-        foreach (var argument in call.ArgumentNodes)
+        for (var i = 0; i < PartCount(call); i++)
         {
-            if (this.KindOf(argument) is not (PartKind.Typed or PartKind.Literal or PartKind.Reference))
+            if (this.KindOf(PartAt(call, i)) is not (PartKind.Typed or PartKind.Literal or PartKind.Reference))
             {
                 return true;
             }
