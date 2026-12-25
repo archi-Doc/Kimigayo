@@ -94,7 +94,8 @@ public sealed partial class Binding
     // after the judgment that proved its use: only a structure that refutes it selects nothing; it holds otherwise. What is left Unknown
     // there is a relation of Origins that the use proved and the instance does not hold (a body's region, a premise of the calling function,
     // an Origin of the function around a Closure, DECISIONS R4-M159). It never chooses: a conformance's condition is positive (8.8.1) and
-    // tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Reader: the path of a requirement's witness (WitnessPath).
+    // tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Readers: the path of a requirement's witness (WitnessPath) and a virtual
+    // slot (VirtualApplicability).
     private static ConstraintProof InstanceProof(ConstraintProof proof) => proof == ConstraintProof.Unknown ? ConstraintProof.Proven : proof;
 
     // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
@@ -189,9 +190,12 @@ public sealed partial class Binding
     private bool DependentType(BoundType type, bool unresolvedProjection = true)
         => (type.NamedInputs & ConstraintDependence.Inputs) != 0 || (unresolvedProjection && type.NamesAssociatedProjection);
 
-    // SPEC 6.1.4: whether a Type names an input, a Contract's Self included: the fact Role reads (TypeInputs). An absent Type names none.
-    // PendingAssociatedType and ProjectionSpecification read it for a projection's subject and Contract reference.
-    private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
+    // SPEC 6.1.4: whether a Type names an input of its declaration, a Contract's Self included; an absent Type names none. An Origin that a
+    // Function Type quantifies is bound there (SPEC 15.3.4) and no input, though the column that Role reads counts it (TypeInputs), as it
+    // counts every Origin but `static`. PendingAssociatedType and ProjectionSpecification read it for a projection's subject and reference.
+    private bool NamesInputs(BoundType? type)
+        => type is { NamedInputs: not ConstraintDependence.None } && (this.types.Erase(type).NamedInputs != ConstraintDependence.None ||
+            Array.Exists(this.SummaryOf(type).Nodes, static x => x.Kind is not (OriginKind.Static or OriginKind.Intersection) && !IdentityClasses.Quantifies(x)));
 
     // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
     // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference; the constructor joins its operands'.

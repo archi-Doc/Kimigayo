@@ -1279,6 +1279,52 @@ public class ContractBindingTest
     [InlineData("contract K<T>\n    T is PrimitiveInteger\ncontract Sub: K<Kimi.Array<string>.Element>", "InvalidConstraint_Kd")]
     public void ALibraryConformanceIsReadFromThePassStart(string source, string codes) => AssertBindingCodes(source, codes);
 
+    // SPEC 8.2.3, 8.9.1 steps 3 and 4, 8.9.2 (PLAN G3338, G3345): Origins and a Function Type's quantification structure are compared attributes,
+    // which prove no two references apart: two that they alone tell apart (`meet`) collide as direct clauses, and the paths of two Contracts that
+    // reach them agree on their Item or are refused, in either order. A head or a constant length that differs keeps the references apart.
+    [Theory]
+    [InlineData("", "(ref/i32) -> i32", "(ref/i32 during static) -> i32", true)]
+    [InlineData(" {a}", "(ref/i32) -> i32", "(ref/i32 during a) -> i32", true)]
+    [InlineData("", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32 during static) -> ref/i32", true)]
+    [InlineData("", "(ref/i32, ref/i32 during static) -> i32", "(ref/i32 during static, ref/i32) -> i32", true)]
+    [InlineData("", "(ref/i32) -> ref/i32", "(ref/i32) -> ref/i32 during static", true)]
+    [InlineData("", "((ref/i32) -> i32) -> i32", "((ref/i32 during static) -> i32) -> i32", true)]
+    [InlineData("", "Option<(ref/i32) -> i32>", "Option<(ref/i32 during static) -> i32>", true)]
+    [InlineData("<T>", "(T, (ref/i32) -> i32)", "((ref/i32 during static) -> i32, T)", true)]
+    [InlineData(" {a}", "ref/i32 during a", "ref/i32 during static", true)]
+    [InlineData(" {a, b}", "Option<ref/i32 during a>", "Option<ref/i32 during b>", true)]
+    [InlineData("", "(ref/i32) -> i32", "(ref/i64) -> i32", false)]
+    [InlineData("", "(ref/i32) -> i32", "(ref/i32 during static) -> i64", false)]
+    [InlineData("", "(ref/i32, i32) -> i32", "(ref/i32 during static, i64) -> i32", false)]
+    [InlineData("", "[2 of (ref/i32) -> i32]", "[3 of (ref/i32 during static) -> i32]", false)]
+    public void AComparedAttributeTellsNoTwoReferencesApart(string head, string left, string right, bool meet)
+    {
+        foreach (var (first, second) in new[] { (left, right), (right, left) })
+        {
+            Assert.Equal(meet ? "1*DuplicateBinding_Kd" : "clean", DiagnosticCorpus.RecordProfile($"contract Sel<F>\nstruct D{head}\n    Self is Sel<{first}>\n    Self is Sel<{second}>\n    public let n: i32\n"));
+            Assert.Equal(("clean", meet ? "1*IncompatibleContractImplementation_Kd" : "clean"), (DiagnosticCorpus.RecordProfile(Paths("i32")), DiagnosticCorpus.RecordProfile(Paths("i64"))));
+
+            string Paths(string item) => $"contract Sel<F>\n    associate Item\ncontract P1<F>: Sel<F>\n    associate Sel<F>.Item is i32\ncontract P2<F>: Sel<F>\n    associate Sel<F>.Item is {item}\n" +
+                $"struct D{head}\n    Self is P1<{first}>\n    Self is P2<{second}>\n    public let n: i32\n";
+        }
+    }
+
+    // SPEC 8.6.3, 8.9.2: a mapping is a requirement's member: one member that serves two references which an Origin alone tells apart is one mapping,
+    // though each reference gives it other Origin arguments, with a parameter beside the Origin or without one; two members are two mappings.
+    [Theory]
+    [InlineData(" {a}", "ref/i32 during a", "ref/i32 during static", "func put(self: ref/Self, f: ref/F) -> i32", "public func put(self: ref/Self, f: ref/(ref/i32 during x)) -> i32 => 1")]
+    [InlineData("<T> {a}", "(ref/i32 during a, T)", "(ref/i32 during static, T)", "func put(self: ref/Self, f: ref/F) -> i32", "public func put(self: ref/Self, f: ref/(ref/i32 during x, T)) -> i32 => 1")]
+    [InlineData(" {a, b}", "ref/i32 during a", "ref/i32 during b", "property f: Option<F> has get", "public let f: Option<ref/i32 during static>")]
+    [InlineData("", "(ref/i32) -> i32", "(ref/i32 during static) -> i32", "func put(self: ref/Self, f: ref/F) -> i32", "public func put(self: ref/Self, f: ref/((ref/i32 during static) -> i32)) -> i32 => 1")]
+    public void OneMemberIsOneMappingAtEveryOrigin(string head, string left, string right, string requirement, string member)
+    {
+        foreach (var (first, second) in new[] { (left, right), (right, left) })
+        {
+            Assert.Equal("clean", DiagnosticCorpus.RecordProfile(
+                $"contract Sel<F>\n    {requirement}\ncontract P1<F>: Sel<F>\ncontract P2<F>: Sel<F>\nstruct D{head}\n    Self is P1<{first}>\n    Self is P2<{second}>\n    public let n: i32\n    {member}\n"));
+        }
+    }
+
     // SPEC 8.4-8.6, 22.4.5: Binding verifies the conformance of the Kernel's Board (Hello.kimi's body beside Board.kimi) to the
     // library's Platform, hosted or freestanding; without `terminate`, Binding's issues are the clause's one missing-requirement record
     // (SPEC 8.6.3). Bind runs no startup check, so neither fact depends on a target's startup rule.

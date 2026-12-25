@@ -607,7 +607,7 @@ public sealed partial class Binding
             return this.HeldFact(entry, out held);
         }
 
-        held = !this.associatedInferenceReady && ReadsTypeHead(a, b);
+        held = !this.associatedInferenceReady && this.ReadsTypeHead(a, b);
         var relation = held ? ReferenceRelation.MayMeet : this.ReferencesRelate(type, a, b, out held, out _);
         return held ? ConstraintProof.Unknown : RelationProof(relation);
     }
