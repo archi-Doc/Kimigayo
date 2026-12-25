@@ -89,15 +89,17 @@ internal sealed partial class TyCtxt
     internal ContractFlow Premises(BoundType callee, BoundType signature, BindingSymbol? owner, ReadOnlySpan<PairCase> view)
         => this.ValueContract(callee, signature, binding.EffectPremises(owner), view);
 
-    /// <summary>Gets what the declarations say of the destruction of a part whose `drop` no one sees (<see cref="ContractFlow"/>; SPEC 15.6.4, 8.5.4):
-    /// the well-formedness of an unresolved projection, with its family's `origin` clauses and formation Type, for no binding may add to them.</summary>
+    /// <summary>Gets what the destruction of a part whose `drop` no one sees may move from one of its places to another (SPEC 15.6.4, 8.5.4): what the
+    /// well-formedness of an unresolved projection states, its family's `origin` clauses and formation Type among it, for no binding may add to that.</summary>
     /// <param name="part">The part; a handle for its payload.</param>
     /// <param name="owner">The definition whose body asks; null for a module's top-level statements.</param>
     /// <param name="view">The Semantics case it is read in.</param>
-    /// <returns>The graph, whose input is the part numbered; null where the places are one group or one place: a Type parameter, a Function value, and a
+    /// <param name="pairs">What receives the pairs of the part's positions, emptied first, those that lead to one of them one after another.</param>
+    /// <returns>What the pairs are worth; null, without a pair, where the places are one group or one place: a Type parameter, a Function value, and a
     /// handle's payload, whose own Type may be a derived one.</returns>
-    internal ContractFlow? Destruction(BoundType part, BindingSymbol? owner, ReadOnlySpan<PairCase> view)
+    internal FlowState? Destroyed(BoundType part, BindingSymbol? owner, ReadOnlySpan<PairCase> view, List<(short From, short To)> pairs)
     {
+        pairs.Clear();
         if (part.Kind != BoundTypeKind.AssociatedProjection || this.Positions(part).Length < 2)
         {
             return null;
@@ -112,7 +114,19 @@ internal sealed partial class TyCtxt
             this.contracts.Add(key, flow);
         }
 
-        return flow;
+        var nodes = flow.Origins.IsEmpty ? default : flow.Nodes(0);
+        for (short to = 0; to < nodes.Length; to++)
+        {
+            for (short from = 0; from < nodes.Length; from++)
+            {
+                if (from != to && flow.Proven(nodes[from], nodes[to]))
+                {
+                    pairs.Add((from, to));
+                }
+            }
+        }
+
+        return flow.State;
     }
 
     /// <summary>Gets the callables that a contract hands its body whose own contract is known, each with what its declarations say of it: a

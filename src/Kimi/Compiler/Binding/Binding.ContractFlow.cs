@@ -61,7 +61,7 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
-// declarations state it (null: a Function value, whose signature is all of it, or an erased destruction, TyCtxt.Destruction), the Type instance that
+// declarations state it (null: a Function value, whose signature is all of it, or an erased destruction, TyCtxt.Destroyed), the Type instance that
 // holds the callee, or the formation Type that the destroyed projection's family states, and the callables
 // that it hands its body, itself among them where its call does not see what runs.
 // Output: the graph; the callables whose own contract is known, as they are (TyCtxt.Handed reads them), and the nodes of each other one, a

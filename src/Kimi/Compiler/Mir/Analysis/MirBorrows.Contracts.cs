@@ -24,6 +24,7 @@ internal sealed partial class MirBorrows
     private readonly List<short> graphStands = [];
     private readonly List<int> graphStanding = [];
     private readonly List<(short From, short To)> unseenPairs = []; // What this body lets the callables of one graph relate that no one sees.
+    private readonly List<(short From, short To)> destroyedPairs = []; // Of the positions of an erased part that a destruction relates (TyCtxt.Destroyed).
     private readonly List<short> meeting = []; // The nodes of one group, or of one graph, each once.
     private readonly List<FlowTie> ties = [];
     private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
@@ -56,9 +57,9 @@ internal sealed partial class MirBorrows
         (this.namingAt, this.slotsRead) = (null, false);
     }
 
-    /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does: an unresolved
-    /// projection's relates what its Type states (<see cref="TyCtxt.Destruction"/>), and the places of any other part are one group; a group of a known
-    /// one is decided so too, for a number says nothing of this body.</summary>
+    /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does: it
+    /// relates what the part's Type states (<see cref="TyCtxt.Destroyed"/>), else its places are one group; a group of a known one is decided so too, for a
+    /// number says nothing of this body.</summary>
     /// <param name="drop">The `drop`; null for an erased destruction.</param>
     /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it; a handle for its payload, erased.</param>
     /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
@@ -66,12 +67,11 @@ internal sealed partial class MirBorrows
     /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
     internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
     {
-        var stated = drop is null ? types.Destruction(part, this.body.Key.Decl, cases.View) : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
-        var contract = stated ?? ContractFlow.None;
+        var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
         var row = this.contracts.Flow(this.program, contract);
         var first = this.graphNodes.Count;
         var places = types.Positions(part.Kind == BoundTypeKind.Semantics ? part.Components[0] : part);
-        var behind = contract.Origins.IsEmpty ? default : drop is null ? types.OwnPositions(contract.Type(0)) : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
+        var behind = contract.Origins.IsEmpty ? default : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
         if (!contract.Origins.IsEmpty && behind.Count != places.Length)
         {
             throw Unlike(part, contract.Type(0), site);
@@ -81,7 +81,7 @@ internal sealed partial class MirBorrows
         for (var p = 0; p < places.Length; p++)
         {
             var origin = types.PlaceOrigin(places[p]);
-            var node = stated is null ? this.FirstAt(places, origin) : (short)-1;
+            var node = drop is null ? this.FirstAt(places, origin) : (short)-1;
             if (!contract.Origins.IsEmpty)
             {
                 node = contract.Nodes(0)[behind.Of(p)[0]];
@@ -105,7 +105,20 @@ internal sealed partial class MirBorrows
             }
         }
 
-        if (stated is null)
+        if (drop is null && types.Destroyed(part, this.body.Key.Decl, cases.View, this.destroyedPairs) is { } stated)
+        {
+            foreach (var (from, to) in this.destroyedPairs)
+            {
+                if (this.graphNodes[first + from] is >= 0 and var giver && this.graphNodes[first + to] is >= 0 and var taker)
+                {
+                    this.graphEdges.Add((giver, taker));
+                }
+            }
+
+            return this.EndGraph(stated);
+        }
+
+        if (drop is null)
         {
             this.GatherNodes(first);
             this.AddPairs(this.graphEdges);

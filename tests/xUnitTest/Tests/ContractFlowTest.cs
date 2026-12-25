@@ -489,15 +489,16 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // formation Type, for no binding may add to that; read by the body that destroys it, and by a nested one's row between the Origins around it. A part
     // of one place, and the payload of a handle, whose own Type may be a derived one, state nothing.
     [Theory]
-    [InlineData("X(u, v)", "K.X(b, c)", "K.X(#1, #2) #1 #2;  | ", "")]
-    [InlineData("X(u, v)\n        origin u outlives v", "K.X(b, c)", "K.X(#1, #2) #1 #2;  | #1>#2", "b>c")]
-    [InlineData("X(u, v) for ref/(ref/i32 during u) during v", "K.X(b, c)", "K.X(#1, #2) #1 #2;  | #1>#2", "b>c")]
+    [InlineData("X(u, v)", "K.X(b, c)", "Whole ", "")]
+    [InlineData("X(u, v)\n        origin u outlives v", "K.X(b, c)", "Whole 1>2", "b>c")]
+    [InlineData("X(u, v) for ref/(ref/i32 during u) during v", "K.X(b, c)", "Whole 1>2", "b>c")]
     [InlineData("X(u, v) is ObjectPayload", "obj/(K.X(b, c))", "-", "{b c}")]
     [InlineData("X(u, v)", "K.It", "-", "")]
     public void AnUnresolvedProjectionIsDestroyedAsItsFamilyStates(string family, string part, string graph, string formed)
     {
         var (c, f) = Built($"contract Kk\n    associate It\n    associate {family}\nfunc f<K>(x: {part}, p: ref/i32 during b, q: ref/i32 during c)\n    K is Kk\n    origin b outlives c\n    func pass(y: {part}) => ()\n    pass(x@move)\n");
-        Assert.Equal(graph, c.Types.Destruction(f.Locals[1].Type!, f.Key.Decl, []) is { } stated ? Graph(stated) : "-");
+        var pairs = new List<(short From, short To)>();
+        Assert.Equal(graph, c.Types.Destroyed(f.Locals[1].Type!, f.Key.Decl, [], pairs) is { } state ? $"{state} {string.Join(" ", pairs.Select(static x => $"{x.From}>{x.To}"))}" : "-");
         var program = c.BuildMir();
         Assert.Equal(formed, Formed(new MirContracts(c.Types).Formed(program, Defined(program, f, "pass"))));
     }
