@@ -188,7 +188,7 @@ internal sealed partial class MirOrigins
             {
                 var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
                 var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
-                if (tail != k && tail != head && head < nodes && this.ledStamps[head] == stamp && this.OutlivesValue(tail, value, nodes, borrows, site))
+                if (tail != k && head < nodes && this.ledStamps[head] == stamp && this.OutlivesValue(tail, value, nodes, borrows, site))
                 {
                     this.Owe(k, tail, head, site);
                 }
@@ -200,13 +200,12 @@ internal sealed partial class MirOrigins
     private void Owe(int k, int tail, int head, SourceRef site)
     {
         var judge = new ChainJudge(this, site, -1, back: false);
-        if (head != k)
+        if (head != k && head != tail)
         {
             this.chains.Relate(ref judge, tail, head);
-            return;
         }
 
-        for (var i = this.lawOutStart[k]; i < this.lawOutStart[k + 1]; i++)
+        for (var i = this.lawOutStart[k]; head == k && i < this.lawOutStart[k + 1]; i++)
         {
             var edge = this.classEdges[this.lawOut[i]];
             if (edge.Head != tail && !this.OperandEdge(edge))
