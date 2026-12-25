@@ -149,11 +149,11 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // call where nothing owes confined do not. A part a rejected form reads is read at its own node (DECISIONS Z17, SPEC 13.7.1 step 1),
     // so a derived write's right side reading an rc payload of an immutable static obtains that authority as its decided twin does, and
     // one reading a Transferable static does not (fail-before: the first, no problem, the site's undecided use of the static a dependent
-    // of the error). A generic Container's static of an unproven Type is Derived until P42 (DECISIONS R7-M642): A3b refuses its
-    // declaration. Its direct read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration,
-    // under its own premises (SPEC 15.6.4), and is held by the static's own record until P42. A closed static whose proof met a limit is
-    // undecided: the located Unsupported_Kd at the obligation (fail-before: no problem, the static's own record for it). Fail-before: view, hook, the write and the
-    // exclusive borrow, no problem; nest, the conflict (a growing Type passed the old walk's bound).
+    // of the error). A generic Container's static is asked at the read's own occurrence under the reader's premises (PLAN Q-1616): the direct
+    // read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration, under its own premises (SPEC
+    // 15.6.4). A static whose proof met a limit is undecided: the located Unsupported_Kd at the obligation (fail-before: no problem).
+    // Fail-before: view, hook, peek, the write and the exclusive borrow, no problem; nest, the conflict (a growing Type passed the
+    // old walk's bound).
     [Theory]
     [InlineData("group G\n    public var count: i32 = 0\n", "        _ = G.count\n", Failed)]
     [InlineData("group G\n    public let count: i32 = 2 + 3\n", "        _ = G.count\n", "")]
@@ -179,7 +179,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData(Handles, "        _ = Handles.hook.value\n", Failed)]
     [InlineData(Handles, "        _ = Handles.nest.value\n", "")]
     [InlineData(Handles, "        _ = Cache<i32>.Store.slot.value\n", "")]
-    [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", "")]
+    [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", Failed)]
     [InlineData(Undecided, "        _ = G.item.value\n", "Unsupported_Kd Self is Sink 18446744073709551615")]
     [InlineData("group G\n    public let loud: Loud = Loud.init()\n", "        _ = G.loud.n\n", "")]
     [InlineData("group G\n    public let pointer: raw/i32 = null\n", "        unsafe => *G.pointer = 1\n", Failed)]
@@ -188,18 +188,17 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + declarations + Witness + body + "        return .Ok(())\n"));
 
     // DECISIONS R7-M642: an unproven Type of a generic Container's static is no limit of the proof, whether another body reads it at a closed
-    // instance (VALID) or the Container's own does under its premises (INVALID): the static's own record refuses both until P42, with no false
-    // limit beside it.
+    // instance (VALID, no problem) or the Container's own does under its premises (INVALID, SPEC 8.11.2): no false limit in either.
     [Theory]
-    [InlineData("struct Cache<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let n: Option<T> = .None\nstruct R\n    Self is Sink\n", "Cache<i32>.G.n")]
-    [InlineData("struct S<T>\n    T is Owned\n    Self is Sink\n    public group G\n        public let n: Option<T> = .None\n", "S<T>.G.n")]
-    public void AGenericContainersStaticIsNoLimitOfTheProof(string declarations, string field)
+    [InlineData("struct Cache<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let n: Option<T> = .None\nstruct R\n    Self is Sink\n", "Cache<i32>.G.n", "")]
+    [InlineData("struct S<T>\n    T is Owned\n    Self is Sink\n    public group G\n        public let n: Option<T> = .None\n", "S<T>.G.n", Failed)]
+    public void AGenericContainersStaticIsNoLimitOfTheProof(string declarations, string field, string expected)
     {
         var c = MirBuildTest.Compile("contract Sink\n    func put(self: uniq/Self, value: i32) -> i32\n        effect confined\n" + declarations +
             $"    public init() => ()\n    public func put(self: uniq/Self, value: i32) -> i32\n        match {field}\n            .Some(_) => return 1\n" +
             "            .None => return value\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Empty(Problems(c, c.BuildMir()));
+        Assert.Equal(Expected(expected), Problems(c, c.BuildMir()));
     }
 
     // SPEC 8.11.2, 15.6.4: the summary is transitive through callees, also through mutual recursion, whose fixed point terminates.
@@ -1418,6 +1417,11 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             "    public func same<T>(a: ref/T, b: ref/T) -> bool\n        T is Equatable\n        return a == b\n" +
             "struct Box<T>\n    Self is Equatable\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
 
+        // The slot of a generic container's static is an open atom of each step; the caller at i32 makes it closed.
+        private const string SlotStep = "    public func step{0}<K>()\n        _ = Cache<K>.S.n\n        H.{1}<K>()\n";
+
+        private const string SlotLast = "    public func last<K>() => Console.writeLine(\"x\")\nstruct Cache<T>\n    public group S\n        public let n: i32 = S.one(.None)\n        public func one(v: Option<T>) -> i32 => 1\n";
+
         private const string GenericStart = "        var t: Dictionary<(Box<i32>, i32), i32> = [:]\n        let k = (Box<i32>.init(), 1)\n        H.step0<i32>(t@uniq, k)\n";
 
         // V16 (plan "New V-checks"): A4 is linear: an N-deep call chain whose last member prints and an N-member ring of mutual calls (one
@@ -1430,11 +1434,13 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         // first interval: R8-K1b-1's two more moved it from 256-512 to before 256 (+21,704 bytes at 256, 3.13:1; 16/32/64 stepped the same way:
         // +336, then +9,504). A larger library may need the next sizes. The third row (R7-P5a's C3) is a generic chain over (Box<K>, i32):
         // each step runs Dictionary's row on it (a comparison Shim at the row entry), a call to same on it (a Shim at the call entry) and
-        // so Box<K>'s witness under the premises (Require's Body arm for a Self with an abstract part).
+        // so Box<K>'s witness under the premises (Require's Body arm for a Self with an abstract part). The fourth (PLAN Q-1616) reads a
+        // generic container's static at each step.
         [Theory]
         [InlineData("    public func step{0}() => H.{1}()\n", Last, Start)]
         [InlineData("    public func step{0}()\n        if G.flag => H.step{2}()\n        H.{1}()\n", Last, Start)]
         [InlineData(GenericStep, GenericLast, GenericStart)]
+        [InlineData(SlotStep, SlotLast, "        H.step0<i32>()\n")]
         public void SummariesScaleLinearly(string member, string last, string start)
         {
             var (sizes, evaluations) = (new[] { 512, 1024, 2048 }, new long[3]);

@@ -502,12 +502,11 @@ public sealed partial class MirBorrowsTest
                 .Where(static k => k is ProblemFactKind.EffectRead or ProblemFactKind.EffectWrite or ProblemFactKind.EffectUnknown));
     }
 
-    // SPEC 15.6.2, 15.6.4 (Z7, the code review's R1): a Loan on a static with several slots (Cache<T>.S.log) is in Q, but A4 cannot leave
-    // its initialization out of a row (an edge until P42's key, R4-M103), so only a conflict its initializer may make rests on it. A write
-    // that every reading reports, the call's own under the live Subject Loan, stays ComparisonLoanConflict_Kd (g1, and g1b, whose callee
-    // matches log too), as for the static with one slot (g2). Fail-before (6a24256fe): g1 and g1b the located Unsupported_Kd.
+    // SPEC 15.6.2, 15.6.4 (Z7, the code review's R1): a Loan on a slot of a generic container's static (Cache<T>.S.log) proves the slot's
+    // initialization, never the call's own write under the live Subject Loan: ComparisonLoanConflict_Kd (g1, and g1b, whose callee matches
+    // log too), as for the static with one slot (g2). Fail-before (6a24256fe): g1 and g1b the located Unsupported_Kd.
     [Fact]
-    public void ASeveralSlotStaticsLoanKeepsADirectWritesError()
+    public void AGenericContainersStaticKeepsADirectWritesError()
     {
         const string Probe = """
                 struct Cache<T>
@@ -549,6 +548,27 @@ public sealed partial class MirBorrowsTest
 
                 """;
         Assert.Equal(["g1: S.writeLog()", "g1b: S.writeLog2()", "g2: G.writeLog()"], Effects(string.Empty, [], Probe));
+    }
+
+    // SPEC 16.4, 15.6.4, 8.15 (PLAN Q-1616): the destruction of a mutable static's old value reads a slot whose initializer destroys an
+    // Option of its key, under the Container's premises: with T Copy it does nothing where the key is a Type of the program with a silent
+    // destructor or a library Type, whose destructor's body the solve asks for (fail-before: each a false conflict, the key's parts read as
+    // foreign parameters); one that reads the Field itself, whatever the key, conflicts.
+    [Theory]
+    [InlineData("Own<T>", "one(.None)", "")]
+    [InlineData("Kimi.ArrayOwningIterator<T>", "one(.None)", "")]
+    [InlineData("Option<T>", "one(.None)", "")]
+    [InlineData("Option<T>", "two()", "reset: s = Sink<T>.init()")]
+    public void ADestructionsInitializationHasItsKeysEffects(string key, string initializer, string expected)
+    {
+        var c = MirBuildTest.Compile(
+            "struct Own<T>\n    public init() => ()\n    drop => ()\nstruct Cache<T>\n    T is Owned\n    public group S\n        public let n: i32 = " + initializer +
+            "\n        func one(v: Option<T>) -> i32 => 1\n        func two() -> i32\n            Hold<i32>.S.count()\n            return 1\n" +
+            "struct Sink<T>\n    T is Copy and Owned\n    public init() => ()\n    drop\n        let n = Cache<" + key + ">.S.n\n" +
+            "struct Hold<T>\n    T is Copy and Owned\n    public group S\n        public var s: Sink<T> = Sink<T>.init()\n        public func count()\n" +
+            "            match s\n                _ => ()\n        public func reset() => s = Sink<T>.init()\n");
+        Assert.Empty(c.Binding.Issues);
+        Assert.Equal(expected.Length == 0 ? [] : [expected], Problems(c, c.BuildMir(), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]));
     }
 
     // SPEC 15.6.2, 15.6.4, 22.4.4 (PLAN Q-1616): the slots of one static are one root: a Loan on one conflicts with a write of another, of

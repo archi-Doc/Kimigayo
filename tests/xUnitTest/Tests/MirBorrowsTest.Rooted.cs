@@ -217,10 +217,10 @@ public sealed partial class MirBorrowsTest
     // path to it passes a Borrow of the static's slot, whatever is live there: e10a, e10g (the Borrow's Loan has ended), e10h (its holder
     // reassigned), e10i (a Borrow on each arm) and e10j (the Borrow precedes the `if`) are proved, so nothing; e10b (no Borrow) and e10f (a
     // Borrow on one path only) are the error, nothing to meet nothing (e10c). Moved by SPEC 15.6.4's revision (af6410d81, O-456 (a)):
-    // fail-before 3b692162b, e10a, e10f, e10i and e10j the located Unsupported_Kd, e10g and e10h the error. A static with several slots
-    // keeps Z7's reading until P42's per-access key (R4-M103, the Middle's ruling (ii)): a live Loan on cx, whose key MIR cannot tell apart,
-    // is the located Unsupported_Kd (e10e, e10d, e10fc), and a Borrow whose Loan has ended proves nothing (e10gc's false error, a PLAN open
-    // issue; e10dd's own error, another key).
+    // fail-before 3b692162b, e10a, e10f, e10i and e10j the located Unsupported_Kd, e10g and e10h the error. A static of a generic
+    // container is proved by its slot (PLAN Q-1616): e10e and e10gc (the Borrow's Loan has ended) pass a Borrow of cx's own slot, so nothing;
+    // e10d and e10dd borrow another key's and e10fc's Borrow is on one path only, the error. Fail-before (Z7's reading of a static with
+    // several slots, R4-M92): e10e, e10d and e10fc the located Unsupported_Kd, e10gc the error.
     [Fact]
     public void TheInitializationProofIsEveryPathsBorrowRooted()
     {
@@ -279,8 +279,7 @@ public sealed partial class MirBorrowsTest
                 """;
         Assert.Equal(
             [
-                "e10b: x", "e10f: x", "e10e: cx Unsupported_Kd", "e10d: Cache<string>.S.cx Unsupported_Kd", "e10fc: cx Unsupported_Kd", "e10gc: cx",
-                "e10dd: Cache<string>.S.cx",
+                "e10b: x", "e10f: x", "e10d: Cache<string>.S.cx", "e10fc: cx", "e10dd: Cache<string>.S.cx",
             ],
             RootedEffects(
                 """
@@ -531,10 +530,10 @@ public sealed partial class MirBorrowsTest
 
     // A proved initializer leaves the row (SPEC 15.6.4's revision, af6410d81; the owner's O-456 (a); Z7b): what remains decides. Its
     // Deep alone (pDeep, xd's initializer) gives nothing; without the proof it is the depth limit (pDeep2, valid: the limit is A4's record).
-    // A Language error whose only deciding fact is a proved initializer becomes the located limit record of what remains (B1): the
-    // located Unsupported_Kd where the rest rests on Q, cy's initializer's Unknown (mixV, valid; mixI, invalid, as Q alone gives, onlyQ),
-    // the depth limit where it is A4's Deep (mixD, valid). Fail-before 3b692162b: pDeep the depth limit; mixV and mixI
-    // ComparisonLoanConflict_Kd, makeX's write; mixD the error.
+    // A Language error whose only deciding fact is a proved initializer becomes the depth limit where what remains is A4's Deep (mixD,
+    // valid) and nothing where the rest is proved too, cy's own slot (mixV); another key's slot is not (mixI, onlyQ: the error). Fail-before
+    // 3b692162b: pDeep the depth limit; mixV and mixI ComparisonLoanConflict_Kd, makeX's write; mixD the error; until PLAN Q-1616 mixV,
+    // mixI and onlyQ the located Unsupported_Kd.
     [Fact]
     public void AProvedInitializerLeavesTheRowRooted()
     {
@@ -617,8 +616,49 @@ public sealed partial class MirBorrowsTest
 
                 """;
         Assert.Equal(
-            ["mixV: S.bothV() Unsupported_Kd", "mixI: S.bothI() Unsupported_Kd", "onlyQ: S.onlyI() Unsupported_Kd"], RootedEffects(string.Empty, Mixed));
+            ["mixI: S.bothI()", "onlyQ: S.onlyI()"], RootedEffects(string.Empty, Mixed));
     }
+
+    // SPEC 15.6.4, 4.1, 22.4.4: a Borrow proves the slot of its own key, whose lengths tell slots apart as its Types do. f proves the slot at
+    // a key and, with the Loan on Log.n live, calls what reaches one: another length's initializer writes Log.n, the same length's is proved.
+    // The key may be open in lengths alone, also beside a Type, or closed where the callee's is open (fail-before: the first row no record,
+    // the fifth a false one, as one node stood for every length).
+    [Theory]
+    [InlineData("[N of i32]", "f([M of 0], [N of 0], t, true)", "22:13")]
+    [InlineData("[N of i32]", "f([N of 0], [M of 0], t, true)", "")]
+    [InlineData("([N of i32], T)", "f([M of 0], [N of 0], t, true)", "22:13")]
+    [InlineData("([N of i32], T)", "f([N of 0], [M of 0], t, true)", "")]
+    [InlineData("[4 of i32]", "read([4 of 0])", "")]
+    [InlineData("[4 of i32]", "read([5 of 0])", "22:13")]
+    public void ABorrowProvesTheSlotOfItsLength(string key, string call, string expected)
+        => Assert.Equal(expected, string.Join("; ", Cells($$"""
+            func use<T>(value: ref/T) => ()
+            group Log
+                public var n: Option<i32> = .Some(0)
+            struct Cache<T>
+                public group S
+                    public var x: Option<i32> = S.start()
+                    func start() -> Option<i32>
+                        Log.n = .Some(1)
+                        return .Some(1)
+            func read<length N>(a: [N of i32])
+                let w = Cache<[N of i32]>.S.x
+            func f<length N, length M, T>(a: [N of i32], b: [M of i32], t: Option<T>, k: bool)
+                T is Copy
+                if k
+                    let w = Cache<{{key}}>.S.x
+                    return
+                match Cache<{{key}}>.S.x
+                    .Some(let a) => use(a)
+                    .None => ()
+                match Log.n
+                    .Some(let l)
+                        {{call}}
+                        use(l)
+                    .None => ()
+            public func main() => ()
+
+            """).Split("; ").Where(static x => !x.Contains(' ', StringComparison.Ordinal))));
 
     // Where a proved initializer's kind decided and another conflicting kind outside Q remains, the error stays and its fact changes
     // (Z7b, the fact-change class; SPEC 15.6.4's revision, af6410d81): at fcA x is passed though its Loan has ended, so g's unknown effects
@@ -740,10 +780,8 @@ public sealed partial class MirBorrowsTest
 
     // AnUnprovedEffectStillDecides on rooted bodies (SPEC 15.6.4; R4-M92's R2-B1): the first deciding effect outside a proved initializer
     // decides the Language problem: multiImm's unknown g beside the proved lim2's write of log (EffectUnknown), r3Unproved's read of w5
-    // beside the proved immutable y5's erased destruction (R3, EffectRead). The chain skips a kind that rests on an undecided static with
-    // several slots (Z7 Revision 4, the review's D2, the Middle's Q13 ruling): at chain1 cx's initializer, which a Loan on cx would prove and
-    // A4 cannot leave out until P42's key, writes clog, so the write rests, and readsLog's own read of clog under the unique Loan decides
-    // (EffectRead, as dev; fail-before 090b599bb: the located Unsupported_Kd, the first kind resting).
+    // beside the proved immutable y5's erased destruction (R3, EffectRead). At chain1 the Borrow of cx proves its slot, so its initializer's
+    // write of clog is left out, and readsLog's own read of clog under the unique Loan decides (EffectRead).
     [Fact]
     public void AnUnprovedEffectStillDecidesRooted()
     {
@@ -868,9 +906,8 @@ public sealed partial class MirBorrowsTest
     // meets the unique Loan, an error of its own, and Met's second block still reports A4's Deep (Lim.run) for the shared Loan a write would
     // meet (Root.pair, pair's stand-in, ends group Root); r6's ensure of x beside log's live Loan runs only x's initializer, Derived, so no
     // record. Fail-before (R5-M183): wipe() is a conflict; until Z7 the proof rested on x's and pair's initializers, so useX() and
-    // readDeep() had no Loan problem. At rFind cx, a static with several slots whose initializer has a finding, is in Q (its Loan is live),
-    // and the chain reads no summary of an initializer with a finding, which has no node (Z7b), so the call's own write of clog under the
-    // shared Loan is the error.
+    // readDeep() had no Loan problem. At rFind cx's slot is proved and its initializer has a finding, so it is Derived, which decides
+    // nothing, and the call's own write of clog under the shared Loan is the error.
     [Fact]
     public void ABodyWithAFindingLeavesOtherBodiesProblemsRooted()
     {
@@ -1262,8 +1299,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // V16 (R4-M92, Z7b) on rooted bodies: A5 with the effect rule on a program version it checked before allocates nothing: the effect
-    // roots, the Field numbers, the activation stamps and A4's row keep their storage, each view's keys are A4's pooled row and an
-    // initializer's summary its stored one, and the passed fact's entries, arena and store and P and Q are pooled (the proofs of e10a, pA
+    // roots, the Field numbers, the activation stamps and A4's row keep their storage, each view's keys are A4's pooled row and a
+    // slot's its stored one, and the passed fact's entries, arena and store and P and Q are pooled (the proofs of e10a, pA
     // and loopA's loop); e8's R3 borrows no static.
     [Trait("Purpose", "Allocation")]
     [Fact]
