@@ -25,7 +25,7 @@ units GR0–GR6 so that they are not confused with compiler stage R1.
   parameters) take no requirement. A family `associate View(a) …` keeps its requirement at its declaration (§2.6).
 - **Related plans.** The [As Naming plan](2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) also
   changes the parser after R9; the two are independent in meaning and serialize on shared files (§4). [G170
-  PlanB](2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) (its selected design C) brings R7's
+  PlanB](../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) (its selected design C) brings R7's
   ContractSolver premise responsibility forward and keeps declaration clause storage with its owner; GR1's rows (§3.2)
   are that solver's direct input per conjunct, not a second store of declared premises.
 - **Owner decisions.** §7 lists the rules this plan adds to the draft, the answers to the draft's questions, and the
