@@ -184,10 +184,12 @@ public class AssociatedInferenceBoundaryTest
     }
 
     [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void RejectedWarmInferenceReusesStorage()
+    [Theory]
+    [InlineData("    func read<T>(value: T) -> Self.Item\nstruct S\n    Self is C\n    public func read<U>(value: U) -> U => value")]
+    [InlineData("    func read() -> Self.Item\nstruct S\n    Self is C\n    public func read() -> R.(C).Item => $abort(\"x\")\nstruct R\n    Self is C\n    public func read() -> S.(C).Item => $abort(\"x\")")]
+    public void RejectedWarmInferenceReusesStorage(string definitions)
     {
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    associate Item\n    func read<T>(value: T) -> Self.Item\nstruct S\n    Self is C\n    public func read<U>(value: U) -> U => value");
+        var c = CompilationTestHelper.ParseSuccess("contract C\n    associate Item\n" + definitions);
         Assert.False(c.Bind().IsComplete);
         var storage = c.Binding.AssociatedMetrics;
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
@@ -197,6 +199,48 @@ public class AssociatedInferenceBoundaryTest
                 throw new InvalidOperationException("Rejected inference changed its outcome or storage.");
             }
         }));
+    }
+
+    // SPEC 8.5.5, 23.1, 23.3: a value whose sources are excluded has one record at its conformance: the value that its result reaches (its
+    // definition's own, or the hole itself on a cycle) and every value on the way, each at the declaration result that gives it; a value
+    // on no cycle that reads an undetermined one names that one; past five values the last is kept. An excluded source beside one that
+    // determines the value has none. In every order of the definitions (the eight's: rotations). The accepted rows are the twins; a definition
+    // that reads a refused one may have a record of its own, which this row does not read.
+    [Theory]
+    [InlineData("two definitions", "struct A\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => $abort(\"x\")|struct B\n    Self is HB\n    public func value(self: ref/Self) -> A.(HA).Item => $abort(\"x\")", "HA.Other: the declared result depends on A.Item, a value inferred for the same definition <- A.Item = item, B.Value = value")]
+    [InlineData("two definitions, written", "struct A\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => $abort(\"x\")|struct B\n    Self is HB\n    public func value(self: ref/Self) -> A.(HA).Item => $abort(\"x\")", "")]
+    [InlineData("chain of three", "struct A\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => $abort(\"x\")|struct B\n    Self is HB\n    public func value(self: ref/Self) -> D.(HB).Value => $abort(\"x\")|struct D\n    Self is HB\n    public func value(self: ref/Self) -> A.(HA).Item => $abort(\"x\")", "HA.Other: the declared result depends on A.Item, a value inferred for the same definition <- A.Item = item, B.Value = value, D.Value = value")]
+    [InlineData("chain of three, written", "struct A\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => $abort(\"x\")|struct B\n    Self is HB\n    public func value(self: ref/Self) -> D.(HB).Value => $abort(\"x\")|struct D\n    Self is HB\n    public func value(self: ref/Self) -> A.(HA).Item => $abort(\"x\")", "")]
+    [InlineData("nested", "struct S\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> S.In.(HB).Value => $abort(\"x\")\n    public struct In\n        Self is HB\n        public func value(self: ref/Self) -> S.(HA).Item => $abort(\"x\")", "HA.Other: the declared result depends on S.Item, a value inferred for the same definition <- In.Value = value, S.Item = item")]
+    [InlineData("nested, written", "struct S\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> S.In.(HB).Value => $abort(\"x\")\n    public struct In\n        Self is HB\n        public func value(self: ref/Self) -> S.(HA).Item => $abort(\"x\")", "")]
+    [InlineData("heir", "struct A\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> K.(HB).Value => $abort(\"x\")|open struct B\n    Self is HB\n    public func value(self: ref/Self) -> A.(HA).Item => $abort(\"x\")|struct K: B", "HA.Other: the declared result depends on A.Item, a value inferred for the same definition <- A.Item = item, K.Value = value")]
+    [InlineData("heir, written", "struct A\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> K.(HB).Value => $abort(\"x\")|open struct B\n    Self is HB\n    public func value(self: ref/Self) -> A.(HA).Item => $abort(\"x\")|struct K: B", "")]
+    [InlineData("cycle", "struct A\n    Self is C\n    public func a(self: ref/Self) -> B.(C).X => $abort(\"x\")|struct B\n    Self is C\n    public func a(self: ref/Self) -> A.(C).X => $abort(\"x\")", "C.X: the declared result depends on the value it would determine <- A.X = a, B.X = a | C.X: the declared result depends on the value it would determine <- A.X = a, B.X = a")]
+    [InlineData("cycle, ended", "struct A\n    Self is C\n    public func a(self: ref/Self) -> B.(C).X => $abort(\"x\")|struct B\n    Self is C\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")", "")]
+    [InlineData("beside a cycle", "struct A\n    Self is C\n    public func a(self: ref/Self) -> B.(C).X => $abort(\"x\")|struct B\n    Self is C\n    public func a(self: ref/Self) -> D.(C).X => $abort(\"x\")|struct D\n    Self is C\n    public func a(self: ref/Self) -> B.(C).X => $abort(\"x\")", "C.X: the declared result depends on B.X, which no declaration result determines <- B.X = a | C.X: the declared result depends on the value it would determine <- B.X = a, D.X = a | C.X: the declared result depends on the value it would determine <- B.X = a, D.X = a")]
+    [InlineData("one of two sources", "struct A\n    Self is Two\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")\n    public func b(self: ref/Self) -> B.(HB).Value => $abort(\"x\")|struct B\n    Self is HB\n    public func value(self: ref/Self) -> A.(Two).Z => $abort(\"x\")", "")]
+    [InlineData("both sources", "struct A\n    Self is Two\n    public func a(self: ref/Self) -> B.(HB).Value => $abort(\"x\")\n    public func b(self: ref/Self) -> B.(HB).Value => $abort(\"x\")|struct B\n    Self is HB\n    public func value(self: ref/Self) -> A.(Two).Z => $abort(\"x\")", "HB.Value: the declared result depends on the value it would determine <- A.Z = a, B.Value = value | Two.Z: the declared result depends on the value it would determine <- A.Z = a, B.Value = value")]
+    [InlineData("cycle of eight", "struct R0\n    Self is C\n    public func a(self: ref/Self) -> R1.(C).X => $abort(\"x\")|struct R1\n    Self is C\n    public func a(self: ref/Self) -> R2.(C).X => $abort(\"x\")|struct R2\n    Self is C\n    public func a(self: ref/Self) -> R3.(C).X => $abort(\"x\")|struct R3\n    Self is C\n    public func a(self: ref/Self) -> R4.(C).X => $abort(\"x\")|struct R4\n    Self is C\n    public func a(self: ref/Self) -> R5.(C).X => $abort(\"x\")|struct R5\n    Self is C\n    public func a(self: ref/Self) -> R6.(C).X => $abort(\"x\")|struct R6\n    Self is C\n    public func a(self: ref/Self) -> R7.(C).X => $abort(\"x\")|struct R7\n    Self is C\n    public func a(self: ref/Self) -> R0.(C).X => $abort(\"x\")", "C.X: the declared result depends on the value it would determine <- R0.X = a, R1.X = a, R2.X = a, R3.X = a, R4.X = a | C.X: the declared result depends on the value it would determine <- R0.X = a, R1.X = a, R2.X = a, R3.X = a, R7.X = a | C.X: the declared result depends on the value it would determine <- R0.X = a, R1.X = a, R2.X = a, R6.X = a, R7.X = a | C.X: the declared result depends on the value it would determine <- R0.X = a, R1.X = a, R5.X = a, R6.X = a, R7.X = a | C.X: the declared result depends on the value it would determine <- R0.X = a, R4.X = a, R5.X = a, R6.X = a, R7.X = a | C.X: the declared result depends on the value it would determine <- R1.X = a, R2.X = a, R3.X = a, R4.X = a, R5.X = a | C.X: the declared result depends on the value it would determine <- R2.X = a, R3.X = a, R4.X = a, R5.X = a, R6.X = a | C.X: the declared result depends on the value it would determine <- R3.X = a, R4.X = a, R5.X = a, R6.X = a, R7.X = a")]
+    public void AnExcludedValueNamesTheValuesItReads(string form, string definitions, string records)
+    {
+        const string head = "contract HA\n    associate Item\n    associate Other\n    func item(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Self.Other\ncontract HB\n    associate Value\n    func value(self: ref/Self) -> Self.Value\ncontract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract Two\n    associate Z\n    func a(self: ref/Self) -> Self.Z\n    func b(self: ref/Self) -> Self.Z\n";
+        var parts = definitions.Split('|');
+        foreach (var order in CompilationTestHelper.Orders(parts.Length))
+        {
+            var program = head + string.Join('\n', order.Select(i => parts[i])) + "\npublic func main() => ()\n";
+            var errors = CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program));
+            var found = errors.Where(static x => x.Code == nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd)).Select(x => Record(program, x)).Order(StringComparer.Ordinal);
+            Assert.Equal((form, records, records.Length == 0), (form, string.Join(" | ", found), errors.Length == 0));
+        }
+
+        static string Record(string program, TestDiagnostic record)
+            => $"{record.Label} <- {string.Join(", ", record.Related!.Where(static x => x.Role == "value").Select(x => $"{x.Label} = {FunctionAt(program, x.Span!.Value.Start)}").Order(StringComparer.Ordinal))}";
+
+        static string FunctionAt(string program, int offset)
+        {
+            var name = program.LastIndexOf("func ", offset, StringComparison.Ordinal) + "func ".Length;
+            return program[name..program.IndexOf('(', name)];
+        }
     }
 
     private static Compilation Bound(string source)

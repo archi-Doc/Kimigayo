@@ -481,7 +481,7 @@ public sealed partial class Binding
             return new(null, HeldState.Pending);
         }
 
-        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing) : new HeldAnswer(found, HeldState.Type);
+        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, ownRun.Read) : new HeldAnswer(found, HeldState.Type);
         this.inferenceValues[(binding, hold)] = answer;
         this.InferenceStates++;
 
@@ -1248,8 +1248,9 @@ public sealed partial class Binding
         internal static HeldFactKey Reference(BindingSymbol type, BoundType a, BoundType b) => new(HeldKind.Reference, type, null, null, default, a, b);
     }
 
-    // A held state's answer (design §3.1): a Type, or pending, missing or a conflict.
-    internal readonly record struct HeldAnswer(BoundType? Type, HeldState State);
+    // A held state's answer (design §3.1): a Type, or pending, missing or a conflict. Read: the first value a missing one's own run reads
+    // with no Type (AssociatedInference.Read), the edge a record of an exclusion follows (RecordProblemReads).
+    internal readonly record struct HeldAnswer(BoundType? Type, HeldState State, BoundType? Read = null);
 
     // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its
     // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends. Limit: the

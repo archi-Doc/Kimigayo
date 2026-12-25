@@ -1898,6 +1898,10 @@ public sealed partial class Binding
 
         internal Koto? ProblemDetail { get; set; }
 
+        // The values an excluded source reads (InferenceProblem.Dependency; RecordProblemReads), each with its binding in the request and
+        // whether it is a value of the current definition; null until the binding first fails so.
+        internal List<(BoundType Read, AssociatedBinding? Binding, bool Own)>? ProblemReads { get; set; }
+
         internal List<AssociatedEvidence> EvidenceSources { get; } = new();
 
         internal byte State { get; set; }
@@ -1919,6 +1923,7 @@ public sealed partial class Binding
             this.Problem = InferenceProblem.None;
             this.ProblemSource = null;
             this.ProblemDetail = null;
+            this.ProblemReads?.Clear();
             this.EvidenceSources.Clear();
             this.State = 0;
             this.FormationScope?.Reset();
