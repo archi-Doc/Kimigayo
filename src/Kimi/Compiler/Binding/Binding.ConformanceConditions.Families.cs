@@ -123,10 +123,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1, 8.8.2 (PLAN G3186): what the evidence for the premises of the requirement at `at` gives by the paths available in the verification of its
-    // conformance, and not by each way that a use may take, which alone the comparison assumes (GivenEvidence): the conformance publishes it, so each use of
-    // it owes it. It is that of each premise, a clause of the requirement or one that forming a Type of its signature or its clauses proves, that bears on a relation which the
-    // implementation takes: which it states, by its own clauses and by the Types of its signature (SignatureEvidence), and which nothing else proves.
+    // SPEC 8.6.1, 8.8.2, 15.6.1 "An Origin well-formedness condition is published by the contract that needs it" (PLAN G3186): what the implementation of the requirement at
+    // `at` takes from the evidence for its premises: each relation that their comparison asks (PremiseEvidence.Asked: result, inputs, their formation, clauses), that the
+    // comparison's premises do not prove, with what each way gives that a use may take (GivenEvidence), and that they prove with what the paths available in the
+    // verification of the conformance give. The conformance publishes the relation as it stands, so each use owes it, whatever evidence proves it. One that names an
+    // Origin of the requirement, which no use can state, is taken by the Type's own: its shorter end by the meet of those that outlive it, `static` where none does, its longer end by each that it outlives.
+    // A premise is a clause of the requirement or one that forming a Type of its signature or its clauses proves.
     private List<OriginRelation> TakenEvidence(EvidenceUse at)
     {
         var requirement = at.Comparison.Requirement;
@@ -152,52 +154,38 @@ public sealed partial class Binding
             }
         }
 
-        var evidence = premises.ConvertAll(x => this.EvidenceOf([x], at with { Given = true, Available = true }));
-        if (evidence.TrueForAll(static x => x.Count == 0) || requirement.Conformance!.WitnessStorage.FindAll(x => ReferenceEquals(x.Requirement, symbol)) is not [var witness])
+        var evidence = new PremiseEvidence(this.EvidenceOf(premises, at with { Given = true, Available = true }));
+        if (evidence.Rows.Count == 0 || requirement.Conformance!.WitnessStorage.FindAll(x => ReferenceEquals(x.Requirement, symbol)) is not [{ Function: { } mapped, Implementation.Declaration: FunctionKoto implementation }])
         {
             return []; // Nothing to take, or a path that is refused (RefusesWay).
         }
 
-        var stated = this.SignatureEvidence(witness.Implementation.Declaration);
-        if (this.StatedClauses(witness.Implementation.Declaration) is { } own)
-        {
-            stated.AddRange(own.Relations);
-        }
-
-        List<OriginRelation> owed = [];
-        foreach (var row in new RelationImages(this, WitnessSubstitution(witness), CollectionsMarshal.AsSpan(stated), at.Use, at.Comparison))
-        {
-            if (!this.HoldsInItsCases(row, at.Use, at.Comparison))
-            {
-                owed.AddRange(Directions(row).Where(x => !By([], x.Longer, x.Shorter, x)));
-            }
-        }
-
-        // The steps of each shortest proof of an owed relation: those before one do not end it by themselves, and those after one do not begin it so.
-        var given = evidence.SelectMany(static x => x).SelectMany(Directions).ToList();
-        HashSet<OriginRelation> steps = [];
-        foreach (var of in owed)
-        {
-            var (before, after) = (given.FindAll(x => !By([], x.Shorter, of.Shorter, of)), given.FindAll(x => !By([], of.Longer, x.Longer, of)));
-            steps.UnionWith(given.Where(x => By(before, of.Longer, x.Longer, of) && By(after, x.Shorter, of.Shorter, of)));
-        }
-
+        var (each, owner, own) = (new PremiseEvidence(this.EvidenceOf(premises, at with { Given = true })), requirement.Conformance.Type.Declaration!, requirement.Self!.OriginArguments);
+        BoundType?[] slots = [.. symbol.Schema!.GenericSlots.Select(static x => x.Symbol.WholeType)];
         List<OriginRelation> taken = [];
-        evidence.FindAll(x => x.SelectMany(Directions).Any(steps.Contains)).ForEach(x => Join(taken, x));
-        if (taken.Count != 0)
+        var session = this.OpenPremiseSession();
+        try
         {
-            var each = this.EvidenceOf(premises, at with { Given = true });
-            taken.RemoveAll(x => this.Implied(each, x, at.Use) || !this.Remains(x, at));
-        }
+            this.CompareCallableContracts(new((FunctionKoto)requirement.Binder!), new(implementation), at.Scope, requirement.Conformance, requirement.Self, mapped.DeclaringType, slots, new BoundOrigin[implementation.Origins.Count], new BoundOrigin[InputOriginCount(implementation)], mapped.BasePath, evidence);
+            foreach (var asked in evidence.Asked.SelectMany(Directions).Select(x => x with { Syntax = at.Use, Rule = OriginPremiseRule.Evidence }).Distinct().Where(x => !Proven(each, x)).ToList())
+            {
+                var shorter = OfType(asked.Shorter, owner) ? asked.Shorter : this.MeetOf([.. own.Where(x => Proven(each, asked with { Longer = x }))]);
+                taken.AddRange((OfType(asked.Longer, owner) ? [asked.Longer] : own.Where(x => Proven(each, asked with { Shorter = x }))).Select(x => asked with { Longer = x, Shorter = shorter }).Where(x => Proven(evidence, x)));
+            }
 
-        return taken;
+            return taken;
+        }
+        finally
+        {
+            session?.Close();
+        }
 
         // `row` as relations of one direction, each operand of a longer meet by itself.
         static IEnumerable<OriginRelation> Directions(OriginRelation row)
             => row.Equality ? [.. Directions(row with { Equality = false }), .. Directions(row with { Longer = row.Shorter, Shorter = row.Longer, Equality = false })] :
                 row.Longer.Kind == OriginKind.Intersection ? row.Longer.Operands.SelectMany(x => Directions(row with { Longer = x })) : [row];
 
-        bool By(List<OriginRelation> given, BoundOrigin longer, BoundOrigin shorter, in OriginRelation of) => this.ProvenBy(given, longer, shorter, Required(of.Cases), at.Use, at.Comparison);
+        bool Proven(PremiseEvidence evidence, OriginRelation row) => this.ProvenWith(evidence, row, at.Use, at.Comparison);
     }
 
     // Where a part is read: at `use`, a path's by the premises of the path (the base's `when` for an heir too; SPEC 8.6.1, 8.8.2), under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the

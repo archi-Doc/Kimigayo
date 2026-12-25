@@ -615,6 +615,7 @@ internal sealed class ComparisonPremises(BoundType required, Koto? binder, Compa
 // carries it. The declaration itself is no place of the comparison, which is made
 // at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
 // the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+// Evidence: what the publication gives a request beside these while no column stands (PremiseEvidence); null in every judged comparison.
 internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
 {
     internal Koto? Binder { get; } = binder;
@@ -632,8 +633,20 @@ internal readonly struct ComparedRequirement(Koto binder, BoundType declared, Bo
 
     internal BindingScope? Scope { get; } = scope;
 
-    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope.
-    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance);
+    internal PremiseEvidence? Evidence { get; init; }
+
+    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope, beside the same evidence.
+    internal bool Same(in ComparedRequirement other)
+        => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance) && ReferenceEquals(this.Evidence, other.Evidence);
+}
+
+// SPEC 8.6.1 (PLAN G3186): what the evidence for the premises of a compared signature gives (Rows), which each request made in the comparison assumes too
+// (Binding.Assume), and what a whole comparison made with it asks (Asked): it hands out each relation and judges none (Binding.ComparedFit, HoldsInItsCases).
+internal sealed class PremiseEvidence(List<Binding.OriginRelation> rows)
+{
+    internal List<Binding.OriginRelation> Rows { get; } = rows;
+
+    internal List<Binding.OriginRelation> Asked { get; } = [];
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the

@@ -6,7 +6,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private OwedContract CompareCallableContracts(FnSig requirement, FnSig implementation, BindingScope scope, BoundConformancePath conformance, BoundType self, BoundType? declaringType, BoundType?[] arguments, BoundOrigin[] origins, BoundOrigin[] inputs, BoundMemberPath? path = null)
+    private OwedContract CompareCallableContracts(FnSig requirement, FnSig implementation, BindingScope scope, BoundConformancePath conformance, BoundType self, BoundType? declaringType, BoundType?[] arguments, BoundOrigin[] origins, BoundOrigin[] inputs, BoundMemberPath? path = null, PremiseEvidence? evidence = null)
     {
         if (requirement.InputCount != implementation.InputCount)
         {
@@ -77,7 +77,7 @@ public sealed partial class Binding
 
             var output = this.WrittenSignaturePart(requirement, requirement.InputCount);
             var expected = output is null ? null : this.ClassForm(this.RequirementPart(output, conformance, scope, self), scope, out _);
-            var compared = this.Compared(requirement.Binder, declared.AsSpan(0, count), output, conformance, self, scope);
+            var compared = this.Compared(requirement.Binder, declared.AsSpan(0, count), output, conformance, self, scope) with { Evidence = evidence };
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
             // well-formedness of the requirement as substituted (Self, the Type's arguments), as 10.7's does (ContractFits).

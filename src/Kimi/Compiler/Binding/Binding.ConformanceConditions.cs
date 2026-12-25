@@ -149,9 +149,13 @@ public sealed partial class Binding
     // being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3). Late: a use in a body after the publication, whose Constraint may still
     // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows). Stated: what it owes is a row that a Type only
     // states (BindingObligation.Stated), also where it is held for the publication. Supplies: a body's use of what the evidence is for, not a Type's formation, so a
-    // Callable condition that it rests on supplies there (SupplyCallable). Available: Given, by the paths available there and not by each that a use may take (TakenEvidence).
+    // Callable condition that it rests on supplies there (SupplyCallable). Available: Given, by the paths available there, whose conditions a use would owe
+    // (TakenEvidence); else what each path gives that a use may take (ByEach).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false);
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false)
+    {
+        internal bool ByEach => this.Given && !this.Available;
+    }
 
     // What evidence may rest on: the column of the declared `Path`, that of the formation of the Type `Formed`, the atom being walked at `Depth`, or
     // (Undecided) which of several open paths a late use has.
@@ -694,6 +698,7 @@ public sealed partial class Binding
         {
             var (rests, grew) = (awaits[column] = [], false);
             List<(Koto At, OriginRelation Row)> placed = [];
+            column.Path?.PlacedConditions = placed;
             foreach (var read in parts[column])
             {
                 var (path, owner, use, _, _, inputs, _) = read[0];
@@ -712,7 +717,6 @@ public sealed partial class Binding
                 rests.UnionWith(stands ? [] : [new(parent)]);
             }
 
-            column.Path?.PlacedConditions = placed;
             rests.UnionWith(this.evidenceHeld.Count != 0 && placed.Count != 0 ? [column] : []);
             return grown.Contains(column) ? grew :
                 rests.Count == 0 ? this.evidenceForming.Remove(column) : rests.Overlaps(this.evidenceHeld) && this.evidenceHeld.Add(column);
@@ -796,24 +800,12 @@ public sealed partial class Binding
         => HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Cases, domain: false, row.Layer) ||
             this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter) { Cases = new(row.Cases.Fixed) }, row.Layer);
 
-    // Whether the premises of `comparison` prove `longer` to outlive `shorter` at `use` by steps of what is `given`, which is no premise before the publication ends.
-    private bool ProvenBy(List<OriginRelation> given, BoundOrigin longer, BoundOrigin shorter, RegionCases cases, Koto use, CallableInstance comparison)
+    // Whether the premises of `comparison` prove `row` at `use` with `evidence`, which is no premise before the publication ends.
+    private bool ProvenWith(PremiseEvidence evidence, in OriginRelation row, Koto use, in CallableInstance comparison)
     {
-        List<BoundOrigin> reached = [longer];
-        for (var i = 0; i < reached.Count; i++)
-        {
-            if (Proves(shorter))
-            {
-                return true;
-            }
-
-            reached.AddRange(given.Where(x => (x.Cases.Fixed.IsNone || x.Cases.Fixed == cases.Fixed) && (x.Cases.Absent.IsNone || x.Cases.Absent == cases.Absent) &&
-                !reached.Contains(x.Shorter) && Proves(x.Longer)).Select(static x => x.Shorter).ToList());
-
-            bool Proves(BoundOrigin shorter) => this.ProvesOriginOutlives(reached[i], shorter, use, default, comparison, cases);
-        }
-
-        return false;
+        var (with, cases) = (comparison with { Requirement = comparison.Requirement with { Evidence = evidence } }, Required(row.Cases));
+        return this.ProvesOriginOutlives(row.Longer, row.Shorter, use, this.formingBody, with, cases) &&
+            (!row.Equality || this.ProvesOriginOutlives(row.Shorter, row.Longer, use, this.formingBody, with, cases));
     }
 
     // What the formation of each of `parts`, all of one use (evidenceParts), owes at `at`, or else the evidence for what it is Proven by, by one walk
@@ -826,16 +818,16 @@ public sealed partial class Binding
     {
         var (owner, use, comparison) = (parts[0].Owner, at.Use, at.Comparison);
         var requirement = comparison.Requirement.Binder;
-        List<OriginRelation>? given = null;
+        PremiseEvidence? given = null;
         if (requirement is null && comparison.Expected is { } around)
         {
-            given = [];
+            given = new([]);
             foreach (var input in this.EvidencedParts(around.Components[0], use))
             {
-                Join(given, this.FormationEvidence(input, at with { Given = true }));
+                Join(given.Rows, this.FormationEvidence(input, at with { Given = true }));
             }
 
-            given.RemoveAll(static x => x.Cases.Fixed == BorrowPattern.All); // Given in no case (RequiredCondition).
+            given.Rows.RemoveAll(static x => x.Cases.Fixed == BorrowPattern.All); // Given in no case (RequiredCondition).
         }
 
         List<BoundConstraint> atoms = [];
@@ -859,7 +851,6 @@ public sealed partial class Binding
         }
 
         var evidence = this.EvidenceOf(atoms, at);
-        Join(evidence, requirement is null ? [] : this.TakenEvidence(at));
         foreach (var part in formed)
         {
             this.AddStatedEvidence(evidence, part, at);
@@ -869,10 +860,15 @@ public sealed partial class Binding
         List<OriginRelation> rows = [];
         foreach (var row in evidence)
         {
-            if (given is null || !(this.Implied(given, row, use) || (!row.Equality && this.ProvenBy(given, row.Longer, row.Shorter, Required(row.Cases), use, comparison))))
+            if (given is null || !(this.Implied(given.Rows, row, use) || this.ProvenWith(given, row, use, comparison)))
             {
                 Place(row with { Longer = this.OriginAtUse(row.Longer, use, new(row.Cases.Fixed)), Shorter = this.OriginAtUse(row.Shorter, use, new(row.Cases.Fixed)) });
             }
+        }
+
+        if (requirement is not null)
+        {
+            this.TakenEvidence(at).ForEach(x => Place(x)); // What is placed is asked too.
         }
 
         return rows;
@@ -1595,10 +1591,10 @@ public sealed partial class Binding
         var owed = alone switch
         {
             // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
-            _ when !alone.Exists(static way => way.Awaits.Count == 0) => at.Given ? [] : [.. ways.SelectMany(static way => way.Rows)],
+            _ when !alone.Exists(static way => way.Awaits.Count == 0) => at.ByEach ? [] : [.. ways.SelectMany(static way => way.Rows)],
             [var only] => only.Rows,
             _ when at.Every => [.. alone.SelectMany(static way => way.Rows)],
-            _ when at.Given && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),
+            _ when at.ByEach && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),
             _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
         };
         Join(rows, owed);
@@ -1621,7 +1617,7 @@ public sealed partial class Binding
         foreach (var member in this.ConformancesOf(type.Symbol!)!)
         {
             if (member.Contract.Type is { } formal && ReferenceEquals(formal.Symbol, reference.Symbol) && !known.Exists(x => ReferenceEquals(x.Identity, member)) &&
-                (at.Available ? this.NamesReference(formal, type, reference, at.Scope, at.Use) : this.ConformanceInstance(formal, type) is { } instance && !this.IdentityRefuted(instance, reference, at.Scope, out _)))
+                (at.ByEach ? this.ConformanceInstance(formal, type) is { } instance && !this.IdentityRefuted(instance, reference, at.Scope, out _) : this.NamesReference(formal, type, reference, at.Scope, at.Use)))
             {
                 members.Add(member);
             }
@@ -1630,7 +1626,7 @@ public sealed partial class Binding
         return members;
     }
 
-    // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of what every use gives (Given, not Available), each that a use may have.
+    // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of what each way gives (EvidenceUse.ByEach), each that a use may have.
     private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
@@ -1638,7 +1634,7 @@ public sealed partial class Binding
         {
             foreach (var path in this.impls.PathsOf(member))
             {
-                if (FailedPath(path) is not null || (at is { Given: true, Available: false } ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+                if (FailedPath(path) is not null || (at.ByEach ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
                 {
                     continue;
                 }
@@ -1717,8 +1713,15 @@ public sealed partial class Binding
     // SPEC 15.6.5: whether a row of cases where some binder is `owner` (RegionCases.Absent) holds at `use` by the premises there, the evidence of
     // the definition's own Types among them: they prove it in those cases, so a use owes nothing of it in any. A relation of the body (ConstrainsRegions)
     // is never decided so: it is the body's row whatever the premises give (FormBodyRelation). Asked where a row is about to be owed; the choice of a path leaves that evidence out (Remains).
+    // A comparison made for what it asks hands the row out (PremiseEvidence.Asked).
     private bool HoldsInItsCases(OriginRelation row, Koto use, CallableInstance comparison)
     {
+        if (comparison.Requirement.Evidence is { } evidence)
+        {
+            evidence.Asked.Add(row);
+            return true;
+        }
+
         var body = this.formingBody;
         return !row.Cases.Absent.IsNone && !ConstrainsRegions(this.RegionValueAtUse(row.Longer, use, RegionCases.Every), this.RegionValueAtUse(row.Shorter, use, RegionCases.Every), body) &&
             Proves(row.Longer, row.Shorter) && (!row.Equality || Proves(row.Shorter, row.Longer));

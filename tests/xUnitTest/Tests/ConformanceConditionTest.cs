@@ -2023,6 +2023,61 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 15.6.1 "An Origin well-formedness condition is published by the contract that needs it", 8.6.1, 8.8.3 (PLAN G3186; `rp-g3186/rv2/{e-day,e-par,y-out,c-dom}-*`, `p/tk-own-*`): the
+    // comparison of read with its requirement takes `a outlives static` from the evidence for the requirement's premise: for its result, also over the requirement's own Origin u, for
+    // its input or for that input's formation. Im stands, and each use of it owes the relation. Each was refused at the conformance.
+    [Theory]
+    [InlineData("Reads", "(self: ref/Self) -> ref/i32 during static", "(self: ref/Self) -> ref/i32 during a => self.y")]
+    [InlineData("Child", "(self: ref/Self) -> ref/i32 during static", "(self: ref/Self) -> ref/i32 during a => self.y")]
+    [InlineData("Reads", "(self: ref/Self, o: ref/i32 during u) -> ref/i32 during u", "(self: ref/Self, o: ref/i32 during u) -> ref/i32 during a => self.y")]
+    [InlineData("Reads", "(self: ref/Self, r: R)", "(self: ref/Self, r: ref/i32 during static) => ()")]
+    [InlineData("Reads", "(self: ref/Self, v: Option<ref/(ref/i32 during static) during static>)", "(self: ref/Self, v: Option<ref/(ref/i32 during a) during static>) => ()")]
+    public void AConformanceOwesEachRelationThatItsComparisonsTake(string contract, string requirement, string implementation)
+    {
+        foreach (var paths in new[] { "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "    Self is ByRank<i32> when K is Keyed\n    Self is ByRow<I>\n" })
+        {
+            var source = Listed(paths) + $"contract Reads<D, R>\n    func read{requirement}\n        D is Lister<i32>\ncontract Child<D, R>: Reads<D, R>\n" +
+                $"struct Im<I> {{a}}\n    Self is {contract}<Table<I, Name during a>, ref/i32 during a>\n    public let y: ref/i32 during a\n    public let k: Option<I>\n    public init(y: ref/i32 during a, k: Option<I>)\n        self.y = y\n        self.k = k@move\n" +
+                $"    public func read{implementation}\nfunc uses<T, D, R>(t: ref/T, d: Option<D>, r: Option<R>) -> i32\n    T is Reads<D, R>\n    return 0\n";
+            foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+            {
+                var use = $"func go(x: ref/i32 during q) -> i32\n{given}    let k: Option<i32> = .None\n    let i = Im.init(x, k)\n    let d: Option<Table<i32, Name during q>> = .None\n    let r: Option<ref/i32 during q> = .None\n    return uses(i@ref, d@move, r)\n";
+                OriginRelationDiagnosticTest.AssertRecords(paths + implementation + given, source + use, given.Length == 0 ? "UnprovenOriginRelation_Kd uses(i@ref, d@move, r)" : string.Empty, null);
+            }
+        }
+    }
+
+    // SPEC 8.6.1, 8.9.2, 15.3.5, 15.3.6 (PLAN G3186; `rp-g3186/rv2/{f-un2,d-mr-two0,o-cir-two-0,d-sh-two0}-*`): the conformance publishes the relation that read takes, `a outlives static`, and not what
+    // proves it: two available ways that each need a relation of their own, one premise's evidence with a meet on its right and that of two more, a circle through the Type's own
+    // conformance, a second proof. A use that proves the relation owes nothing more, and one that proves another alone is refused.
+    [Theory]
+    [InlineData("Table<I, Name during a, Name during b>", "    Self is ByRow<i32> when L is Keyed\n    Self is ByRank<i32> when K is Keyed\n", "i32")]
+    [InlineData("Table<I, Cell<ref/i32 during a> during (b and c), i32>; Table<I, Name during b, i32>; Table<I, Name during c, i32>", "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "i32")]
+    [InlineData("Table<I, Name during a, i32>", "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "Option<Held<Im<i32> during a, Table<i32, Name during a, i32>>>")]
+    [InlineData("Table<I, Name during a, i32>; Table<I, Cell<ref/i32 during a> during b, i32>; Table<I, Name during b, i32>", "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "i32")]
+    public void AConformanceOwesTheRelationTakenAndNotWhatProvesIt(string premises, string paths, string other)
+    {
+        var origins = "abc".Where(x => premises.Split(' ', '(', ')', '>', ',', ';').Contains(x.ToString())).ToArray();
+        var tables = premises.Split("; ");
+        string Each(string between, Func<int, string> each) => string.Join(between, Enumerable.Range(0, tables.Length).Select(each));
+        string Of(string between, Func<char, string> each) => string.Join(between, origins.Select(each));
+        var source = $"contract Keyed\n    associate Key\n    associate Other\nstruct Name {{a}}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/(ref/i32 during a) during static>\n    associate Keyed.Other is {other}\n    public let text: ref/i32 during a\n" +
+            "struct Cell<A> {b}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/A during b>\n    associate Keyed.Other is i32\n    public let x: Option<A>\n    public let y: ref/i32 during b\ncontract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\n" +
+            $"struct Table<I, K, L>\n{paths}    public let i: Option<I>\n    public let k: Option<K>\n    public let l: Option<L>\n{(other == "i32" ? string.Empty : "struct Held<T, D>\n    T is Reads<D>\n    public let t: Option<T>\n    public let d: Option<D>\n")}" +
+            $"contract Reads<{Each(", ", static i => $"D{i}")}>\n    func read(self: ref/Self)\n{Each(string.Empty, static i => $"        D{i} is Lister<i32>\n")}struct Im<I> {{{Of(", ", static x => $"{x}")}}}\n    Self is Reads<{Each(", ", i => tables[i])}>\n" +
+            $"{Of(string.Empty, static x => $"    public let f{x}: ref/i32 during {x}\n")}    public let k: Option<I>\n    public init({Of(", ", static x => $"v{x}: ref/i32 during {x}")}, k: Option<I>)\n{Of(string.Empty, static x => $"        self.f{x} = v{x}\n")}        self.k = k@move\n" +
+            $"    public func read(self: ref/Self)\n        origin a outlives static\n        ()\nfunc uses<T, {Each(", ", static i => $"D{i}")}>(t: ref/T, {Each(", ", static i => $"d{i}: Option<D{i}>")}) -> i32\n    T is Reads<{Each(", ", static i => $"D{i}")}>\n    return 0\n";
+        var (at, use) = (premises.Replace("<I,", "<i32,").Replace("during a", "during q").Replace("during b", "during r").Replace("(b and c)", "(r and s)").Replace("during c", "during s").Split("; "), $"uses(i@ref, {Each(", ", static i => $"d{i}@move")})");
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty, "    origin r outlives static\n" })
+        {
+            if (origins.Length != 1 || !given.Contains("origin r"))
+            {
+                var body = $"func go({Of(", ", static x => $"{x}: ref/i32 during {"qrs"[x - 'a']}")}) -> i32\n{given}    let k: Option<i32> = .None\n    let i = Im.init({Of(", ", static x => $"{x}")}, k)\n{Each(string.Empty, i => $"    let d{i}: Option<{at[i]}> = .None\n")}    return {use}\n";
+                OriginRelationDiagnosticTest.AssertRecords(premises + given, source + body, given.Contains("origin q") ? string.Empty : $"UnprovenOriginRelation_Kd {use}", null);
+            }
+        }
+    }
+
     // SPEC 8.6.1 (PLAN G3186; `rp-g3186/p/{sp-prm,mt}-*`): of two premises the conformance publishes the evidence that its implementation takes, and not the other's, by which it could
     // prove the same relation a longer way: `b outlives static` gives nothing for `a outlives static`.
     [Theory]
@@ -2117,6 +2172,31 @@ public class ConformanceConditionTest
             var c = CompilationTestHelper.ParseSuccess(source);
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.EvidencePathWork;
+        }
+    }
+
+    // SPEC 8.6.1 (PLAN G3186; `rp-g3186/rv2/cost.py`): what a conformance publishes is asked by one comparison of each requirement, and each relation asked is proven once with what
+    // the premises give: the work of the closures is the relations asked by the premises, both n in the first row, and grows with the requirements and no faster.
+    [Theory]
+    [InlineData("premises", 4)]
+    [InlineData("requirements", 2)]
+    public void WhatAConformanceTakesIsAskedOnceForEachRequirement(string form, int growth)
+    {
+        var work = new[] { 8, 16, 32 }.Select(n => form == "premises" ? Work(n, 2) : Work(2, n)).ToArray();
+        Assert.True(work[2] - work[1] is > 0 and var last && last <= growth * (work[1] - work[0]), string.Join(", ", work));
+
+        static long Work(int premises, int requirements)
+        {
+            string Each(int count, string between, Func<int, string> each) => string.Join(between, Enumerable.Range(0, count).Select(each));
+            var source = Listed("    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n") +
+                $"contract Reads<{Each(premises, ", ", static i => $"D{i}")}>\n{Each(requirements, string.Empty, r => $"    func read{r}(self: ref/Self)\n{Each(premises, string.Empty, static i => $"        D{i} is Lister<i32>\n")}")}" +
+                $"struct Im<I> {{{Each(premises, ", ", static i => $"p{i}")}}}\n    Self is Reads<{Each(premises, ", ", static i => $"Table<I, Name during p{i}>")}>\n{Each(premises, string.Empty, static i => $"    public let f{i}: ref/i32 during p{i}\n")}    public let k: Option<I>\n" +
+                Each(requirements, string.Empty, r => $"    public func read{r}(self: ref/Self)\n{Each(premises, string.Empty, static i => $"        origin p{i} outlives static\n")}        ()\n");
+            var c = CompilationTestHelper.ParseSuccess(source);
+            c.Binding.OriginProofMetrics = new();
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            var metrics = c.Binding.OriginProofMetrics;
+            return metrics.WrittenEdges + metrics.Insertions + metrics.Activations;
         }
     }
 
