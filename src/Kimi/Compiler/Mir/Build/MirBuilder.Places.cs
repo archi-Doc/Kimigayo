@@ -173,16 +173,21 @@ internal sealed partial class MirBuilder
             return this.Opaque(node);
         }
 
-        var place = this.StaticRoot(symbol);
+        var place = this.StaticRoot(symbol, node);
         var start = this.arguments.Count;
         this.arguments.Add(MirOperand.Const(this.body.Const(new(MirConstKind.Integer, BoundType.ISize, ~place.Root))));
         this.Invoke(this.Temp(BoundType.Unit, node), MirCallee.Intrinsic(IntrinsicId.StaticEnsure), start, node);
         return place;
     }
 
-    // A static's root of its symbol's Type as the body's scope makes it (SPEC 8.2.3), none where Binding failed it (PLAN G1073).
-    private MirPlace StaticRoot(BindingSymbol symbol)
-        => this.body.Static(new(symbol, MirTypes.Premised(compilation.Types, this.body, symbol.Type), Binding.Reassignable(symbol)));
+    // The root of the slot a name selects (SPEC 22.4.4), in the occurrence of its container that the HIR publishes at the name, and of the
+    // static's Type there, none where Binding failed it (PLAN G1073).
+    private MirPlace StaticRoot(BindingSymbol symbol, Koto name)
+    {
+        var types = compilation.Types;
+        var container = HirTables.StaticOwner(name);
+        return this.body.Static(types, new(types.StaticSlot(symbol, container), types.StaticType(symbol, container), Binding.Reassignable(symbol)));
+    }
 
     // SPEC 6.2.2, 3.2: a stored Field or a Tuple element of the receiver's Place, which the receiver's Layers follow; a Tuple element at
     // the position its own plan row keeps (Folded).
