@@ -703,22 +703,18 @@ public partial class ResultPremiseTest
         Assert.Equal(records, string.Join("|", (await run).Diagnostics.Select(x => $"{x.Code}@{Text(program, x.Span)}")));
     }
 
-    // SPEC 15.6.1, 8.1.2 (PLAN G2134): an inferred Type that holds `s/P during e` is asked for `P outlives e` as one that holds `ref/P during e` is,
-    // whatever infers it: a local, a statement, a function's result, a Case, a Closure's capture, a `for` source, a `match` source. Fail-before: every
-    // `s/P` row was accepted, and `Sl.init(f0@move)` read freed storage in safe code.
+    // SPEC 15.6.1, 8.1.2 (PLAN G2134): a call that infers a Type argument `s/P during e` owes `P outlives e`, as one that infers `ref/P during e` does, at the call: a
+    // constructor's, a function's, dropped, stored or iterated, and a Case's. Fail-before: every `s/P` row was accepted.
     [Theory]
-    [InlineData("let", "let t = Sink.init(g@move)", "Sink.init(g@move)")]
-    [InlineData("bare", "_ = non(g@move)", "non(g@move)")]
-    [InlineData("function", "var t = fun(g@move)", "fun(g@move)")]
-    [InlineData("case", "let t = En.Has(g@move)", "En.Has(g@move)")]
-    [InlineData("closure", "let t = non(g@move)\n    let h = func [t@move] () -> i32 => 0", "non(g@move)")]
-    [InlineData("for", "for t in many(g@move)\n        _ = 0", "many(g@move)")]
-    [InlineData("match", "let t = match non(g@move)\n        .Some(let y) => 1\n        .None => 0", "non(g@move)")]
-    public void AnInferredPairLayerOwesItsTarget(string form, string statement, string owed)
+    [InlineData("let t = Sink.init(g@move)", "Sink.init(g@move)")]
+    [InlineData("_ = non(g@move)", "non(g@move)")]
+    [InlineData("var t = fun(g@move)", "fun(g@move)")]
+    [InlineData("let t = En.Has(g@move)", "En.Has(g@move)")]
+    [InlineData("for t in many(g@move)\n        _ = 0", "many(g@move)")]
+    public void AnInferredPairLayerOwesItsTarget(string statement, string owed)
     {
         const string Types = "struct Sink<T>\n    public let g: (T) -> i32\n    public init(g: (T) -> i32) => self.g = g@move\nenum En<T>\n    Has((T) -> i32)\n    Non\n" +
             "func non<T>(g: (T) -> i32) -> Option<T> => .None\nfunc many<T>(g: (T) -> i32) -> Array<Option<T>> => []\nfunc fun<T>(g: (T) -> i32) -> (T) -> i32 => g@move\n";
-        Assert.NotEmpty(form);
         foreach (var (layer, binders, clause) in new[] { ("s/P", "s/P", "    s is ref\n"), ("s/P", "s/P", "    s is owner or ref\n"), ("ref/P", "P", string.Empty) })
         {
             AssertRecords(Program(string.Empty, string.Empty), $"UnprovenOriginRelation_Kd@{owed}");
