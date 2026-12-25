@@ -323,6 +323,20 @@ public partial class ClosureResultOriginTest
         ScalarEmissionTest.EmitFixture("ClosureResultOriginSupplied", source, "7\n");
     }
 
+    // SPEC 15.8.2 ("one supplied at a meet that meet"; PLAN G3212): each slot of the returned Closure holds h.s in (h.s and o) alone, so what is asked of w's b is that meet, which o decides, and
+    // nothing of h.s by itself. A native leak without the clause (99 for 7). Labels: blind INVALID .90, VALID .87, set 1225-m-tm.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2")]
+    [InlineData("    origin b outlives o\n", "")]
+    public void ASlotHeldInOneMeetAloneIsPublishedAsThatMeet(string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            premise,
+            $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        let tt: Option<C{{t}}> = .None\n            origin t.s outlives h.s\n" +
+            "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during t.s> = .None\n" +
+            "        let w = func [e4] (z: ref/i32 during b) -> ref/i32 during t.s => z\n        let r = w(b)\n        let r2: ref/i32 during (h.s and o) = r\n        return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2\n" +
+            "    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return x\npublic func main() => ()\n",
+            records);
+
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t.s, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)
         => $"{SupplyTypes}func hand(x: ref/i32 during p, s: uniq/(ref/i32 during q))\n    origin p outlives q\n    s@follow = x\n" +
