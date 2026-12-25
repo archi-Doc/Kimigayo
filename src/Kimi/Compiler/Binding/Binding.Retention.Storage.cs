@@ -1202,25 +1202,40 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192): a Type of a contract's instance with each projection whose Self declares the conformance in the form that its associated Type has there.
-    // The call proves `Self is reference`, which makes the two references one, but the instance may name other Origins in the projection's (TyCtxt.NumberedInstance),
-    // so that no complete Type selects the conformance (ConformanceReference).
+    // The call has proven `Self is reference` with the conditions of a path at its own Origins, while the instance names another at each position (TyCtxt.NumberedInstance),
+    // so there no Origin decides which path it is: each that a use may have there counts (KnownConformance, Unavailable), and what the associated Type is, its
+    // declaration says where the path's conditions hold (FormedBinding), at the instance's arguments and Origins in one pass. An image may hold a projection of an
+    // argument, which is read in turn. Where the paths give no one Type the projection stays, and the graph of its contract has no edge to rest on (FormContract).
     private BoundType KnownForm(BoundType type)
         => type.NamesAssociatedProjection ? new KnownRewrite(this, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
 
     private BoundType KnownPart(BoundType type, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } || this.KnownConformance(self, reference, out _) is not var (identity, _))
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] })
         {
             return form;
         }
 
-        // What the associated Type is, its declaration says at its own Origins, in its own scope, where its `origin` relations hold (SPEC 8.2.3's path head);
-        // the instance substitutes them in one pass. The image may hold a projection of an argument, which is read in turn.
-        var own = this.types.Rebuild(self, (BoundType[])self.Components, self.Origin, (BoundOrigin[])this.SelfType(owner).OriginArguments);
-        var asked = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [own, this.ConformanceInstance(identity.Contract.Type!, own)!], originArguments: [.. form.OriginArguments]);
-        return this.ProjectionSpecification(asked, this.ConstraintScope(owner.Declaration), QuerySite.Nested) is { Type: { } binding } outcome && (outcome.Subject is null ? binding : this.StoredType(binding, self)) is { } instance
-            ? parts.Part(instance, OriginVariance.Covariant) : form;
+        this.KnownConformance(self, reference, out var known);
+        BoundType? one = null;
+        foreach (var path in known.SelectMany(x => this.impls.PathsOf(x.Identity)))
+        {
+            if (this.Unavailable(path, self, this.ConstraintScope(owner.Declaration)))
+            {
+                continue;
+            }
+
+            var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
+            if (instance is null || (one is not null && !ReferenceEquals(one, instance)))
+            {
+                return form;
+            }
+
+            one = instance;
+        }
+
+        return one is null ? form : parts.Part(one, OriginVariance.Covariant);
     }
 
     // CalleeForm's rewrite of each part; an Origin stays as it is.
