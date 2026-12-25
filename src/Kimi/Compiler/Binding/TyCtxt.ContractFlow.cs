@@ -111,7 +111,8 @@ internal sealed partial class TyCtxt
         if (!this.contracts.TryGetValue(key, out var flow))
         {
             this.retentionSubjects.Clear();
-            flow = binding.FormContract(null, [type], BoundType.Unit, null, binding.AppliedFormation(type, key.View.Premises!), [], key.View);
+            var formation = binding.AppliedFormation(type, key.View.Premises!);
+            flow = binding.FormContract(null, formation is null ? [type] : [type, formation], BoundType.Unit, null, null, [], key.View);
             this.contracts.Add(key, flow);
         }
 

@@ -28,13 +28,13 @@ public sealed partial class MirBorrowsTest
     // Writer's drop. (WriterS, whose raw layers stated the slot its Loan keeps, went with raw C C1b-2b: SPEC 5.7, S1-h44.)
     // AnArgumentsStorageEndsWithItsBody's shapes: slot returns storage the body does not own (SPEC 15.6), into which a stored Loan escapes
     // the body; a struct's i32 Field v with its own slot, which a member body finds (SPEC 6.1.1); a Consuming Closure's captures.
-    // One body that makes, and destroys, an unresolved projection over a Loan of `y` and an exclusive borrow of `r`.
-    private const string ErasedMaker =
-        "func run<F>(f: ref/F) -> i32\n    F is Kk\n    let z: i32 = 5\n    var y: i32 = 7\n    var r: ref/i32 = z@ref\n    do\n        let g = f.mk(y@ref, r@uniq)\n    y = 1\n    return r@follow\n";
-
     private const string Slot = "func slot() -> uniq/(ref/i32 during s) during t => $abort(\"never\")\n";
     private const string Fielded = "    public let v: i32\n    public init(v: i32) => self.v = v\n    " + Slot;
     private const string Captured = "    var value: i32 = 1\n    let u = value@uniq\n    let n: i32 = 2\n";
+
+    // One body that makes, and destroys, an unresolved projection over a Loan of `y` and an exclusive borrow of `r`.
+    private const string ErasedMaker =
+        "func run<F>(f: ref/F) -> i32\n    F is Kk\n    let z: i32 = 5\n    var y: i32 = 7\n    var r: ref/i32 = z@ref\n    do\n        let g = f.mk(y@ref, r@uniq)\n    y = 1\n    return r@follow\n";
 
     private const string DropShapes = """
         func inspect<T>(value: ref/T) => ()

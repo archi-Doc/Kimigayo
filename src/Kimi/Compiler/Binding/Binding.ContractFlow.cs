@@ -61,8 +61,8 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
-// declarations state it (null: a Function value, whose signature is all of it, or an erased destruction, TyCtxt.Destroyed), the Type instance that
-// holds the callee, or the formation Type that the destroyed projection's family states, and the callables
+// declarations state it (null: a Function value, whose signature is all of it, or an erased destruction, whose inputs are the destroyed projection and the
+// formation Type that its family states, TyCtxt.Destroyed), the Type instance that holds the callee, and the callables
 // that it hands its body, itself among them where its call does not see what runs.
 // Output: the graph; the callables whose own contract is known, as they are (TyCtxt.Handed reads them), and the nodes of each other one, a
 // group; the meets at which its Types store a part, whose edges back are stage 2's (MirContracts.Enter). It asks no body and no MIR, so Binding
@@ -170,10 +170,6 @@ public sealed partial class Binding
             if (callee is not null)
             {
                 this.ExtractHeldPremises(environment, use.Parent, held);
-            }
-            else if (held is not null)
-            {
-                this.AddTypePremises(environment, held, OriginPremiseRule.Input);
             }
 
             this.AddFormPremises(environment);
