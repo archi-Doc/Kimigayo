@@ -641,12 +641,17 @@ internal readonly struct ComparedRequirement(Koto binder, BoundType declared, Bo
 }
 
 // SPEC 8.6.1 (PLAN G3186): what the evidence for the premises of a compared signature gives (Rows), which each request made in the comparison assumes too
-// (Binding.Assume), and what a whole comparison made with it asks (Asked): it hands out each relation and judges none (Binding.ComparedFit, HoldsInItsCases).
+// (Binding.Assume), and what a whole comparison made with it takes: each relation that the same comparison without the rows (Without) leaves unproven and that they prove (Taken; Binding.Take).
 internal sealed class PremiseEvidence(List<Binding.OriginRelation> rows)
 {
+    private PremiseEvidence? without;
+
     internal List<Binding.OriginRelation> Rows { get; } = rows;
 
-    internal List<Binding.OriginRelation> Asked { get; } = [];
+    internal List<Binding.OriginRelation> Taken { get; } = [];
+
+    // One object, by which the requests without the rows share their environment (ComparedRequirement.Same).
+    internal PremiseEvidence Without => this.without ??= new([]);
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the

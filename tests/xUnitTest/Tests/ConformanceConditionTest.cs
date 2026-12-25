@@ -2048,6 +2048,29 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 15.3.4, 15.6.1, 8.6.1 (PLAN G3186; `rp-g3186/rv3/{day-each,n-nst1,o-size1,o-size2}-*`): read is compared where each relation is asked. What the inputs of a nested required signature prove there,
+    // `a` outlives that signature's own Origin or `static`, is not taken from the evidence for the premise, so no use owes it; where they do not prove it, each use does. A relation over the requirement's own
+    // Origin u is taken as `a outlives static`, whether the premise has one way (Keyed) or two (Lister<i32>).
+    [Theory]
+    [InlineData("Lister<i32>", "(self: ref/Self, show: (ref/E) -> i32) -> i32", "(self: ref/Self, show: (ref/(ref/i32 during a)) -> i32) -> i32", true)]
+    [InlineData("Lister<i32>", "(self: ref/Self, show: (F) -> i32) -> i32", "(self: ref/Self, show: (ref/i32 during a) -> i32) -> i32", false)]
+    [InlineData("Keyed", "(self: ref/Self) -> ((Option<ref/E during static>) -> F)", "(self: ref/Self) -> ((Option<ref/(ref/i32 during a) during static>) -> ref/i32 during a)", true)]
+    [InlineData("Keyed", "(self: ref/Self) -> ((i32) -> F)", "(self: ref/Self) -> ((i32) -> ref/i32 during a)", false)]
+    [InlineData("Keyed", "(self: ref/Self, o: ref/i32 during u) -> ref/i32 during u", "(self: ref/Self, o: ref/i32 during u) -> ref/i32 during a", false)]
+    [InlineData("Lister<i32>", "(self: ref/Self, o: ref/i32 during u) -> ref/i32 during u", "(self: ref/Self, o: ref/i32 during u) -> ref/i32 during a", false)]
+    public void AConformanceTakesWhatItsComparisonLeavesUnprovenWhereItIsAsked(string premise, string requirement, string implementation, bool proven)
+    {
+        string At(string argument, string origin) => premise == "Keyed" ? $"Name during {origin}" : $"Table<{argument}, Name during {origin}>";
+        var source = Listed("    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n") + $"contract Reads<D, E, F>\n    func read{requirement}\n        D is {premise}\n" +
+            $"struct Im<I> {{a}}\n    Self is Reads<{At("I", "a")}, ref/i32 during a, ref/i32 during static>\n    public let y: ref/i32 during a\n    public let k: Option<I>\n    public init(y: ref/i32 during a, k: Option<I>)\n        self.y = y\n        self.k = k@move\n" +
+            $"    public func read{implementation} => $abort(\"none\")\nfunc uses<T, D, E, F>(t: ref/T, d: Option<D>, e: Option<E>, f: Option<F>) -> i32\n    T is Reads<D, E, F>\n    return 0\n";
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+        {
+            var use = $"func go(x: ref/i32 during q) -> i32\n{given}    let k: Option<i32> = .None\n    let i = Im.init(x, k)\n    let d: Option<{At("i32", "q")}> = .None\n    let e: Option<ref/i32 during q> = .None\n    let f: Option<ref/i32 during static> = .None\n    return uses(i@ref, d@move, e, f)\n";
+            OriginRelationDiagnosticTest.AssertRecords(implementation + given, source + use, proven || given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd uses(i@ref, d@move, e, f)", null);
+        }
+    }
+
     // SPEC 8.6.1 (PLAN G3402; `rp-g3186/ask/line{o,p}-*`): the same where the premise has one way, by which any use would take the relation: Price publishes `n outlives static`, which title takes by its
     // own clause or by its result, so a use that calls size alone owes it, as `Im<I>`'s does. That a use then owes nothing for u, which title does not take, is the owner's open
     // question of SPEC 8.6.1 (`rp-g3186/ask-sentence.md`): by its other answer each use owes the premise's whole evidence, and the case `origin a outlives static` alone is refused.

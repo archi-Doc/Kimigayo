@@ -468,7 +468,7 @@ public sealed partial class Binding
     //   conjunct that leaves no row.
     // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
-    // - a comparison made for what it asks hands each relation out whole, and none ends the search (PremiseEvidence.Asked).
+    // - a comparison made with the evidence for its requirement's premises takes what that alone proves, a meet at the shorter end whole (Take).
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
     // leaf moves OriginRelationDiagnosticTest's def, eq and con (a deferred pair layer's per-call Origin in a result's meet) from
     // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
@@ -480,9 +480,9 @@ public sealed partial class Binding
             return true;
         }
 
-        if (comparison.Requirement.Evidence is { } evidence)
+        if (comparison.Requirement.Evidence is not null)
         {
-            evidence.Asked.Add(new(longer, shorter, false, clause ?? use, new(condition)));
+            this.Take(new(longer, shorter, false, use, new(condition)), use, comparison);
             return true;
         }
 

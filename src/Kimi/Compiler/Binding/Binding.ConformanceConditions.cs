@@ -1729,12 +1729,12 @@ public sealed partial class Binding
     // SPEC 15.6.5: whether a row of cases where some binder is `owner` (RegionCases.Absent) holds at `use` by the premises there, the evidence of
     // the definition's own Types among them: they prove it in those cases, so a use owes nothing of it in any. A relation of the body (ConstrainsRegions)
     // is never decided so: it is the body's row whatever the premises give (FormBodyRelation). Asked where a row is about to be owed; the choice of a path leaves that evidence out (Remains).
-    // A comparison made for what it asks hands the row out (PremiseEvidence.Asked).
+    // A comparison made with evidence takes what that alone proves (Take).
     private bool HoldsInItsCases(OriginRelation row, Koto use, CallableInstance comparison)
     {
-        if (comparison.Requirement.Evidence is { } evidence)
+        if (comparison.Requirement.Evidence is not null)
         {
-            evidence.Asked.Add(row);
+            this.Take(row, use, comparison);
             return true;
         }
 

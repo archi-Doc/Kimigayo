@@ -124,10 +124,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1, 8.8.2, 15.6.1 "An Origin well-formedness condition is published by the contract that needs it" (PLAN G3186): what the implementation of the requirement at
-    // `at` takes from the evidence for its premises: each relation that their comparison asks (PremiseEvidence.Asked: result, inputs, their formation, clauses), that the
-    // comparison's premises do not prove, and that they prove with what the paths available in the verification of the conformance give. The conformance publishes the
-    // relation as it stands, so each use owes it, whatever evidence proves it and whichever member it calls. One that names an Origin of the requirement, which no use can
-    // state, is each call's where each way that a use may take gives it (GivenEvidence), and else taken by the Type's own: its shorter end by the meet of those that outlive it, `static` where none does, its longer end by each that it outlives.
+    // `at` takes from the evidence for its premises, what the paths available in the verification of the conformance give: their one comparison is made with it and takes (Take). The
+    // conformance publishes each relation taken, so each use owes it, whatever evidence proves it and whichever member it calls.
     // A premise is a clause of the requirement or one that forming a Type of its signature or its clauses proves.
     private List<OriginRelation> TakenEvidence(EvidenceUse at)
     {
@@ -160,24 +158,22 @@ public sealed partial class Binding
             return []; // Nothing to take, or a path that is refused (RefusesWay).
         }
 
-        var (each, owner, own) = (new PremiseEvidence(this.EvidenceOf(premises, at with { Given = true })), requirement.Conformance.Type.Declaration!, requirement.Self!.OriginArguments);
         BoundType?[] slots = [.. symbol.Schema!.GenericSlots.Select(static x => x.Symbol.WholeType)];
-        List<OriginRelation> taken = [];
-        var session = this.OpenPremiseSession();
-        try
-        {
-            this.CompareCallableContracts(new((FunctionKoto)requirement.Binder!), new(implementation), at.Scope, requirement.Conformance, requirement.Self, mapped.DeclaringType, slots, new BoundOrigin[implementation.Origins.Count], new BoundOrigin[InputOriginCount(implementation)], mapped.BasePath, evidence);
-            foreach (var asked in evidence.Asked.SelectMany(Directions).Select(x => x with { Syntax = at.Use, Rule = OriginPremiseRule.Evidence }).Distinct().Where(x => !Proven(OfType(x.Longer, owner) && OfType(x.Shorter, owner) ? new([]) : each, x)).ToList())
-            {
-                var shorter = OfType(asked.Shorter, owner) ? asked.Shorter : this.MeetOf([.. own.Where(x => Proven(each, asked with { Longer = x }))]);
-                taken.AddRange((OfType(asked.Longer, owner) ? [asked.Longer] : own.Where(x => Proven(each, asked with { Shorter = x }))).Select(x => asked with { Longer = x, Shorter = shorter }).Where(x => Proven(evidence, x)));
-            }
+        this.CompareCallableContracts(new((FunctionKoto)requirement.Binder!), new(implementation), at.Scope, requirement.Conformance, requirement.Self!, mapped.DeclaringType, slots, new BoundOrigin[implementation.Origins.Count], new BoundOrigin[InputOriginCount(implementation)], mapped.BasePath, evidence);
+        return evidence.Taken;
+    }
 
-            return taken;
-        }
-        finally
+    // SPEC 8.6.1, 15.3.4, 15.6.1 (PLAN G3186): the judge of `row` where a comparison made with evidence asks it (ComparedFit, HoldsInItsCases). The comparison answers first without the evidence
+    // (PremiseEvidence.Without), by all that it assumes there: the inputs of every required signature around `row` too, which no other comparison knows. What that leaves and the evidence proves is taken, as a
+    // relation of the conforming Type's own Origins, since no use can state one of the requirement's: its shorter end by the meet of those that outlive it without the evidence, `static` where none does, its
+    // longer end by each that it so outlives. None ends the search: the comparison is judged once the columns stand. It asks the proof part alone (ProvesOriginOutlives), since a fit may write a row or a bound of the body (FitOrigin).
+    private void Take(OriginRelation row, Koto use, CallableInstance comparison)
+    {
+        var (evidence, owner, own) = (comparison.Requirement.Evidence!, comparison.Requirement.Conformance!.Type.Declaration!, comparison.Requirement.Self!.OriginArguments);
+        foreach (var asked in Directions(row with { Syntax = use, Rule = OriginPremiseRule.Evidence }).Where(x => !Proven(evidence.Without, x)).ToList())
         {
-            session?.Close();
+            var shorter = OfType(asked.Shorter, owner) ? asked.Shorter : this.MeetOf([.. own.Where(x => Proven(evidence.Without, asked with { Longer = x }))]);
+            Join(evidence.Taken, [.. (OfType(asked.Longer, owner) ? [asked.Longer] : own.Where(x => Proven(evidence.Without, asked with { Shorter = x }))).Select(x => asked with { Longer = x, Shorter = shorter }).Where(x => Proven(evidence, x))]);
         }
 
         // `row` as relations of one direction, each operand of a longer meet by itself.
@@ -185,7 +181,7 @@ public sealed partial class Binding
             => row.Equality ? [.. Directions(row with { Equality = false }), .. Directions(row with { Longer = row.Shorter, Shorter = row.Longer, Equality = false })] :
                 row.Longer.Kind == OriginKind.Intersection ? row.Longer.Operands.SelectMany(x => Directions(row with { Longer = x })) : [row];
 
-        bool Proven(PremiseEvidence evidence, OriginRelation row) => this.ProvenWith(evidence, row, at.Use, at.Comparison);
+        bool Proven(PremiseEvidence evidence, OriginRelation row) => this.ProvenWith(evidence, row, use, comparison);
     }
 
     // Where a part is read: at `use`, a path's by the premises of the path (the base's `when` for an heir too; SPEC 8.6.1, 8.8.2), under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
