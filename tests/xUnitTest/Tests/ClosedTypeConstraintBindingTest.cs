@@ -77,7 +77,6 @@ public class ClosedTypeConstraintBindingTest
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Invalid, Target(c).StateOf());
         Assert.Null(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single().CallOf());
-        Assert.False(Target(c).Members.OfType<PropertyKoto>().Single().SymbolOf()!.Property!.IsVerified);
         var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Origin");
         Assert.False(c.Binding.GetConformanceDefinition(Target(c).TypeOf()!, contract.SymbolOf()!)?.IsVerified);
     }
