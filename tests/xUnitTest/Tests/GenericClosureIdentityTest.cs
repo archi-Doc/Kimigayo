@@ -15,6 +15,7 @@ public class GenericClosureIdentityTest
     private const string Identity = "func identity<length N>(value: [N of i32]) -> [N of i32]\n    let action = func [] (inner: [N of i32]) -> [N of i32] => inner\n    return action(value)\n";
     private const string Ok = "Console.writeLine(\"ok\")";
     private const string Main = "public func main()\n";
+    private const string CaptureCall = "    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n";
 
     // A Contract whose static requirement tells A (1) from B (2), and a struct whose stored Field holds a Closure that returns T's tag.
     private static readonly string[] Tagged =
@@ -199,6 +200,26 @@ public class GenericClosureIdentityTest
     [Fact]
     public void AMemberFunctionsItemRunsInItsTypesInstance()
         => ScalarEmissionTest.EmitFixture("GenericClosureHeldItem", string.Join('\n', HeldItem) + "\n", "ok\n");
+
+    // SPEC 8.2.3, 7.7.2, 15.6 (PLAN G2510, G2644): a capture's Type is read in the form that a premise of its function or of its Type gives it
+    // (MirBuilder.FollowTo). A call whose Function Type names no Origin of a capture gives a result that keeps none of its Loans (SPEC 15.8.2, 15.6.4;
+    // DECISIONS R7-M634): under each premise `z` may go once `c(x)` is taken. Fail-before: InternalInvariant_Kd at the capture of each valid row.
+    [Theory]
+    [InlineData("follow-v", "func use<X>(x: X) -> i32\n    X is ref/i32 during static\n    let k = func [x@ref] () -> i32\n        match x@follow\n            let v => return v@follow\n    return k()\n", "")]
+    [InlineData("result-ref-v", "func use<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is ref/i32 during static\n" + CaptureCall + "    return c(x)\n", "")]
+    [InlineData("result-rc-v", "func use<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is rc/(Option<ref/i32 during static>)\n" + CaptureCall + "    return c(x)\n", "")]
+    [InlineData("member-v", "struct Bx<T>\n    T is ref/i32 during static\n    public init() => ()\n    public func gc(self: ref/Self, x: ref/i32 during q, z: T) -> ref/i32 during q\n        let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n        return c(x)\n", "")]
+    [InlineData("write-i", "func use<X>(x: X, y: X)\n    X is ref/i32 during static\n    var z = x\n    let k = func [z@ref] () -> i32 => z@follow@follow\n    z = y\n    let n = k()\n", "ComparisonLoanConflict_Kd: z = y")]
+    public void ACaptureIsReadInTheFormItsPremiseGives(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
+    // Such a call under a premise that names no borrow, run: the result outlives what the Closure borrows. A counterpart: it passes before.
+    [Fact]
+    public void ACapturesFormIsReadAtRunTime()
+        => ScalarEmissionTest.EmitFixture(
+            "GenericClosureCapturePremise",
+            "func gc<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Array<i32>\n" + CaptureCall + "    return c(x)\n" + Main + "    let n: i32 = 8\n    let m: Array<i32> = [1, 2]\n    Console.writeLine(\"\\(gc(n@ref, m@move)@follow)\")\n",
+            "8\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]

@@ -81,6 +81,10 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
         return index < data.Count ? data.Start + index : this.body.Statements.Length + block;
     }
 
-    // A root's key: a local, or a static after the locals.
-    private int Key(int root) => root >= 0 ? root : this.body.Locals.Length + ~root;
+    // A root's key: a local, or a static after the locals, one for all its slots (MirBody.FieldRoot).
+    private int Key(int root)
+    {
+        var field = this.body.FieldRoot(root);
+        return field >= 0 ? field : this.body.Locals.Length + ~field;
+    }
 }
