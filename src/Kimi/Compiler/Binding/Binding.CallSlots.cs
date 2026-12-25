@@ -208,7 +208,7 @@ public sealed partial class Binding
     // SPEC 10.8: whether an application is an exact source (IsExactSource) of a binder whose sources gave selector evidence, which
     // IsSource compares its typed part with; a binder fixed before any evidence has none, and its part is judged with the layer open.
     private static bool IsEvidencedSource(BoundType application, Koto owner, SlotFrame frame)
-        => FrameSlot(owner, application.Symbol!) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
+        => FrameSlot(owner, application.Symbol!.Root) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
             IsExactSource(application, owner, frame);
 
     // SPEC 8.1.2: a pattern below its pair layers, in its own terms: what it matches where every binder is an owner.
@@ -435,7 +435,7 @@ public sealed partial class Binding
 
         this.termWalks++;
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } &&
-            FrameSlot(function, selector) is >= 0 and var slot && Selector(frame, slot) is not null)
+            FrameSlot(function, selector.Root) is >= 0 and var slot && Selector(frame, slot) is not null)
         {
             return this.FormedApplication(target, function, frame) is { } formedTarget &&
                 this.FormedUnder(frame, slot, formedTarget, pattern.Origin, out var formed) ? formed : null;
@@ -496,7 +496,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!) is >= 0 and var slot &&
+        if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
             (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, slot, fitted, pattern.Origin, out var formedType))
         {
             formed.Add(slot);
@@ -517,7 +517,7 @@ public sealed partial class Binding
 
         this.termWalks++;
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } &&
-            FrameSlot(function, selector) is >= 0 and var slot && slot < frame.Types.Length)
+            FrameSlot(function, selector.Root) is >= 0 and var slot && slot < frame.Types.Length)
         {
             return Selector(frame, slot) is null || this.HasOpenApplication(target, function, frame);
         }
@@ -615,7 +615,7 @@ public sealed partial class Binding
     private bool SourcedLayer(BoundType pattern, BoundType actual, Koto function, SlotFrame frame, out BoundType? formed)
     {
         formed = pattern;
-        if (pattern.Symbol is not { } selector || FrameSlot(function, selector) is not (>= 0 and var slot) || slot >= frame.Types.Length)
+        if (pattern.Symbol is not { } selector || FrameSlot(function, selector.Root) is not (>= 0 and var slot) || slot >= frame.Types.Length)
         {
             return true;
         }
@@ -681,7 +681,7 @@ public sealed partial class Binding
         }
 
         if (pattern.Kind == BoundTypeKind.TargetProjection && pattern.Symbol is { } projected &&
-            FrameSlot(binder.SlotOwner, projected) is >= 0 and var projectionSlot)
+            FrameSlot(binder.SlotOwner, projected.Root) is >= 0 and var projectionSlot)
         {
             // The target alone does not determine a pair's Semantics; final candidate fitting checks a still-open projection. Once another
             // input, an explicit argument or the result fixes the whole Type, its direct target is the target's binding: evidence agrees
@@ -715,8 +715,8 @@ public sealed partial class Binding
             // own layer or owner; a layer over a layer (`s/(ref/i32)` at `ref/(ref/i32)`) and an abstract Type tell none.
             if (formed is null && reference && Tells(actual) && Tells(target) && (actual.Kind != BoundTypeKind.Semantics || target.Kind != BoundTypeKind.Semantics))
             {
-                frame.SetSelector(FrameSlot(binder.SlotOwner, pattern.Symbol!), actual);
-                _ = this.FormedUnder(frame, FrameSlot(binder.SlotOwner, pattern.Symbol!), target, pattern.Origin, out formed);
+                frame.SetSelector(FrameSlot(binder.SlotOwner, pattern.Symbol!.Root), actual);
+                _ = this.FormedUnder(frame, FrameSlot(binder.SlotOwner, pattern.Symbol!.Root), target, pattern.Origin, out formed);
             }
 
             if (formed is null)

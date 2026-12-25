@@ -135,14 +135,19 @@ internal sealed partial class Layout
     }
 
     // A struct, its complete base first, or a Tuple, Closure or Function Item, its parts placed with `budget` levels left. A C-layout
-    // struct with a zero-sized Field is CLayout (SPEC 6.7.1; a stored Never counts as zero-sized, IMPL 21.1.3); a Field whose stored
-    // Type Binding did not resolve makes it Rejected.
+    // struct with a zero-sized Field is CLayout (SPEC 6.7.1; a stored Never counts as zero-sized, IMPL 21.1.3); a base or a Field whose
+    // stored Type Binding did not resolve makes it Rejected.
     private Entry Place(BoundType type, int budget)
     {
         var structure = AdtDef.IsStruct(type);
         var cLayout = structure && type.Symbol!.Adt is { IsCLayout: true };
         var fold = new Fold(type);
         Entry? inherited = structure && AdtDef.Base(this.types, type) is { } parent ? fold.Add(this.Walk(parent, budget), cField: false) : null;
+        if (inherited is null && AdtDef.BaseNotStored(this.types, type))
+        {
+            fold.Reject();
+        }
+
         var count = type.Kind switch
         {
             BoundTypeKind.Tuple or BoundTypeKind.Closure => type.Components.Count,
