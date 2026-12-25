@@ -20,6 +20,8 @@ Work policy (commit and push per unit, a final Session per working session) is i
 
 Stage states, scopes and exit gates: [COMPILER_ARCHITECTURE](COMPILER_ARCHITECTURE.md#stage-ledger). Live holds: the board `artifacts/board/BOARD.md` (RQ7, DECISIONS R7-M2).
 
+**First: the plans in [implementing](../implementing/README.md)** (the owner, 2026-12-26, DECISIONS Q42); one implementer's seat per session and every seat that they leave free go on as follows.
+
 **Now (the owner, 2026-12-25, DECISIONS Q40):** R7's last unit landed with W-665, so all three sessions repair, in Q34's three steps: (1) stock-taking, every program that a row of §7 names run on the new dev, what is right closed, rows of one cause made one; (2) what really leaks, by cause, safe code and freed memory first; (3) the valid spellings that were refused, back. Beside them, in one seat, what is left of R9 (item 5). Attacked on 12-25 with about 1,400 programs and no native route found in safe code, so after step 2 (the owner's O-808 (a)): G814, G2157, G2265, G2933, G3025, G3029, G1957, G2862, G1958, G2930, G3020, G3022, G3262, G537, G3354, G2087 (`artifacts/units/f-repairs/attack1/table.md`). A closed leak has its native test; a valid program that dev accepts and a repair refuses goes to the owner by name before it lands; a compile time above 3 % starts its repair at once. Items 7 and 10 below rest until the owner's word at the end of step 3.
 
 1. **Stages:** R0-R8 (R7-M669, R8-M60) and Tatara (2026-11-28) done; R9 active: its marks and X1 (item 5). The D5 freeze ended at R6-check's exit (R5-M194). CR-R1's obligations and checks remain. The MIR decides acceptance; the mir ledger's successors are the generated gate, the A5 class set and `MirCensusTest` (R5-M188).

@@ -869,14 +869,14 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   T3 → 2b-8; PLAN G124's note and G174. 2b-4 and 2b-5 follow 2b-D (the step 2 plan's prerequisites), whose package needs the
   owner's approval, so neither starts before it; R4-M86's interim hold ends with this evaluation; whether they also wait for
   G170's supply (the rolled-back R4-M83) goes to the owner in that package. Its §§2–4 stay replaced by G170 PlanB.
-- [G170 PlanB](../proposals/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) — useful (BU; R4 reviews the
+- [G170 PlanB](../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) — useful (BU; R4 reviews the
   A1/A4 consumers). The defect is broader than dev's PLAN G170 said: Binding's `ProveCopy` is Unknown or false for the deep
   projection, so the default pipeline rejects `(value, value)` too (`TransferRequired_Kd`, `MovedPlace_Kd`); the unused stronger
   spelling makes both pipelines accept; a non-recursive Contract shows the same; §2's cause sites and the six callers exist as
   described (the causal explanation is the plan's C0 to confirm). `S5Probe.cs`'s helper chains are not G170's (no Copy-proof
   evidence; the Transferable plan §5.3). Use: PLAN G170 restated and STATUS's Types and Contracts row; the candidate plan for
   BU's planning (C0–C4).
-- [G172 Associated Value Inference](../proposals/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
+- [G172 Associated Value Inference](../implementing/2026-10-20%20G172%20Associated%20Value%20Inference%20Plan.md) — useful (BU).
   SPEC 8.5.5's PA/PB example is rejected in both declaration orders; requirement order has no effect today, so the plan's
   order-dependent step 2 of §1 is not needed to explain the failure (whole-batch withholding is consistent with it; untested);
   `alt` is accepted with E first (D.X = E.W = `i32`) and rejected with D first; the exclusion chains' diagnostics change with
@@ -1001,7 +1001,7 @@ The owner's instruction of 2026-10-21: 「この勢いで、先ほどの新し�
 planning sessions checked the facts; the independent review is `Sketches/R4 Proposals 2026-10-21/review-3.md`. Candidate 4 (raw
 pointer rules left open by G160) was not accepted in that review and was redone (round 2, reviewed in `review-rp2.md`).
 
-- [Static Slots for P42](../proposals/2026-10-22%20Static%20Slots%20for%20P42.md): 一部取り込み (open, intake only), candidate 2.
+- [Static Slots for P42](../implementing/2026-10-22%20Static%20Slots%20for%20P42.md): 一部取り込み (open, intake only), candidate 2.
   No SPEC change: SPEC §22.4 and §15.6 already state one model (the key for storage, state and destruction; the Field for Loans and
   effects). Proposes one static slot key, (Field, `TyCtxt.Erase` of the enclosing Subst), owned by `TyCtxt`, and one full-process
   P42 design package before P42's units; the A5 plan's two narrowings are not adopted. Adopted by the owner (OQ-S1 (a), OQ-S2 (a),
@@ -2205,3 +2205,18 @@ The owner's instruction (K's dialog, 2026-12-14, verbatim): 「G2179について
     - T3, F5's closure: DECISIONS R4-M165; PLAN G396 and G124 closed.
     - §7.2's groups are covered by `IntrinsicCapabilityTest`, `ComponentSummaryTest`, `TyCtxtTest` and `KimiLibraryShapeTest`.
   - No SPEC or IMPL text came from it. Closure implies no support beyond STATUS.
+
+## 2026-12-26 — Single closure parameter without parentheses closed to Obsolete
+
+The owner's instruction (K's dialog, 2026-12-26, verbatim): 「2026-10-10 Optional Closure Parameter Parentheses.md は非採用なので、docs/archiveの適切なフォルダーに移動してください。」
+
+- `Obsolete/2026-10-10 Optional Closure Parameter Parentheses.md`: 完了, not adopted. Nothing of it was taken into SPEC, IMPL or
+  the compiler, and it had no PLAN row and no earlier entry here. SPEC 7.6.1 and F.4 stand: a function expression's parameter list
+  keeps its parentheses, with one parameter too. The file's status line calls the direction agreed; this entry supersedes it.
+
+## 2026-12-26 — Four plans moved to docs/implementing
+
+The owner's instruction (K's dialog, 2026-12-26, O-1237 (A), verbatim): 「「お勧めの形」でお願いします。ひとまず、2026-10-12 Post-Reduction Work Items.md
+2026-10-20 G170 Premise Dependencies and Inference PlanB.md 2026-10-20 G172 Associated Value Inference Plan.md 2026-10-22 Static Slots for P42.md
+をImplementingに移動してください。」 The rules are DECISIONS Q42 and [implementing/README](../implementing/README.md); each file stays 一部取り込み, only relative
+link targets changed, and its closing entry follows when it moves to `Changes`.
