@@ -117,7 +117,7 @@ public sealed partial class Binding
     private readonly WholePlaces takers = new(); // The whole that takes, or a stored part.
     private readonly HashSet<(int Given, AbovePart From, int Taken, AbovePart To)> metParts = []; // The parts a pairing has taken, by Id.
     private readonly List<PositionPair> partPairs = []; // StoredPositions' pairs.
-    private readonly List<int> formedFrom = []; // MapWritten: the positions of the whole that a part of its own form names.
+    private readonly List<int> formedFrom = []; // MapWritten, and PairParts' unlike parts: the positions of the whole that a part of its own form names.
     private readonly List<int> formedTo = []; // MapWritten: the part's.
     private readonly List<int> ordinals = []; // i at i, which the map of a part whose positions stand together reads.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
@@ -179,8 +179,9 @@ public sealed partial class Binding
     // The positions of a Type as those of the whole of it, each standing for itself.
     internal PositionMap OwnPositions(BoundType type) => new(null, this.OrdinalsTo(this.Listed(type).Count), 0, this.Listed(type).Count);
 
-    // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`); false where the two are
-    // not one form, and then not every one.
+    // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`). Where two parts are not
+    // one form, as a premise may give one of them, nothing shows which positions are one place: each of the one is added with each of the other, and
+    // the answer is false.
     internal bool PairPositions(BoundType given, BoundType taken, bool behind, List<PositionPair> pairs)
     {
         this.BeginPairs(this.Listed(given), this.Listed(taken));
@@ -388,7 +389,7 @@ public sealed partial class Binding
     {
         var (own, parts) = PlacesOf(given);
         var (gives, takes) = (this.HasPosition(given), this.HasPosition(taken));
-        if (!gives || !takes || (own, parts) != PlacesOf(taken))
+        if (!gives || !takes)
         {
             return !gives && !takes;
         }
@@ -399,15 +400,32 @@ public sealed partial class Binding
         }
 
         this.PairingWork++;
+        if ((own, parts) != PlacesOf(taken))
+        {
+            this.formedFrom.Clear();
+            this.formedTo.Clear();
+            this.Stands(this.givers, given, from, this.formedFrom);
+            this.Stands(this.takers, taken, to, this.formedTo);
+            foreach (var one in this.formedFrom)
+            {
+                foreach (var other in this.formedTo)
+                {
+                    pairs.Add(new(one, other));
+                }
+            }
+
+            return false;
+        }
+
         for (var i = 0; i < own; i++)
         {
             pairs.Add(new(this.Stand(this.givers, given, from, i), this.Stand(this.takers, taken, to, i)));
         }
 
         var agree = true;
-        for (var i = 0; agree && i < parts; i++)
+        for (var i = 0; i < parts; i++)
         {
-            agree = this.PairParts(Part(given, i), this.Below(this.givers, from, given, i), Part(taken, i), this.Below(this.takers, to, taken, i), pairs);
+            agree &= this.PairParts(Part(given, i), this.Below(this.givers, from, given, i), Part(taken, i), this.Below(this.takers, to, taken, i), pairs);
         }
 
         return agree;
