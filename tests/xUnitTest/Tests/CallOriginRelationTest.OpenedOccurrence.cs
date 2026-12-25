@@ -53,6 +53,25 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
+    // SPEC 15.3.6, 15.6.4 steps 1 and 3: a relation that a method states between two slots of its own Type bounds the region of the second by the first's, with no
+    // argument beside the receiver, as in a function: h.a and h.b are unrelated, so the result lives as long as both (call-v, both-v) and no longer (own-i).
+    [Theory]
+    [InlineData("call-v", "()\n    let r = CALL\n", "")]
+    [InlineData("both-v", "ref/i32 during (h.a and h.b)\n    return CALL\n", "")]
+    [InlineData("own-i", "ref/i32 during h.b\n    return CALL\n", "UnprovenOriginRelation_Kd: return CALL")]
+    public void ARelationThatAMethodStatesBoundsASlotByAnother(string form, string body, string records)
+    {
+        foreach (var call in new[] { "v.least()", "least(v)" })
+        {
+            var program =
+                "struct Sh {a, b}\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+                "    public func least(self: ref/Self) -> ref/i32 during b\n        origin a outlives b\n        return self.y\n" +
+                "func least(v: ref/Sh{k}) -> ref/i32 during k.b\n    origin k.a outlives k.b\n    return v.y\n" +
+                "func f(v: ref/Sh{h}) -> " + body.Replace("CALL", call, StringComparison.Ordinal) + Main;
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}", program, records.Replace("CALL", call, StringComparison.Ordinal));
+        }
+    }
+
     // SPEC 15.3.6, 15.6.4 step 1, 15.6.5: a slot of the receiver's Type at a contravariant position is a region of the call too, bounded from below by the receiver and
     // by each argument that names it. two: it takes the lower bound that outlives the other. chain: of a and c neither does, and x must outlive the slot, so
     // both chains are judged. both: T at two variances is invariant, so its Origin stays the receiver's. uniq: so does each Origin behind an exclusive receiver.
@@ -135,6 +154,28 @@ public partial class CallOriginRelationTest
             Provider("slot") + "func pick(u: ref/i32 during y, k: i32, v: ref/(Keep during z), n: ref/i32 during z) -> ref/i32 during (y and z)\n    return v + (u, k)\n" +
             "public func main() -> ()\n    let one = 1\n    let keep = Keep.init(one@ref)\n    var a = 5\n    let r = pick(a@ref, 1, keep@ref, one@ref)\n    require r == 5 else => $abort(\"the borrowed value changed\")\n";
         ScalarEmissionTest.EmitFixture("CallOriginRelationLiteralOperand", program, string.Empty);
+    }
+
+    // A call that no parameter, clause or relation of its method ties to the receiver's Type opens none of its Origins (Binding.NamesOccurrence): it asks what a call of a
+    // method of a Type without Origins asks, also where the evidence of its signature has a declaration that holds no relation (held: T is Keeper).
+    [Theory]
+    [InlineData("own", "CF{k}")]
+    [InlineData("held", "Sh<Pr{h}>")]
+    public void ACallThatNamesNoOriginOfTheReceiverOpensNone(string types, string receiver)
+    {
+        var (two, four) = (Environments(2), Environments(4));
+        Assert.True(four - two == 2, $"{types}: {two} premise environments at 2 calls, {four} at 4");
+
+        long Environments(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(
+                Provider(types).Replace("    public func added(", "    public func plain(self: ref/Self, i: i32) -> i32 => i\n    public func added(", StringComparison.Ordinal) +
+                $"func f(v: ref/{receiver}) -> ()\n" + string.Concat(Enumerable.Range(0, n).Select(i => $"    let r{i} = v.plain(1)\n")) + Main);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            var metrics = c.Binding.OriginProofMetrics = new();
+            Assert.True(c.Bind().IsComplete);
+            return metrics.Environments;
+        }
     }
 
     // A warm Bind of N opened calls allocates nothing where no conformance has a condition. The conditions of a conformance that the opened Type uses are formed
