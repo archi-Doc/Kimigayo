@@ -5027,6 +5027,7 @@ public sealed partial class Binding
 
         this.HandMeets(record);
 
+        var asked = default(BoundOrigin); // whose ends supplyTargets has: one read for all that is supplied there
         for (var i = 0; i < record.Supplied?.Count; i++)
         {
             var (entry, named) = record.Supplied[i];
@@ -5035,7 +5036,12 @@ public sealed partial class Binding
                 continue; // it outlives the meet whatever the other slots hold; an Array literal of n nodes puts each at the meet of all (PLAN G2654)
             }
 
-            foreach (var (end, cases, meet) in this.SupplyTargets(named ?? region))
+            if (!ReferenceEquals(asked, named ?? region))
+            {
+                this.SupplyTargets(asked = named ?? region);
+            }
+
+            foreach (var (end, cases, meet) in this.supplyTargets)
             {
                 this.RecordSupply(entry with { Cases = entry.Cases.And(cases) }, end, meet, region.Body);
             }
