@@ -1681,7 +1681,7 @@ public sealed class MirInitTest
     public void ARestedWriteWritesItsTarget(string source, string expected)
         => Assert.Equal(
             expected.Length == 0 ? [] : expected.Split(" | "),
-            Problems(HirFormsTest.Pq + source + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
+            Problems(ContractChain.Expand(HirFormsTest.Pq + source) + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
 
     // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
     // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the

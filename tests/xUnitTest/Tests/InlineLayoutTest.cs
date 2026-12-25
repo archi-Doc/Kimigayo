@@ -83,7 +83,6 @@ public class InlineLayoutTest
     [InlineData("F3 Option")]
     [InlineData("F3 Box")]
     [InlineData("F4 growth")]
-    [InlineData("recursive Contract")]
     [InlineData("binding")]
     [InlineData("conditional binding")]
     [InlineData("conditional binding finite")]
@@ -312,10 +311,6 @@ public class InlineLayoutTest
 
         // D and G reach themselves through E's growth, D -> E<i32> -> E<G<i32>> -> G<i32> -> D (before BU-65 only E was reported).
         ["F4 growth"] = (["struct E<T>\n    let t: T\n    let x: E<G<T>>\n", "struct G<T>\n    let d: D\n", "struct D\n    let e: E<i32>\n"], "D,E,G"),
-
-        // SPEC 8.3.3: T.Item through a recursive Contract is no summary part, so the summaries stay finite.
-        ["recursive Contract"] = (["contract Src\n    associate Item is Src\n", "struct X<T>\n    T is Src\n    let a: T\n    let b: Y<T.Item>\n",
-            "struct Y<U>\n    U is Src\n    let c: X<U>\n"], "X,Y"),
 
         // A completed projection adds the edge to its binding's node: S's binding stores D.
         ["binding"] = ([Src, StoresItem, "struct S\n    Self is Src\n    associate Src.Item is E<D>\n", "struct D\n    let x: X<S>\n",

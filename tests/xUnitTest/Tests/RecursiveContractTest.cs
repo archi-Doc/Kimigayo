@@ -7,50 +7,49 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>The recursive-base view (SPEC 8.3.3, 15.6.4; docs/dev/DECISIONS.md R4-M87): <c>TyCtxt.RecursiveBase</c>, whether one of a
-/// projection's bases is proven under a definition's premises to conform to a recursive Contract, observed on the Type of a probe
-/// function's parameter under the probe's premises.</summary>
+/// <summary>Recursive Contracts (SPEC 8.3.3; docs/dev/DECISIONS.md R7-M583), an error at each one's declaration, and what a Contract supplies
+/// at depth (SPEC 8.3.2), over Contracts that go as deep as a row asks (<see cref="ContractChain"/>).</summary>
 public sealed partial class RecursiveContractTest
 {
-    private const string Tree = "contract Tree\n    associate Child is Tree\n";
+    private const string Tree = "contract Tree[9]\n    associate Child is Tree\n";
 
-    private const string Mutual = "contract A\n    associate X is B\ncontract B\n    associate Y is A\n";
+    private const string Mutual = "contract A[9]\n    associate X is B\ncontract B[9]\n    associate Y is A\n";
 
-    private const string Refinement = "contract Node\n    associate Child\ncontract Rec: Node\n    Self.(Node).Child is Rec\n";
+    private const string Refinement = "contract Node\n    associate Child\ncontract Rec[9]: Node\n    Self.(Node).Child is Rec\n";
 
-    private const string TwoStep = "contract B\n    associate Y\ncontract A\n    associate X is B\n    Self.(A).X.(B).Y is A\n";
+    private const string TwoStep = "contract B\n    associate Y\ncontract A[9]\n    associate X is B\n    Self.(A).X.(B).Y is A\n";
 
     private const string Forest = Tree + "contract Forest\n    associate Root is Tree\n";
 
-    private const string Copies = "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
+    private const string Copies = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
 
     private const string Outers = "contract Holder\n    associate Item\ncontract CopyHolder: Holder\n    Self.(Holder).Item is Copy\ncontract Outer\n    associate Inner is Holder\ncontract CopyOuter: Outer\n    Self.(Outer).Inner is CopyHolder\n";
 
-    private const string Walks = "contract Sink\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        effect confined\ncontract Tree\n    associate Child is Tree\n    func child(self: ref/Self) -> Option<Self.Child>\n        effect confined\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup Trees\n    public func two<T>(node: T)\n        T is Tree\n        match node.child()\n            .Some(let next) => Trees.one(next@move)\n            .None => return\n    public func one<T>(node: T)\n        T is Tree\n        match node.child()\n            .Some(let next) => return\n            .None => return\nstruct Holder<T>\n    T is CopyTree\n    Self is Sink\n    var node: T\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n";
+    private const string Walks = "contract Sink\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        effect confined\ncontract Tree[9]\n    associate Child is Tree\n    func child(self: ref/Self) -> Option<Self.Child>\n        effect confined\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup Trees\n    public func two<T>(node: T)\n        T is Tree\n        match node.child()\n            .Some(let next) => Trees.one(next@move)\n            .None => return\n    public func one<T>(node: T)\n        T is Tree[0]\n        match node.child()\n            .Some(let next) => return\n            .None => return\nstruct Holder<T>\n    T is CopyTree\n    Self is Sink\n    var node: T\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n";
 
     private const string Conditions = "contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate X is i32\ncontract K\n    associate Y\n";
 
     private const string Clauses = "    Self.(K).Y is M\n    Box<Self.(K).Y>.(C).X is Copy\nfunc needs<V>(v: ref/V)\n    V is D\n    ()\n";
 
-    private const string IntTrees = "contract Tree\n    associate Child is Tree\n    associate Value\ncontract IntTree: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n";
+    private const string IntTrees = "contract Tree[9]\n    associate Child is Tree\n    associate Value\ncontract IntTree[9]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n";
 
     private const string IntTwice = "group H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        return (value, value)\n";
 
-    private const string BadChild = "contract Tree\n    associate Child is Tree\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract Show\n    func show(self: ref/Self) -> i32\ncontract Bad: Tree\n    bool is PrimitiveInteger\nfunc needNum<U>(u: ref/U) -> i32\n    U is Num\n    return 0\nfunc needShow<U>(u: ref/U) -> i32\n    U is Show\n    return 0\nfunc probe<T>(t: ref/T, c: ref/T.(Tree).Child) -> i32\n    T is Tree\n    T.(Tree).Child is Bad\n";
+    private const string BadChild = "contract Tree[9]\n    associate Child is Tree\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract Show\n    func show(self: ref/Self) -> i32\ncontract Bad: Tree[0]\n    bool is PrimitiveInteger\nfunc needNum<U>(u: ref/U) -> i32\n    U is Num\n    return 0\nfunc needShow<U>(u: ref/U) -> i32\n    U is Show\n    return 0\nfunc probe<T>(t: ref/T, c: ref/T.(Tree).Child) -> i32\n    T is Tree\n    T.(Tree).Child is Bad\n";
 
     private const string Marks = "contract Mark\nfunc needMark<V>(v: ref/V)\n    V is Mark\n    ()\n";
 
     // R7-C2c2 c2-5a (G837, the Middle's C-304 R2, rebuilt from its text): MT's clause names MT's own parameter.
-    private const string MarkArgs = MarkTree + "func needMark<V, W>(v: ref/V)\n    V is Mark<W>\n    ()\nfunc needMT<V, W>(v: ref/V)\n    V is MT<W>\n    ()\n";
+    private const string MarkArgs = MarkTree + "func needMark<V, W>(v: ref/V)\n    V is Mark<W>\n    ()\nfunc needMT<V, W>(v: ref/V)\n    V is MT[0]<W>\n    ()\n";
 
-    private const string MarkTree = "contract Tree\n    associate Child is Tree\ncontract Mark<A>\ncontract MT<A>: Tree, Mark<A>\n    Self.(Tree).Child is MT<A>\n";
+    private const string MarkTree = "contract Tree[9]\n    associate Child is Tree\ncontract Mark<A>\ncontract MT[9]<A>: Tree, Mark<A>\n    Self.(Tree).Child is MT<A>\n";
 
     // MT's requirement whose clause names MT's own reference, and a generic struct conforming to MT<i32> that implements it.
     private const string Put = "    func put<U>(self: ref/Self, u: ref/U) -> i32\n        U is MT<A>\n";
 
-    private const string PutS = "struct S<T>\n    T is MT<i32>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n    public func put<U>(self: ref/Self, u: ref/U) -> i32\n";
+    private const string PutS = "struct S<T>\n    T is MT[8]<i32>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n    public func put<U>(self: ref/Self, u: ref/U) -> i32\n";
 
-    private const string Second = "contract MT2<A, B>: Tree, Mark<B>\n    Self.(Tree).Child is MT2<A, B>\n";
+    private const string Second = "contract MT2[9]<A, B>: Tree, Mark<B>\n    Self.(Tree).Child is MT2<A, B>\n";
 
     private const string SelfArg = "contract D<U>\ncontract C<A>\n    A is D<Self>\n";
 
@@ -81,9 +80,9 @@ public sealed partial class RecursiveContractTest
     private const string MarkHolder = "group N\n    public func needMark<V, W>(v: ref/V)\n        V is Mark<W>\n        ()\n" +
         "struct Holder<T>\n    T is MT<i32>\n    public var tag: i32 = 0\n    public func probe(self: ref/Self, c: ref/T.(Tree).Child)\n";
 
-    private const string Swap = "contract P2<A, B>: Tree, Mark<A>\n    Self.(Tree).Child is P2<B, A>\n";
+    private const string Swap = "contract P2[9]<A, B>: Tree, Mark<A>\n    Self.(Tree).Child is P2<B, A>\n";
 
-    private const string Fixed = "contract MF<A>: Tree, Mark<A>\n    Self.(Tree).Child is MF<i32>\n";
+    private const string Fixed = "contract MF[9]<A>: Tree, Mark<A>\n    Self.(Tree).Child is MF<i32>\n";
 
     private const string GTwice = "contract GTree<A>\n    associate Child\ngroup H\n    public func twice<T>(x: T.(GTree<i32>).Child) -> (T.(GTree<i32>).Child, T.(GTree<i32>).Child)\n";
 
@@ -92,21 +91,21 @@ public sealed partial class RecursiveContractTest
     // R7-C2c2 c2-5b2's programs (artifacts/units/r7-c25b2/programs.py's): a recursive Contract whose one clause states V, with V's
     // accessors at depth 1, 2 and 3: a negated user Contract atom (NM), its positive twin (PM), none (NB), `not Copy` (NC), Contract
     // arguments (NA, also with a projection argument K), a negated identity atom (KS) and its positive twin (KP); and the callees.
-    private const string NegatedMarks = "contract Marker\ncontract NM\n    associate Next is NM\n    associate V\n    Self.(NM).V is not Marker\n    func near(self: ref/Self) -> ref/Self.(NM).V\n    func deep(self: ref/Self) -> ref/Self.(NM).Next.(NM).V\n    func deep3(self: ref/Self) -> ref/Self.(NM).Next.(NM).Next.(NM).V\n";
+    private const string NegatedMarks = "contract Marker\ncontract NM[9]\n    associate Next is NM\n    associate V\n    Self.(NM).V is not Marker\n    func near(self: ref/Self) -> ref/Self.(NM).V\n    func deep(self: ref/Self) -> ref/Self.(NM).Next.(NM).V\n    func deep3(self: ref/Self) -> ref/Self.(NM).Next.(NM).Next.(NM).V\n";
 
-    private const string PositiveMarks = "contract Marker\ncontract PM\n    associate Next is PM\n    associate V\n    Self.(PM).V is Marker\n    func near(self: ref/Self) -> ref/Self.(PM).V\n    func deep(self: ref/Self) -> ref/Self.(PM).Next.(PM).V\n    func deep3(self: ref/Self) -> ref/Self.(PM).Next.(PM).Next.(PM).V\n";
+    private const string PositiveMarks = "contract Marker\ncontract PM[9]\n    associate Next is PM\n    associate V\n    Self.(PM).V is Marker\n    func near(self: ref/Self) -> ref/Self.(PM).V\n    func deep(self: ref/Self) -> ref/Self.(PM).Next.(PM).V\n    func deep3(self: ref/Self) -> ref/Self.(PM).Next.(PM).Next.(PM).V\n";
 
-    private const string BareMarks = "contract Marker\ncontract NB\n    associate Next is NB\n    associate V\n    func near(self: ref/Self) -> ref/Self.(NB).V\n    func deep(self: ref/Self) -> ref/Self.(NB).Next.(NB).V\n    func deep3(self: ref/Self) -> ref/Self.(NB).Next.(NB).Next.(NB).V\n";
+    private const string BareMarks = "contract Marker\ncontract NB[9]\n    associate Next is NB\n    associate V\n    func near(self: ref/Self) -> ref/Self.(NB).V\n    func deep(self: ref/Self) -> ref/Self.(NB).Next.(NB).V\n    func deep3(self: ref/Self) -> ref/Self.(NB).Next.(NB).Next.(NB).V\n";
 
-    private const string NegatedCopies = "contract NC\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Copy\n    func near(self: ref/Self) -> ref/Self.(NC).V\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\n    func deep3(self: ref/Self) -> ref/Self.(NC).Next.(NC).Next.(NC).V\n";
+    private const string NegatedCopies = "contract NC[9]\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Copy\n    func near(self: ref/Self) -> ref/Self.(NC).V\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\n    func deep3(self: ref/Self) -> ref/Self.(NC).Next.(NC).Next.(NC).V\n";
 
-    private const string NegatedDs = "contract D<U>\ncontract NA\n    associate Next is NA\n    associate V\n    Self.(NA).V is not D<i32>\n    func near(self: ref/Self) -> ref/Self.(NA).V\n    func deep(self: ref/Self) -> ref/Self.(NA).Next.(NA).V\n    func deep3(self: ref/Self) -> ref/Self.(NA).Next.(NA).Next.(NA).V\n";
+    private const string NegatedDs = "contract D<U>\ncontract NA[9]\n    associate Next is NA\n    associate V\n    Self.(NA).V is not D<i32>\n    func near(self: ref/Self) -> ref/Self.(NA).V\n    func deep(self: ref/Self) -> ref/Self.(NA).Next.(NA).V\n    func deep3(self: ref/Self) -> ref/Self.(NA).Next.(NA).Next.(NA).V\n";
 
-    private const string NegatedDks = "contract D<U>\ncontract NA\n    associate Next is NA\n    associate V\n    associate K\n    Self.(NA).V is not D<Self.(NA).K>\n    func near(self: ref/Self) -> ref/Self.(NA).V\n    func deep(self: ref/Self) -> ref/Self.(NA).Next.(NA).V\n    func deep3(self: ref/Self) -> ref/Self.(NA).Next.(NA).Next.(NA).V\n    func deepk(self: ref/Self) -> ref/Self.(NA).Next.(NA).K\n";
+    private const string NegatedDks = "contract D<U>\ncontract NA[9]\n    associate Next is NA\n    associate V\n    associate K\n    Self.(NA).V is not D<Self.(NA).K>\n    func near(self: ref/Self) -> ref/Self.(NA).V\n    func deep(self: ref/Self) -> ref/Self.(NA).Next.(NA).V\n    func deep3(self: ref/Self) -> ref/Self.(NA).Next.(NA).Next.(NA).V\n    func deepk(self: ref/Self) -> ref/Self.(NA).Next.(NA).K\n";
 
-    private const string NegatedTexts = "contract KS\n    associate Next is KS\n    associate V\n    Self.(KS).V is not string\n    func near(self: ref/Self) -> ref/Self.(KS).V\n    func deep(self: ref/Self) -> ref/Self.(KS).Next.(KS).V\n    func deep3(self: ref/Self) -> ref/Self.(KS).Next.(KS).Next.(KS).V\n";
+    private const string NegatedTexts = "contract KS[9]\n    associate Next is KS\n    associate V\n    Self.(KS).V is not string\n    func near(self: ref/Self) -> ref/Self.(KS).V\n    func deep(self: ref/Self) -> ref/Self.(KS).Next.(KS).V\n    func deep3(self: ref/Self) -> ref/Self.(KS).Next.(KS).Next.(KS).V\n";
 
-    private const string PositiveTexts = "contract KP\n    associate Next is KP\n    associate V\n    Self.(KP).V is string\n    func near(self: ref/Self) -> ref/Self.(KP).V\n    func deep(self: ref/Self) -> ref/Self.(KP).Next.(KP).V\n    func deep3(self: ref/Self) -> ref/Self.(KP).Next.(KP).Next.(KP).V\n";
+    private const string PositiveTexts = "contract KP[9]\n    associate Next is KP\n    associate V\n    Self.(KP).V is string\n    func near(self: ref/Self) -> ref/Self.(KP).V\n    func deep(self: ref/Self) -> ref/Self.(KP).Next.(KP).V\n    func deep3(self: ref/Self) -> ref/Self.(KP).Next.(KP).Next.(KP).V\n";
 
     private const string NoMark = "func noMark<V>(v: ref/V) -> i32\n    V is not Marker\n    return 0\n";
 
@@ -134,29 +133,29 @@ public sealed partial class RecursiveContractTest
     // PLAN G1407's programs (artifacts/units/g1406/programs.py, with r7-c25b2's helpers): a recursive Contract with `next` whose own
     // `Self` clause states every link, `not ObjectPayload` (NP) or Copy (CP), Copy as a parent (CPA) or nothing (NB0); V's conjunction
     // clauses, negated (NA2), positive (PA2) and nested (PA3), a disjunction (NOR2) and a negated conjunction (NNA2); and the callees.
-    private const string NotPayloads = "contract NP\n    associate Next is NP\n    Self is not ObjectPayload\n    func next(self: ref/Self) -> ref/Self.(NP).Next\n";
+    private const string NotPayloads = "contract NP[9]\n    associate Next is NP\n    Self is not ObjectPayload\n    func next(self: ref/Self) -> ref/Self.(NP).Next\n";
 
-    private const string SelfCopies = "contract CP\n    associate Next is CP\n    Self is Copy\n    func next(self: ref/Self) -> ref/Self.(CP).Next\n";
+    private const string SelfCopies = "contract CP[9]\n    associate Next is CP\n    Self is Copy\n    func next(self: ref/Self) -> ref/Self.(CP).Next\n";
 
-    private const string ParentCopies = "contract CPA: Copy\n    associate Next is CPA\n    func next(self: ref/Self) -> ref/Self.(CPA).Next\n";
+    private const string ParentCopies = "contract CPA[9]: Copy\n    associate Next is CPA\n    func next(self: ref/Self) -> ref/Self.(CPA).Next\n";
 
-    private const string BareNexts = "contract NB0\n    associate Next is NB0\n    func next(self: ref/Self) -> ref/Self.(NB0).Next\n";
+    private const string BareNexts = "contract NB0[9]\n    associate Next is NB0\n    func next(self: ref/Self) -> ref/Self.(NB0).Next\n";
 
-    private const string NegatedConjuncts = "contract Marker\ncontract Tag\ncontract NA2\n    associate Next is NA2\n    associate V\n    Self.(NA2).V is (not Marker) and (not Tag)\n    func near(self: ref/Self) -> ref/Self.(NA2).V\n    func deep(self: ref/Self) -> ref/Self.(NA2).Next.(NA2).V\n    func deep3(self: ref/Self) -> ref/Self.(NA2).Next.(NA2).Next.(NA2).V\n";
+    private const string NegatedConjuncts = "contract Marker\ncontract Tag\ncontract NA2[9]\n    associate Next is NA2\n    associate V\n    Self.(NA2).V is (not Marker) and (not Tag)\n    func near(self: ref/Self) -> ref/Self.(NA2).V\n    func deep(self: ref/Self) -> ref/Self.(NA2).Next.(NA2).V\n    func deep3(self: ref/Self) -> ref/Self.(NA2).Next.(NA2).Next.(NA2).V\n";
 
-    private const string PositiveConjuncts = "contract Marker\ncontract Tag\ncontract PA2\n    associate Next is PA2\n    associate V\n    Self.(PA2).V is Marker and Tag\n    func near(self: ref/Self) -> ref/Self.(PA2).V\n    func deep(self: ref/Self) -> ref/Self.(PA2).Next.(PA2).V\n    func deep3(self: ref/Self) -> ref/Self.(PA2).Next.(PA2).Next.(PA2).V\n";
+    private const string PositiveConjuncts = "contract Marker\ncontract Tag\ncontract PA2[9]\n    associate Next is PA2\n    associate V\n    Self.(PA2).V is Marker and Tag\n    func near(self: ref/Self) -> ref/Self.(PA2).V\n    func deep(self: ref/Self) -> ref/Self.(PA2).Next.(PA2).V\n    func deep3(self: ref/Self) -> ref/Self.(PA2).Next.(PA2).Next.(PA2).V\n";
 
-    private const string NestedConjuncts = "contract Marker\ncontract Tag\ncontract Other\ncontract PA3\n    associate Next is PA3\n    associate V\n    Self.(PA3).V is Marker and (Tag and Other)\n    func near(self: ref/Self) -> ref/Self.(PA3).V\n    func deep(self: ref/Self) -> ref/Self.(PA3).Next.(PA3).V\n    func deep3(self: ref/Self) -> ref/Self.(PA3).Next.(PA3).Next.(PA3).V\n";
+    private const string NestedConjuncts = "contract Marker\ncontract Tag\ncontract Other\ncontract PA3[9]\n    associate Next is PA3\n    associate V\n    Self.(PA3).V is Marker and (Tag and Other)\n    func near(self: ref/Self) -> ref/Self.(PA3).V\n    func deep(self: ref/Self) -> ref/Self.(PA3).Next.(PA3).V\n    func deep3(self: ref/Self) -> ref/Self.(PA3).Next.(PA3).Next.(PA3).V\n";
 
-    private const string NegatedDisjuncts = "contract Marker\ncontract Tag\ncontract NOR2\n    associate Next is NOR2\n    associate V\n    Self.(NOR2).V is (not Marker) or (not Tag)\n    func near(self: ref/Self) -> ref/Self.(NOR2).V\n    func deep(self: ref/Self) -> ref/Self.(NOR2).Next.(NOR2).V\n    func deep3(self: ref/Self) -> ref/Self.(NOR2).Next.(NOR2).Next.(NOR2).V\n";
+    private const string NegatedDisjuncts = "contract Marker\ncontract Tag\ncontract NOR2[9]\n    associate Next is NOR2\n    associate V\n    Self.(NOR2).V is (not Marker) or (not Tag)\n    func near(self: ref/Self) -> ref/Self.(NOR2).V\n    func deep(self: ref/Self) -> ref/Self.(NOR2).Next.(NOR2).V\n    func deep3(self: ref/Self) -> ref/Self.(NOR2).Next.(NOR2).Next.(NOR2).V\n";
 
-    private const string NegatedConjunction = "contract Marker\ncontract Tag\ncontract NNA2\n    associate Next is NNA2\n    associate V\n    Self.(NNA2).V is not (Marker and Tag)\n    func near(self: ref/Self) -> ref/Self.(NNA2).V\n    func deep(self: ref/Self) -> ref/Self.(NNA2).Next.(NNA2).V\n    func deep3(self: ref/Self) -> ref/Self.(NNA2).Next.(NNA2).Next.(NNA2).V\n";
+    private const string NegatedConjunction = "contract Marker\ncontract Tag\ncontract NNA2[9]\n    associate Next is NNA2\n    associate V\n    Self.(NNA2).V is not (Marker and Tag)\n    func near(self: ref/Self) -> ref/Self.(NNA2).V\n    func deep(self: ref/Self) -> ref/Self.(NNA2).Next.(NNA2).V\n    func deep3(self: ref/Self) -> ref/Self.(NNA2).Next.(NNA2).Next.(NNA2).V\n";
 
     // The review's twins (artifacts/units/g1406/review-twins.py, F's G1406-3 C1): an identity clause stating its own link (KI), and an
     // identity atom inside a conjunction (KC).
-    private const string LinkIdentities = "contract Marker\ncontract KI\n    associate Next is KI\n    associate X\n    Self.(KI).X is Self\n    Self.(KI).X is Marker\n    func next(self: ref/Self) -> ref/Self.(KI).Next\n";
+    private const string LinkIdentities = "contract Marker\ncontract KI[9]\n    associate Next is KI\n    associate X\n    Self.(KI).X is Self\n    Self.(KI).X is Marker\n    func next(self: ref/Self) -> ref/Self.(KI).Next\n";
 
-    private const string ConjunctIdentities = "contract Marker\ncontract KC\n    associate Next is KC\n    associate V\n    associate W\n    Self.(KC).V is Self.(KC).W and Copy\n    Self.(KC).W is Marker\n    func near(self: ref/Self) -> ref/Self.(KC).V\n    func deep(self: ref/Self) -> ref/Self.(KC).Next.(KC).V\n    func deep3(self: ref/Self) -> ref/Self.(KC).Next.(KC).Next.(KC).V\n";
+    private const string ConjunctIdentities = "contract Marker\ncontract KC[9]\n    associate Next is KC\n    associate V\n    associate W\n    Self.(KC).V is Self.(KC).W and Copy\n    Self.(KC).W is Marker\n    func near(self: ref/Self) -> ref/Self.(KC).V\n    func deep(self: ref/Self) -> ref/Self.(KC).Next.(KC).V\n    func deep3(self: ref/Self) -> ref/Self.(KC).Next.(KC).Next.(KC).V\n";
 
     private const string NeedNotPayload = "func needNotOP<V>(v: ref/V) -> i32\n    V is not ObjectPayload\n    return 0\n";
 
@@ -170,7 +169,7 @@ public sealed partial class RecursiveContractTest
 
     // PLAN G1406's programs (artifacts/units/g1406/programs-u2.py, with r7-c25b2's helpers and its review's textOnly): KP's twin with
     // another associate W that no clause states (KP2), and the callees requiring string or i32.
-    private const string OtherAssociates = "contract KP2\n    associate Next is KP2\n    associate V\n    associate W\n    Self.(KP2).V is string\n    func deep(self: ref/Self) -> ref/Self.(KP2).Next.(KP2).V\n    func deepw(self: ref/Self) -> ref/Self.(KP2).Next.(KP2).W\n";
+    private const string OtherAssociates = "contract KP2[9]\n    associate Next is KP2\n    associate V\n    associate W\n    Self.(KP2).V is string\n    func deep(self: ref/Self) -> ref/Self.(KP2).Next.(KP2).V\n    func deepw(self: ref/Self) -> ref/Self.(KP2).Next.(KP2).W\n";
 
     private const string TextOnly = "func textOnly<V>(v: ref/V) -> i32\n    V is string\n    return 0\n";
 
@@ -189,95 +188,87 @@ public sealed partial class RecursiveContractTest
 
     private const string SwappedArguments = "contract Two<E, F>\n    associate P\n    Self.(Two<E, F>).P is E\n    Self.(Two<E, F>).P is F\ncontract K\n    associate B\n    associate A\n    associate D\n    Self.(K).D is Two<Self.(K).A, Self.(K).B>\n";
 
-    private const string TreeArguments = "contract Two<E, F>\n    associate P\n    Self.(Two<E, F>).P is E\n    Self.(Two<E, F>).P is F\ncontract Tree\n    associate Child is Tree\n    associate A\n    associate B\n    associate D\n    Self.(Tree).D is Two<Self.(Tree).A, Self.(Tree).B>\n";
+    private const string TreeArguments = "contract Two<E, F>\n    associate P\n    Self.(Two<E, F>).P is E\n    Self.(Two<E, F>).P is F\ncontract Tree[9]\n    associate Child is Tree\n    associate A\n    associate B\n    associate D\n    Self.(Tree).D is Two<Self.(Tree).A, Self.(Tree).B>\n";
 
-    private const string SwappedTreeArguments = "contract Two<E, F>\n    associate P\n    Self.(Two<E, F>).P is E\n    Self.(Two<E, F>).P is F\ncontract Tree\n    associate Child is Tree\n    associate B\n    associate A\n    associate D\n    Self.(Tree).D is Two<Self.(Tree).A, Self.(Tree).B>\n";
+    private const string SwappedTreeArguments = "contract Two<E, F>\n    associate P\n    Self.(Two<E, F>).P is E\n    Self.(Two<E, F>).P is F\ncontract Tree[9]\n    associate Child is Tree\n    associate B\n    associate A\n    associate D\n    Self.(Tree).D is Two<Self.(Tree).A, Self.(Tree).B>\n";
 
-    private const string CycleMates = "contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n";
+    private const string CycleMates = "contract Mk[9]\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n";
 
-    private const string ChainedTakes = "contract KR\n    associate Next is KR\n    associate A\n    Self.(KR).A is string\n    func take(self: ref/Self, s: ref/string) -> i32\n";
+    private const string ChainedTakes = "contract KR[9]\n    associate Next is KR\n    associate A\n    Self.(KR).A is string\n    func take(self: ref/Self, s: ref/string) -> i32\n";
 
-    private const string PathEquation = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
+    private const string PathEquation = "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
 
     // The limited root's order pairs (review-rev1's B1, G1406-9 B1 (a)): Pq of stride 1 supplies P.(Pq).Up is P.Next^34.(Pq).Up with
     // P = T.(D).P, D's clause names the deep end (SPEC 8.2.3, 8.3.2), and g(t.p().far()) closes the root P.Next^34; the rows append
     // the clause's right side.
-    private const string LimitedOrders = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Up\n    func far(self: ref/Self) -> ref/Self.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next\ncontract D\n    associate P is Pq\n    Self.(D).P.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is ";
+    private const string LimitedOrders = "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Up\n    func far(self: ref/Self) -> ref/Self.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next\ncontract D\n    associate P is Pq\n    Self.(D).P.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is ";
 
-    private const string LimitedReaders = "\n    func p(self: ref/Self) -> ref/Self.(D).P\nfunc g<Y>(y: ref/Y) -> i32\n    Y is Pq\n    return 0\n";
+    private const string LimitedReaders = "\n    func p(self: ref/Self) -> ref/Self.(D).P\nfunc g<Y>(y: ref/Y) -> i32\n    Y is Pq[36]\n    return 0\n";
 
     // A cycle's mate beside a value two links further (review-rev1's N1 twins): T.Next^3.(Mk).Up is T.Next^2, T.Next^3.(Mk).V is string.
-    private const string CycleValues = "contract Mk\n    associate Next is Mk\n    associate Up\n    associate V\n    Self.(Mk).Next.(Mk).Up is Self\n    Self.(Mk).V is string\n    func d3v(self: ref/Self) -> ref/Self.(Mk).Next.(Mk).Next.(Mk).Next.(Mk).V\n    func up2(self: ref/Self) -> ref/Self.(Mk).Next.(Mk).Next.(Mk).Next.(Mk).Up\n";
+    private const string CycleValues = "contract Mk[9]\n    associate Next is Mk\n    associate Up\n    associate V\n    Self.(Mk).Next.(Mk).Up is Self\n    Self.(Mk).V is string\n    func d3v(self: ref/Self) -> ref/Self.(Mk).Next.(Mk).Next.(Mk).Next.(Mk).V\n    func up2(self: ref/Self) -> ref/Self.(Mk).Next.(Mk).Next.(Mk).Next.(Mk).Up\n";
 
     // The Middle's C-313 B1 views (c2-2): AT2 supplies `T.(Tree).Child is AT3`, whose identity clause makes `T.(Tree).Child.(Tree).Alias`
     // identical with `T.(Tree).Child.(Tree).Child`, an AT3 (SPEC 8.2.3), so it is Copy; the view has no identity premise, so it keeps rows.
     private const string Orders = OrdersHead + "    Self.(Tree).Alias is Self.(Tree).Child\n" + OrdersTail;
 
-    private const string OrdersHead = "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other is Tree\n    associate Free\n" +
-        "contract AT3: Tree, Copy\n    Self.(Tree).Child is AT3\n";
+    private const string OrdersHead = "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other is Tree\n    associate Free\n" +
+        "contract AT3[9]: Tree, Copy\n    Self.(Tree).Child is AT3\n";
 
     private const string OrdersTail = "contract AT2: Tree, Copy\n" +
-        "    Self.(Tree).Child is AT3\nfunc needsTree<V>(v: ref/V)\n    V is Tree\n    ()\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\n";
+        "    Self.(Tree).Child is AT3\nfunc needsTree<V>(v: ref/V)\n    V is Tree[0]\n    ()\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\n";
 
-    // SPEC 8.3.3: each recursive Contract of the S5 proposal's 2.1, through the premise supply of `T is C` (SPEC 8.3.2): Tree; CopyTree,
-    // which refines Tree and constrains its inherited Child; A and B, which supply each other's conformance; Rec, whose refinement
-    // constrains Node's unconstrained Child (Node is not recursive); Seq, whose Next conforms to another bound reference of its declaration;
-    // A with a Constraint on a two-step projection of Self (B is not recursive). A disjunction supplies nothing, so Bush is not recursive;
-    // a conjunction supplies each side (Hedge); a conformance to a proper refinement counts (Shrub's Child is a Bonsai, which refines Shrub).
-    // SPEC 15.6.4: any base counts: Forest is not recursive, but Root is a Tree, so T.Root.Child has a recursive base.
+    // SPEC 8.3.3, Recursive Contracts (PLAN G2978, DECISIONS R7-M583; programs and labels: artifacts/units/g2978): a Contract that supplies,
+    // directly, through its parents or through the Contracts it supplies, a Constraint that requires a Type to conform to it again is an
+    // error at its declaration, one record at each such Contract, whatever uses it (a refiner or a user on no cycle rests). An identity, a
+    // requirement under `or` or `not`, a requirement of a function and a struct's own conformance are no such Constraint (the V rows), and a
+    // struct whose associated Type grows has no recursive Contract and keeps its own record (structgrow-i).
     [Theory]
-    [InlineData(Tree, "T is Tree", "T.(Tree).Child", true)]
-    [InlineData(Tree + "contract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\n", "T is CopyTree", "T.(Tree).Child", true)]
-    [InlineData(Mutual, "T is A", "T.(A).X", true)]
-    [InlineData(Mutual, "T is B", "T.(B).Y", true)]
-    [InlineData(Refinement, "T is Rec", "T.(Node).Child", true)]
-    [InlineData(Refinement, "T is Node", "T.(Node).Child", false)]
-    [InlineData("contract Seq<E>\n    associate Next is Seq<i32>\n", "T is Seq<i32>", "T.(Seq<i32>).Next", true)]
-    [InlineData(TwoStep, "T is A", "T.(A).X", true)]
-    [InlineData(TwoStep, "T is B", "T.(B).Y", false)]
-    [InlineData("contract Leafy\ncontract Bush\n    associate Child is Bush or Leafy\n", "T is Bush", "T.(Bush).Child", false)]
-    [InlineData("contract Leafy\ncontract Hedge\n    associate Child is Hedge and Leafy\n", "T is Hedge", "T.(Hedge).Child", true)]
-    [InlineData("contract Shrub\n    associate Child is Bonsai\ncontract Bonsai: Shrub\n", "T is Shrub", "T.(Shrub).Child", true)]
-    [InlineData(Forest, "T is Forest", "T.(Forest).Root", false)]
-    [InlineData(Forest, "T is Forest", "T.(Forest).Root.(Tree).Child", true)]
-    public void AProjectionHasARecursiveBase(string declarations, string premise, string projection, bool expected)
-    {
-        var c = Bind(declarations + $"func probe<T>(value: {projection})\n    {premise}\n    ()\n");
-        var probe = Probe(c);
-        var type = c.Types.Signature(probe, null, 0, out _)!;
-        Assert.Equal(BoundTypeKind.AssociatedProjection, type.Kind);
-        Assert.Equal(expected, c.Types.RecursiveBase(probe, type));
-    }
+    [InlineData("tree-use-i", "contract Tree\n    associate Child is Tree\n    func child(self: ref/Self) -> ref/Self.Child during self\nstruct Node\n    Self is Tree\n    associate Tree.Child is Node\n    public init() => ()\n    public func child(self: ref/Self) -> ref/Node during self => $abort(\"unused\")\nfunc walk<T>(t: ref/T) -> i32\n    T is Tree\n    return walk(t.child())\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Tree")]
+    [InlineData("refiner-i", "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract Forest\n    associate Root is Tree\ncontract Sub: Tree\nfunc twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n    T is CopyTree\n    return (value, value)\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Tree | CyclicBinding_Kd: contract CopyTree: Tree, Copy")]
+    [InlineData("mutual2-i", "contract A\n    associate N is B\ncontract B\n    associate M is A\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract A | CyclicBinding_Kd: contract B")]
+    [InlineData("mutual3-i", "contract Leafy\ncontract A\n    associate N is B\ncontract B\n    associate N is C and Leafy\ncontract C: Leafy\n    associate N is A\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract A | CyclicBinding_Kd: contract B | CyclicBinding_Kd: contract C: Leafy")]
+    [InlineData("parent-i", "contract Shrub\n    associate Child is Bonsai\ncontract Bonsai: Shrub\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Shrub | CyclicBinding_Kd: contract Bonsai: Shrub")]
+    [InlineData("deep-i", "contract Inner\n    associate Y\ncontract A\n    associate X is Inner\n    Self.(A).X.(Inner).Y is A\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract A")]
+    [InlineData("grow-i", "contract Nested<A>\n    associate Inner is Nested<Option<A>>\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Nested<A>")]
+    [InlineData("window-i", "contract Window\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n    associate Head\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Window")]
+    [InlineData("argself-i", "contract Peer<A>\n    A is Peer<A>\n    func meet(self: ref/Self, other: ref/A) -> i32\nstruct P\n    Self is Peer<P>\n    public init() => ()\n    public func meet(self: ref/Self, other: ref/P) -> i32 => 0\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Peer<A>")]
+    [InlineData("fbound-i", "contract Node<E>\n    E is Edge<Self>\ncontract Edge<N>\n    N is Node<Self>\nstruct Place\n    Self is Node<Road>\n    public init() => ()\nstruct Road\n    Self is Edge<Place>\n    public init() => ()\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Node<E> | CyclicBinding_Kd: contract Edge<N>")]
+    [InlineData("arggrow-i", "contract C<A>\n    A is C<A>\n    associate X\n    associate H\n    A.(C<A>).X is C<A.(C<A>).X>\n    A.(C<A>).H is Option<A.(C<A>).X.(C<A.(C<A>).X>).H>\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract C<A>")]
+    [InlineData("wrap-i", "contract Tree\n    associate Child is Tree\nstruct Boxed<T>\n    T is Tree\n    Self is Tree\n    associate Tree.Child is T\n    public let value: T\n    public init(value: T) => self.value = value@move\npublic func main() => Console.writeLine(\"ok\")\n", "CyclicBinding_Kd: contract Tree")]
+    [InlineData("structgrow-i", "contract C\n    associate X\nstruct G<A>\n    Self is C\n    associate C.X is Option<G<Option<A>>.(C).X>\n    public init() => ()\nfunc probe<T>(x: ref/G<T>.(C).X)\n    ()\npublic func main() => Console.writeLine(\"ok\")\n", "InvalidAssociatedType_Kd: Self is C")]
+    [InlineData("self-v", "contract Linked\n    func next(self: ref/Self) -> Option<ref/Self during self>\n    func same<U>(self: ref/Self, other: ref/U) -> bool\n        U is Linked\nstruct Link\n    Self is Linked\n    public init() => ()\n    public func next(self: ref/Self) -> Option<ref/Self during self> => .None\n    public func same<U>(self: ref/Self, other: ref/U) -> bool\n        U is Linked\n        return false\nfunc ends<T>(t: ref/T) -> bool\n    T is Linked\n    return t.same(t)\npublic func main() -> ()\n    let link = Link.init()\n    _ = link.next()\n    Console.writeLine(\"ok\")\n", "")]
+    [InlineData("chain-v", "contract Leafy\n    func weight(self: ref/Self) -> i32\ncontract Branch\n    associate Leaf is Leafy\n    func leaf(self: ref/Self) -> ref/Self.Leaf during self\ncontract Trunk\n    associate Limb is Branch\n    func limb(self: ref/Self) -> ref/Self.Limb during self\nstruct Pine\n    Self is Leafy\n    public init() => ()\n    public func weight(self: ref/Self) -> i32 => 3\nstruct Bough\n    Self is Branch\n    associate Branch.Leaf is Pine\n    public let pine: Pine\n    public init() => self.pine = Pine.init()\n    public func leaf(self: ref/Self) -> ref/Pine during self => self.pine@ref\nstruct Stem\n    Self is Trunk\n    associate Trunk.Limb is Bough\n    public let bough: Bough\n    public init() => self.bough = Bough.init()\n    public func limb(self: ref/Self) -> ref/Bough during self => self.bough@ref\nfunc weigh<T>(t: ref/T) -> i32\n    T is Trunk\n    return t.limb().leaf().weight()\npublic func main() -> ()\n    let stem = Stem.init()\n    if weigh(stem@ref) == 3\n        Console.writeLine(\"ok\")\n", "")]
+    [InlineData("or-v", "contract Leafy\ncontract Bush\n    associate Child is Bush or Leafy\nstruct Twig\n    Self is Leafy\n    public init() => ()\nstruct Shoot\n    Self is Bush\n    associate Bush.Child is Twig\n    public init() => ()\nfunc probe<T>(t: ref/T)\n    T is Bush\n    ()\npublic func main() -> ()\n    let shoot = Shoot.init()\n    probe(shoot@ref)\n    Console.writeLine(\"ok\")\n", "")]
+    [InlineData("orgrow-v", "contract K<A>\n    associate X is K<Option<A>> or Copy\ncontract N<A>\n    associate Y is not N<Option<A>>\nstruct S\n    Self is K<i32>\n    Self is N<i32>\n    associate K<i32>.X is i32\n    associate N<i32>.Y is i32\n    public init() => ()\nfunc probe<T>(t: ref/T)\n    T is K<i32>\n    T is N<i32>\n    ()\npublic func main() -> ()\n    let s = S.init()\n    probe(s@ref)\n    Console.writeLine(\"ok\")\n", "")]
+    [InlineData("arg-v", "contract D<U>\ncontract C\n    associate X is D<Self>\nstruct Mate\n    Self is D<Holder>\n    public init() => ()\nstruct Holder\n    Self is C\n    associate C.X is Mate\n    public init() => ()\nfunc probe<T>(t: ref/T)\n    T is C\n    ()\npublic func main() -> ()\n    let h = Holder.init()\n    probe(h@ref)\n    Console.writeLine(\"ok\")\n", "")]
+    [InlineData("patheq-v", "contract PAB\n    associate A\ncontract PA\n    associate B is PAB\ncontract PBA\n    associate B\ncontract PB\n    associate A is PBA\ncontract Top\n    associate A is PA\n    associate B is PB\n    Self.(Top).A.(PA).B.(PAB).A is Self.(Top).B.(PB).A.(PBA).B\nstruct SAB\n    Self is PAB\n    associate PAB.A is i32\nstruct SA\n    Self is PA\n    associate PA.B is SAB\nstruct SBA\n    Self is PBA\n    associate PBA.B is i32\nstruct SB\n    Self is PB\n    associate PB.A is SBA\nstruct STop\n    Self is Top\n    associate Top.A is SA\n    associate Top.B is SB\n    public init() => ()\nfunc right<T>(x: ref/T.(Top).B.(PB).A.(PBA).B)\n    T is Top\n    ()\nfunc left<T>(x: ref/T.(Top).A.(PA).B.(PAB).A)\n    T is Top\n    right<T>(x)\npublic func main() -> ()\n    let n = 1\n    left<STop>(n@ref)\n    Console.writeLine(\"ok\")\n", "")]
+    [InlineData("cond-v", "contract Leafy\n    associate Item\nstruct Plain\n    Self is Leafy\n    associate Leafy.Item is i32\n    public init() => ()\nstruct Wrap<T>\n    Self is Leafy when T is Leafy\n        associate Leafy.Item is T.(Leafy).Item\n    public let value: T\n    public init(value: T) => self.value = value@move\nfunc probe<T>(t: ref/T)\n    T is Leafy\n    ()\npublic func main() -> ()\n    let w = Wrap<Wrap<Plain>>.init(value: Wrap<Plain>.init(value: Plain.init()))\n    probe(w@ref)\n    Console.writeLine(\"ok\")\n", "")]
+    // Each below ends: a recursive Contract whose own context another premise's error keeps (rfs), a chain read past the refused Constraint (rk-rec-i),
+    // cycles of two lengths at one projection (period), and supplies that turned or grew at every step (get-1, b1-pq, grow-self).
+    [InlineData("rfs-generic", "contract K<B>\n    associate Y\ncontract E<B>\n    associate W\n    associate N\n    Self.(E<B>).W is B\n    Self.(E<B>).N is E<(B, i32)>\nfunc f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    ()\nfunc g<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    f(slot@follow@uniq, w, t@move, u@move, y@move)\npublic func main() => ()\n", "CyclicBinding_Kd: contract E<B>")]
+    [InlineData("rfs-tree", "contract Tree\n    associate Child is Tree\n    associate Up\n    Self.(Tree).Up is i32\nfunc f<T>(x: ref/T.(Tree).Up) -> ref/i32\n    T is Tree\n    return x\npublic func main() => ()\n", "CyclicBinding_Kd: contract Tree")]
+    [InlineData("rfs-full", "contract K<B>\n    associate Y\ncontract E<B>\n    associate W\n    associate N\n    Self.(E<B>).W is B\n    Self.(E<B>).N is E<(B, i32)>\nfunc f<X, T, U>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, y: X.(K<U>).Y)\n    X is K<T>\n    X is K<U>\n    X is E<T>\n    ()\nstruct SK {a}\n    Self is K<ref/i32 during static>\n    associate K<ref/i32 during static>.Y is ref/i32 during a\n    let q: ref/i32 during a\n    public init(q: ref/i32 during a) => self.q = q\nfunc st() -> ref/i32 during static => $abort(\"x\")\nfunc inspect<E>(v: ref/E) => ()\nfunc g()\n    var x = 1\n    var y = 2\n    let z = 4\n    let w = SK.init(z@ref)\n    var h = x@ref\n    f(h@uniq, w@ref, st(), st(), y@ref)\n    y = 3\n    inspect(h@ref)\npublic func main() => ()\n", "CyclicBinding_Kd: contract E<B>")]
+    [InlineData("rk-rec-i", "contract Marker\ncontract It\n    associate Next is Mid\ncontract Mid\n    associate Next is It\n    associate N\n    Self.(Mid).N is i32\nfunc f<T>() -> ()\n    T is It\n    T.(It).Next.(Mid).Next.(It).Next.(Mid).N is Marker\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract It | CyclicBinding_Kd: contract Mid")]
+    [InlineData("get-1", "contract Hold<H>\n    func get(self: ref/Self) -> i32\ncontract Node<A>\n    associate Next is Node<A>\n    associate Item\n    A is Hold<Self.(Node<A>).Item>\nfunc f<T, W>(w: ref/W) -> i32\n    T is Node<W>\n    return w.get()\npublic func main() => ()\n", "CyclicBinding_Kd: contract Node<A>")]
+    [InlineData("period-23-1", "contract B0\n    associate X is B0\n    associate N\ncontract P2_0: B0\n    Self.(B0).X is P2_1\ncontract P2_1: B0\n    Self.(B0).X is P2_0\n    Self.(B0).N is i32\ncontract P3_0: B0\n    Self.(B0).X is P3_1\ncontract P3_1: B0\n    Self.(B0).X is P3_2\ncontract P3_2: B0\n    Self.(B0).X is P3_0\n    Self.(B0).N is string\nfunc f<T>() -> ()\n    T is P2_0\n    T is P3_0\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract B0 | CyclicBinding_Kd: contract P2_0: B0 | CyclicBinding_Kd: contract P2_1: B0 | CyclicBinding_Kd: contract P3_0: B0 | CyclicBinding_Kd: contract P3_1: B0 | CyclicBinding_Kd: contract P3_2: B0")]
+    [InlineData("period-56-1", "contract B0\n    associate X is B0\n    associate N\ncontract P5_0: B0\n    Self.(B0).X is P5_1\ncontract P5_1: B0\n    Self.(B0).X is P5_2\ncontract P5_2: B0\n    Self.(B0).X is P5_3\ncontract P5_3: B0\n    Self.(B0).X is P5_4\ncontract P5_4: B0\n    Self.(B0).X is P5_0\n    Self.(B0).N is i32\ncontract P6_0: B0\n    Self.(B0).X is P6_1\ncontract P6_1: B0\n    Self.(B0).X is P6_2\ncontract P6_2: B0\n    Self.(B0).X is P6_3\ncontract P6_3: B0\n    Self.(B0).X is P6_4\ncontract P6_4: B0\n    Self.(B0).X is P6_5\ncontract P6_5: B0\n    Self.(B0).X is P6_0\n    Self.(B0).N is string\nfunc f<T>() -> ()\n    T is P5_0\n    T is P6_0\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract B0 | CyclicBinding_Kd: contract P5_0: B0 | CyclicBinding_Kd: contract P5_1: B0 | CyclicBinding_Kd: contract P5_2: B0 | CyclicBinding_Kd: contract P5_3: B0 | CyclicBinding_Kd: contract P5_4: B0 | CyclicBinding_Kd: contract P6_0: B0 | CyclicBinding_Kd: contract P6_1: B0 | CyclicBinding_Kd: contract P6_2: B0 | CyclicBinding_Kd: contract P6_3: B0 | CyclicBinding_Kd: contract P6_4: B0 | CyclicBinding_Kd: contract P6_5: B0")]
+    [InlineData("b1-pq", "contract D<U>\n    U is C\ncontract C\n    associate Y\n    associate P is D<Self>\n    associate Q is D<Self.Y>\ncontract CC: C\n    Self.(C).Y is Copy\ngroup H\n    public func h<T>(t: T.(C).Y)\n        T is C\n        ()\ncontract Visit\n    func visit(self: ref/Self)\n        effect confined\nstruct W<U>\n    U is CC\n    Self is Visit\n    let node: U.(C).Y\n    public func visit(self: ref/Self)\n        H.h<U>(self.node)\n()\n", "CyclicBinding_Kd: contract D<U> | CyclicBinding_Kd: contract C | UnprovenConstraint_Kd: Self.(C).Y is Copy")]
+    [InlineData("grow-self-1", "contract G\ncontract D<E, B>\n    associate Q is R<Self, B>\n    Self.(D<E, B>).Q is Self\ncontract R<A, B>\n    A is D<Self, Option<B>>\nfunc needG<X>() -> i32\n    X is G\n    return 0\nfunc needR<X, A>() -> i32\n    X is R<A, i32>\n    return 0\nfunc f<T, W>() -> i32\n    T is D<W, i32>\n    return needG<T>()\npublic func main() => ()\n", "CyclicBinding_Kd: contract D<E, B> | CyclicBinding_Kd: contract R<A, B>")]
+    [InlineData("grow-self-2", "contract G\ncontract D<E, B>\n    associate Q is R<Self, B>\n    Self.(D<E, B>).Q is Self\ncontract R<A, B>\n    A is D<Self, Option<B>>\nfunc needG<X>() -> i32\n    X is G\n    return 0\nfunc needR<X, A>() -> i32\n    X is R<A, i32>\n    return 0\nfunc f<T, W>() -> i32\n    T is D<W, i32>\n    return needR<T.(D<W, i32>).Q, T>()\npublic func main() => ()\n", "CyclicBinding_Kd: contract D<E, B> | CyclicBinding_Kd: contract R<A, B>")]
+    public void ARecursiveContractIsItsDeclarationsError(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // A Type parameter is not a projection: its own conformance to a recursive Contract gives it no recursive base.
-    [Fact]
-    public void ATypeParameterHasNoRecursiveBase()
-    {
-        var c = Bind(Tree + "func probe<T>(value: T)\n    T is Tree\n    ()\n");
-        var probe = Probe(c);
-        Assert.False(c.Types.RecursiveBase(probe, c.Types.Signature(probe, null, 0, out _)!));
-    }
-
-    // Immutable after Bind and pooled: a warm rebind, which revokes the pass's recursive Contracts, and the queries that find them again
-    // allocate nothing.
+    // The check's tables are pooled: a warm rebind that walks a chain, two Contracts that supply each other and a set of three allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
-    public void AWarmRebindAndItsQueriesAllocateNothing()
+    public void AWarmRebindThatWalksTheContractsAllocatesNothing()
     {
-        var c = Bind(Forest + Mutual + "contract Seq<E>\n    associate Next is Seq<i32>\n" +
-            "func probe<T, U, V>(value: T.(Forest).Root.(Tree).Child, other: U.(A).X, next: V.(Seq<i32>).Next)\n    T is Forest\n    U is A\n" +
-            "    V is Seq<i32>\n    ()\n");
-        var probe = Probe(c);
-        var types = Enumerable.Range(0, 3).Select(i => c.Types.Signature(probe, null, i, out _)!).ToArray();
-        Assert.All(types, x => Assert.True(c.Types.RecursiveBase(probe, x)));
-        Assert.Equal(0, AllocationMeasurement.Measure(() =>
-        {
-            c.Binding.Bind(BindingMode.Final);
-            foreach (var type in types)
-            {
-                _ = c.Types.RecursiveBase(probe, type);
-            }
-        }));
+        var c = Bind(Copies + "func probe<T>(value: T.(Tree).Child)\n    T is CopyTree\n    ()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        var cyclic = MirBuildTest.Compile("contract A\n    associate X is B\ncontract B\n    associate Y is A\ncontract Tree\n    associate Child is Tree\npublic func main() => ()\n");
+        Assert.False(cyclic.Binding.Result.IsComplete);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => cyclic.Binding.Bind(BindingMode.Final)));
     }
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
@@ -297,13 +288,13 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "nonrecn", Outers + "func inspect<T>(value: T.(Outer).Inner.(Holder).Item) -> i32\n    T is Outer\n    let a = value\n    let b = value\n    return 0\n", "TransferRequired_Kd: let a = value | TransferRequired_Kd: let b = value")]
 
     // SPEC 15.6.4: a widened effect conflicts as an unknown call does, even where the caller's premises would classify every effect it replaces.
-    [InlineData("guard", "s5two", Walks + "        Trees.two(self.node)\n        return .Ok(())\n", "IncompatibleContractImplementation_Kd: Self is Sink")]
-    [InlineData("guard", "s5one", Walks + "        Trees.one(self.node)\n        return .Ok(())\n", "IncompatibleContractImplementation_Kd: Self is Sink")]
+    [InlineData("guard", "s5two", Walks + "        Trees.two(self.node)\n        return .Ok(())\n", "")]
+    [InlineData("guard", "s5one", Walks + "        Trees.one(self.node)\n        return .Ok(())\n", "")]
 
     // SPEC 8.11.3, 8.3.2: the callee's own premises prove every destroyed Type Copy, whatever the projection's spelling.
     [InlineData("C2", "a4h", Copies + "group H\n    public func h<T>(t: T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        ()\ncontract Visit\n    func visit(self: ref/Self)\n        effect confined\nstruct W<U>\n    U is CopyTree\n    U is Copy\n    U.(Tree).Child is U\n    Self is Visit\n    let node: U\n    public func visit(self: ref/Self)\n        H.h<U>(self.node)\n", "")]
     public void CopyReachesAProjectionWhateverItsSpelling(string unit, string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 
     // DECISIONS R7-C2e2-1 at c2-2's merge (N3 of its merge review): o1's view has no identity premise, so its Tree request keeps the
     // view's entry; the Copy request extends, filing the facts again under its extended keys, so it reopens the entry as its own and
@@ -341,6 +332,8 @@ public sealed partial class RecursiveContractTest
     // a closure the final publication forgets is formed again after it (without the cut 48 + 2 + 21). Traced by marker (ForgetKeptTables
     // and the cut; artifacts/units/g2588/land/phases-*.txt). The decisions are the same, and N3's observable holds:
     // (129, 129, 129) -> (61, 61, 61).
+    // PLAN G2978 (SPEC 8.3.3): Orders' Contracts are finite chains, so the numbers above are history: (24, 24, 24), measured alike with this
+    // text on the compiler before G2978 and after it. The observable is the same: the Copy and the last request add nothing.
     [Fact]
     public void AnExtensionReopensTheViewsKeptEntryAsItsOwn()
     {
@@ -350,7 +343,7 @@ public sealed partial class RecursiveContractTest
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
         var copy = Work(Orders + probe) - orders;
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((61, 61, 61), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal((24, 24, 24), (tree, copy, Work(Orders + probe) - orders));
 
         static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
     }
@@ -365,7 +358,7 @@ public sealed partial class RecursiveContractTest
     public void AContractsIdentityClauseIsAGroundThroughItsAssociatesBound(string row, string orders, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             row,
-            orders + "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias) -> ref/T.(Tree).Child.(Tree).Child\n    T is AT2\n    return r\npublic func main() => ()\n",
+            ContractChain.Expand(orders + "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias) -> ref/T.(Tree).Child.(Tree).Child\n    T is AT2\n    return r\npublic func main() => ()\n"),
             records);
 
     [Theory]
@@ -373,27 +366,27 @@ public sealed partial class RecursiveContractTest
     // depth, in any order of declarations and premises, through Contracts that supply each other, inside a Tuple or an Option, through an
     // identity the view's facts state and whatever the qualifiers. Unit C2a1's rows are the programs Enumerate newly accepts (and p30n,
     // whose records were the premise's and are now the read's); each has its invalid counterpart, which the same premises never prove.
-    [InlineData("C2a1", "p01-declorder", "group H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        return (value, value)\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract Tree\n    associate Child is Tree\n", "")]
+    [InlineData("C2a1", "p01-declorder", "group H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        return (value, value)\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract Tree[9]\n    associate Child is Tree\n", "")]
     [InlineData("C2a1", "p02-premorder", Copies + "group H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child.(Tree).Child)\n        T is Tree\n        T is CopyTree\n        return (value, value)\n", "")]
-    [InlineData("C2a1", "p03-mutual", "contract A\n    associate N is B\ncontract B\n    associate M is A\ncontract CA: A, Copy\n    Self.(A).N is CB\ncontract CB: B, Copy\n    Self.(B).M is CA\ngroup H\n    public func twice<T>(value: T.(A).N.(B).M.(A).N) -> (T.(A).N.(B).M.(A).N, T.(A).N.(B).M.(A).N)\n        T is CA\n        return (value, value)\n", "")]
+    [InlineData("C2a1", "p03-mutual", "contract A[9]\n    associate N is B\ncontract B[9]\n    associate M is A\ncontract CA[9]: A, Copy\n    Self.(A).N is CB\ncontract CB[9]: B, Copy\n    Self.(B).M is CA\ngroup H\n    public func twice<T>(value: T.(A).N.(B).M.(A).N) -> (T.(A).N.(B).M.(A).N, T.(A).N.(B).M.(A).N)\n        T is CA\n        return (value, value)\n", "")]
     [InlineData("C2a1", "p06-shallowprem", Copies + "group H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child.(Tree).Child)\n        T is Tree\n        T.(Tree).Child is CopyTree\n        return (value, value)\n", "")]
     [InlineData("C2a1", "p08-identity", Copies + "group H\n    public func twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        U is Tree\n        U.(Tree).Child is T.(Tree).Child\n        return (value, value)\n", "")]
-    [InlineData("C2a1", "p11-depthident", "contract Tree\n    associate Child is Tree\n    associate Alias\n    Self.(Tree).Alias is Self.(Tree).Child\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n        T is CopyTree\n        return (value, value)\n", "")]
+    [InlineData("C2a1", "p11-depthident", "contract Tree[9]\n    associate Child is Tree\n    associate Alias\n    Self.(Tree).Alias is Self.(Tree).Child\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n        T is CopyTree\n        return (value, value)\n", "")]
     [InlineData("C2a1", "p23-tuplecopy", Copies + "group H\n    public func twice<T>(value: (T.(Tree).Child.(Tree).Child, i32)) -> ((T.(Tree).Child.(Tree).Child, i32), (T.(Tree).Child.(Tree).Child, i32))\n        T is CopyTree\n        return (value, value)\n", "")]
     [InlineData("C2a1", "p24-optioncopy", Copies + "group H\n    public func twice<T>(value: Option<T.(Tree).Child.(Tree).Child>) -> (Option<T.(Tree).Child.(Tree).Child>, Option<T.(Tree).Child.(Tree).Child>)\n        T is CopyTree\n        return (value, value)\n", "")]
-    [InlineData("C2a1", "p25dr-deepident", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Alias.(Tree).Alias.(Tree).Alias is T.(Tree).Child\n        return (value, value)\n", "")]
-    [InlineData("C2a1", "p25er-deeperdemand", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Alias.(Tree).Alias is T.(Tree).Child\n        return (value, value)\n", "")]
-    [InlineData("C2a1", "p27v-arithrec", "contract K\n    associate Y is M\ncontract M: K, Addable<Self>\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y.(Addable<T.(K).Y>).Output) -> (T.(K).Y.(Addable<T.(K).Y>).Output, T.(K).Y.(Addable<T.(K).Y>).Output)\n        T is M\n        return (value, value)\n", "")]
-    [InlineData("C2a1", "p27r-arithrec", "contract K\n    associate Y\ncontract M: K, Addable<Self>\n    Self.(K).Y is M\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y.(Addable<T.(K).Y>).Output) -> (T.(K).Y.(Addable<T.(K).Y>).Output, T.(K).Y.(Addable<T.(K).Y>).Output)\n        T is M\n        return (value, value)\n", "")]
+    [InlineData("C2a1", "p25dr-deepident", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Alias.(Tree).Alias.(Tree).Alias is T.(Tree).Child\n        return (value, value)\n", "")]
+    [InlineData("C2a1", "p25er-deeperdemand", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Alias.(Tree).Alias is T.(Tree).Child\n        return (value, value)\n", "")]
+    [InlineData("C2a1", "p27v-arithrec", "contract K[9]\n    associate Y is M\ncontract M[9]: K, Addable<Self>\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y.(Addable<T.(K).Y>).Output) -> (T.(K).Y.(Addable<T.(K).Y>).Output, T.(K).Y.(Addable<T.(K).Y>).Output)\n        T is M\n        return (value, value)\n", "")]
+    [InlineData("C2a1", "p27r-arithrec", "contract K\n    associate Y\ncontract M[9]: K, Addable<Self>\n    Self.(K).Y is M\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y.(Addable<T.(K).Y>).Output) -> (T.(K).Y.(Addable<T.(K).Y>).Output, T.(K).Y.(Addable<T.(K).Y>).Output)\n        T is M\n        return (value, value)\n", "")]
     [InlineData("C2a1", "p29a-unqualified", Copies + "group H\n    public func twice<T>(value: T.Child.Child) -> (T.Child.Child, T.Child.Child)\n        T is CopyTree\n        return (value, value)\n", "")]
     [InlineData("C2a1", "p30-paramident", Copies + "group H\n    public func twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        T is U\n        return (value, value)\n", "")]
-    [InlineData("guard", "p03n-mutual", "contract A\n    associate N is B\ncontract B\n    associate M is A\ncontract CA: A, Copy\n    Self.(A).N is CB\ncontract CB: B\n    Self.(B).M is CA\ngroup H\n    public func twice<T>(value: T.(A).N.(B).M.(A).N) -> (T.(A).N.(B).M.(A).N, T.(A).N.(B).M.(A).N)\n        T is CA\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "p03n-mutual", "contract A[9]\n    associate N is B\ncontract B[9]\n    associate M is A\ncontract CA[9]: A, Copy\n    Self.(A).N is CB\ncontract CB[9]: B\n    Self.(B).M is CA\ngroup H\n    public func twice<T>(value: T.(A).N.(B).M.(A).N) -> (T.(A).N.(B).M.(A).N, T.(A).N.(B).M.(A).N)\n        T is CA\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("guard", "p06n-deepprem", Copies + "group H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is Tree\n        T.(Tree).Child.(Tree).Child.(Tree).Child is CopyTree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("guard", "p08n-identity", Copies + "group H\n    public func twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        U is Tree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "p11n-depthident", "contract Tree\n    associate Child is Tree\n    associate Alias\n    Self.(Tree).Alias is Self.(Tree).Child\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n        T is Tree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "p11n-depthident", "contract Tree[9]\n    associate Child is Tree\n    associate Alias\n    Self.(Tree).Alias is Self.(Tree).Child\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n        T is Tree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("guard", "p23n-tuplecopy", Copies + "group H\n    public func twice<T>(value: (T.(Tree).Child.(Tree).Child, i32)) -> ((T.(Tree).Child.(Tree).Child, i32), (T.(Tree).Child.(Tree).Child, i32))\n        T is Tree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("guard", "p24n-optioncopy", Copies + "group H\n    public func twice<T>(value: Option<T.(Tree).Child.(Tree).Child>) -> (Option<T.(Tree).Child.(Tree).Child>, Option<T.(Tree).Child.(Tree).Child>)\n        T is Tree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "p27rn-arithrec", "contract K\n    associate Y\ncontract M: K, Addable<Self>\n    Self.(K).Y is M\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y) -> (T.(K).Y, T.(K).Y)\n        T is M\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "p27rn-arithrec", "contract K\n    associate Y\ncontract M[9]: K, Addable<Self>\n    Self.(K).Y is M\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y) -> (T.(K).Y, T.(K).Y)\n        T is M\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("guard", "p29n-unqualified", Copies + "group H\n    public func twice<T>(value: T.Child.Child) -> (T.Child.Child, T.Child.Child)\n        T is Tree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("C2a1", "p30n-paramident", Copies + "group H\n    public func twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n        T is Tree\n        T is U\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
 
@@ -401,39 +394,39 @@ public sealed partial class RecursiveContractTest
     // Output premise under `T is U` asks whether U.(Tree).Child is a PrimitiveInteger (the built-in Addable's Output), and that demand
     // enumerates U and U.(Tree).Child from the written facts alone, which state T; kept, those empty rows would hide `U is CopyTree`
     // from the walk of U.(Tree).Child.(Tree).Child, whose rows come only through its prefixes' clauses.
-    [InlineData("C2a1", "p33-prepmemo", Copies + "func needs<V>(v: ref/V)\n    V is CopyTree\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is CopyTree\n    T is U\n    T.(Tree).Child is Addable<T.(Tree).Child>\n    T.(Tree).Child.(Addable<T.(Tree).Child>).Output is Copy\n    needs<U.(Tree).Child.(Tree).Child>(value)\n", "")]
-    [InlineData("C2a1", "p33n-prepmemo", Copies + "func needs<V>(v: ref/V)\n    V is CopyTree\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is Tree\n    T is U\n    T.(Tree).Child is Addable<T.(Tree).Child>\n    T.(Tree).Child.(Addable<T.(Tree).Child>).Output is Copy\n    needs<U.(Tree).Child.(Tree).Child>(value)\n", "UnprovenConstraint_Kd: needs<U.(Tree).Child.(Tree).Child>(value)")]
+    [InlineData("C2a1", "p33-prepmemo", Copies + "func needs<V>(v: ref/V)\n    V is CopyTree[0]\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is CopyTree\n    T is U\n    T.(Tree).Child is Addable<T.(Tree).Child>\n    T.(Tree).Child.(Addable<T.(Tree).Child>).Output is Copy\n    needs<U.(Tree).Child.(Tree).Child>(value)\n", "")]
+    [InlineData("C2a1", "p33n-prepmemo", Copies + "func needs<V>(v: ref/V)\n    V is CopyTree[0]\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is Tree\n    T is U\n    T.(Tree).Child is Addable<T.(Tree).Child>\n    T.(Tree).Child.(Addable<T.(Tree).Child>).Output is Copy\n    needs<U.(Tree).Child.(Tree).Child>(value)\n", "UnprovenConstraint_Kd: needs<U.(Tree).Child.(Tree).Child>(value)")]
 
     // Accepted before Enumerate and still: an identity written from the supplied subject, a clause whose normalization asks a capability
     // of the link being enumerated (the walk demands nothing, so it is never re-entered), a parameter identity over a refining Contract.
-    [InlineData("guard", "p25r-headbound", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Alias.(Tree).Alias is T.(Tree).Child\n        return (value, value)\n", "")]
+    [InlineData("guard", "p25r-headbound", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Alias.(Tree).Alias is T.(Tree).Child\n        return (value, value)\n", "")]
     [InlineData("guard", "p26-reentry", "contract K\n    associate Y is PrimitiveInteger\ncontract M: K\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ngroup H\n    public func twice<T>(value: T.(K).Y) -> (T.(K).Y, T.(K).Y)\n        T is M\n        return (value, value)\n", "")]
     [InlineData("guard", "p32b-leafcache", "contract D: Copy\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is Copy\n    associate X is i32\ngroup H\n    public func twice<T, U>(value: U) -> (U, U)\n        T is D\n        T is U\n        return (value, value)\n", "")]
 
     // SPEC 8.2.3: identity is symmetric and replaces inside a subject, so a premise's supply (8.3.2) reaches every Type of its identity
     // class: a supplied subject (a fact's or a clause instance's) reached through an identity premise (unit C2c2 c2-1's rule).
     [InlineData("C2c2", "p08z-paramident", Copies + "group H\n    public func twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n        U is T\n        T is CopyTree\n        return (value, value)\n", "")]
-    [InlineData("C2c2", "p25-headbound", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
-    [InlineData("C2c2", "p25a-headbound", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Alias.(Tree).Alias) -> (T.(Tree).Alias.(Tree).Alias, T.(Tree).Alias.(Tree).Alias)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
-    [InlineData("C2c2", "p25d-deepident", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
-    [InlineData("C2c2", "p25e-deeperdemand", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
-    [InlineData("C2c2", "p28-unnormdemand", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Other.(Tree).Child) -> (T.(Tree).Other.(Tree).Child, T.(Tree).Other.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        T.(Tree).Other is T.(Tree).Child\n        return (value, value)\n", "")]
+    [InlineData("C2c2", "p25-headbound", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
+    [InlineData("C2c2", "p25a-headbound", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Alias.(Tree).Alias) -> (T.(Tree).Alias.(Tree).Alias, T.(Tree).Alias.(Tree).Alias)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
+    [InlineData("C2c2", "p25d-deepident", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child) -> (T.(Tree).Child, T.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
+    [InlineData("C2c2", "p25e-deeperdemand", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        return (value, value)\n", "")]
+    [InlineData("C2c2", "p28-unnormdemand", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ngroup H\n    public func twice<T>(value: T.(Tree).Other.(Tree).Child) -> (T.(Tree).Other.(Tree).Child, T.(Tree).Other.(Tree).Child)\n        T is CopyTree\n        T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n        T.(Tree).Other is T.(Tree).Child\n        return (value, value)\n", "")]
     // R7-C2c2 (review 1, B1): a view holding a derived identity fact (T is K, K stating Self.(K).X is i32) has no Final identity table
     // (W6); the key is formed from the view's classes whatever their finality, so these stay accepted.
-    [InlineData("C2c2", "nf1-nonfinal", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract K\n    associate X\n    Self.(K).X is i32\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n    U is T\n    T is CopyTree\n    T is K\n    return (value, value)\n", "")]
-    [InlineData("guard", "nf2-nonfinal", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract K\n    associate X\n    Self.(K).X is i32\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n    T is U\n    T is CopyTree\n    T is K\n    return (value, value)\n", "")]
-    [InlineData("C2c2", "nf3-nonfinal", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract K\n    associate X\n    Self.(K).X is i32\nfunc twice<T>(value: T.(Tree).Alias.(Tree).Alias) -> (T.(Tree).Alias.(Tree).Alias, T.(Tree).Alias.(Tree).Alias)\n    T is CopyTree\n    T is K\n    T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n    return (value, value)\n", "")]
+    [InlineData("C2c2", "nf1-nonfinal", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract K\n    associate X\n    Self.(K).X is i32\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n    U is T\n    T is CopyTree\n    T is K\n    return (value, value)\n", "")]
+    [InlineData("guard", "nf2-nonfinal", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract K\n    associate X\n    Self.(K).X is i32\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Child) -> (U.(Tree).Child.(Tree).Child, U.(Tree).Child.(Tree).Child)\n    T is U\n    T is CopyTree\n    T is K\n    return (value, value)\n", "")]
+    [InlineData("C2c2", "nf3-nonfinal", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract K\n    associate X\n    Self.(K).X is i32\nfunc twice<T>(value: T.(Tree).Alias.(Tree).Alias) -> (T.(Tree).Alias.(Tree).Alias, T.(Tree).Alias.(Tree).Alias)\n    T is CopyTree\n    T is K\n    T.(Tree).Child is T.(Tree).Alias.(Tree).Alias\n    return (value, value)\n", "")]
     // R7-C2c2 c2-2 (SPEC 8.2.3 grounds: the identity Constraints `T is MT` supplies apply at every depth): `T.(Tree).Child is MT`
     // supplies `T.(Tree).Child.(Tree).Alias is T.(Tree).Child.(Tree).Child`; the walk's identity rows join the request's classes.
-    [InlineData("C2c22", "idd1-depth2", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT: Tree, Copy\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "")]
-    [InlineData("C2c22", "idd2-depth3", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT: Tree, Copy\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "")]
-    [InlineData("guard", "idd1n-depth2", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT: Tree, Copy\n    Self.(Tree).Child is MT\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "idd2n-depth3", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT: Tree, Copy\n    Self.(Tree).Child is MT\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("C2c22", "idd1-depth2", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT[9]: Tree, Copy\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "")]
+    [InlineData("C2c22", "idd2-depth3", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT[9]: Tree, Copy\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "")]
+    [InlineData("guard", "idd1n-depth2", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT[9]: Tree, Copy\n    Self.(Tree).Child is MT\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "idd2n-depth3", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MT[9]: Tree, Copy\n    Self.(Tree).Child is MT\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Child.(Tree).Alias)\n        T is MT\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     // SPEC 8.3.3: one answer whichever demand asks first (ord1, ord2), and the same record in both orders without the clause.
-    [InlineData("C2c22", "ord1-aliasfirst", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n", "")]
-    [InlineData("C2c22", "ord2-childfirst", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n", "")]
-    [InlineData("guard", "ord1n-aliasfirst", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n", "UnprovenConstraint_Kd: needsCopy<T.(Tree).Child.(Tree).Alias>(a)")]
-    [InlineData("guard", "ord2n-childfirst", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n", "UnprovenConstraint_Kd: needsCopy<T.(Tree).Child.(Tree).Alias>(a)")]
+    [InlineData("C2c22", "ord1-aliasfirst", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n", "")]
+    [InlineData("C2c22", "ord2-childfirst", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n", "")]
+    [InlineData("guard", "ord1n-aliasfirst", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n", "UnprovenConstraint_Kd: needsCopy<T.(Tree).Child.(Tree).Alias>(a)")]
+    [InlineData("guard", "ord2n-childfirst", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc needsCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc probe<T>(a: ref/T.(Tree).Child.(Tree).Alias, c: ref/T.(Tree).Child.(Tree).Child)\n    T is MTI\n    needsCopy<T.(Tree).Child.(Tree).Child>(c)\n    needsCopy<T.(Tree).Child.(Tree).Alias>(a)\n", "UnprovenConstraint_Kd: needsCopy<T.(Tree).Child.(Tree).Alias>(a)")]
     // R7-C2c2 c2-2 (the Middle's C-313 B1; SPEC 8.3.3: the order of checks never changes the result): a kept row answers only where it
     // decides, so a request the rows do not refine and whose walk recorded an identity row extends as if nothing were kept. o1, o3, o4,
     // o8 and o10 ask the subject (or its link) first for a Contract its walk proves without extending; o2, o5 and o7 are the other order.
@@ -455,20 +448,20 @@ public sealed partial class RecursiveContractTest
     // SPEC 8.2.3, 8.6.4: the identity clause at depth makes the subject an MT, so Named's `name` is its member: valid, since
     // name discovery reads Closure(scope) (R7-C2e2; it read the first walk's rows before and did not find the member); without the
     // clause it is no member.
-    [InlineData("C2e2", "dm1-discovery-depth", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT: Tree, Named\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "")]
-    [InlineData("guard", "dm1n-discovery-depth", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT: Tree, Named\n    Self.(Tree).Child is MT\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "UnresolvedBinding_Kd: return v.name()")]
+    [InlineData("C2e2", "dm1-discovery-depth", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT[9]: Tree, Named\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "")]
+    [InlineData("guard", "dm1n-discovery-depth", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT[9]: Tree, Named\n    Self.(Tree).Child is MT\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "UnresolvedBinding_Kd: return v.name()")]
     // The group review's twins (q1, q2 are idd1, idd2): premise order under `U is T`, mutual Contracts, demand order, a clause
     // joining a deeper Type to a shallower one (q6, eager at depth 1).
-    [InlineData("C2c22", "q3a-premorder", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    U is T\n    T is MTI\n    return (value, value)\n", "")]
-    [InlineData("C2c22", "q3b-premorder", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    T is MTI\n    U is T\n    return (value, value)\n", "")]
-    [InlineData("guard", "q3an-premorder", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    U is T\n    T is MTI\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "q3bn-premorder", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    T is MTI\n    U is T\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("C2c22", "q4-mutual", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract A: Tree, Copy\n    Self.(Tree).Child is B\ncontract B: Tree, Copy\n    Self.(Tree).Child is A\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is A\n    return (value, value)\n", "")]
-    [InlineData("guard", "q4n-mutual", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract A: Tree, Copy\n    Self.(Tree).Child is B\ncontract B: Tree, Copy\n    Self.(Tree).Child is A\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is A\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("C2c22", "q5a-demands", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc both<T>(a: T.(Tree).Child.(Tree).Alias, b: T.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias, T.(Tree).Child, T.(Tree).Child)\n    T is MTI\n    return (a, a, b, b)\n", "")]
-    [InlineData("C2c22", "q5b-demands", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc both<T>(a: T.(Tree).Child, b: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child, T.(Tree).Child, T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is MTI\n    return (a, a, b, b)\n", "")]
-    [InlineData("guard", "q6-shorter", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3: Tree, Copy\n    Self.(Tree).Child is M3\n    Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n    T is M3\n    return (value, value)\n", "")]
-    [InlineData("guard", "q6n-shorter", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3: Tree, Copy\n    Self.(Tree).Child is M3\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n    T is M3\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("C2c22", "q3a-premorder", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    U is T\n    T is MTI\n    return (value, value)\n", "")]
+    [InlineData("C2c22", "q3b-premorder", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    T is MTI\n    U is T\n    return (value, value)\n", "")]
+    [InlineData("guard", "q3an-premorder", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    U is T\n    T is MTI\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "q3bn-premorder", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\nfunc twice<T, U>(value: U.(Tree).Child.(Tree).Alias) -> (U.(Tree).Child.(Tree).Alias, U.(Tree).Child.(Tree).Alias)\n    T is MTI\n    U is T\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("C2c22", "q4-mutual", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract A[9]: Tree, Copy\n    Self.(Tree).Child is B\ncontract B[9]: Tree, Copy\n    Self.(Tree).Child is A\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is A\n    return (value, value)\n", "")]
+    [InlineData("guard", "q4n-mutual", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract A[9]: Tree, Copy\n    Self.(Tree).Child is B\ncontract B[9]: Tree, Copy\n    Self.(Tree).Child is A\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is A\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("C2c22", "q5a-demands", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc both<T>(a: T.(Tree).Child.(Tree).Alias, b: T.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias, T.(Tree).Child, T.(Tree).Child)\n    T is MTI\n    return (a, a, b, b)\n", "")]
+    [InlineData("C2c22", "q5b-demands", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract MTI[9]: Tree, Copy\n    Self.(Tree).Child is MTI\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc both<T>(a: T.(Tree).Child, b: T.(Tree).Child.(Tree).Alias) -> (T.(Tree).Child, T.(Tree).Child, T.(Tree).Child.(Tree).Alias, T.(Tree).Child.(Tree).Alias)\n    T is MTI\n    return (a, a, b, b)\n", "")]
+    [InlineData("guard", "q6-shorter", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[9]: Tree, Copy\n    Self.(Tree).Child is M3\n    Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n    T is M3\n    return (value, value)\n", "")]
+    [InlineData("guard", "q6n-shorter", "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[9]: Tree, Copy\n    Self.(Tree).Child is M3\nfunc twice<T>(value: T.(Tree).Child.(Tree).Alias.(Tree).Child) -> (T.(Tree).Child.(Tree).Alias.(Tree).Child, T.(Tree).Child.(Tree).Alias.(Tree).Child)\n    T is M3\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     // The library Iterator states `LendingIterator.LentItem(step) is Item`: a view with an Iterator premise records identity rows.
     [InlineData("guard", "it1-iterator", "func twice<I>(source: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    I.Item is Copy\n    let first = source.next()\n    return (first, first)\n", "")]
     [InlineData("guard", "it1n-iterator", "func twice<I>(source: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    let first = source.next()\n    return (first, first)\n", "TransferRequired_Kd: return (first, first)")]
@@ -477,8 +470,8 @@ public sealed partial class RecursiveContractTest
     // identity and a Callable's projection; each invalid twin keeps its independent record, and the dependent ones went with their cause.
     [InlineData("C2c2", "id2-projident", Copies + "func twice<T, U>(value: U.(Tree).Child) -> (U.(Tree).Child, U.(Tree).Child)\n    T is CopyTree\n    U is T.(Tree).Child\n    return (value, value)\n", "")]
     [InlineData("C2c2", "id2n-projident", Copies + "func twice<T, U>(value: U.(Tree).Child) -> (U.(Tree).Child, U.(Tree).Child)\n    T is Tree\n    U is T.(Tree).Child\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("C2c2", "id3-call", Copies + "func needsCopyTree<V>(v: ref/V)\n    V is CopyTree\n    ()\nfunc probe<T, U>(x: ref/U.(Tree).Child)\n    U is T\n    T is CopyTree\n    needsCopyTree<U.(Tree).Child>(x)\n", "")]
-    [InlineData("C2c2", "id3n-call", Copies + "func needsCopyTree<V>(v: ref/V)\n    V is CopyTree\n    ()\nfunc probe<T, U>(x: ref/U.(Tree).Child)\n    U is T\n    T is Tree\n    needsCopyTree<U.(Tree).Child>(x)\n", "UnprovenConstraint_Kd: needsCopyTree<U.(Tree).Child>(x)")]
+    [InlineData("C2c2", "id3-call", Copies + "func needsCopyTree<V>(v: ref/V)\n    V is CopyTree[0]\n    ()\nfunc probe<T, U>(x: ref/U.(Tree).Child)\n    U is T\n    T is CopyTree\n    needsCopyTree<U.(Tree).Child>(x)\n", "")]
+    [InlineData("C2c2", "id3n-call", Copies + "func needsCopyTree<V>(v: ref/V)\n    V is CopyTree[0]\n    ()\nfunc probe<T, U>(x: ref/U.(Tree).Child)\n    U is T\n    T is Tree\n    needsCopyTree<U.(Tree).Child>(x)\n", "UnprovenConstraint_Kd: needsCopyTree<U.(Tree).Child>(x)")]
     [InlineData("C2c2", "id4-transitive", Copies + "func twice<T, U, W>(value: W.(Tree).Child) -> (W.(Tree).Child, W.(Tree).Child)\n    U is T\n    W is U\n    T is CopyTree\n    return (value, value)\n", "")]
     [InlineData("guard", "id4n-transitive", Copies + "func twice<T, U, W>(value: W.(Tree).Child) -> (W.(Tree).Child, W.(Tree).Child)\n    U is T\n    W is Tree\n    T is CopyTree\n    return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
     [InlineData("C2c2", "kc1-callable", "contract H\n    associate F\n    Self.(H).F is Callable<(i32) -> i32>\nfunc probe<T, U>(f: ref/U.(H).F) -> i32\n    U is T\n    T is H\n    return f(1)\n", "")]
@@ -506,12 +499,12 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "d09y-ok", Marks + "contract Holder\n    associate Item\nstruct Leaf2\n    Self is Mark\n    public var v: i32\nfunc f<T>(x: ref/Leaf2)\n    T is Holder\n    T.(Holder).Item is Leaf2\n    T.(Holder).Item is Mark\n    needMark<Leaf2>(x)\n", "")]
 
     // SPEC 8.8, 8.3.2: `Self.(K).Y is M` supplies D to Box's condition whatever M's own state; its check ends today (ACheckOverAConditionalClauseEnds).
-    [InlineData("guard", "p27c-condrec", Conditions + "contract M: K, D\n" + Clauses + "func probe<T>(value: ref/T.(K).Y)\n    T is M\n    needs<T.(K).Y>(value)\n", "")]
-    [InlineData("guard", "p31-prepdemand", Conditions + "contract M: K, D\n" + Clauses + "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n    needs<T.(K).Y>(value)\n", "")]
+    [InlineData("guard", "p27c-condrec", Conditions + "contract M[9]: K, D\n" + Clauses + "func probe<T>(value: ref/T.(K).Y)\n    T is M\n    needs<T.(K).Y>(value)\n", "")]
+    [InlineData("guard", "p31-prepdemand", Conditions + "contract M[9]: K, D\n" + Clauses + "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n    needs<T.(K).Y>(value)\n", "")]
     // SPEC 8.4.3, 8.7.1 (DECISIONS BU-152): a judged intrinsic parent is a requirement; IntTree's clause supplies PrimitiveInteger to a
     // projection two links up under `T is U` (the structural supply at depth and the boundary's reading); without the parent, unproven.
-    [InlineData("C2a1", "tP1-intparent", "contract Tree\n    associate Child is Tree\ncontract IntTree: Tree, PrimitiveInteger\n    Self.(Tree).Child is IntTree\ncontract Tag\nfunc needs<V>(v: ref/V)\n    V is Tag\n    ()\nfunc needsPI<V>(v: ref/V)\n    V is PrimitiveInteger\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is IntTree\n    T is U\n    needsPI<U.(Tree).Child.(Tree).Child>(value)\n", "")]
-    [InlineData("C2a1", "tP1n-intparent", "contract Tree\n    associate Child is Tree\ncontract IntTree: Tree\n    Self.(Tree).Child is IntTree\ncontract Tag\nfunc needs<V>(v: ref/V)\n    V is Tag\n    ()\nfunc needsPI<V>(v: ref/V)\n    V is PrimitiveInteger\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is IntTree\n    T is U\n    needsPI<U.(Tree).Child.(Tree).Child>(value)\n", "UnprovenConstraint_Kd: needsPI<U.(Tree).Child.(Tree).Child>(value)")]
+    [InlineData("C2a1", "tP1-intparent", "contract Tree[9]\n    associate Child is Tree\ncontract IntTree[9]: Tree, PrimitiveInteger\n    Self.(Tree).Child is IntTree\ncontract Tag\nfunc needs<V>(v: ref/V)\n    V is Tag\n    ()\nfunc needsPI<V>(v: ref/V)\n    V is PrimitiveInteger\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is IntTree\n    T is U\n    needsPI<U.(Tree).Child.(Tree).Child>(value)\n", "")]
+    [InlineData("C2a1", "tP1n-intparent", "contract Tree[9]\n    associate Child is Tree\ncontract IntTree[9]: Tree\n    Self.(Tree).Child is IntTree\ncontract Tag\nfunc needs<V>(v: ref/V)\n    V is Tag\n    ()\nfunc needsPI<V>(v: ref/V)\n    V is PrimitiveInteger\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is IntTree\n    T is U\n    needsPI<U.(Tree).Child.(Tree).Child>(value)\n", "UnprovenConstraint_Kd: needsPI<U.(Tree).Child.(Tree).Child>(value)")]
 
     // SPEC 8.3.2, 8.7.4 (R7-C2b b1): Copy and Owned are PrimitiveInteger's refinement parents, so a PrimitiveInteger that refinement
     // supplies at any projection supplies both there: IntTree's Value one, two and three links up, under an enclosing struct's premise
@@ -526,13 +519,13 @@ public sealed partial class RecursiveContractTest
     [InlineData("C2b", "b1v3-owned", IntTrees + "func needsOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc probe<T>(value: ref/T.(Tree).Child.(Tree).Value)\n    T is IntTree\n    needsOwned<T.(Tree).Child.(Tree).Value>(value)\n", "")]
     [InlineData("guard", "b1v4-direct", "group H\n    public func twice<T>(value: T) -> (T, T)\n        T is PrimitiveInteger\n        return (value, value)\n", "")]
     [InlineData("guard", "b1v5-identity", "group H\n    public func twice<T, U>(value: U) -> (U, U)\n        T is PrimitiveInteger\n        U is T\n        return (value, value)\n", "")]
-    [InlineData("C2b", "b1v6-intparent", "contract Tree\n    associate Child is Tree\ncontract PTree: Tree, PrimitiveInteger\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "")]
+    [InlineData("C2b", "b1v6-intparent", "contract Tree[9]\n    associate Child is Tree\ncontract PTree[9]: Tree, PrimitiveInteger\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "")]
     [InlineData("C2b", "b1-r1-pending", IntTrees + "    i32 is PrimitiveInteger\n" + IntTwice, "")]
     [InlineData("C2b", "b1-r5-enclosing", IntTrees + "struct Holder<T>\n    T is IntTree\n    public var tag: i32 = 0\n    public func twice(self: ref/Self, value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        return (value, value)\n", "")]
     [InlineData("C2b", "b1-valueread-d2", IntTrees + "func probe<T>(r: ref/T.(Tree).Child.(Tree).Value) -> T.(Tree).Child.(Tree).Value\n    T is IntTree\n    return r\n", "")]
     [InlineData("C2b", "b1-notcopy-d2", IntTrees + "func probe<T>(value: T.(Tree).Child.(Tree).Value) -> i32\n    T is IntTree\n    T.(Tree).Child.(Tree).Value is not Copy\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(value: T.(Tree).Child.(Tree).Value) -> i32 <- T.(Tree).Child.(Tree).Value is not Copy")] // R7-C3 (C2 ruling 245 (i), Q13): SPEC 8.2.3's "once"; the premise clauses are the record's related premises
     [InlineData("guard", "b1-r22-formation", "struct Pair<X>\n    X is Copy\n    public var first: X\nfunc g<T, U>(u: ref/U)\n    T is PrimitiveInteger\n    U is Pair<T>\n    ()\n", "")]
-    [InlineData("guard", "b1n1-marker", "contract Tree\n    associate Child is Tree\n    associate Value\ncontract Marker\ncontract IntTree: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is Marker\n" + IntTwice, "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "b1n1-marker", "contract Tree[9]\n    associate Child is Tree\n    associate Value\ncontract Marker\ncontract IntTree[9]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is Marker\n" + IntTwice, "TransferRequired_Kd: return (value, value)")]
     [InlineData("guard", "b1n2-sealed", IntTrees + "func needsSealed<V>(v: ref/V)\n    V is Sealed\n    ()\nfunc probe<T>(value: ref/T.(Tree).Child.(Tree).Value)\n    T is IntTree\n    needsSealed<T.(Tree).Child.(Tree).Value>(value)\n", "UnprovenConstraint_Kd: needsSealed<T.(Tree).Child.(Tree).Value>(value)")]
     [InlineData("guard", "b1n3-notcopy", "group H\n    public func twice<T>(value: T) -> (T, T)\n        T is PrimitiveInteger\n        T is not Copy\n        return (value, value)\n", "InvalidConstraint_Kd: public func twice<T>(value: T) -> (T, T)")]
     // R7-C2c2 c2-5b2 (SPEC 8.3.2 Exact assumption and Negation; labelled from SPEC first, artifacts/units/r7-c25b2/labels.md): a negated
@@ -547,27 +540,27 @@ public sealed partial class RecursiveContractTest
     // twcall keeps b1-r2-failed's records with a name discovery before the copy (W6: a kept answer joins the limit its walk wrote).
     // p-res1 and p-res1r (F's CC-66 B1) keep `T is Show`'s own record in either order: the walk of `T.(Tree).Child` reads Bad's
     // failure, and the prefix link `T` it formed is not kept with that limit (W6: such a walk keeps its subject and key links alone).
-    [InlineData("c2-5b2", "nc2", "contract NC\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Copy\n    func near(self: ref/Self) -> ref/Self.(NC).V\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc noCopy<V>(v: ref/V) -> i32\n    V is not Copy\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.deep()\n    return noCopy(v)\n", "")]
+    [InlineData("c2-5b2", "nc2", "contract NC[9]\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Copy\n    func near(self: ref/Self) -> ref/Self.(NC).V\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc noCopy<V>(v: ref/V) -> i32\n    V is not Copy\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.deep()\n    return noCopy(v)\n", "")]
     [InlineData("c2-5b2", "nc3", NegatedCopies + NoCopy + "func probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.deep3()\n    return noCopy(v)\n", "")]
     [InlineData("c2-5b2", "nm2", NegatedMarks + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.deep()\n    return noMark(v)\n", "")]
     [InlineData("c2-5b2", "nm3", NegatedMarks + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.deep3()\n    return noMark(v)\n", "")]
     [InlineData("c2-5b2", "nm2i", NegatedMarks + NoMark + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is NM\n    let v = t.deep()\n    return noMark(v)\n", "")]
     [InlineData("c2-5b2", "nca2", NegatedDs + NoD + "func probe<T>(t: ref/T) -> i32\n    T is NA\n    let v = t.deep()\n    return noD(v)\n", "")]
     [InlineData("c2-5b2", "nca2p", NegatedDks + NoDw + "func probe<T>(t: ref/T) -> i32\n    T is NA\n    let v = t.deep()\n    let k = t.deepk()\n    return noDW(v, k)\n", "")]
-    [InlineData("c2-5b2", "nts2", "contract KS\n    associate Next is KS\n    associate Item\n    Self.(KS).Item is not string\n    func deep(self: ref/Self) -> ref/Self.(KS).Next.(KS).Item\nfunc notText<V>(v: ref/V) -> i32\n    V is not string\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return notText(v)\n", "")]
+    [InlineData("c2-5b2", "nts2", "contract KS[9]\n    associate Next is KS\n    associate Item\n    Self.(KS).Item is not string\n    func deep(self: ref/Self) -> ref/Self.(KS).Next.(KS).Item\nfunc notText<V>(v: ref/V) -> i32\n    V is not string\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return notText(v)\n", "")]
     [InlineData("c2-5b2", "nts3", NegatedTexts + NotText + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep3()\n    return notText(v)\n", "")]
     [InlineData("c2-5b2", "nts2i", NegatedTexts + NotText + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is KS\n    let v = t.deep()\n    return notText(v)\n", "")]
     [InlineData("c2-5b2", "nmr2", NegatedMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.deep()\n    return pickm(v)\n", "")]
     [InlineData("c2-5b2", "ntr2", NegatedTexts + PickText + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return pickt(v)\n", "")]
     [InlineData("c2-5b2", "ncs2g", NegatedMarks + "group G\n    public func noMark<V>(v: ref/V) -> i32\n        V is not Marker\n        return 0\n" + Runner + "struct Box<T>\n    T is NM\n    Self is Runner\n    var value: T\n    public func run(self: ref/Self) -> i32\n        return 0\n    public func probe(self: ref/Self, t: ref/T) -> i32\n        let v = t.deep()\n        return G.noMark(v)\n", "")]
-    [InlineData("c2-5b2", "nc2c", "contract Marker\ncontract NC\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Marker\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    T.(NC).Next.(NC).V is Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
+    [InlineData("c2-5b2", "nc2c", "contract Marker\ncontract NC[9]\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Marker\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    T.(NC).Next.(NC).V is Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("c2-5b2", "nm3c", NegatedMarks + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    T.(NM).Next.(NM).Next.(NM).V is Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("c2-5b2", "ncp2c", NegatedCopies + "func probe<T>(t: ref/T) -> i32\n    T is NC\n    T.(NC).Next.(NC).V is Copy\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("c2-5b2", "nm2ci", NegatedMarks + "func probe<T, U>(t: ref/T) -> i32\n    T is NM\n    U is T\n    U.(NM).Next.(NM).V is Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T, U>(t: ref/T) -> i32")]
     [InlineData("c2-5b2", "nca2c", NegatedDs + "func probe<T>(t: ref/T) -> i32\n    T is NA\n    T.(NA).Next.(NA).V is D<i32>\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("c2-5b2", "ncs2c", NegatedMarks + Runner + "struct BoxC<T>\n    T is NM\n    T.(NM).Next.(NM).V is Marker\n    Self is Runner\n    var value: T\n    public func run(self: ref/Self) -> i32\n        return 0\n", "InvalidConstraint_Kd: struct BoxC<T> | ...")]
     [InlineData("c2-5b2", "nts2c", NegatedTexts + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    T.(KS).Next.(KS).V is string\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
-    [InlineData("guard", "nc1", "contract NC\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Copy\n    func near(self: ref/Self) -> ref/Self.(NC).V\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc noCopy<V>(v: ref/V) -> i32\n    V is not Copy\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.near()\n    return noCopy(v)\n", "")]
+    [InlineData("guard", "nc1", "contract NC[9]\n    associate Next is NC\n    associate V\n    Self.(NC).V is not Copy\n    func near(self: ref/Self) -> ref/Self.(NC).V\n    func deep(self: ref/Self) -> ref/Self.(NC).Next.(NC).V\nfunc noCopy<V>(v: ref/V) -> i32\n    V is not Copy\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.near()\n    return noCopy(v)\n", "")]
     [InlineData("guard", "nm1", NegatedMarks + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.near()\n    return noMark(v)\n", "")]
     [InlineData("guard", "nts1", NegatedTexts + NotText + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.near()\n    return notText(v)\n", "")]
     [InlineData("guard", "nm2n-other", NegatedMarks + "contract Tag\n" + NoTag + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    let v = t.deep()\n    return noTag(v)\n", "UnprovenConstraint_Kd: return noTag(v)")]
@@ -575,22 +568,22 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "nm2n-pos", PositiveMarks + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    let v = t.deep()\n    return noMark(v)\n", "NoApplicableOverload_Kd: return noMark(v)")]
     [InlineData("guard", "nm0n-self", NegatedMarks + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    return noMark(t)\n", "UnprovenConstraint_Kd: return noMark(t)")]
     [InlineData("guard", "ncs2", NegatedMarks + NoMark + Runner + "struct Box<T>\n    T is NM\n    Self is Runner\n    var value: T\n    public func run(self: ref/Self) -> i32\n        return 0\n    public func probe(self: ref/Self, t: ref/T) -> i32\n        let v = t.deep()\n        return noMark(v)\n", "UnresolvedBinding_Kd: return noMark(v)")]
-    [InlineData("guard", "nm2n-or", "contract Marker\ncontract Tag\ncontract NO\n    associate Next is NO\n    associate V\n    Self.(NO).V is not (Marker or Tag)\n    func near(self: ref/Self) -> ref/Self.(NO).V\n    func deep(self: ref/Self) -> ref/Self.(NO).Next.(NO).V\n    func deep3(self: ref/Self) -> ref/Self.(NO).Next.(NO).Next.(NO).V\n" + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NO\n    let v = t.deep()\n    return noMark(v)\n", "UnprovenConstraint_Kd: return noMark(v)")]
+    [InlineData("guard", "nm2n-or", "contract Marker\ncontract Tag\ncontract NO[9]\n    associate Next is NO\n    associate V\n    Self.(NO).V is not (Marker or Tag)\n    func near(self: ref/Self) -> ref/Self.(NO).V\n    func deep(self: ref/Self) -> ref/Self.(NO).Next.(NO).V\n    func deep3(self: ref/Self) -> ref/Self.(NO).Next.(NO).Next.(NO).V\n" + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NO\n    let v = t.deep()\n    return noMark(v)\n", "UnprovenConstraint_Kd: return noMark(v)")]
     [InlineData("guard", "nca2n", NegatedDs + NoD64 + "func probe<T>(t: ref/T) -> i32\n    T is NA\n    let v = t.deep()\n    return noD64(v)\n", "UnprovenConstraint_Kd: return noD64(v)")]
     [InlineData("guard", "nts2n-other", NegatedTexts + NotI32 + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return notI32(v)\n", "UnprovenConstraint_Kd: return notI32(v)")]
     [InlineData("e2-7", "nts2n-pos", PositiveTexts + NotText + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return notText(v)\n", "NoApplicableOverload_Kd: return notText(v)")]
     [InlineData("guard", "nm2c-rev", PositiveMarks + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    T.(PM).Next.(PM).V is not Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("e2-7", "nts2c-rev", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).V is not string\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
-    [InlineData("guard", "nh2c", "contract Marker\ncontract H2\n    associate Next is H2\n    associate V\n    Self.(H2).V is Marker\n    Self.(H2).Next.(H2).V is not Marker\n    func near(self: ref/Self) -> ref/Self.(H2).V\n    func deep(self: ref/Self) -> ref/Self.(H2).Next.(H2).V\n    func deep3(self: ref/Self) -> ref/Self.(H2).Next.(H2).Next.(H2).V\n", "InvalidConstraint_Kd: contract H2 | ...")]
+    [InlineData("guard", "nh2c", "contract Marker\ncontract H2[1]\n    associate Next is H2\n    associate V\n    Self.(H2).V is Marker\n    Self.(H2).Next.(H2).V is not Marker\n    func near(self: ref/Self) -> ref/Self.(H2).V\n    func deep(self: ref/Self) -> ref/Self.(H2).Next.(H2).V\n    func deep3(self: ref/Self) -> ref/Self.(H2).Next.(H2).Next.(H2).V\n", "InvalidConstraint_Kd: contract H2_1: H2 | ...")]
     [InlineData("guard", "nmr2-pos", PositiveMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    let v = t.deep()\n    return pickm(v)\n", "")]
     [InlineData("guard", "nmr2n-bare", BareMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickm(v)\n", "UnprovenConstraint_Kd: return pickm(v)")]
     [InlineData("guard", "nmr2n-self", NegatedMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NM\n    return pickm(t)\n", "UnprovenConstraint_Kd: return pickm(t)")]
     [InlineData("guard", "ntr2n-bare", BareMarks + PickText + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickt(v)\n", "UnprovenConstraint_Kd: return pickt(v)")]
     [InlineData("guard", "ns0", "func probe<s/T>(value: s/T) -> i32\n    s is not object\n    return 0\n", "")]
-    [InlineData("guard", "nsem-c", "contract NS\n    associate Next is NS\n    associate V\n    Self.(NS).V is not object\n    func near(self: ref/Self) -> ref/Self.(NS).V\n    func deep(self: ref/Self) -> ref/Self.(NS).Next.(NS).V\n    func deep3(self: ref/Self) -> ref/Self.(NS).Next.(NS).Next.(NS).V\n", "UnresolvedBinding_Kd: Self.(NS).V is not object | ...")]
-    [InlineData("guard", "b1n4-noparent", "contract Tree\n    associate Child is Tree\ncontract PTree: Tree\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "b1-r2-failed", IntTrees + "    bool is PrimitiveInteger\n" + IntTwice, "UnprovenConstraint_Kd: Self.(Tree).Child is IntTree | UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")] // R7-C3 C3-1b (F's C2 rulings 288 (2), 290; DECISIONS Q13, code): `twice`'s premise `T is IntTree` names an invalid declaration (IntTree's closed `bool is PrimitiveInteger` is Refuted; SPEC 8.3.1, 8.2.3), as `caller`'s `T is Marker` does: one record, same site
-    [InlineData("c2-5b2", "twcall", "contract Tree\n    associate Child is Tree\n    associate Value\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract IntTree: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    Self.(Tree).Value is Num\n    bool is PrimitiveInteger\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        let k = value.n()\n        return (value, value)\n", "UnprovenConstraint_Kd: Self.(Tree).Child is IntTree | UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnprovenConstraint_Kd: Self.(Tree).Value is Num | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")]
+    [InlineData("guard", "nsem-c", "contract NS[9]\n    associate Next is NS\n    associate V\n    Self.(NS).V is not object\n    func near(self: ref/Self) -> ref/Self.(NS).V\n    func deep(self: ref/Self) -> ref/Self.(NS).Next.(NS).V\n    func deep3(self: ref/Self) -> ref/Self.(NS).Next.(NS).Next.(NS).V\n", "UnresolvedBinding_Kd: Self.(NS).V is not object | ...")]
+    [InlineData("guard", "b1n4-noparent", "contract Tree[9]\n    associate Child is Tree\ncontract PTree[9]: Tree\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
+    [InlineData("guard", "b1-r2-failed", "contract Tree[1]\n    associate Child is Tree\n    associate Value\ncontract IntTree[1]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    bool is PrimitiveInteger\n" + IntTwice, "UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")] // R7-C3 C3-1b (F's C2 rulings 288 (2), 290; DECISIONS Q13, code): `twice`'s premise `T is IntTree` names an invalid declaration (IntTree's closed `bool is PrimitiveInteger` is Refuted; SPEC 8.3.1, 8.2.3), as `caller`'s `T is Marker` does: one record, same site
+    [InlineData("c2-5b2", "twcall", "contract Tree[1]\n    associate Child is Tree\n    associate Value\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract IntTree[1]: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    Self.(Tree).Value is Num\n    bool is PrimitiveInteger\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        let k = value.n()\n        return (value, value)\n", "UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnprovenConstraint_Kd: Self.(Tree).Value is Num | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")]
     [InlineData("c2-5b2", "p-res1", BadChild + "    let a = needNum(c)\n    return needShow(t)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: return needShow(t)")]
     [InlineData("c2-5b2", "p-res1r", BadChild + "    let b = needShow(t)\n    return needNum(c)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: let b = needShow(t)")]
     // Guard rows (F's CC-29 (4), the Middle's C-570; CC-30 N7, N8, the review's Phase B): rd-other and rd-neg, a failed premise the
@@ -671,7 +664,7 @@ public sealed partial class RecursiveContractTest
     // open issue (E27's row beside the class 3 row).
     [InlineData("e2-7", "tconf2", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).V is i32\n    return 0\n", "InvalidConstraint_Kd: T.(KP).Next.(KP).V is i32")]
     [InlineData("e2-7", "tdec", "contract KS\n    associate V\n    Self.(KS).V is string\ncontract K\n    associate A\n    associate B\n    associate C is KS\n    Self.(K).A is Option<Self.(K).C.(KS).V>\n    Self.(K).B is Option<i32>\nfunc probe<T>(t: ref/T) -> i32\n    T is K\n    T.(K).A is T.(K).B\n    return 0\n", "InvalidConstraint_Kd: T.(K).A is T.(K).B", Explicit = true)]
-    [InlineData("guard", "hc-use", "contract HC\n    associate Next is HC\n    associate V\n    Self.(HC).V is string\n    Self.(HC).Next.(HC).V is i32\n    func deep(self: ref/Self) -> ref/Self.(HC).Next.(HC).V\nfunc probe<T>(t: ref/T) -> i32\n    T is HC\n    let s: ref/i32 = t.deep()\n    return 0\n", "InvalidConstraint_Kd: Self.(HC).Next.(HC).V is i32 | NoApplicableOverload_Kd: let s: ref/i32 = t.deep()")]
+    [InlineData("guard", "hc-use", "contract HC[9]\n    associate Next is HC\n    associate V\n    Self.(HC).V is string\n    Self.(HC).Next.(HC).V is i32\n    func deep(self: ref/Self) -> ref/Self.(HC).Next.(HC).V\nfunc probe<T>(t: ref/T) -> i32\n    T is HC\n    let s: ref/i32 = t.deep()\n    return 0\n", "InvalidConstraint_Kd: Self.(HC).Next.(HC).V is i32 | NoApplicableOverload_Kd: let s: ref/i32 = t.deep()")]
     [InlineData("e2-7", "u2-let", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let s: ref/string = t.deep()\n    return 0\n", "")]
     [InlineData("guard", "ord-a", IdentityOrders + "func probe<T>(t: ref/T) -> i32\n    T is K\n    let s: ref/string = t.v()\n    let y: ref/T.(K).Y = t.x()\n    return 0\n", "")]
     [InlineData("guard", "ord-b", IdentityOrders + "func probe<T>(t: ref/T) -> i32\n    T is K\n    let y: ref/T.(K).Y = t.x()\n    let s: ref/string = t.v()\n    return 0\n", "")]
@@ -745,8 +738,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "ordr2-sw", "contract KA\n    associate R\n    associate S\n    Self.(KA).R is Self.(KA).S\ncontract Marker\ncontract K\n    associate A is KA\n    associate Y\n    associate X\n    Self.(K).A.(KA).R is Option<Option<Self.(K).X>>\n    Self.(K).A.(KA).S is Option<Option<Self.(K).Y>>\n    func x(self: ref/Self) -> ref/Self.(K).X\n    func p(self: ref/Self) -> ref/Self.(K).A.(KA).R\nfunc needMark<V>(v: ref/V) -> i32\n    V is Marker\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is K\n    T.(K).Y is Marker\n    let q: ref/T.(K).A.(KA).S = t.p()\n    return needMark(t.x())\n", "")]
     [InlineData("guard", "ord-or", "contract KA\n    associate V\n    Self.(KA).V is string or i32\ncontract K\n    associate A is KA\n    associate X\n    associate Y\n    Self.(K).X is Option<Self.(K).A.(KA).V>\n    Self.(K).Y is Option<string>\n    func x(self: ref/Self) -> ref/Self.(K).X\nfunc probe<T>(t: ref/T) -> i32\n    T is K\n    let y: ref/T.(K).Y = t.x()\n    return 0\n", "NoApplicableOverload_Kd: let y: ref/T.(K).Y = t.x()")]
     [InlineData("guard", "ord-out", "contract KA\n    associate V\ncontract K\n    associate A is KA\n    associate X\n    associate Y\n    Self.(K).X is Option<Self.(K).A.(KA).V>\n    Self.(K).Y is Option<string>\n    func x(self: ref/Self) -> ref/Self.(K).X\nfunc other<T>(t: ref/T) -> i32\n    T is K\n    T.(K).A.(KA).V is string\n    let y: ref/T.(K).Y = t.x()\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is K\n    let y: ref/T.(K).Y = t.x()\n    return 0\n", "NoApplicableOverload_Kd: let y: ref/T.(K).Y = t.x()")]
-    [InlineData("guard", "win-v", "contract Window\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n    associate Head\n    func nextHead(self: ref/Self) -> ref/Self.(Window).Next.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n    let a: ref/Option<T.(Window).Head> = t.nextHead()\n    return 0\n", "")]
-    [InlineData("guard", "win-i", "contract Window\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n    associate Head\n    func next2Head(self: ref/Self) -> ref/Self.(Window).Next.(Window).Next.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n    let a: ref/Option<T.(Window).Head> = t.next2Head()\n    return 0\n", "NoApplicableOverload_Kd: let a: ref/Option<T.(Window).Head> = t.next2Head()")]
+    [InlineData("guard", "win-v", "contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n    associate Head\n    func nextHead(self: ref/Self) -> ref/Self.(Window).Next.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n    let a: ref/Option<T.(Window).Head> = t.nextHead()\n    return 0\n", "")]
+    [InlineData("guard", "win-i", "contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n    associate Head\n    func next2Head(self: ref/Self) -> ref/Self.(Window).Next.(Window).Next.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n    let a: ref/Option<T.(Window).Head> = t.next2Head()\n    return 0\n", "NoApplicableOverload_Kd: let a: ref/Option<T.(Window).Head> = t.next2Head()")]
     [InlineData("guard", "tdec-sw", "contract KS\n    associate V\n    Self.(KS).V is string\ncontract K\n    associate B\n    associate A\n    associate C is KS\n    Self.(K).A is Option<Self.(K).C.(KS).V>\n    Self.(K).B is Option<i32>\nfunc probe<T>(t: ref/T) -> i32\n    T is K\n    T.(K).A is T.(K).B\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
 
     // SPEC 8.3.2 Contract refinement, 8.4.1, 8.4.3 (R7-C2c2 c2-5a; PLAN G402, G837, G849): `T is C<i32>` supplies C's own and
@@ -765,7 +758,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "x-args3-n", MarkArgs + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child.(Tree).Child)\n    T is MT<i32>\n    needMark<T.(Tree).Child.(Tree).Child.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child.(Tree).Child.(Tree).Child, i64>(c)")]
     [InlineData("guard", "x-argsrow2-n", MarkArgs + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MT<i32>\n    needMT<T.(Tree).Child.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: needMT<T.(Tree).Child.(Tree).Child, i64>(c)")]
     [InlineData("guard", "x-args1-nmt", MarkArgs + "func probe<T>(c: ref/T.(Tree).Child)\n    T is MT<i32>\n    needMT<T.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: needMT<T.(Tree).Child, i64>(c)")]
-    [InlineData("guard", "x-args-noclause-n", "contract Tree\n    associate Child is Tree\ncontract Mark<A>\ncontract MT<A>: Tree, Mark<A>\nfunc needMark<V, W>(v: ref/V)\n    V is Mark<W>\n    ()\nfunc probe<T>(c: ref/T.(Tree).Child)\n    T is MT<i32>\n    needMark<T.(Tree).Child, i32>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child, i32>(c)")]
+    [InlineData("guard", "x-args-noclause-n", "contract Tree[9]\n    associate Child is Tree\ncontract Mark<A>\ncontract MT<A>: Tree, Mark<A>\nfunc needMark<V, W>(v: ref/V)\n    V is Mark<W>\n    ()\nfunc probe<T>(c: ref/T.(Tree).Child)\n    T is MT<i32>\n    needMark<T.(Tree).Child, i32>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child, i32>(c)")]
     [InlineData("guard", "b-args-n", MarkArgs + MarkHolder + "        N.needMark<T.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: N.needMark<T.(Tree).Child, i64>(c)")]
     [InlineData("guard", "b-args-mixn", MarkArgs + MarkHolder + "        N.needMark<T.(Tree).Child, i32>(c)\n        N.needMark<T.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: N.needMark<T.(Tree).Child, i64>(c)")]
     [InlineData("guard", "x-swap0-v", MarkArgs + Swap + "func probe<T>(t: ref/T)\n    T is P2<i32, i64>\n    needMark<T, i32>(t)\n", "")]
@@ -778,13 +771,13 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "x-fixed2-i32", MarkArgs + Fixed + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MF<i32>\n    needMark<T.(Tree).Child.(Tree).Child, i32>(c)\n", "")]
     [InlineData("guard", "x-fixed1-i64", MarkArgs + Fixed + "func probe<T>(c: ref/T.(Tree).Child)\n    T is MF<i32>\n    needMark<T.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child, i64>(c)")]
     [InlineData("guard", "x-fixed2-i64", MarkArgs + Fixed + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MF<i32>\n    needMark<T.(Tree).Child.(Tree).Child, i64>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child.(Tree).Child, i64>(c)")]
-    [InlineData("guard", "x-argsplain2-v", "contract Tree\n    associate Child is Tree\ncontract Plain\ncontract MP<A>: Tree, Plain\n    Self.(Tree).Child is MP<A>\nfunc needPlain<V>(v: ref/V)\n    V is Plain\n    ()\nfunc probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MP<i32>\n    needPlain<T.(Tree).Child.(Tree).Child>(c)\n", "")]
+    [InlineData("guard", "x-argsplain2-v", "contract Tree[9]\n    associate Child is Tree\ncontract Plain\ncontract MP[9]<A>: Tree, Plain\n    Self.(Tree).Child is MP<A>\nfunc needPlain<V>(v: ref/V)\n    V is Plain\n    ()\nfunc probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MP<i32>\n    needPlain<T.(Tree).Child.(Tree).Child>(c)\n", "")]
     [InlineData("guard", "b-cargs-v", KArgs + "contract CK<A>: K<A>\n    Self.(K<A>).X is Copy\n", "")]
     [InlineData("guard", "b-cargs2-v", KArgs + "contract CK<A>: K<A>\n    Self.(K<A>).X is Copy\n" + KTwice + "        T is CK<i32>\n        return (x, x)\n", "")]
     [InlineData("guard", "k-nonrec", KArgs + "contract CK<A>: K<A>\n    Self.(K<A>).X is PrimitiveInteger\n" + KTwice + "        T is CK<i32>\n        return (x, x)\n", "")]
     [InlineData("guard", "k-nonrec-marker", "contract Marker\n" + KArgs + "contract CK<A>: K<A>\n    Self.(K<A>).X is Marker\nfunc needMarker<V>(v: ref/V)\n    V is Marker\n    ()\nfunc probe<T>(x: ref/T.(K<i32>).X)\n    T is CK<i32>\n    needMarker<T.(K<i32>).X>(x)\n", "")]
-    [InlineData("guard", "contractargs-i32", "contract K<A>\n    associate X\n    associate Child is K<A>\ncontract CK<A>: K<A>\n    Self.(K<A>).Child is CK<A>\n    Self.(K<A>).X is PrimitiveInteger\ngroup H\n    public func twice<T>(x: T.(K<i32>).Child.(K<i32>).X) -> (T.(K<i32>).Child.(K<i32>).X, T.(K<i32>).Child.(K<i32>).X)\n        T is CK<i32>\n        return (x, x)\n", "")]
-    [InlineData("guard", "contractargs-single", "contract K<A>\n    associate X\n    associate Child is K<A>\ncontract CK<A>: K<A>\n    Self.(K<A>).Child is CK<A>\n    Self.(K<A>).X is PrimitiveInteger\nfunc probe<T>(t: ref/T)\n    T is CK<i32>\n    ()\n", "")]
+    [InlineData("guard", "contractargs-i32", "contract K[9]<A>\n    associate X\n    associate Child is K<A>\ncontract CK[9]<A>: K<A>\n    Self.(K<A>).Child is CK<A>\n    Self.(K<A>).X is PrimitiveInteger\ngroup H\n    public func twice<T>(x: T.(K<i32>).Child.(K<i32>).X) -> (T.(K<i32>).Child.(K<i32>).X, T.(K<i32>).Child.(K<i32>).X)\n        T is CK<i32>\n        return (x, x)\n", "")]
+    [InlineData("guard", "contractargs-single", "contract K[9]<A>\n    associate X\n    associate Child is K<A>\ncontract CK[9]<A>: K<A>\n    Self.(K<A>).Child is CK<A>\n    Self.(K<A>).X is PrimitiveInteger\nfunc probe<T>(t: ref/T)\n    T is CK<i32>\n    ()\n", "")]
     [InlineData("guard", "b-cargs-n1", KArgs + "contract CK<A>: K<A>\n" + KTwice + "        T is CK<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
     [InlineData("guard", "b-cargs-n2", "contract Marker\n" + KArgs + "contract CK<A>: K<A>\n    Self.(K<A>).X is Marker\n" + KTwice + "        T is CK<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
     [InlineData("guard", "b-cargs-n3", KArgs + "contract CK<A>: K<A>\n    Self.(K<A>).X is Copy\n" + KTwice + "        T is K<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
@@ -799,9 +792,9 @@ public sealed partial class RecursiveContractTest
     // premise error at its clause and no second record at `A<U, U>`.
     [InlineData("guard", "e1t", "contract A<P, Q>\n    associate X\n    associate Y\n    Self.X is P\n    Self.Y is Option<Q>\n    Self.X is Self.Y\nfunc f<T, U>(value: T) -> i32\n    T is A<U, i32>\n    return 0\n", "")]
     [InlineData("guard", "e1", "contract A<P, Q>\n    associate X\n    associate Y\n    Self.X is P\n    Self.Y is Option<Q>\n    Self.X is Self.Y\nfunc f<T, U>(value: T) -> i32\n    T is A<U, U>\n    return 0\n", "InvalidConstraint_Kd: T is A<U, U>")]
-    [InlineData("guard", "p05", "contract CT<A>: GTree<A>, Copy\n    Self.(GTree<A>).Child is CT<A>\n" + GTwice + "        T is CT<i32>\n        return (x, x)\n", "")]
-    [InlineData("guard", "p05-n1", "contract CT<A>: GTree<A>\n    Self.(GTree<A>).Child is CT<A>\n" + GTwice + "        T is CT<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
-    [InlineData("guard", "p05-n2", "contract CT<A>: GTree<A>, Copy\n    Self.(GTree<A>).Child is CT<A>\n" + GTwice + "        T is GTree<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
+    [InlineData("guard", "p05", "contract CT[9]<A>: GTree<A>, Copy\n    Self.(GTree<A>).Child is CT<A>\n" + GTwice + "        T is CT<i32>\n        return (x, x)\n", "")]
+    [InlineData("guard", "p05-n1", "contract CT[9]<A>: GTree<A>\n    Self.(GTree<A>).Child is CT<A>\n" + GTwice + "        T is CT<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
+    [InlineData("guard", "p05-n2", "contract CT[9]<A>: GTree<A>, Copy\n    Self.(GTree<A>).Child is CT<A>\n" + GTwice + "        T is GTree<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
     [InlineData("guard", "p05-n3", "contract CT<A>: GTree<A>, Copy\n    Self.(GTree<A>).Child is GTree<A>\n" + GTwice + "        T is CT<i32>\n        return (x, x)\n", "TransferRequired_Kd: return (x, x)")]
     [InlineData("guard", "x-carried-v", NeedE + "contract D<U>\n    U is E\nfunc probe<T, A>(t: ref/T, a: ref/A)\n    T is D<A>\n    needE<A>(a)\n", "")]
     [InlineData("guard", "x-carried-n1", NeedE + "contract D<U>\nfunc probe<T, A>(t: ref/T, a: ref/A)\n    T is D<A>\n    needE<A>(a)\n", "UnprovenConstraint_Kd: needE<A>(a)")]
@@ -815,21 +808,21 @@ public sealed partial class RecursiveContractTest
     // Self part only (an; an-n1 keeps its input condition's record). A premise's own supply proves its formation's input condition (rf-v1,
     // rf-n2, rf-n3, tf-n1: F's F-1 (a), x-carried-v's reading); a premise whose supply is refuted on a concrete Type is contradictory
     // evidence at the function (sa-v1, or-v1, an-v1: F-2 (a)); er-n1 loses only the record resting on its unresolved clause.
-    [InlineData("guard", "gs-n1", MarkTree + "struct S<T>\n    T is MT<i64>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT<i32> | ...")]
-    [InlineData("guard", "gs-n2", MarkTree + "struct S<T>\n    T is Tree\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT<i32> | ...")]
-    [InlineData("guard", "gs-n3", MarkTree + "contract MT3<B>: MT<B>\nstruct S<T>\n    T is MT<i64>\n    Self is MT3<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT3<i32> | ...")]
-    [InlineData("guard", "rq-v1", MarkTree + Put + PutS + "        U is MT<i32>\n        return 0\n", "")]
-    [InlineData("guard", "rq-n1", MarkTree + Put + PutS + "        U is MT<i64>\n        return 0\n", "*: Self is MT<i32> | ...")]
-    [InlineData("guard", "rq-n2", MarkTree + Put + PutS + "        U is Mark<i64>\n        return 0\n", "*: Self is MT<i32> | ...")]
-    [InlineData("guard", "rc-n1", MarkTree + Put + "func probe<T, U>(t: ref/T, u: ref/U) -> i32\n    T is MT<i32>\n    U is MT<i64>\n    return t.put(u)\n", "UnprovenConstraint_Kd: return t.put(u)")]
+    [InlineData("guard", "gs-n1", MarkTree + "struct S<T>\n    T is MT[8]<i64>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT_9<i32> | ...")]
+    [InlineData("guard", "gs-n2", MarkTree + "struct S<T>\n    T is Tree[8]\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT_9<i32> | ...")]
+    [InlineData("guard", "gs-n3", MarkTree + "contract MT3<B>: MT<B>\nstruct S<T>\n    T is MT[8]<i64>\n    Self is MT3<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT3<i32> | ...")]
+    [InlineData("guard", "rq-v1", MarkTree + Put + PutS + "        U is MT[8]<i32>\n        return 0\n", "")]
+    [InlineData("guard", "rq-n1", MarkTree + Put + PutS + "        U is MT[8]<i64>\n        return 0\n", "*: Self is MT_9<i32> | ...")]
+    [InlineData("guard", "rq-n2", MarkTree + Put + PutS + "        U is Mark<i64>\n        return 0\n", "*: Self is MT_9<i32> | ...")]
+    [InlineData("guard", "rc-n1", MarkTree + Put + "func probe<T, U>(t: ref/T, u: ref/U) -> i32\n    T is MT<i32>\n    U is MT[8]<i64>\n    return t.put(u)\n", "UnprovenConstraint_Kd: return t.put(u)")]
     [InlineData("guard", "m2-v1", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child, i64>(c)\n", "")]
     [InlineData("guard", "m2-v2", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child.(Tree).Child, i64>(c)\n", "")]
     [InlineData("guard", "m2-n1", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child, i32>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child, i32>(c)")]
     [InlineData("guard", "m2-n2", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child.(Tree).Child, i32>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child.(Tree).Child, i32>(c)")]
-    [InlineData("guard", "rf-n1", "contract R<A>\n    A is R<A>\nfunc probe<T>(t: ref/T)\n    T is R<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is R<i32>")]
-    [InlineData("guard", "rf-v1", "contract R<A>\n    A is R<A>\nfunc probe<T, U>(t: ref/T)\n    U is R<U>\n    T is R<U>\n    ()\n", "")]
-    [InlineData("guard", "rf-n2", "contract R<A>\n    A is R<A>\nfunc probe<T, U>(t: ref/T)\n    T is R<U>\n    ()\n", "")]
-    [InlineData("guard", "rf-n3", "contract R2<A, B>\n    B is R2<A, B>\nfunc probe<T, Y>(t: ref/T)\n    Y is R2<i64, Y>\n    T is R2<i32, Y>\n    ()\n", "")]
+    [InlineData("guard", "rf-n1", "contract R[9]<A>\n    A is R<A>\nfunc probe<T>(t: ref/T)\n    T is R<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is R_9<i32>")]
+    [InlineData("guard", "rf-v1", "contract R[9]<A>\n    A is R<A>\nfunc probe<T, U>(t: ref/T)\n    U is R<U>\n    T is R<U>\n    ()\n", "")]
+    [InlineData("guard", "rf-n2", "contract R[9]<A>\n    A is R<A>\nfunc probe<T, U>(t: ref/T)\n    T is R<U>\n    ()\n", "")]
+    [InlineData("guard", "rf-n3", "contract R2[9]<A, B>\n    B is R2<A, B>\nfunc probe<T, Y>(t: ref/T)\n    Y is R2<i64, Y>\n    T is R2<i32, Y>\n    ()\n", "")]
     [InlineData("guard", "sa-v1", SelfArg + "struct S\n    public var tag: i32 = 0\nfunc probe<T>(t: ref/T)\n    T is C<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
     [InlineData("guard", "sa-v2", SelfArg + "struct S\n    Self is D<W>\n    public var tag: i32 = 0\nstruct W\n    Self is C<S>\n    public var tag: i32 = 0\n", "")]
     [InlineData("guard", "sa-n1", SelfArg + "struct S\n    public var tag: i32 = 0\nstruct W\n    Self is C<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is C<S>")]
@@ -848,19 +841,18 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "er-n1", KArgs + "contract C<A>: K<A>\n    Self.(K<A>).X is Missing\nfunc probe<T>(t: ref/T)\n    T is C<i32>\n    ()\n", "UnresolvedBinding_Kd: Self.(K<A>).X is Missing")]
     // B3: a Contract argument written as a completed projection is interpreted at the proof's intake, so the premise and its supply
     // meet the instantiated own reference; dev's collapsed reference read any `R<X>` and hid the gap.
-    [InlineData("guard", "sr-alias-v", "contract R<A>\n    A is R<A>\ncontract HasItem\n    associate Item\nstruct Src<V>\n    Self is HasItem\n    associate HasItem.Item is V\n    public var tag: i32 = 0\nfunc probe<T, U>(t: ref/T)\n    T is R<Src<U>.(HasItem).Item>\n    ()\n", "")]
-    [InlineData("guard", "rc2-alias-v", MarkTree + Put + SrcItem + "func probe<T, U>(t: ref/T, u: ref/U) -> i32\n    T is MT<i32>\n    U is MT<Src.(HasItem).Item>\n    return t.put(u)\n", "")]
-    [InlineData("guard", "sr-alias-n", "contract R<A>\n    A is R<A>\n" + SrcItem + "func probe<T>(t: ref/T)\n    T is R<Src.(HasItem).Item>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is R<Src.(HasItem).Item>")]
-    [InlineData("guard", "gs2-alias-v", MarkTree + SrcItem + "struct S<T>\n    T is MT<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "")]
-    [InlineData("guard", "gs2-alias-n", MarkTree + "contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is i64\n    public var tag: i32 = 0\nstruct S<T>\n    T is MT<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT<i32> | ...")]
+    [InlineData("guard", "sr-alias-v", "contract R[9]<A>\n    A is R<A>\ncontract HasItem\n    associate Item\nstruct Src<V>\n    Self is HasItem\n    associate HasItem.Item is V\n    public var tag: i32 = 0\nfunc probe<T, U>(t: ref/T)\n    T is R<Src<U>.(HasItem).Item>\n    ()\n", "")]
+    [InlineData("guard", "rc2-alias-v", MarkTree + Put + SrcItem + "func probe<T, U>(t: ref/T, u: ref/U) -> i32\n    T is MT<i32>\n    U is MT[8]<Src.(HasItem).Item>\n    return t.put(u)\n", "")]
+    [InlineData("guard", "sr-alias-n", "contract R[9]<A>\n    A is R<A>\n" + SrcItem + "func probe<T>(t: ref/T)\n    T is R<Src.(HasItem).Item>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is R_9<Src.(HasItem).Item>")]
+    [InlineData("guard", "gs2-alias-v", MarkTree + SrcItem + "struct S<T>\n    T is MT[8]<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "")]
+    [InlineData("guard", "gs2-alias-n", MarkTree + "contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is i64\n    public var tag: i32 = 0\nstruct S<T>\n    T is MT[8]<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT_9<i32> | ...")]
     // G1418 (SPEC 6.1.4, 8.3.1-8.3.3): a clause condition's role reads its inputs, a Contract argument's included. `Q is F<U>` in D or H
     // is an input condition: judged where `D<X>` or `H<X>` is formed, supplied by a premise `T is D<U>` and a premise of D's or H's own
     // definition, never a closed declaration obligation (V where it is Proven or supplied, I at the formation that refutes it or leaves
     // it Unknown). `or` and `not` are one condition; 8.3.1's `and` split gives each conjunct its role, so a closed conjunct stays the
     // declaration's obligation, never its own premise (mx-st-u). A closed obligation is judged at its declaration, and a use rests on
-    // it (cp-n). A Contract's own premise that feeds itself at a closed subject ends at the row limit (Binding.LinkRowLimit, 8.3.3 Limits),
-    // the Contract's record: ex-v has it alone (its Language records wait on PLAN G1672), and bl-cyc's Struct keeps its own. A declaration's
-    // premise refuted for every binding (ex-v, sc-v2, st-x, both-v) waits on PLAN G1671.
+    // it (cp-n). A Contract whose own premise names it at a closed subject is recursive, an error at its declaration (ex-i, bl-cyc). A
+    // declaration's premise refuted for every binding (sc-v2, st-x, both-v) waits on PLAN G1671.
     [InlineData("G1418", "cl-v1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
     [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<i32>")]
     [InlineData("G1418", "or-v", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
@@ -889,8 +881,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "both-u-i", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is D<S>")]
     [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: contract D<U> <- Q is F2<Self, U>")]
     [InlineData("G1671", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
-    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "AnalysisLimit_Kd: contract D<U>")]
-    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "AnalysisLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "ex-i", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "CyclicBinding_Kd: contract D<U>")]
+    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "CyclicBinding_Kd: contract D<U>")]
     [InlineData("G1671", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1671", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
 
@@ -967,7 +959,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "orggen-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold<Q>(x: User during q, z: Q)\n    origin q outlives static\n    ()\nfunc call(x: User during r)\n    origin r outlives static\n    hold<i32>(x@move, 1)\n", "")]
     [InlineData("G1418", "orgone-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q, y: ref/i32 during r)\n    origin q outlives r\n    ()\n", "UnprovenConstraint_Kd: func hold(x: User during q, y: ref/i32 during r)")]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 
     // R7-C2a a1's kept rows (SPEC 8.3.2, 8.3.3 Finality, 23.1.2): probe's two calls ask the rows of T in one view, so the second reads
     // what the first kept, and K's declaration state changes inside the capability epoch that kept them (the validation loop fails K
@@ -1003,23 +995,24 @@ public sealed partial class RecursiveContractTest
     // (Box<Self.(K).Y>.(C).X under `Self.(K).Y is M`) cannot continue it, and under a parameter identity the view's preparation
     // normalizes each fact once. Each check ends without an internal failure; an invalid twin is rejected.
     [Theory(Timeout = 60000)]
-    [InlineData("p27c-condrec", "contract M: K, D\n", "func probe<T>(value: ref/T.(K).Y)\n    T is M\n", false)]
-    [InlineData("p27cn-condrec", "contract M: K\n", "func probe<T>(value: ref/T.(K).Y)\n    T is M\n", true)]
-    [InlineData("p31-prepdemand", "contract M: K, D\n", "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n", false)]
-    [InlineData("p31n-prepdemand", "contract M: K\n", "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n", true)]
+    [InlineData("p27c-condrec", "contract M[9]: K, D\n", "func probe<T>(value: ref/T.(K).Y)\n    T is M\n", false)]
+    [InlineData("p27cn-condrec", "contract M[9]: K\n", "func probe<T>(value: ref/T.(K).Y)\n    T is M\n", true)]
+    [InlineData("p31-prepdemand", "contract M[9]: K, D\n", "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n", false)]
+    [InlineData("p31n-prepdemand", "contract M[9]: K\n", "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n", true)]
     public async Task ACheckOverAConditionalClauseEnds(string form, string contract, string probe, bool invalid)
     {
-        var records = await Task.Run(() => CompilationTestHelper.RecordsAtLines(Conditions + contract + Clauses + probe + "    needs<T.(K).Y>(value)\n()"), TestContext.Current.CancellationToken);
+        var records = await Task.Run(() => CompilationTestHelper.RecordsAtLines(ContractChain.Expand(Conditions + contract + Clauses + probe + "    needs<T.(K).Y>(value)\n()")), TestContext.Current.CancellationToken);
         Assert.True(!records.Any(static x => x.StartsWith("InternalInvariant_Kd", StringComparison.Ordinal)) && (!invalid || records.Length != 0), $"{form}: [{string.Join(" | ", records)}]");
     }
 
-    // SPEC 8.3.3 (R7-C2c3): an identity on the associate beside SPEC's Nested keeps the records of its expanding recursion, and the row limit
-    // of a supply without end (Binding.LinkRowLimit) adds none; its flat twin is valid.
+    // SPEC 8.3.3 (R7-C2c3; PLAN G2978): an identity on the associate beside SPEC's Nested adds no record to the one of the recursion, whether
+    // its argument grows (i) or not (v); a chain that grows to its last level is valid.
     [Theory]
-    [InlineData("recursive-nested-i", "contract Nested<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "InvalidConstraint_Kd: contract Nested<A>")]
-    [InlineData("recursive-nested-v", "contract Nested<A>\n    associate Inner is Nested<A>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "")]
+    [InlineData("recursive-nested-i", "contract Nested<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "CyclicBinding_Kd: contract Nested<A>")]
+    [InlineData("recursive-nested-v", "contract Nested<A>\n    associate Inner is Nested<A>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "CyclicBinding_Kd: contract Nested<A>")]
+    [InlineData("chain-nested", "contract Nested[9]<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "")]
     public void AnIdentityOnAnExpandingAssociateAddsNoLimit(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program) + "public func main() => ()\n", records);
 
     // SPEC 8.3.3 Finality: neither the order of the premises nor the order of the declarations changes a result. Each row is one program
     // in two orders whose view is prepared under a parameter identity; normalizing a fact there asks a capability (o-capability: the
@@ -1034,14 +1027,16 @@ public sealed partial class RecursiveContractTest
         "group H\n    public func twice<T, U>(value: U.(K).Y.(Addable<U.(K).Y>).Output) -> (U.(K).Y.(Addable<U.(K).Y>).Output, U.(K).Y.(Addable<U.(K).Y>).Output)\n        T is U\n        T is M\n        return (value, value)\ncontract M: K\n    Self.(K).Y.(Addable<Self.(K).Y>).Output is Copy\ncontract K\n    associate Y is PrimitiveInteger\n")]
     [InlineData(
         "o-condition",
-        Conditions + "contract M: K, D\n" + Clauses + "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n    needs<T.(K).Y>(value)\n",
-        "func probe<T, W>(value: ref/T.(K).Y)\n    W is T\n    T is M\n    needs<T.(K).Y>(value)\ncontract M: K, D\n" + Clauses + Conditions)]
+        Conditions + "contract M[9]: K, D\n" + Clauses + "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n    needs<T.(K).Y>(value)\n",
+        "func probe<T, W>(value: ref/T.(K).Y)\n    W is T\n    T is M\n    needs<T.(K).Y>(value)\ncontract M[9]: K, D\n" + Clauses + Conditions)]
     [InlineData(
         "o-binding",
         "contract Tag\ncontract Sub: Tag\ncontract D\ncontract E: D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate X is A\nstruct Need<V>\n    V is Tag\n    public var item: i32\nstruct W<T, U>\n    U is E\n    T is U\n    Box<T>.(C).X is Sub\n    public var need: Need<U>\n",
         "struct W<T, U>\n    Box<T>.(C).X is Sub\n    T is U\n    U is E\n    public var need: Need<U>\nstruct Need<V>\n    V is Tag\n    public var item: i32\nstruct Box<A>\n    Self is C when A is D\n    associate X is A\ncontract C\n    associate X\ncontract E: D\ncontract D\ncontract Sub: Tag\ncontract Tag\n")]
     public void TheOrderOfPremisesNeverChangesAResult(string form, string first, string second)
-        => Assert.True(CompilationTestHelper.RecordsAtLines(first + "()").SequenceEqual(CompilationTestHelper.RecordsAtLines(second + "()")), $"{form}: [{string.Join(" | ", CompilationTestHelper.RecordsAtLines(first + "()"))}] and [{string.Join(" | ", CompilationTestHelper.RecordsAtLines(second + "()"))}]");
+        => Assert.Equal(
+            (form, string.Join(" | ", CompilationTestHelper.RecordsAtLines(ContractChain.Expand(first + "()")))),
+            (form, string.Join(" | ", CompilationTestHelper.RecordsAtLines(ContractChain.Expand(second + "()")))));
 
     // Enumerate's tables are owned by a request and pooled: a warm rebind whose calls prove a conformance of a projection three links
     // up the premise's chain, and of one under a parameter identity (the view's preparation), allocates nothing.
@@ -1049,7 +1044,7 @@ public sealed partial class RecursiveContractTest
     [Fact]
     public void AWarmRebindThatEnumeratesAllocatesNothing()
     {
-        var c = Bind(Copies + "func needs<V>(v: ref/V)\n    V is CopyTree\n    ()\n" +
+        var c = Bind(Copies + "func needs<V>(v: ref/V)\n    V is CopyTree[0]\n    ()\n" +
             "func probe<T>(value: ref/T.(Tree).Child.(Tree).Child.(Tree).Child)\n    T is CopyTree\n    needs<T.(Tree).Child.(Tree).Child.(Tree).Child>(value)\n" +
             "func both<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is CopyTree\n    T is U\n    needs<U.(Tree).Child.(Tree).Child>(value)\n");
         Assert.Empty(CompilationTestHelper.BindingErrors(c));
@@ -1105,7 +1100,7 @@ public sealed partial class RecursiveContractTest
 
     private static Compilation Bind(string source)
     {
-        var c = MirBuildTest.Compile(source + "public func main() => ()\n");
+        var c = MirBuildTest.Compile(ContractChain.Expand(source + "public func main() => ()\n"));
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         return c;
     }

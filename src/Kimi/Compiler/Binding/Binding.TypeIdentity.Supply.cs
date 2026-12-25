@@ -51,8 +51,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2: what the Contract premise `premise` supplies as `scope` reads it, conjunct by conjunct, appended to `into`; the meet of the
-    // Completions read. A clause that its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the premise forming the growing
-    // set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's.
+    // Completions read. A clause that its Contract's declaration refuses (one that forms a cycle, SPEC 8.3.3: FailRecursive; a failed premise,
+    // FailPremise) supplies nothing, a dependent failure whose record is the Contract's.
     private Completion Supplied(BoundConstraint premise, BindingScope scope, List<BoundConstraint> into)
     {
         if (premise is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
@@ -85,19 +85,18 @@ public sealed partial class Binding
     // `stated` (each with its parts), Origins kept and whatever a use supplied: the declared identities and those that the declared Contract
     // premises supply at any depth. Null where they are not decided, for a reader that then may not decide: past OriginsAsideBudget, a supply
     // or a class not final, at a limit or unproven, or a table of the scope being built. Its one reader is CalleeFormsOf.
-    // A Contract supplies itself again at the next link without end (`T is Node` gives `T.Next is Node`, SPEC 8.3.3), and many at many
-    // places. So a subject whose Contracts were said before is left unread, only where that is shown to give the stated Types nothing:
+    // No Contract supplies itself again (SPEC 8.3.3), but a supply can be wide: one Contract at many places, each with all that it supplies.
+    // So a subject whose Contracts were said before is left unread, only where that is shown to give the stated Types nothing:
     // - Every row of the table is supplied, so what it joins is one: it holds nothing false.
     // - A second table also joins each subject left unread with a partner, one of whose premises was read for each of its own (Partner). What
-    //   a premise supplies is made of its subject and its Contract alone, so, step by step, the second table holds the whole endless supply,
+    //   a premise supplies is made of its subject and its Contract alone, so, step by step, the second table holds the whole supply,
     //   whichever partner each has.
     // - Where the two tables make the same of the stated Types, the supply, which lies between them, does too: nothing is missing. Else the
     //   shallowest subjects joined are read, and it is asked again; the second table's joins are never in the answer.
     // - A fact of a family's pattern (`T.X(o) is C`) holds at every application (SPEC 8.5.3; PLAN G3417). It is said at every Origin that an
     //   application in the table names, and at `static`, which stands for all others: what holds through one of those holds through it. So no
     //   application has to be matched with a pattern, and nothing is said of the pattern itself.
-    // - It ends: a supply that is finite is read whole at the latest, and what a flat recursion says of its links repeats along the chain, so
-    //   that the joins say nothing new; what repeats nowhere meets the budget.
+    // - It ends: a supply is finite and is read whole at the latest; one that is too wide meets the budget.
     private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
     {
         if (!this.identityBuilding.Add(scope))

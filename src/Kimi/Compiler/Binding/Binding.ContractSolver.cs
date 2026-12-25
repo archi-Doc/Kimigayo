@@ -894,7 +894,7 @@ public sealed partial class Binding
     // (d) (C2C3-5 item 2; SPEC 8.3.2 Contract refinement): the available Contract rows the declaration states at `holder`, appended to
     // `into`: a Contract's own Self row, the view's direct Contract facts stating it as written, and, at a projection, the Contract
     // conjuncts stating it of each such row's supply at its prefix (ContractSupply, row (2)'s match as written). The holder's own chain,
-    // stepped from its root: finite, as SPEC 8.3.3 forbids an expanding pass. An unavailable premise supplies nothing (SPEC 8.3.1).
+    // stepped from its root: finite, as SPEC 8.3.3 forbids a recursive Contract. An unavailable premise supplies nothing (SPEC 8.3.1).
     private void DeclaredRows(BoundType holder, EvidenceView view, List<BindingSymbol> into)
     {
         if (IsContractSelf(holder) && holder.Symbol!.SelfOf is { } self && this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead))
@@ -1400,8 +1400,7 @@ public sealed partial class Binding
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
-    // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk (SupplyOf)
-    // and SPEC 8.3.3's expanding recursion (CheckExpandingRecursion, Binding.Contracts.Expansion).
+    // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises and Enumerate's walk (SupplyOf).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;
