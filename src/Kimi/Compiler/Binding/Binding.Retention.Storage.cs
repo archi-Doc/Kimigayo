@@ -1210,7 +1210,7 @@ public sealed partial class Binding
     private BoundType KnownPart(BoundType type, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } || this.ConformanceReference(self, reference) is null)
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } || this.KnownConformance(self, reference, out _) is not var (identity, _))
         {
             return form;
         }
@@ -1218,7 +1218,7 @@ public sealed partial class Binding
         // What the associated Type is, its declaration says at its own Origins, in its own scope, where its `origin` relations hold (SPEC 8.2.3's path head);
         // the instance substitutes them in one pass. The image may hold a projection of an argument, which is read in turn.
         var own = this.types.Rebuild(self, (BoundType[])self.Components, self.Origin, (BoundOrigin[])this.SelfType(owner).OriginArguments);
-        var asked = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [own, this.ConformanceReference(own, reference)!], originArguments: [.. form.OriginArguments]);
+        var asked = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [own, this.ConformanceInstance(identity.Contract.Type!, own)!], originArguments: [.. form.OriginArguments]);
         return this.ProjectionSpecification(asked, this.ConstraintScope(owner.Declaration), QuerySite.Nested) is { Type: { } binding } outcome && (outcome.Subject is null ? binding : this.StoredType(binding, self)) is { } instance
             ? parts.Part(instance, OriginVariance.Covariant) : form;
     }
