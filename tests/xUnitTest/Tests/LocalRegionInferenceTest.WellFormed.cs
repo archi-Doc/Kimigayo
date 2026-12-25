@@ -293,7 +293,8 @@ public partial class LocalRegionInferenceTest
     // borrow case (pair-i, invariant-i: the owner case has none). With one predicate a shared raw anchor bounds an initializer's Origin as
     // an assignment and an annotation do; a region it bounds is not Owned (anchor, anchor-if, anchor-let: the owner's O-822 (B), PLAN G2081),
     // and in a Closure it is no top (anchor-closure-i). A written layer of the region's own local alone is an own relation, which gives no candidate (var, let,
-    // uniq, closure, captured, nested: invalid by the owner's O-984 (A), 12-19, accepted before PLAN G2483). Labels from SPEC before the runs: `artifacts/units/rs-6h/` (labels.md, m-review/labels.md), `rs-5/labels.md`.
+    // uniq, closure, captured, nested: invalid by the owner's O-984 (A), 12-19, accepted before PLAN G2483), and so is a callee's layer over
+    // `static` for its call's region (default: O-984 (A), O-948 (2)). Labels from SPEC before the runs: `artifacts/units/rs-6h/` (labels.md, m-review/labels.md), `rs-5/labels.md`.
     // Fail first: every V row (UnprovenConstraint_Kd at `need`, `hold`; invariant: UnprovenOriginRelation_Kd at e).
     public static TheoryData<string, string, string> StaticBoundRows => new()
     {
@@ -304,7 +305,7 @@ public partial class LocalRegionInferenceTest
         { "closure", NeedOwned + "func f() -> i32\n    let k = func [] () -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return k()\n", "UnprovenConstraint_Kd: need(h@move)" },
         { "captured", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    let k = func [h] () -> i32\n        need(h)\n        return 0\n    return k()\n", "UnprovenConstraint_Kd: need(h)" },
         { "nested", NeedOwned + "func f() -> i32\n    func g() -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return g()\n", "UnprovenConstraint_Kd: need(h@move)" },
-        { "default", NeedOwned + "func mk(e: Option<ref/(ref/i32 during static) during o> = .None) -> Option<ref/(ref/i32 during static) during o> => e\nfunc f() -> i32\n    let e = mk()\n    need(e)\n    return 0\n", string.Empty },
+        { "default", NeedOwned + "func mk(e: Option<ref/(ref/i32 during static) during o> = .None) -> Option<ref/(ref/i32 during static) during o> => e\nfunc f() -> i32\n    let e = mk()\n    need(e)\n    return 0\n", "UnprovenConstraint_Kd: need(e)" },
         { "fit", HoldOwned + "func g(s: ref/i32 during static)\n    var o: Option<ref/i32> = .Some(s)\n    hold(o)\n", string.Empty },
         { "fit-let", HoldOwned + "func g(s: ref/i32 during static)\n    let o: Option<ref/i32> = .Some(s)\n    hold(o)\n", string.Empty },
         { "pair", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is ref\n    var h: Option<D{x}> = .None\n    let k2: Option<s/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },

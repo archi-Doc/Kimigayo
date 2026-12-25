@@ -1074,8 +1074,8 @@ public partial class CallableOriginForwardingTest
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
-    // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
-    // until that unit lands and removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
+    // guard: the row runs today and must keep passing. Any other marker names the unit or PLAN row that the row came with; an Explicit row
+    // is Explicit until its PLAN row closes and its unit removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
     [Theory]
     // SPEC 10.8 (PLAN G378): the solution is the meet of the covariant bindings whatever the argument order. slot1cba is the first order. g378n: slot1's
     // clauses leave the fit unproven in this order too.
@@ -1150,8 +1150,8 @@ public partial class CallableOriginForwardingTest
     public void ASlotsSolutionIsIndependentOfArgumentOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 23.1.2, 14.9.2 step 4 (PLAN G360): a typed sibling's misfit stands beside a Closure's failed contract, in a `match` (r3b, q3) as in an `if`
     // (r3i).

@@ -262,7 +262,7 @@ public sealed partial class Binding
             // G2134). Each input has one application, its caller's: CompareCallableContracts' of `pairs`; a ContractFits member and a nested
             // Function Type's input are images already (`written` itself). The pattern stays as written with no binding: each binder is
             // read at its own signature's clauses (PLAN G801; SPEC 8.6.3's example, `M's t is ref joins only the comparison`).
-            this.CollectInputPremises(written[i], instantiated[i], demanded[i], inference, use, default);
+            this.CollectInputPremises(written[i], instantiated[i], demanded[i], inference, use, default, null);
         }
 
         if (produced is not null && expected is not null)
