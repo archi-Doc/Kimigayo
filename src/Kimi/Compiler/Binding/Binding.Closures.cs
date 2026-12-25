@@ -806,7 +806,7 @@ public sealed partial class Binding
             if (!failed)
             {
                 var inputs = function.Parameters.Count == 0 ? BoundType.Unit : this.types.Tuple(((BoundType[])(object)buffer).AsSpan(0, function.Parameters.Count));
-                plan.Signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs, symbol.Type!]);
+                plan.Signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs, symbol.Type!], TaskSlots(function.TaskSlot));
                 header = plan.Signature;
             }
             else

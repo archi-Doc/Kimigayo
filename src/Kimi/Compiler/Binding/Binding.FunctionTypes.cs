@@ -171,6 +171,9 @@ public sealed partial class Binding
         return failure.Depth == 0 ? null : member;
     }
 
+    // SPEC 8.2.3, 24.2.4: the task slots that a call signature's Type states (BoundType.Length), 1 where its list writes one.
+    private static long TaskSlots(SyntaxFormKoto? slot) => slot is null ? 0 : 1;
+
     // SPEC 7.7.4: whether a value of `actual` at `expected` is an erasure's pair, a Closure or Function Item at a Function Type, whatever
     // its judgment (ErasesToFunction).
     private static bool IsErasure(BoundType actual, BoundType expected)
@@ -568,7 +571,7 @@ public sealed partial class Binding
                 }
 
                 this.EnterJointSplitPart();
-                var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(images.AsSpan(0, count)), result]);
+                var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(images.AsSpan(0, count)), result], TaskSlots(function.TaskSlot));
                 var owed = this.CompareContracts(new(signature, function, null, pairs, origins, inputs), comparison, use, OriginPart.Contract, heldMark);
                 if (owed.Proof != ConstraintProof.Proven)
                 {
@@ -693,7 +696,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            return this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
+            return this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], TaskSlots(tuple?.TaskSlot), binder: function);
         }
         finally
         {

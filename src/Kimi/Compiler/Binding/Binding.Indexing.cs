@@ -491,7 +491,7 @@ public sealed partial class Binding
                 break;
             case SyntaxFormKoto { Akind: KotoKind.TaskSlot }:
                 // SPEC 24.2: tasks are not implemented (Appendix D.5.2). The slot is no parameter and distinguishes no overload (24.2.3),
-                // so every other rule judges its list without it.
+                // so every other rule judges its list without it; only a call signature's Type states it (TaskSlots).
                 this.RecordPending(node, BindingRequirement.Unsupported, []);
                 break;
         }

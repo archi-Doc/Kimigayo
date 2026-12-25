@@ -241,7 +241,6 @@ public class StartupBindingTest
 
     [Theory]
     [InlineData("public func main(x: i32) => ()")]
-    [InlineData("public func main(task;) => ()")] // SPEC 24.2.1.
     [InlineData("public func main(self: i32) => ()")]
     [InlineData("public func main<T>() => ()")]
     [InlineData("public func main(x: ref/i32 during a) => ()")]

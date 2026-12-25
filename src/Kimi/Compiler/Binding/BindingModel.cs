@@ -924,6 +924,8 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     public IReadOnlyList<BoundType> Components { get; }
 
+    /// <summary>Gets the kind's own constant, part of the Type's identity: a fixed array's length (negative for a hole), a Semantics
+    /// adaptation's mask, and 1 for a Function Type with a task slot (SPEC 8.2.3).</summary>
     public long Length { get; }
 
     public BoundLength? LengthExpression { get; }

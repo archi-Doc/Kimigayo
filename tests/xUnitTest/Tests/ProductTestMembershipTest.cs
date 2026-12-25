@@ -14,6 +14,7 @@ public class ProductTestMembershipTest
     [InlineData("#Test\nfunc test() => TestOnly.missing()\nConsole.writeLine(\"product\")")]
     [InlineData("#Test()\nfunc test() -> ()\n    let text = \"moved\"\n    Console.writeLine(text)\n    Console.writeLine(text)\nConsole.writeLine(\"product\")")]
     [InlineData("#Test\npublic func main() => TestOnly.missing()\nConsole.writeLine(\"product\")")]
+    [InlineData("Console.writeLine(\"product\")\n#Test\nfunc test()\n    let wait = func (task; x: i32) -> i32 => x\n    _ = wait(task; 1)")] // SPEC 6.7.2: its grammar alone.
     public void ProductDoesNotBindOrAnalyzeTestBodies(string source)
     {
         var compilation = MinimalEmissionTest.Analyze(source);
