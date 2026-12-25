@@ -25,7 +25,6 @@ public sealed partial class Binding
     // first filled: InvalidateAssociatedEvidence's order, and the lists ResetAssociatedInference empties.
     private readonly List<BoundConformancePath> inferenceSources = new();
     private readonly Queue<BoundConformancePath> inferenceInvalidation = new();
-    private AssociatedInference? collectingAssociated;
     private bool associatedInferenceReady;
 
     // The published fact "the pass's inferred bindings are stored" (PrepareAssociatedInference's, after its requests and its paths'
@@ -146,7 +145,6 @@ public sealed partial class Binding
     {
         this.associatedInferenceReady = false;
         this.inferredBindingsStored = false;
-        this.collectingAssociated = null;
         this.completeTypeIdentities.Clear();
         this.inferenceInvalidation.Clear();
         foreach (var source in this.inferenceSources)
@@ -163,7 +161,6 @@ public sealed partial class Binding
             batch.Published = false;
             batch.Active = false;
             batch.Paths.Clear();
-            batch.Normalized.Clear();
             batch.Holes.Clear();
             batch.Pairs.Clear();
             batch.ProblemTypes.Clear();
@@ -462,12 +459,13 @@ public sealed partial class Binding
 
     private void RecordInferenceProblem(BoundConformancePath path, BoundType required, InferenceProblem problem, FunctionKoto source, Koto? detail = null)
     {
-        if (!this.collectingAssociated!.Records)
+        var run = this.inferenceOpen.Run!;
+        if (!run.Records)
         {
             return; // R7-C4: only the root's frozen run records (a held run's problems are its hold's).
         }
 
-        this.collectingAssociated.ProblemTypes.Clear();
+        run.ProblemTypes.Clear();
         this.RecordInferenceProblemCore(path, required, problem, source, detail);
     }
 
@@ -491,7 +489,7 @@ public sealed partial class Binding
 
     private void RecordInferenceProblemCore(BoundConformancePath path, BoundType required, InferenceProblem problem, FunctionKoto source, Koto? detail)
     {
-        if (!this.collectingAssociated!.ProblemTypes.Add(required))
+        if (!this.inferenceOpen.Run!.ProblemTypes.Add(required))
         {
             return;
         }
@@ -834,8 +832,6 @@ public sealed partial class Binding
 
         internal Dictionary<BindingSymbol, List<AssociatedEvidence>> Evidence { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, int Hold), (BoundType Image, uint Query)> Normalized { get; } = new();
-
         internal Dictionary<(BoundConformancePath Path, BoundType Type), bool> Holes { get; } = new();
 
         // The walk's visited positions (ExtractAssociatedEvidence): what each record keeps but the hole's normal part, the anchor included.
@@ -886,7 +882,6 @@ public sealed partial class Binding
             }
 
             var run = this.RunPool[this.RunsRented++];
-            run.Normalized.Clear();
             run.Holes.Clear();
             run.Pairs.Clear();
             run.ProblemTypes.Clear();

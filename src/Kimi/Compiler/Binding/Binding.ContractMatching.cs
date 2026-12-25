@@ -156,10 +156,11 @@ public sealed partial class Binding
             conformance.Unsupported = false;
         }
 
-        if (this.collectingAssociated is not null && this.associatedInference.TryGetValue(conformance.Type, out var batch) && !batch.Published)
+        if (this.inferenceOpen.Run is not null && this.associatedInference.TryGetValue(conformance.Type, out var definition) && !definition.Published)
         {
-            // Type-value scheduling never certifies a collecting definition. An early Unknown (R7-C2e2 e2-5b R2.1): every later part
-            // reads the definition's bindings, which the collection has not published.
+            // SPEC 8.6.3, 23.1.2: a run asks an heir's eligibility, and so its source's check, before the source's definition has its values.
+            // Undecided: every later part reads the definition's bindings, and a failure found here would exclude the heir's projection,
+            // so the run's value would be missing and recorded beside the source's own record.
             return ConstraintProof.Unknown;
         }
 
