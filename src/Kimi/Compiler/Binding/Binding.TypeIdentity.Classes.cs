@@ -85,9 +85,6 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
-        // The facts that Binding.AddSuppliedPremises read into OriginsAside's table, each as written (Binding.WholePremises); Open clears it.
-        internal List<BoundConstraint> Supplied { get; } = new();
-
         internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.AddSuppliedPremises)
 
         // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
@@ -199,7 +196,6 @@ public sealed partial class Binding
             }
 
             this.scope = view;
-            this.Supplied.Clear();
             this.provisional = false;
             this.Limited = false;
             this.Work = 0;

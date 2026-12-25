@@ -125,27 +125,16 @@ public sealed partial class Binding
         }
 
         var forms = new CalleeForms(types);
-        if (this.WholePremises(own) is not var (classes, supplied))
-        {
-            forms.Cut = true;
-            return forms;
-        }
-
         var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
             for (var i = 0; scope.Constraints is { } constraints && i < constraints.DeclaredIdentityFacts.Count; i++)
             {
-                Identify(constraints.DeclaredIdentityFacts[i]);
-            }
-        }
-
-        foreach (var fact in supplied)
-        {
-            if (fact.Kind == ConstraintKind.TypeIdentity)
-            {
-                Identify(fact);
+                var (subject, required) = (constraints.DeclaredIdentityFacts[i].Subject!, constraints.DeclaredIdentityFacts[i].RequiredType!);
+                forms.Identities.Add((subject, required));
+                State(subject, 0);
+                State(required, 0);
             }
         }
 
@@ -154,7 +143,15 @@ public sealed partial class Binding
             State(type, 0);
         }
 
-        for (var i = 0; i < walk.Count; i++)
+        var shown = 0;
+        Show();
+        if (this.StatedClasses(own, seen) is not { } classes)
+        {
+            forms.Cut = true;
+            return forms;
+        }
+
+        for (var i = 0; i < walk.Count; i++, Show())
         {
             var (type, depth) = walk[i];
             if (type.IsAbstractType && this.ClassForm(this.ContractType(type, own), classes) is var form && !ReferenceEquals(form, type))
@@ -163,7 +160,20 @@ public sealed partial class Binding
                 Bind(Image(type), Image(form));
                 State(form, depth);
             }
+        }
 
+        return forms;
+
+        void Show()
+        {
+            for (; shown < walk.Count; shown++)
+            {
+                Parts(walk[shown].Type, walk[shown].Depth);
+            }
+        }
+
+        void Parts(BoundType type, int depth)
+        {
             for (var k = 0; k < type.Components.Count; k++)
             {
                 State(type.Components[k], depth);
@@ -171,13 +181,13 @@ public sealed partial class Binding
 
             if (!AdtDef.IsStruct(type) && !AdtDef.IsEnum(type))
             {
-                continue;
+                return;
             }
 
             if (depth == StorageBound || !this.Readable(type, this.PrepareTypeStorage(type)))
             {
                 forms.Past.Add(type); // As HeldRun reads a struct's or enum's storage: none past its Limit.
-                continue;
+                return;
             }
 
             var start = this.retentionHeld.Count;
@@ -188,15 +198,6 @@ public sealed partial class Binding
             }
 
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
-        }
-
-        return forms;
-
-        void Identify(BoundConstraint fact)
-        {
-            forms.Identities.Add((fact.Subject!, fact.RequiredType!));
-            State(fact.Subject, 0);
-            State(fact.RequiredType, 0);
         }
 
         void State(BoundType? type, int depth)

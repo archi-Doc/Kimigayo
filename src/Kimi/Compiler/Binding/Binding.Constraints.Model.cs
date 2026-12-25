@@ -489,6 +489,18 @@ internal sealed class ConstraintEnvironment
         return false;
     }
 
+    // The declaration's own facts, never a use's supply (Declares), in Facts' order.
+    internal IEnumerable<BoundConstraint> DeclaredFacts()
+    {
+        foreach (var fact in this.Facts)
+        {
+            if (this.Declares(fact))
+            {
+                yield return fact;
+            }
+        }
+    }
+
     // Rebuilds DeclaredIdentityFacts from IdentityFacts and Declares, in IdentityFacts' order (the writers' one rebuild).
     private void PublishDeclared()
     {
