@@ -125,16 +125,27 @@ public sealed partial class Binding
         }
 
         var forms = new CalleeForms(types);
+        if (this.WholePremises(own) is not var (classes, supplied))
+        {
+            forms.Cut = true;
+            return forms;
+        }
+
         var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
-            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.DeclaredIdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
-                forms.Identities.Add((subject, required));
-                State(subject, 0);
-                State(required, 0);
+                Identify(constraints.DeclaredIdentityFacts[i]);
+            }
+        }
+
+        foreach (var fact in supplied)
+        {
+            if (fact.Kind == ConstraintKind.TypeIdentity)
+            {
+                Identify(fact);
             }
         }
 
@@ -146,7 +157,7 @@ public sealed partial class Binding
         for (var i = 0; i < walk.Count; i++)
         {
             var (type, depth) = walk[i];
-            if (type.IsAbstractType && this.CallableContractType(type, own) is var form && !ReferenceEquals(form, type))
+            if (type.IsAbstractType && this.ClassForm(this.ContractType(type, own), classes) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
                 Bind(Image(type), Image(form));
@@ -180,6 +191,13 @@ public sealed partial class Binding
         }
 
         return forms;
+
+        void Identify(BoundConstraint fact)
+        {
+            forms.Identities.Add((fact.Subject!, fact.RequiredType!));
+            State(fact.Subject, 0);
+            State(fact.RequiredType, 0);
+        }
 
         void State(BoundType? type, int depth)
         {

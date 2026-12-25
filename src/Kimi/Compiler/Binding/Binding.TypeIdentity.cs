@@ -913,6 +913,42 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3, 8.3.2, 15.6.4 (PLAN G3285, G3397): what the premises of `scope` supply at any depth, each fact as its Contract states it there
+    // (AddSuppliedPremises), and the classes of the scope's own identities with those, Origins kept: a function of the declared premises alone,
+    // never of a use's supply. Null where that is cut or a table of the scope is being built. Its one reader is CalleeFormsOf.
+    private (IdentityClasses Classes, List<BoundConstraint> Supplied)? WholePremises(BindingScope scope)
+    {
+        if (this.ClassesOf(scope, [], out _) is not { } view || !this.identityBuilding.Add(scope))
+        {
+            return null;
+        }
+
+        var start = this.identityRows.Count;
+        try
+        {
+            var aside = view.OriginsAside(BoundType.Unit, BoundType.Unit);
+            if (aside.Limited)
+            {
+                return null;
+            }
+
+            foreach (var fact in aside.Supplied)
+            {
+                if (fact.Kind == ConstraintKind.TypeIdentity)
+                {
+                    this.identityRows.Add(new(fact, null, null, null, aside.Completion));
+                }
+            }
+
+            return (this.ClassesOver(new IdentityClasses(this), scope, this.identityRows, start, this.identitySeeds.Count), aside.Supplied);
+        }
+        finally
+        {
+            this.identityRows.RemoveRange(start, this.identityRows.Count - start);
+            this.identityBuilding.Remove(scope);
+        }
+    }
+
     // An implementation limit (F's ruling 10; DECISIONS R7-M306): the size of OriginsAside's table, its nodes and the supplied premises
     // read, past which AddSuppliedPremises stops and the table is Limited; fixed, so one reading's cost has one bound whatever the supply's
     // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
@@ -979,17 +1015,20 @@ public sealed partial class Binding
                     if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                     {
                         into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
+                        into.Supplied.Add(conjunct);
                     }
                     else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
                     {
                         if (EarlierOnChain(supplied) is { } earlier)
                         {
                             into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
+                            into.Supplied.Add(this.InternConstraint(new(ConstraintKind.TypeIdentity, supplied, earlier)));
                             conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
                         }
 
                         if (this.suppliedMet.Add(conjunct))
                         {
+                            into.Supplied.Add(conjunct);
                             this.suppliedPremises.Add(conjunct);
                         }
                     }

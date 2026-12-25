@@ -2024,6 +2024,8 @@ public sealed partial class Binding
         internal Dictionary<BoundType, BoundType> Forms { get; } = new(ReferenceEqualityComparer.Instance);
 
         internal List<BoundType> Past { get; } = new();
+
+        internal bool Cut { get; set; }
     }
 
     // The own Origins of a directly called function (Callee, their Binder) that its call fixes at a finite Origin of the calling body (Local,
