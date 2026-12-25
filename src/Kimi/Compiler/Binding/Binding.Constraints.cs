@@ -266,9 +266,9 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
-                // Two Types whose only inputs are Origins differ where they do without them, whatever these are (as CallableSignatureRefuted).
-                var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
-                if (!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _))
+                // SPEC 8.2.3, 8.3.2 ("Refuted ... also with unbound Type arguments"): each side normalized, a difference known at a
+                // corresponding position. An input that may still make the two one is none.
+                if (this.IdentityRefuted(subject, required, scope, out _))
                 {
                     return ConstraintProof.Refuted;
                 }

@@ -497,7 +497,7 @@ public partial class TypeIdentityTest
     // Under stride 1 every depth joins x's class, so s1- and bd-o3 and -o67 are VALID: -o3 is accepted, and -o67 has the limit's
     // record at the use, which 8.3.3 allows (F's G1406-39 and G1406-22: record selection, a Q13 class 4 move). e2-7 (G1406-26 D1;
     // SPEC 8.2.3, 8.3.3): Bt's closure (two recursive associates) is Limited under O-532 (b); a call asking `Option<T> is Result<T, i32>` differs
-    // at known heads, an answer that reads no closure, so it keeps its UnprovenConstraint_Kd (bt-indep0), beside a let the closure
+    // at known heads, an answer that reads no closure, so the clause is Refuted and excludes the call (10.1 step 5; G3390): NoApplicableOverload_Kd (bt-indep0), beside a let the closure
     // leaves open, whose record is the limit's (bt-indep). G1406-57 (SPEC 8.5.2, 8.3.3): the fa- form reads `T.(Pq).Up.F`
     // unqualified, so F is discovered over x's rows: at `T.Next^4.Up` it is found (fa-2, VALID, accepted); at 3 links x's class never
     // closes (fa-o3, INVALID), so the miss is the limit's record, not a Language miss. G1406-58/-59/-60 (SPEC 8.2.3, 8.3.3): a mismatch
@@ -550,8 +550,8 @@ public partial class TypeIdentityTest
         { "dm-np", Dm(string.Empty), "AnalysisLimit_Kd" },
         { "fa-o3", Fa(Up(3, "Inner")), "AnalysisLimit_Kd" }, // G1406-57: before, UnresolvedBinding_Kd at the name (dev's too)
         { "fa-2", Fa(Up(4, "Inner")), string.Empty },
-        { "bt-indep", "contract Bt\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(a: ref/T.(Bt).L.(Bt).Up, o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    let x: ref/T.(Bt).R = a\n    return same(o, r)\npublic func main() => ()\n", "AnalysisLimit_Kd UnprovenConstraint_Kd" },
-        { "bt-indep0", "contract Bt\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    return same(o, r)\npublic func main() => ()\n", "UnprovenConstraint_Kd" },
+        { "bt-indep", "contract Bt\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(a: ref/T.(Bt).L.(Bt).Up, o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    let x: ref/T.(Bt).R = a\n    return same(o, r)\npublic func main() => ()\n", "AnalysisLimit_Kd NoApplicableOverload_Kd" },
+        { "bt-indep0", "contract Bt\n    associate L is Bt\n    associate R is Bt\n    associate Up\n    Self.(Bt).L.(Bt).Up is Self\n    Self.(Bt).R.(Bt).Up is Self\nfunc same<A, B>(x: ref/A, y: ref/B) -> i32\n    A is B\n    return 0\nfunc probe<T>(o: ref/Option<T>, r: ref/Result<T, i32>) -> i32\n    T is Bt\n    return same(o, r)\npublic func main() => ()\n", "NoApplicableOverload_Kd" },
         { "b1o", Pq + "func f<T>(o: Option<T.(Pq).Up>) -> i32\n    T is Pq\n    let r: Result<i32, i32> = o@move\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "b1p", Pq + "func f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    let r: ref/Result<i32, i32> = o\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "b1q", Pq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: Option<T.(Pq).Up> = 1\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },

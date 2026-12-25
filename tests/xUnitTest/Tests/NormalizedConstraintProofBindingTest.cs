@@ -246,9 +246,11 @@ public class NormalizedConstraintProofBindingTest
     // 47 and 41 with the paths' own scopes read and no input asked). At most a fixed number of views for each pair of paths.
     // Q-1562 p3: the scope of L3's clause, which states nothing over its conformance's (`T is C`, the struct's `U is C`), formed that view's
     // two pairs again twice: 71 -> 67, 61 -> 57 (traced; `read`'s scope now forms the struct's own entry, one pair as before).
+    // G3390: `T is string`, an identity that no premise states, asks the identity judge whether the two are known to differ (the Contract
+    // `T is C` may supply T an identity), so L2's overlap scope forms its view's T(G) entry, four pairs, once: 67 -> 71, 57 -> 61 (traced).
     [Theory]
-    [InlineData("T", "U", 67)]
-    [InlineData("U", "T", 57)]
+    [InlineData("T", "U", 71)]
+    [InlineData("U", "T", 61)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
@@ -324,15 +326,46 @@ public class NormalizedConstraintProofBindingTest
         AssertProof(c, expected);
     }
 
-    // Pins Binding's proof value Unknown for the [3 of i32] and i32 rows, which SPEC 8.2.3 refutes, pending PLAN G170's C2-C4 (R4-M115).
+    // SPEC 8.2.3, 8.3.2: two normalized Types are refuted where a head, a length or a component is known to differ, never by a rule of logic.
     [Theory]
     [InlineData("Source.(Origin).Item and Copy", "i32 and Copy", ConstraintProof.Proven)]
     [InlineData("not (Source.(Origin).Item and string)", "not i32", ConstraintProof.Unknown)]
     [InlineData("not (Source.(Origin).Item and string)", "not (i32 and string)", ConstraintProof.Proven)]
-    [InlineData("[2 of Source.(Origin).Item]", "[3 of i32]", ConstraintProof.Unknown)]
-    [InlineData("ref/Source.(Origin).Item during static", "i32", ConstraintProof.Unknown)]
+    [InlineData("[2 of Source.(Origin).Item]", "[3 of i32]", ConstraintProof.Refuted)]
+    [InlineData("[2 of Source.(Origin).Item]", "[2 of string]", ConstraintProof.Refuted)]
+    [InlineData("[2 of Source.(Origin).Item]", "[2 of i32]", ConstraintProof.Proven)]
+    [InlineData("ref/Source.(Origin).Item during static", "i32", ConstraintProof.Refuted)]
     public void NormalizationDoesNotAddLogicalRulesOrEraseTypeStructure(string evidence, string requirement, ConstraintProof expected)
         => this.EquivalentRequirementSpellingsUseTheSameEvidence(evidence, requirement, expected);
+
+    // SPEC 8.2.3 (Refuted), 8.3.2: a difference known at a corresponding position refutes the identity whatever the unbound inputs are, so
+    // its negation holds; inputs that may still make the two one Type leave it unproven, and identical Types refute the negation.
+    [Theory]
+    [InlineData("T is [2 of Source.(Origin).Item]", "[3 of i32]", "clean")]
+    [InlineData("T is Option<Source.(Origin).Item>", "Option<string>", "clean")]
+    [InlineData("T is Option<Source.(Origin).Item>", "Option<i32>", "1*NoApplicableOverload_Kd")]
+    [InlineData("U is Source\n    T is [2 of U.(Origin).Item]", "[2 of string]", "clean")]
+    [InlineData("U is Source\n    T is [2 of U.(Origin).Item]", "[2 of i32]", "1*NoApplicableOverload_Kd")]
+    [InlineData("U is Origin\n    T is [2 of U.(Origin).Item]", "[3 of i32]", "clean")]
+    [InlineData("U is Origin\n    T is [2 of U.(Origin).Item]", "[2 of i32]", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is [2 of U]", "[3 of i32]", "clean")]
+    [InlineData("T is [2 of U]", "[2 of i32]", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is (U, i32)", "(i32, string)", "clean")]
+    [InlineData("T is (U, i32)", "(string, i32)", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is (U) -> i32", "(i32, i32) -> i32", "clean")]
+    [InlineData("T is ref/i32 during x", "ref/string during static", "clean")]
+    [InlineData("T is ref/i32 during x", "ref/i32 during static", "1*UnprovenConstraint_Kd")]
+    [InlineData("T is U", "i32", "1*UnprovenConstraint_Kd")]
+    public void AKnownDifferenceRefutesAnIdentityWithUnboundInputs(string premises, string other, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Head + "func need<X>()\n    X is not " + other + "\n    ()\nfunc f<T, U>(x: ref/i32)\n    " + premises + "\n    need<T>()\n"));
+
+    // SPEC 10.1 (step 5): a candidate whose Constraint is refuted is not applicable, where an unproven one still takes part.
+    [Theory]
+    [InlineData("[2 of U]", "clean")]
+    [InlineData("[3 of U]", "1*AmbiguousBinding_Kd")]
+    public void ARefutedConstraintExcludesItsCandidate(string type, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("func pick<X, Y>(a: ref/X, b: Y) -> i32 => 1\nfunc pick<X>(a: ref/X, b: i32) -> i32\n    X is [3 of i32]\n    return 2\n" +
+            "func f<T, U>(a: ref/T) -> i32\n    T is " + type + "\n    return pick(a, 1@i32)\n"));
 
     [Fact]
     public void ReplacingAssociatedIdentityRebuildsProofEvidence()
