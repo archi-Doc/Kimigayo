@@ -1780,9 +1780,10 @@ public sealed partial class Binding
     // outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which Loans a value may carry, and what
     // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
     // a source's path read direct edges (Related). Its subject is none of them: a value of it gives one of the projection only through a
-    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). No proof reads these edges. Over
-    // the edges it adds too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are
-    // read (AddRegionMeet). An atom is the longer end of premises alone.
+    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). Each has the rule of the edge that
+    // it comes from, so what a contract's declarations prove rests on it where that is a premise (ContractFlow.Proven). Over the edges it adds
+    // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read (AddRegionMeet).
+    // An atom is the longer end of premises alone.
     private void AddOwnedParts(OriginPremiseEnvironment environment)
     {
         for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
@@ -1791,11 +1792,13 @@ public sealed partial class Binding
         }
     }
 
-    // The same for one edge (AddOwnedParts; FormContract's loop, which leaves out the edges to `static`).
+    // The same for one edge (AddOwnedParts; FormContract's loop, which leaves out the edges to `static`). A projection at some choice of a callable
+    // (Binding.ChoiceOf) stores nothing of its own to read: its edges tell what each one that it may be does (AddProjectionPremises).
     private void AddOwnedPart(OriginPremiseEnvironment environment, int edge)
     {
         var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
-        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge))
+        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge) ||
+            Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
         {
             return;
         }
