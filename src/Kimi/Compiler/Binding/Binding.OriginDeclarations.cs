@@ -214,6 +214,11 @@ public sealed partial class Binding
         _ => OriginVariance.Covariant,
     };
 
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether a Type's component is an argument whose Function Types keep their per-call Origins
+    // whatever its variance (GenericSlot.KeepsQuantification).
+    private static bool KeepsQuantification(BoundType type, int component)
+        => type is { Kind: BoundTypeKind.Constructed, Symbol.Schema: { } schema } && component < schema.GenericSlots.Count && schema.GenericSlots[component].KeepsQuantification;
+
     // SPEC 15.6.1 (K's words, edit 1; PLAN G2498): where a part of a written Type stands, the one rule of both walks that read an applied
     // associated Type's domain there (StateDomains for a signature, ClauseObligationPart for a written Type): component `i` of `type` met at
     // `at` stands outside every nested signature (Outside), among the inputs of the innermost nested signature around it (NestedInput) or in
