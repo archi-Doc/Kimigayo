@@ -297,7 +297,36 @@ public sealed partial class Binding
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
-            => this.Binding.CallType(pattern, this.Binder, this.Types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, this.Lengths);
+            => this.Form(pattern, this.Types, this.Lengths);
+
+        // The pattern under the candidate's substitution, over `types` and `lengths`, its slots as solved or an open slot's atom (OpenType). SPEC 8.2.3, 15.3.6,
+        // 8.15.2 (PLAN G3388): an identity reads a region of the call at the value that the call's solve gave it. That is the region's published value once the
+        // candidate is selected (IdentityEnd), and a trial publishes none; so a projection that stays open is formed again with each region at its one value
+        // in every case (EntryIn). A region that waits, or whose value differs by case, stays the region.
+        private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
+        {
+            var (binding, width) = (this.Binding, this.Origins.Length);
+            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths);
+            if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
+            {
+                return type;
+            }
+
+            var (columns, image) = (binding.originScratch.Rent(width + this.Inputs.Length), new SolvedRegionImage(solved));
+            try
+            {
+                for (var i = 0; i < width + this.Inputs.Length; i++)
+                {
+                    columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
+                }
+
+                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths);
+            }
+            finally
+            {
+                binding.originScratch.Return(columns, clearArray: true);
+            }
+        }
 
         // Whether every own slot is bound.
         internal readonly bool IsComplete()
@@ -630,7 +659,7 @@ public sealed partial class Binding
                 function, HirTables.Symbol(function)!, this.Substitution(arguments), this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
-                Opened = kept?.Opened,
+                Opened = kept,
             };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
@@ -779,5 +808,11 @@ public sealed partial class Binding
 
             return replaced;
         }
+    }
+
+    // An atom at the one value that the open trial's solve gave it in every case (OriginInference.EntryIn), any other as it is.
+    private readonly struct SolvedRegionImage(OriginInference solved) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => solved.EntryIn(atom, BorrowPattern.None) is { Cases.IsEvery: true } entry ? entry.Origin : atom;
     }
 }

@@ -1066,7 +1066,7 @@ public sealed partial class Binding
         // variable's whose part waits, or that a `var`'s region decides, and one that names such a region (WriteCallValues); one of every case is J2's evidence
         // candidate E, which the solution spells beside the region, `(E and region)` (Open; a Type slot's too, OpenSlotOrigins). Written by the solve and the opening of
         // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). The selected candidate's
-        // are the region graph's records (RecordOpenings); step five reads a trial's (CaseValue).
+        // are the region graph's records (RecordOpenings); a trial's are read by EntryIn alone.
         internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)> Opened { get; } = new();
 
         // Whether the run formed a candidate with an Origin of the place that its call is a part of (PlaceEnd).
@@ -1158,6 +1158,21 @@ public sealed partial class Binding
             }
 
             return solved;
+        }
+
+        // SPEC 15.3.6, 8.15.2: what the solve gave `region` in the case `borrows`, null for nothing: the one read of a value that no record holds yet, as its candidate
+        // is not selected (step five's CaseValue; a Type formed in the trial, SlotSolution.Form). J2's evidence candidate E is no value.
+        internal RegionEntry? EntryIn(BoundOrigin region, BorrowPattern borrows)
+        {
+            foreach (var (at, entry, waits) in this.Opened)
+            {
+                if (ReferenceEquals(at, region) && entry.Cases.In(borrows) && !(waits && entry.Cases.IsEvery))
+                {
+                    return entry;
+                }
+            }
+
+            return null;
         }
 
         // The index of `region`'s E (Opened), or -1.

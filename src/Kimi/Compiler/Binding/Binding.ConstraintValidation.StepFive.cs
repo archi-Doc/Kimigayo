@@ -288,7 +288,7 @@ public sealed partial class Binding
             return this.FixedAtCall(region);
         }
 
-        foreach (var (at, entry, waits) in opened)
+        foreach (var (at, entry, waits) in opened.Opened)
         {
             if (ReferenceEquals(at, region) && !(waits && entry.Cases.IsEvery))
             {
@@ -333,15 +333,7 @@ public sealed partial class Binding
             return this.Region(region) is { Published.IsEmpty: false } ? this.SourcesValue(region, this.InBody(borrows, bindings.Call!, this.formingBody)) ?? region : region;
         }
 
-        foreach (var (at, entry, _) in opened)
-        {
-            if (ReferenceEquals(at, region) && entry.Cases.In(borrows))
-            {
-                return entry.Origin;
-            }
-        }
-
-        return region;
+        return opened.EntryIn(region, borrows)?.Origin ?? region;
     }
 
     // G944 (the owner's O-677 (A); SPEC 15.6.5, 8.15.2): whether the Semantics case whose borrows are `borrows` (the call's numbering, the
@@ -432,6 +424,6 @@ public sealed partial class Binding
 
         internal Koto? Call { get; init; }
 
-        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)>? Opened { get; init; }
+        internal OriginInference? Opened { get; init; }
     }
 }
