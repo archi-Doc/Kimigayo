@@ -323,6 +323,36 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.4.4 (PLAN G3166): a bound of a meet is read again when a region that the meet names is published (Binding.HandMeets), once per publication: n meets that name one region of
+    // their declaration, each with a bound of its own (`meets`); one meet over n regions of it (`regions`); a chain of n calls, each with a meet of its own two regions (`calls`). The walks grow
+    // linearly (n = 16 to 128, asserted; every counter and the time are printed). Each program is valid as n outlives e.
+    [Theory]
+    [InlineData("meets")]
+    [InlineData("regions")]
+    [InlineData("calls")]
+    public void ABoundOfAMeetIsReadAgainOncePerPublication(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n => Measured(MeetsReadAgain(form, n))).ToArray();
+        output.WriteLine($"meets read again, {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
+
+        static string MeetsReadAgain(string form, int n)
+        {
+            string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, n).Select(text));
+            var body = form switch
+            {
+                "meets" => $"    let x: (Option<D{{m}}>, Option<ref/i32 during m.s>, {Each(", ", static _ => "Option<ref/i32 during (d and m.s)>")}) = (.None, a0, {Each(", ", static _ => ".Some(n)")})\n",
+                "regions" => $"    let x: ({Each(", ", static i => $"Option<D{{m{i}}}>, Option<ref/i32 during m{i}.s>")}, Option<ref/i32 during (d and {Each(" and ", static i => $"m{i}.s")})>) = ({Each(", ", static _ => ".None, a0")}, .Some(n))\n",
+                _ => Each(string.Empty, static i => $"    let r{i} = tri(a0, a0, {(i == 0 ? ".Some(n)" : $"r{i - 1}")})\n"),
+            };
+            return "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+                "func tri(x: Option<ref/i32 during a>, y: Option<ref/i32 during b>, z: Option<ref/i32 during (a and b)>) -> Option<ref/i32 during (a and b)> => z\n" +
+                "func k(p: ref/i32, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    origin p outlives e\n    origin n outlives e\n    var d = p\n    let a0: Option<ref/i32 during d> = .None\n" + body +
+                "    let q: Option<ref/i32 during d> = .None\n    let c = func [q] (z: ref/i32 during d) -> ref/i32 during e => z\n    return c(d)\npublic func main() => ()\n";
+        }
+    }
+
     // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
     // ends, r_i outlives (r_{i+1}.s and t), or (r_{i-1}.s and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
     // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that
