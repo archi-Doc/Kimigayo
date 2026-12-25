@@ -302,7 +302,7 @@ public sealed partial class Binding
         // The pattern under the candidate's substitution, over `types` and `lengths`, its slots as solved or an open slot's atom (OpenType). SPEC 8.2.3, 15.3.6,
         // 8.15.2 (PLAN G3388): an identity reads a region of the call at the value that the call's solve gave it. That is the region's published value once the
         // candidate is selected (IdentityEnd), and a trial publishes none; so a projection that stays open is formed again with each region at its one value
-        // in every case (EntryIn). A region that waits, or whose value differs by case, stays the region.
+        // in every case (EntryIn). A region that waits, whose value differs by case, or whose equality the fits still owe (RegionEntry.Owed) stays the region.
         private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
         {
             var (binding, width) = (this.Binding, this.Origins.Length);
@@ -810,9 +810,9 @@ public sealed partial class Binding
         }
     }
 
-    // An atom at the one value that the open trial's solve gave it in every case (OriginInference.EntryIn), any other as it is.
+    // An atom at the one value that the open trial's solve gave it in every case (OriginInference.EntryIn, RegionEntry.Owed), any other as it is.
     private readonly struct SolvedRegionImage(OriginInference solved) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => solved.EntryIn(atom, BorrowPattern.None) is { Cases.IsEvery: true } entry ? entry.Origin : atom;
+        public BoundOrigin Of(BoundOrigin atom) => solved.EntryIn(atom, BorrowPattern.None) is { Cases.IsEvery: true, Owed: false } entry ? entry.Origin : atom;
     }
 }

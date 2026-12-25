@@ -176,7 +176,7 @@ public sealed partial class Binding
             var (region, waits, start) = (opened[i].Region, opened[i].Waits, entries.Count);
             for (; i < opened.Count && ReferenceEquals(opened[i].Region, region); i++)
             {
-                var entry = opened[i].Entry with { Cases = this.InBody(opened[i].Entry.Cases, call, this.formingBody) };
+                var entry = opened[i].Entry with { Cases = this.InBody(opened[i].Entry.Cases, call, this.formingBody), Owed = false };
                 if (!waits)
                 {
                     entries.Add(entry);
