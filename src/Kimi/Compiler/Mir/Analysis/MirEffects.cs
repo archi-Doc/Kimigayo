@@ -65,8 +65,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     internal const byte Derived = 8;
 
     /// <summary>A class of a summary: a destroyed part past the destruction walk's bound, whose effects the walk does not follow, or an
-    /// instance past Binding's storage bound, which A4 cannot read (TyCtxt.ReadableInstance's null, as A5 reads retention's limit) (the
-    /// depth limit, <c>OwnershipDepthLimit_Kd</c>; DECISIONS R4-M153).</summary>
+    /// instance past Binding's storage bound, which A4 cannot read (TyCtxt.ReadableInstance's null, as A5 reads retention's limit), or an
+    /// immutable static whose Transferable proof ends at a limit (ImmutableAccess) (the depth limit, <c>OwnershipDepthLimit_Kd</c>;
+    /// DECISIONS R4-M153).</summary>
     internal const byte Deep = 16;
 
     /// <summary>A class of a summary: the body may access static storage, a static Field's read, borrow, write, replacement, destruction or
@@ -248,13 +249,14 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         };
 
     // SPEC 8.11.2 (DECISIONS R7-M642): the class an access to an immutable static adds, through a layer of its value too: none where its Type
-    // is proven Transferable (its initializer's effects enter by its staticEnsure's edge), Environment where it is refuted. Until P42 any
-    // other answer is Derived: the static has its own record (InstanceCollector.CheckStatic).
+    // is proven Transferable (its initializer's effects enter by its staticEnsure's edge), Environment where it is refuted. Any other answer
+    // is the proof's limit, Deep, but Derived where a record stands for it: Binding's, or until P42 a generic Container's static's own
+    // (InstanceCollector.CheckStatic).
     private byte ImmutableAccess(BindingSymbol field) => types.Transferable(field) switch
     {
         ConstraintProof.Proven => 0,
         ConstraintProof.Refuted => Environment,
-        _ => Derived,
+        _ => types.BindingComplete && !types.Instantiates(field) ? Deep : Derived,
     };
 
     // SPEC 8.11.2, 8.11.3, 8.11.4: what a terminator adds. A published operation adds its row through the call's substitution, never
