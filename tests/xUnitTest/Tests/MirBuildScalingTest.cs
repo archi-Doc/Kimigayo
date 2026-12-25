@@ -149,6 +149,29 @@ public class MirBuildScalingTest(ITestOutputHelper output)
         Assert.Equal(63, branched);
     }
 
+    // PLAN G2644 (SPEC 8.2.3, 3.4.3): a capture whose premised Type is a chain of n borrows, followed to an argument's referent: the walk forms its target
+    // at each layer (MirBuilder.FollowTo), so its steps and the forms Binding makes for it grow linearly with the layers.
+    [Fact]
+    public void ABorrowChainUnderAPremiseIsWalkedOncePerLayer()
+    {
+        var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
+        output.WriteLine($"layers 16, 32, 64: {string.Join(", ", work)}");
+        Assert.True(work[1].Walks > work[0].Walks && MirBorrowsTest.Grows(work.Select(static x => x.Walks).ToArray(), 2), string.Join(' ', work));
+        Assert.True(MirBorrowsTest.Grows(work.Select(static x => x.Forms).ToArray(), 2), string.Join(' ', work));
+
+        static (long Walks, long Forms) Work(int layers)
+        {
+            var chain = string.Concat(Enumerable.Repeat("ref/(", layers)) + "Y" + string.Concat(Enumerable.Repeat(") during static", layers));
+            var c = MirBuildTest.Compile($"func g(v: ref/i32) -> i32 => v@follow\nfunc f<X, Y>(x: X) -> i32\n    X is {chain}\n    Y is i32\n" +
+                "    let k = func [x@ref] () -> i32 => g(x)\n    return k()\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            var program = c.BuildMir();
+            Assert.Empty(program.Findings);
+            Assert.Empty(program.Problems.All.ToArray());
+            return (program.LayerWalkWork, c.Binding.IdentityKeyWork + c.Binding.ContractPartWork + c.Binding.TermWalkWork);
+        }
+    }
+
     // f calling N Closures in one chain, h1 outermost: Closure k captures the parameter vk bare and takes the result of Closure k + 1, so
     // its receiver is by case on vk's binder; `kind` gives vk's Type and its binder's premises.
     private static string Calls(int n, Func<int, (string Type, string Premises)> kind, string binders)
