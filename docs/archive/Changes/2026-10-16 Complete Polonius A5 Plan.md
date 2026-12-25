@@ -24,7 +24,7 @@ Conventions:
 
 - "§n" is a SPEC section; "plan §n" is a section of this document.
 - Short names:
-  - PLAN10: [2026-10-10 Compiler Size Reduction and Single MIR Plan](../../proposals/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md)
+  - PLAN10: [2026-10-10 Compiler Size Reduction and Single MIR Plan](2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md)
   - OBS13: [2026-10-13 R4 Completion Plan and Budget](../Obsolete/2026-10-13%20R4%20Completion%20Plan%20and%20Budget.md) (withdrawn)
   - DEC: [DECISIONS](../../../docs/dev/DECISIONS.md); ARCH: [COMPILER_ARCHITECTURE](../../../docs/dev/COMPILER_ARCHITECTURE.md); PLAN: [PLAN](../../../docs/dev/PLAN.md)
 - C1–C8, M39, U8–U12 and E2–E9 are OBS13's names. PLAN10 Appendix B's C1–C6 (cited by DEC O3) are not used here.
