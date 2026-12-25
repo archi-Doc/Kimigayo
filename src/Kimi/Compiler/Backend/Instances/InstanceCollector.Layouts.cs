@@ -83,7 +83,7 @@ internal sealed partial class InstanceCollector
                 if (this.types.Signature(function, null, slot, out _) is { } type &&
                     SourceRef.Of(TyCtxt.SignatureSite(function.Declaration, slot)) is var site && this.Verdict(site, type) is { IsLimit: true } result)
                 {
-                    this.program!.Problems.Limit(this.RecordOf(result.Outcome)!.Value, this.types.Erase(result.Instance ?? type), default, new(function, MirBodyKind.Fn), site); // The import is its own declaration.
+                    this.program!.Problems.Limit(this.RecordOf(result.Outcome)!.Value, this.types.Settled(result.Instance ?? type), default, new(function, MirBodyKind.Fn), site); // The import is its own declaration.
                 }
             }
         }
@@ -92,11 +92,12 @@ internal sealed partial class InstanceCollector
     // The locals of an item's body in its instance, each a by-value use at its declaration, but its drop flags and a constructor's or
     // destructor's receiver (MirLocalRole.Receiver), whose storage its caller's construction expression, or the destroyed value's creation,
     // made and laid out (SPEC 6.3.2-6.3.4, 8.15.3, 16.3.1; DECISIONS BU-48, amended by G283): the body reaches it only for its Fields' access.
+    // A local whose row reads no component (Layout.Indirect) is laid out in every instance; its component's Types are the Places' needs.
     private void LayOutLocals(int item, MirBody body)
     {
         foreach (var local in body.Locals)
         {
-            if (local.Kind != MirLocalKind.DropFlag && local.Role != MirLocalRole.Receiver &&
+            if (local.Kind != MirLocalKind.DropFlag && local.Role != MirLocalRole.Receiver && local.Type is { } written && !Layout.Indirect(written) &&
                 this.Subject(item, body, local.Source) is var subject && this.In(item, subject, local.Type) is { } type)
             {
                 _ = this.LaysOut(item, subject, type);
@@ -210,7 +211,7 @@ internal sealed partial class InstanceCollector
         var result = this.Verdict(subject, type);
         if (result.IsLimit)
         {
-            this.program!.Problems.Limit(this.RecordOf(result.Outcome)!.Value, this.types.Erase(result.Instance ?? type), default, this.Declaration(item), subject);
+            this.program!.Problems.Limit(this.RecordOf(result.Outcome)!.Value, this.types.Settled(result.Instance ?? type), default, this.Declaration(item), subject);
         }
 
         return result.Outcome == Layout.Outcome.Ok;

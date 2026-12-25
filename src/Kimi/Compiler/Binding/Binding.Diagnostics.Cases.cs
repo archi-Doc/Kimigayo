@@ -137,13 +137,13 @@ public sealed partial class Binding
     /// <returns>The Note's tail, such as <c> in the Semantics case s = owner (SPEC 8.14)</c>.</returns>
     internal string FailingCaseNote(BoundType type, SemanticsMask failing)
     {
-        if (failing == SemanticsMask.None || !TryAdaptationSelector(type, out var whole))
+        if (failing == SemanticsMask.None || !TryAdaptationSelector(type, out _))
         {
             return string.Empty;
         }
 
         var text = new StringBuilder(" in the Semantics case").Append(BitOperations.PopCount((uint)failing) == 1 ? " " : "s ");
-        AppendCaseBinder(text, whole.Symbol is { } symbol ? BinderName(symbol) : "s", failing);
+        AppendCaseBinder(text, type.Symbol is { } symbol ? BinderName(symbol) : "s", failing);
         return text.Append(" (SPEC 8.14)").ToString();
     }
 

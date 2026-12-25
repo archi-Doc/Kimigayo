@@ -14,13 +14,15 @@ public partial class TypeDagScalingTest
     // one body, each source of one Type; chain: each join's typed source is the last one's local. Counted is what the waiting sources add to the
     // same program with typed ones, so what a program of the size costs without them is no part of it. sink, sink-typed: a Type doubled so whose Origin
     // stands at a contravariant position, where the place's own region stands: one for a pair of parts, not one for each occurrence (PLAN G1421); the
-    // second part waits, or is typed at another Origin.
+    // second part waits, or is typed at another Origin. Their sizes lie past the bound of MIR's destruction walk (depth 32, MirTypes.Destruction): up
+    // to 9 levels it reads E's Field at the place's own region, from 10 on no more, so three Types go once, between two equal slopes. The layout read
+    // that Field at every level, which hid the step, until it was of the settled Type (TyCtxt.Settled, DECISIONS R7-M659).
     [Theory]
     [InlineData("shared", 8, 12, 16)]
     [InlineData("joins", 200, 400, 800)]
     [InlineData("chain", 200, 400, 800)]
-    [InlineData("sink", 8, 12, 16)]
-    [InlineData("sink-typed", 8, 12, 16)]
+    [InlineData("sink", 10, 14, 18)]
+    [InlineData("sink-typed", 10, 14, 18)]
     public async Task AWaitedPartsFormIsLinear(string shape, int small, int middle, int large)
     {
         var cancel = TestContext.Current.CancellationToken;
