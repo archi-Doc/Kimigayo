@@ -606,19 +606,12 @@ public partial class TypeIdentityTest
         { "d1v-np", Pq + "func need<U, T>(u: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p2-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is T.(Pq).Up\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<T.(Pq).Up, T>()\npublic func main() => ()\n", string.Empty },
         { "p5-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<Option<T.(Pq).Next.(Pq).Next.(Pq).Up>, T>()\npublic func main() => ()\n", string.Empty },
-        { "g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
-        { "g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
-        { "g-int", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", string.Empty },
     };
 
     [Theory]
     [MemberData(nameof(RoundBoundProgramRows))]
     public void ARoundBoundProgramHasItsRecords(string row, string source, string codes)
-    {
-        var c = MinimalEmissionTest.Analyze(source);
-        var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
-        Assert.True(codes == found, row + ": " + found);
-    }
+        => HasRecords(row, source, codes);
 
     // R7-C2c2 c2-4b commit (2) (design R3.5, R4.12; SPEC 8.2.3 Cycles and Identity premises): Triage8's rows, a parameter identical
     // to its own projection (`T is T.(C).X`, either side) and its twins: every use reads the Types in the class's form in its view,
@@ -1085,6 +1078,13 @@ public partial class TypeIdentityTest
             "func need<X>(x: ref/X)\n    X is Inner\n    return\n" + declarations + "func f<T>(x: ref/T" + Next(x) + ".(Pq).Up" + parameters + ")\n" +
             "    T is Pq\n" + premise + body + "public func main() => ()\n";
 
+    private static void HasRecords(string row, string source, string codes)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
+        Assert.True(codes == found, row + ": " + found);
+    }
+
     // f's premise `T.Next^links.Up is contract`.
     private static string Up(int links, string contract) => "    T" + Next(links) + ".(Pq).Up is " + contract + "\n";
 
@@ -1106,4 +1106,18 @@ public partial class TypeIdentityTest
         => "contract Inner\ncontract Q\n    associate A is Q\n    associate B is Q\n    associate C is Q\n    associate Up\n" +
             "    Self.(Q).C.(Q).Up is Self.(Q).B.(Q).Up\n    Self.(Q).Up is Self.(Q).A\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" +
             $"func f<T>(x: ref/T.(Q).C.(Q).Up)\n    T is Q\n    {supplied} is Inner\n    need(x)\npublic func main() => ()\n";
+
+    // Three rows of ARoundBoundProgramHasItsRecords that take more than a minute each: a class for each, so that they run beside the other rows.
+    public abstract class SlowRoundBoundProgram(string row, string literal, string codes)
+    {
+        [Fact]
+        public void ARoundBoundProgramHasItsRecords()
+            => HasRecords(row, Gq + $"func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = {literal}\n    return 0\npublic func main() => ()\n", codes);
+    }
+
+    public class GenericFloat() : SlowRoundBoundProgram("g-flt", "1.5", "TypeMismatch_Kd");
+
+    public class GenericNegative() : SlowRoundBoundProgram("g-neg", "-1.5", "TypeMismatch_Kd");
+
+    public class GenericInteger() : SlowRoundBoundProgram("g-int", "1", "");
 }
