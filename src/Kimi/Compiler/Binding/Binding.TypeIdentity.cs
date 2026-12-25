@@ -852,10 +852,11 @@ public sealed partial class Binding
     // hold an identity; elsewhere no premise joins two Types, so only two that differ in Origins alone (one erased Type) can be one, each
     // pair of Origins proven equal (15.6.5, OriginsAgree), and the base table answers. `read` is the answer's reading for the limit
     // (IdentityRead): a judge that leaves the judgment unproven passes it to ReadIdentityLimit (G1406-11 C-a). It never refuses, so a
-    // branch that reads it records nothing of its own (C3).
+    // branch that reads it records nothing of its own (C3). Each region of the scope's body with a value is read as it, as OriginsAgree reads one.
     private bool IdentityProven(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
         read = null;
+        (a, b) = (this.RegionValuesAt(a, JudgedAt(scope)), this.RegionValuesAt(b, JudgedAt(scope)));
         return this.SameCompleteType(a, b) ||
             (HasTypeIdentity(scope) is var premised && (premised || ReferenceEquals(this.types.Erase(a), this.types.Erase(b))) &&
             this.ClassesOf(scope, premised ? [a, b] : [], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));

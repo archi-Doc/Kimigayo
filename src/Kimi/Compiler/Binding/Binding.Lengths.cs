@@ -385,7 +385,7 @@ public sealed partial class Binding
 
     // SPEC 4.4.2, 10.8: a length pattern against a supplied length, the length-specific part of Infer's match. The binder's own length slot
     // is returned (`slot`), whose bindings Infer's slot arm agrees by the Type slot's rule; any other pattern holds while not yet
-    // substitutable, when equal, or when the supplied length holds an atom.
+    // substitutable, when equal, or when either length holds an atom.
     private bool InferLength(BoundLength pattern, BoundLength supplied, Koto binder, SlotFrame frame, out int slot)
     {
         slot = pattern is { Parameter: { } parameter } && ReferenceEquals(parameter.Scope.Owner, binder) ? parameter.Slot : -1;
@@ -396,9 +396,10 @@ public sealed partial class Binding
 
         var required = this.SubstituteLength(pattern, binder, default, frame.Lengths); // A declared length holds no interpolation term.
         // A later input may establish slots used by a compound expression. The
-        // completed signature is checked after all direct-slot evidence is known. A supplied length holding an atom holds and binds
-        // nothing (Binding.OpenSlots).
-        return required is null || ReferenceEquals(required, supplied) || supplied.ContainsOpenSlot;
+        // completed signature is checked after all direct-slot evidence is known. A length that holds an atom holds against any length and
+        // binds nothing (Binding.OpenSlots), on either side: S's own, or the pattern's over a slot that an open length of S binds, so the
+        // answer hangs on no order of the parameters; the walk compares them alike (SameShape).
+        return required is null || ReferenceEquals(required, supplied) || required.ContainsOpenSlot || supplied.ContainsOpenSlot;
     }
 
     private bool ProveLength(BoundLength expression, FunctionKoto? function)

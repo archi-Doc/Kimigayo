@@ -269,7 +269,7 @@ public sealed partial class Binding
     // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, and both
     // readers that could not read it now do (a nested body, an open call's region that it names, R7-M501; a published position, its operands in
     // every admitted case, R7-M527), so this member goes with PLAN G2705.
-    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling (PLAN G2705).")]
+    [Transitional("PLAN G2705", Reason = "The end itself is the ceiling.")]
     private BoundOrigin? MeetCeiling(BoundOrigin end, BoundOrigin read, BoundOrigin member, BorrowPattern u)
     {
         for (var i = 0; !u.IsNone && i < end.Operands.Count; i++)
@@ -713,6 +713,11 @@ public sealed partial class Binding
     // gives a candidate that it bounds nothing (Meets), as an operand its own ends (OwnEnds), and a published position its sources (15.8.2).
     private bool Stands(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body, borrows);
 
+    // SPEC 15.6.5 ("a meet with an operand that has no choice gives none"): whether `operand`, of a meet, is a region without a candidate, which gives its own ends in
+    // its place: one that stands, or a call's that its call left so (Gives).
+    private bool HasNoChoice(BoundOrigin operand, ExecutableBody body, BorrowPattern borrows)
+        => this.Stands(operand, body, borrows) || (IsCallRegion(operand) && !this.Gives(operand, body, null));
+
     // SPEC 15.3.6: whether `end` stands, or each operand of it does: as a bound it gives a candidate nothing ("a meet of such regions alone"; EndsIn).
     private bool EachStands(BoundOrigin end, ExecutableBody body, BorrowPattern? borrows)
     {
@@ -876,7 +881,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.3.6: whether `operand`, of an end of `region`, gives its own ends in the case: one on `region`'s reading cycle
-    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate); they are then `own`: each end that its chains
+    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate, HasNoChoice); they are then `own`: each end that its chains
     // reach there, kept or not (GatheredEnds; that walk reads no candidate, so it cannot come back to `region`), but one that lies within it
     // (LeadsUp, as EndsIn leaves it out), so that every value read for them lies past the cycle in the partition, whose edges follow each operand
     // that this member reads on (ReadingCycle: the two change together; an end that the walk does not keep names no region of the body). With none
@@ -890,7 +895,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!this.OnRegionCycle(operand, region, body, borrows) && !this.Stands(operand, region.Body, borrows) &&
+        if (!this.OnRegionCycle(operand, region, body, borrows) && !this.HasNoChoice(operand, region.Body, borrows) &&
             !(FollowedIn(operand, region.Body) && this.ReadsVarPath(operand, this.Region(operand)) && !this.HasCandidate(operand, borrows)))
         {
             return false;
@@ -1181,6 +1186,22 @@ public sealed partial class Binding
         }
 
         return this.endSets[set];
+    }
+
+    // SPEC 15.3.6: the regions of a body that outlive each other in every case are one variable (ChainSet's members), a clause attached to a local included: the least
+    // of them names it where it has no candidate. Any other Origin is its own name, and in a body nested in theirs, `body`, so is a `let` local's region: a later use may
+    // have made it one with another (SPEC 15.6.5).
+    private BoundOrigin VariableName(BoundOrigin origin, ExecutableBody body)
+    {
+        var (region, enclosed) = (IsLocalRegion(origin), !RegionIn(origin, body));
+        var set = region && (!enclosed || VarRegion(origin)) ? this.ChainsOf(origin, origin, this.RegionBody(origin), BorrowPattern.None) : default;
+        for (var i = 0; set.Conditions.IsNone && i < set.MemberCount; i++)
+        {
+            var member = this.endMembers[set.Members + i];
+            origin = CompareOrigins(member, origin) < 0 && (!enclosed || VarRegion(member)) ? member : origin;
+        }
+
+        return origin;
     }
 
     // ChainsOf's walk: Tarjan's strongly connected sets from `node` over the relations present in the case between inner nodes, each closed as a

@@ -1518,20 +1518,16 @@ internal enum OriginJudgment : byte
     Unrepresentable,
 }
 
-// SPEC 10.5: whether a generic function reference's slots bound from its fixed expected call signature, the one fact its readers need:
-// Unbound (a single candidate's TypeMismatch_Kd then reads the declaration's own signature), or SlotVariables (any candidate): a slot's
-// distinct bindings would take slot variables, which a reference does not solve, the located Unsupported_Kd (G1128).
-internal enum ReferenceSlotFailure : byte
-{
-    None,
-    Unbound,
-    SlotVariables,
-}
+// SPEC 10.7, 15.6.1, 23.1: the member of a contract whose condition fails, as the check found it: a comparison's by its failure's kind
+// (ComparisonFailure: the Path and Depth of an Origin position, with the Part of a well-formedness; the Clause), an implementation's by
+// Position, its Part-th input or (Part -1) its result as written, or by Clause without one, the clause at the fact. The adapter words it
+// (Binding.MemberText).
+internal readonly record struct ContractMember(Binding.ComparisonFailureKind Kind, int Part = 0, ulong Path = 0, byte Depth = 0, Koto? Clause = null);
 
 // SPEC 15.6.1, 23.1: the member of a conversion whose Origin part fails, with its relation; both ends are rigid symbols of the
 // comparison, never a call-time Origin of the implementation. `LongerNode` and `ShorterNode`: the node an end that is an unnamed
 // stand-in occurs at, named where the check fails (Binding.StandInNode; PLAN G2342), which the adapter shows it by.
-internal readonly record struct OriginContractFact(Koto At, string Member, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, FunctionKoto? Required = null, Koto? LongerNode = null, Koto? ShorterNode = null);
+internal readonly record struct OriginContractFact(Koto At, ContractMember Member, BoundOrigin Longer, BoundOrigin Shorter, bool Equality, FunctionKoto? Required = null, Koto? LongerNode = null, Koto? ShorterNode = null);
 
 // SPEC 23.1.2: an Origin record of a node, its first included, of either kind: a failed chain of an Origin relation (Relation) or a failed
 // condition of a whole-contract comparison (Contract); exactly one is set, and the diagnostics adapter publishes it by its kind. A

@@ -2582,6 +2582,78 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives: the meet of all fixed Origins that it leads to, null
+    // where it leads to none; a fixed one outlives a Borrow of `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read
+    // once, so regions that name each other end. One without an answer yet makes it `Open`, and so does, until the bodies are bound, any other Origin that neither the
+    // contract fixes nor a Borrow of a Place gave: an open initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A meet asked itself keeps its
+    // own name where an operand gives nothing; inside a region's value that operand is left out. `origin` itself where two Semantics cases give two Origins; `Every`
+    // false where some case gives none. A deferred atom is read as `static` (15.4.4), which its own row judges.
+    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, ExecutableBody body)
+    {
+        var (work, start, value, open, one, every, met, whole, held) =
+            (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, false, true, true, false, true, this.readsUnboundedRegion);
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            var (given, _, waits) = this.BoundValue(origin.Operands[i], body);
+            (whole, open) = (whole && given is not null, open || waits);
+        }
+
+        if (!whole)
+        {
+            return (origin, true, open);
+        }
+
+        body = IsLocalRegion(origin) ? origin.Body : body;
+        work.Add(origin);
+        for (var i = start; i < work.Count; i++)
+        {
+            var at = work[i] = this.InitializerSlot(work[i]);
+            if (work.IndexOf(at, start) < i)
+            {
+                continue;
+            }
+
+            if (at.Kind == OriginKind.Intersection)
+            {
+                work.AddRange(at.Operands);
+                continue;
+            }
+
+            at = at.Kind == OriginKind.Unbound && this.DeferredAtom(at) is not null ? BoundOrigin.Static : at;
+            if (IsLocalRegion(at) ? this.NoAnswerYet(at) : this.formingBody.IsBody && !FixedOrigin(at) && (at.Kind != OriginKind.Projection || PendingAtom(at)))
+            {
+                open = true;
+                continue;
+            }
+
+            if (!IsLocalRegion(at))
+            {
+                met |= value is not null;
+                value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
+                continue;
+            }
+
+            var own = this.RegionBody(at);
+            var (read, cased) = this.ValueIn(at, own, BorrowPattern.None);
+            var (varying, missing) = (cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None, ReferenceEquals(read, at));
+            for (var borrows = BorrowPattern.None.Next(varying); one && !borrows.IsNone; borrows = borrows.Next(varying))
+            {
+                var there = this.ValueIn(at, own, borrows).Read;
+                missing |= ReferenceEquals(there, at);
+                read = ReferenceEquals(read, at) ? there : read;
+                one = ReferenceEquals(there, at) || ReferenceEquals(there, read);
+            }
+
+            work.Add(read);
+            every &= !missing || ReferenceEquals(read, at);
+        }
+
+        work.RemoveRange(start, work.Count - start);
+        this.readsUnboundedRegion = held;
+        one &= every || !met; // A value of some cases inside a meet is two values.
+        return (one ? value : origin, every || !one, open);
+    }
+
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
     // carried by none (CarriedIn reads an enclosing body's).
     private (BoundOrigin Read, bool Cased) ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)
@@ -3622,8 +3694,8 @@ public sealed partial class Binding
 
     // CycleSet's walk: Tarjan's strongly connected sets from the node of `region` over the bounds read in turn at the borrows `borrows`
     // (SPEC 15.3.6), between the nodes of its completion time: the variables waiting open in the pass (FixWaiting's visits; joined membership,
-    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions that
-    // stand (Stands), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
+    // as the reading-cycle sets) where `variable`, the region's, is one, else the body's (CycleNode) and, without a variable, the regions
+    // without a candidate (HasNoChoice), each "an inner node of the chains through it" (SPEC 15.6.5): as an operand it gives its own ends (OwnEnds), so a ring
     // closes through it as through any other. Each member's edges by its case variable's direction there
     // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
     // member's Targets, any other's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
@@ -3683,7 +3755,7 @@ public sealed partial class Binding
                     Edge(member, new(atoms[a].Origin));
                     for (var i = 0; i < atoms[a].Origin.Operands.Count; i++)
                     {
-                        if (this.Stands(atoms[a].Origin.Operands[i], member.Body, borrows))
+                        if (this.HasNoChoice(atoms[a].Origin.Operands[i], member.Body, borrows))
                         {
                             Link(atoms[a].Origin.Operands[i], null);
                         }
@@ -4766,6 +4838,10 @@ public sealed partial class Binding
             {
                 regions.Work.Add(origin);
             }
+            else if (IsPlaceRegion(origin) && this.Region(origin) is { BelowCount: not 0 } && !this.placeRoots[SourceRef.Of(origin.Binder!)].Ended && HirTables.TypeOf(origin.Binder!) is { } type && this.SummaryOf(type).Nodes.Contains(origin))
+            {
+                this.Record(origin.Binder!, BindingRequirement.Internal, []); // Its root's Type names it, and nobody ended the place (EndPlace).
+            }
         }
 
         var ended = bodies is null ? null : new HashSet<BoundOrigin>();
@@ -5786,7 +5862,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken, region.AtCall) = (null, null, 0, null);
+            (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place) = (null, null, 0, null, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -5815,6 +5891,9 @@ public sealed partial class Binding
         this.pendingCloses.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
         this.pendingIndex.Clear();
         this.waitedRegions.Clear();
+        this.placePaths.Clear();
+        this.placeRoots.Clear();
+        this.placeParts.Clear();
     }
 
     // O-799 (P): once every body of the pass is bound, no `let` close waits, nor a call (SolveWaitedCalls): each body binder called CompletePendingCloses.
@@ -6475,7 +6554,7 @@ public sealed partial class Binding
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
     // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
     // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
-    // binder is that call), an unformed call's, or a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it). A value may name a region of
+    // binder is that call), or an unformed call's. A value may name a region of
     // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
@@ -6524,7 +6603,7 @@ public sealed partial class Binding
         {
             foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
             {
-                if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && !IsPlaceVariable(node) && scratch.Index.TryAdd(node, 0))
+                if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && scratch.Index.TryAdd(node, 0))
                 {
                     scratch.Work.Add(node);
                 }
@@ -6753,7 +6832,7 @@ public sealed partial class Binding
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's CaseStrongest compares: a call's region there is compared
         // as an atom, never read in turn. The walk reads both (ChainsOf).
-        [Transitional("RS-4b (PLAN G1589)", Reason = "CaseStrongest compares a call's region as an atom; the entries join Targets when it reads a call's region in turn.")]
+        [Transitional("PLAN G1589", Reason = "CaseStrongest compares a call's region as an atom; the entries join Targets when it reads a call's region in turn.")]
         internal List<RegionEntry>? MeetTargets { get; set; }
 
         // What nested bodies supply at this region or at a meet that names it (RecordSupply), each a source of the region and no bound of it (SPEC 15.8.2,
@@ -6840,6 +6919,10 @@ public sealed partial class Binding
         // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-1): E, the pair binders an exact row's entries (LetEntries) are told apart by, each standing exactly
         // where a case's bits of E are its Condition; None for any other row. Written with Published.
         internal BorrowPattern Exact { get; private set; }
+
+        // SPEC 14.9.2 step 3, 15.3.6: of a waited part's region (PartRegion), the Origin at its position of the Type that its place has from its typed parts;
+        // of a place's own region (PlaceRegion), what such a part reads there: the Origin that the typed parts state alike, or itself; null for any other.
+        internal BoundOrigin? Place { get; set; }
 
         // SPEC 15.3.6, 15.4.4 ("a `let` local's region has only the candidate its declaration fixes"): whether the declaration that published this region, or
         // published one whose value names it, a call's, found that no entry of the value gives a candidate anything in any case (KeepGiving), reading no

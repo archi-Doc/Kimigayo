@@ -45,6 +45,11 @@ internal sealed partial class MirBorrows
         => flow.Kind is SpotFlowKind.Bring or SpotFlowKind.Group && this.Root(flow.From) != this.Root(flow.To) &&
             (this.spots[this.Root(flow.To)].Kind & SpotKind.Own) != 0;
 
+    // Whether a flow of an Assign begins no Origin of its exclusive target anew, in a view with a relation: IsPart, or one into a part or past a
+    // reference, also where its two ends are one group.
+    private bool Stays(in SpotFlow flow, MirPlace target)
+        => this.classCount > 0 && (this.IsPart(flow) || (target.Projection != 0 && flow.Kind is SpotFlowKind.Bring or SpotFlowKind.Group));
+
     // The classes of the view, by groups, before the slots have numbers.
     private void Classes()
     {

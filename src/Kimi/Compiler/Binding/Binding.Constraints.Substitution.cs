@@ -62,14 +62,14 @@ public sealed partial class Binding
             scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
-    // it contributes Proven, so only the clauses that can be judged decide.
-    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false)
+    // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked, where each has a substitution of its own (ApartArgumentProof).
+    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null)
     {
         var binder = substitution.Binder;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
         ClauseFact? best = null;
-        for (var i = 0; i < clauses.Count; i++)
+        for (var i = only ?? 0; i < (only + 1 ?? clauses.Count); i++)
         {
             var constraint = (IsKoto)clauses[i];
             var bound = HirTables.Constraint(constraint);
@@ -157,7 +157,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves
-    // neither applicability nor negation even while a waiting argument is still open.
+    // neither applicability nor negation even while a waiting argument is still open. One over a Type with a region that has no value yet is none of these:
+    // that argument may bound the region (15.3.6), and the selected call's obligation asks it again (10.1 step 5).
     private bool ResolvedClauseUnknown(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site)
     {
         for (var i = 0; i < clauses.Count; i++)
@@ -169,12 +170,14 @@ public sealed partial class Binding
 
             var substituted = this.SubstituteConstraint(bound, substitution, true);
 
-            if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, null), scope, site) == ConstraintProof.Unknown)
+            if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, null), scope, site) == ConstraintProof.Unknown && !Waits(substituted))
             {
                 return true;
             }
         }
 
         return false;
+
+        bool Waits(BoundConstraint? of) => of is not null && ((of.Subject is { } subject && this.HasLocalRegion(this.RegionValuesAt(subject, JudgedAt(scope)))) || Waits(of.Left) || Waits(of.Right));
     }
 }

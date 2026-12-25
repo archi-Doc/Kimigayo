@@ -196,15 +196,30 @@ public class InferenceSlotScalingTest
         }
     }
 
-    // SPEC 10.8 (G812 ruling 147): the waiting inputs and the wholes settle each other (SettleSources): a Tuple literal at `y: s/T` fixes
-    // `s` through its whole's meet, and the n waiting inputs `x: s/(ref/X during b)` it held then settle in the next round (two rounds at
-    // every n), so the settle's walks (TermWalkWork: each Type HasOpenApplication and FormedApplication enter) grow linearly in n
+    // SPEC 10.8 (G812 ruling 147): the arguments and the wholes that slots take settle each other (SettleSources): a Tuple literal at
+    // `y: s/T` fixes `s` through its whole's meet, and the n arguments at `x: s/(ref/X during b)`, open until then, are read once more
+    // whatever n is, so the settle's walks (TermWalkWork: each Type HasOpenApplication and FormedApplication enter) grow linearly in n
     // (n = 30, 60, 120) and the call binds.
     [Fact]
     public void WaitingInputsAWholeSettlesTakeWorkLinearInTheirCount()
     {
         long[] work = [.. new[] { 30, 60, 120 }.Select(count => (long)Bound(WaitingThroughAWhole(count)).Binding.TermWalkWork)];
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
+
+    // SPEC 10.8 (PLAN G886): a chain of n binders, each fixed by the argument whose layer the next binder forms (SettleSources), n = 8, 16, 32.
+    // Written after its binder's source, every argument is read once (forward); before it, or where each link needs the expected result
+    // read again, n rounds read the sources still open, so the walks (TermWalkWork) grow quadratically (backward, result). n arguments
+    // whose layer inside a Tuple one binder forms are read twice, however many they are (inner).
+    [Theory]
+    [InlineData("forward")]
+    [InlineData("backward")]
+    [InlineData("result")]
+    [InlineData("inner")]
+    public void AChainOfLayersTakesWorkQuadraticInItsLength(string form)
+    {
+        long[] work = [.. new[] { 8, 16, 32 }.Select(count => (long)Bound(LayerChain(form, count)).Binding.TermWalkWork)];
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, form is "forward" or "inner" ? 2 : 4.5), $"{form} work {string.Join(", ", work)}");
     }
 
     // O-639 (e) A1b (SPEC 8.6.1 (11), 8.9.1): the row below's Type, whose relation reads find each pair's Type head by a scan of its heads
@@ -381,6 +396,32 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // SPEC 4.3.1 Places, 10.8 (PLAN G1421): two parts of a place in an argument, each a Tuple doubled n times (2^n leaves, n distinct parts), whose Origins
+    // differ at a covariant, a contravariant and an invariant position: a call's place has one position per distinct pair of parts, so its variables,
+    // which it takes at a contravariant position alone, do not grow with n, and the walks over them grow linearly. The argument's fit over the
+    // literal's DAG part stays PLAN G1152's, so its relation walks are not counted here.
+    [Theory]
+    [InlineData("covariant", "    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n")]
+    [InlineData("contravariant", "    public let f: Option<(ref/i32 during s) -> i32>\n    public init(f: Option<(ref/i32 during s) -> i32>) => self.f = f@move\n")]
+    [InlineData("invariant", "    public let v: ref/i32 during s\n    public let f: Option<(ref/i32 during s) -> i32>\n    public init(v: ref/i32 during s, f: Option<(ref/i32 during s) -> i32>)\n        self.v = v\n        self.f = f@move\n")]
+    public void APlacesDagPartsHaveOnePositionPerDistinctPair(string position, string members)
+    {
+        var (w4, v4) = Work(4);
+        var (w8, v8) = Work(8);
+        var (w12, v12) = Work(12);
+        Assert.Equal((v4, v4, position == "contravariant"), (v8, v12, v4 > 0));
+        Assert.True(w8 - w4 == w12 - w8, $"{position}: walks {w4} {w8} {w12}");
+
+        (int Walks, int Variables) Work(int depth)
+        {
+            string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + "@move" + new string(')', depth);
+            var c = CompilationTestHelper.BindSuccess($"struct E {{s}}\n{members}func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc whole<T>(t: T) -> T => t@move\n" +
+                "func f(a: E{p}, b: E{q}, x: ref/i32) -> i32\n    origin x outlives p.s\n    origin x outlives q.s\n    origin p.s == q.s\n" +
+                $"    let t = {Doubled("a")}\n    let u = {Doubled("b")}\n    let r = whole([t@move, u@move])\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
+        }
+    }
+
     // PLAN G2000 (SPEC 10.8, 15.3.6): n covariant bindings `(p and r and q_i)` that hold one region r another call opened give one slot
     // variable, whatever n is, and the slot's walks and the relations' steps grow linearly in n, as over the fixed `(p and q_i)`.
     [Fact]
@@ -402,6 +443,32 @@ public class InferenceSlotScalingTest
             var c = CompilationTestHelper.BindSuccess("func j1(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
                 $"func pick<T>({List(static i => $"x{i}: T")}) -> T => $abort(\"no\")\n" +
                 $"func f(p: ref/i32, {List(static i => $"q{i}: ref/i32")}) -> i32\n    let t = {t}\n    let k = pick({List(static i => $"both(t, q{i})")})\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
+        }
+    }
+
+    // SPEC 4.3.1 Places, 10.8 (PLAN G1421): the n parts of a place in an argument that differ in an Origin at a contravariant position meet
+    // at one variable of the call, as n arguments of one slot do, and the slot's walks and the relations' steps grow linearly in n.
+    [Theory]
+    [InlineData("place")]
+    [InlineData("arguments")]
+    public void APlacesContravariantPartsTakeOneVariableOfTheirCall(string form)
+    {
+        var (w8, v8, r8) = Work(8, form);
+        var (w16, v16, r16) = Work(16, form);
+        var (w32, v32, r32) = Work(32, form);
+        Assert.Equal((1, 1, 1), (v8, v16, v32));
+        Assert.True(w8 > 0 && w32 - w16 == 2 * (w16 - w8), $"{form}: walks {w8} {w16} {w32}");
+        Assert.True(r8 > 0 && r32 - r16 == 2 * (r16 - r8), $"{form}: relation {r8} {r16} {r32}");
+
+        static (int Walks, int Variables, long Relation) Work(int n, string form)
+        {
+            string List(Func<int, string> item, string by = ", ") => string.Join(by, Enumerable.Range(0, n).Select(item));
+            var parts = List(static i => $"a{i}@move");
+            var c = CompilationTestHelper.BindSuccess("struct E {s}\n    public let call: Option<(ref/i32 during s) -> i32>\n    public init(call: Option<(ref/i32 during s) -> i32>) => self.call = call@move\n" +
+                $"func whole<T>(t: T) -> T => t@move\nfunc many<T>({List(static i => $"t{i}: T")}) -> T => t0@move\n" +
+                $"func f({List(static i => $"a{i}: E{{p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    origin x outlives p{i}.s\n", string.Empty)}" +
+                $"    let r = {(form == "place" ? $"whole([{parts}])" : $"many({parts})")}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
     }
@@ -575,6 +642,40 @@ public class InferenceSlotScalingTest
             "    s is owner or ref\n    return stop()\n" +
             "func use(p: ref/i32, rr: ref/(ref/i32 during p)) -> i32\n" +
             $"    let q = w({string.Join(", ", all.Select(_ => "rr"))}, (1, 2))\n    return 0\n";
+    }
+
+    // `ak: s(k+1)/Option<sk/Tk>` for n binders before `z: sn/Tn`, or after it in the reverse order (forward); with the expected result,
+    // `ak: qk/Option<sk/Tk>` and the result's part k `s(k+1)/Option<qk/Vk>`; or n arguments `(s/Option<Xk>, i32)` before `z: s/T`. Each
+    // binder `is owner`, one case of its pair, so the pairs stay inside the case limit.
+    private static string LayerChain(string form, int count)
+    {
+        int[] all = [.. Enumerable.Range(0, count)];
+        string List(IEnumerable<string> parts) => string.Join(", ", parts);
+        var (slots, parameters, arguments, result, expected, pairs) = form switch
+        {
+            "inner" => (List(["s0/T0", .. all.Select(k => $"X{k}")]), List([.. all.Select(k => $"a{k}: (s0/Option<X{k}> during c, i32)"), "z: s0/T0"]), List([.. all.Select(_ => "q"), "7@i64"]), "i32", "i32", 1),
+            "result" => (
+                List([.. all.Append(count).Select(k => $"s{k}/T{k}"), .. all.Select(k => $"q{k}/V{k}")]),
+                List([.. all.Select(k => $"a{k}: q{k}/Option<s{k}/T{k} during c>"), $"z: s{count}/T{count}"]),
+                List([.. all.Select(_ => "o"), "7@i64"]),
+                $"({List(all.Select(k => $"s{k + 1}/Option<q{k}/V{k}>"))})",
+                $"({List(all.Select(_ => "Option<i64>"))})",
+                count + 1),
+            _ => (
+                List(all.Append(count).Select(k => $"s{k}/T{k}")),
+                List(Ordered([.. all.Select(k => $"a{k}: s{k + 1}/Option<s{k}/T{k} during c>"), $"z: s{count}/T{count}"])),
+                List(Ordered([.. all.Select(_ => "o"), "7@i64"])),
+                "i32",
+                "i32",
+                count + 1),
+        };
+        return "func stop() -> Never => $abort(\"stop\")\n" +
+            $"func f<{slots}>({parameters}) -> {result}\n" +
+            string.Concat(Enumerable.Range(0, pairs).Select(k => $"    s{k} is owner\n")) +
+            (form == "result" ? string.Concat(all.Select(k => $"    q{k} is owner\n")) : string.Empty) +
+            $"    return stop()\nfunc use(o: Option<i64>, q: (Option<i64>, i32))\n    let r: {expected} = f({arguments})\n()";
+
+        string[] Ordered(string[] parts) => form == "backward" ? parts : [.. parts.Reverse()];
     }
 
     // One Type conformed to Qv through n refinements Pk<Vk.(HasItem).Item> (each Vk's Item inferred `i32`) with one unqualified clause.

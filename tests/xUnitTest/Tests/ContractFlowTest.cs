@@ -800,10 +800,10 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // Which of some locals' Origins a Loan at another one's may come to, as one group.
     private static List<string> Reached(Compilation c, MirBody body, MirOrigins origins, SourceRef site, params string[] locals)
     {
-        var pairs = new List<(short From, short To)>();
+        var pairs = new List<(int From, int To)>();
         origins.BeginReaches(body, 0, [], site);
-        var ends = locals.Select((name, i) => (Member: (short)i, c.Types.Positions(body.Locals.ToArray().Single(x => x.Name == name).Type)[0].Origin)).ToArray();
-        origins.Reaches([.. ends, .. ends.Select(static x => ((short)~x.Member, x.Origin))], site, pairs); // Each gives and takes.
+        var ends = locals.Select((name, i) => (Member: i, Choice: 0, c.Types.Positions(body.Locals.ToArray().Single(x => x.Name == name).Type)[0].Origin)).ToArray();
+        origins.Reaches([.. ends, .. ends.Select(static x => (~x.Member, 0, x.Origin))], site, pairs); // Each gives and takes.
         return pairs.FindAll(static x => x.From != ~x.To).ConvertAll(x => $"{locals[x.From]}>{locals[~x.To]}");
     }
 

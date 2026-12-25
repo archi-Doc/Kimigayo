@@ -3,20 +3,20 @@
 namespace Kimi.Compiler.Mir;
 
 // MirOrigins' answer for a callee that no one sees (SPEC 15.6.4; PLAN G3008): whether what this body and the bodies nested in it do may bring a Loan
-// from one Origin to another. MirBorrows.Contracts.cs asks it for the group of nodes that such a callee has: BeginReaches once per view, Reaches once
-// per group.
+// from one Origin to another. MirBorrows.Contracts.cs asks it for the group of nodes that such a callee has, and MirBorrows.Outliving.cs for the Loans that may stand at
+// a slot: BeginReaches once per view, Reaches once per group and slot.
 // Input: the body Judge last judged, whose class edges, atoms and kinds answer; what its nested bodies form (MirContracts.AddFormed).
 // Output: the pairs of a group's members of which a Loan at the one may come to the other.
 // Invariants: a Loan comes along the class's edges and the formed ones. All Fixed Origins of the body count as one, for no one here sees what relates them.
 // A meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them, as Related reads it
-// (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do, and a member of several Origins is their meet. A group takes
+// (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do, and a giver's choice of several Origins is their meet. A group takes
 // one walk for each taker, up from it, and the view one more, up from all Fixed nodes. What a recorded failure leaves open is yes.
 // Must not: judge, record, or prove: a pair is what may be, never what holds.
 internal sealed partial class MirOrigins
 {
     private readonly List<(int Longer, int Next)> reachLinks = []; // Lists by node, from 1 on: the tail of a formed edge into it, a meet it is in.
     private readonly List<int> heldNodes = []; // What the members of the group stand for, one run after another.
-    private readonly List<ReachEnd> reachEnds = []; // The members.
+    private readonly List<ReachEnd> reachEnds = []; // The members' choices.
     private readonly List<int> aboveFixed = []; // The nodes from which a chain leads to a Fixed one, itself among them.
     private int[] formedAt = []; // By node: its first link to a formed edge's tail, or 0.
     private int[] meetAt = []; // By node: its first link to a meet that it is an operand of, or 0.
@@ -81,21 +81,21 @@ internal sealed partial class MirOrigins
     }
 
     /// <summary>Adds each giver and taker of a group of which a Loan at the first may come to the second in the view that <see cref="BeginReaches"/> read.</summary>
-    /// <param name="group">What each member stands for, one or more Origins, a member's one after another; null for one that the call leaves its
-    /// callee, which may be any. A taker's number is below 0.</param>
+    /// <param name="group">What each member may stand for, by choices: one or more Origins, a choice's one after another; null for one that the call
+    /// leaves its callee, which may be any. A taker's number is below 0.</param>
     /// <param name="site">A site in the body, which locates a broken contract.</param>
     /// <param name="pairs">What receives the pairs.</param>
-    internal void Reaches(ReadOnlySpan<(short Member, BoundOrigin? Origin)> group, SourceRef site, List<(short From, short To)> pairs)
+    internal void Reaches(ReadOnlySpan<(int Member, int Choice, BoundOrigin? Origin)> group, SourceRef site, List<(int From, int To)> pairs)
     {
         this.heldNodes.Clear();
         this.reachEnds.Clear();
         var open = !this.IndexClass(this.reachClass);
         for (var i = 0; i < group.Length;)
         {
-            var member = group[i].Member;
+            var (member, choice, _) = group[i];
             var first = this.heldNodes.Count;
             var any = open;
-            for (; i < group.Length && group[i].Member == member; i++)
+            for (; i < group.Length && group[i].Member == member && (member < 0 || group[i].Choice == choice); i++)
             {
                 any = any || group[i].Origin is null;
                 if (!any)
@@ -271,6 +271,6 @@ internal sealed partial class MirOrigins
         return count;
     }
 
-    // A member of a group: its run in heldNodes, its own nodes first, up to Own, then what they hold; and whether it may be any Origin.
-    private readonly record struct ReachEnd(short Member, int First, int Own, int End, bool Any);
+    // A choice of a member of a group: its run in heldNodes, its own nodes first, up to Own, then what they hold; and whether it may be any Origin.
+    private readonly record struct ReachEnd(int Member, int First, int Own, int End, bool Any);
 }

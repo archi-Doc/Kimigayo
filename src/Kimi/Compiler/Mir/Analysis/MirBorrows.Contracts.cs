@@ -27,8 +27,8 @@ internal sealed partial class MirBorrows
     private readonly List<short> meeting = []; // The nodes of one group, or of one graph, each once.
     private readonly List<FlowTie> ties = [];
     private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
-    private readonly List<(short Member, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
-    private readonly List<(short From, short To)> groupPairs = []; // Which of them bring a Loan to which entry.
+    private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
+    private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
     private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
     private bool formedRead;
 
@@ -53,6 +53,7 @@ internal sealed partial class MirBorrows
         this.graphStanding.Clear();
         this.formedPairs.Clear();
         this.formedRead = false;
+        (this.namingAt, this.slotsRead) = (null, false);
     }
 
     /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
@@ -302,6 +303,11 @@ internal sealed partial class MirBorrows
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
         var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
         var nodes = row.Premises.Origins;
+        foreach (var node in nodes)
+        {
+            this.namingAt = types.NamedOrigins(node.OwnedType).IsEmpty ? this.namingAt : site;
+        }
+
         var (words, size) = (row.Premises.Words, row.Premises.GroupWords);
         for (var start = 0; start < row.Unseen.Length;)
         {
@@ -310,7 +316,7 @@ internal sealed partial class MirBorrows
             this.GatherGroup(group);
             foreach (var node in this.meeting)
             {
-                this.AddGroupEnds(node, nodes[node], behind);
+                this.AddGroupEnds(node, this.groupEnds.Count, nodes[node], behind);
             }
 
             var first = start;
@@ -320,12 +326,12 @@ internal sealed partial class MirBorrows
                 this.GatherGroup(row.Unseen.Slice(start + words, words));
                 foreach (var node in this.meeting)
                 {
-                    this.AddGroupEnds(taker, nodes[node], behind);
+                    this.AddGroupEnds(taker, 0, nodes[node], behind);
                 }
 
                 if (this.meeting.Count == 0)
                 {
-                    this.groupEnds.Add((taker, null));
+                    this.groupEnds.Add((taker, 0, null));
                 }
             }
 
@@ -333,7 +339,7 @@ internal sealed partial class MirBorrows
             this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
             foreach (var (from, to) in this.groupPairs)
             {
-                this.AddUnseenPairs(from, row, first + (~to * size));
+                this.AddUnseenPairs((short)from, row, first + (~to * size));
             }
         }
     }
@@ -352,12 +358,14 @@ internal sealed partial class MirBorrows
     }
 
     // What a node of a contract stands for in this body: each operand of a meet; a hidden part's Origins are fixed here, as `static` is; null for an
-    // Origin that the call leaves its callee, which may be any: one for which the call gives nothing, so that the node stands for itself.
-    private void AddGroupEnds(short node, BoundOrigin origin, in (BoundType? Closure, Subst? Subst) behind)
+    // Origin that the call leaves its callee, which may be any: one for which the call gives nothing, so that the node stands for itself. A hidden
+    // part's Origins may also be any of those that its Type names, a projection's subject and arguments (SPEC 15.2.3): in the naming run each of them is
+    // another choice.
+    private void AddGroupEnds(short node, int choice, BoundOrigin origin, in (BoundType? Closure, Subst? Subst) behind)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            this.AddGroupEnds(node, origin.Operands[i], behind);
+            this.AddGroupEnds(node, choice, origin.Operands[i], behind);
         }
 
         if (origin.Operands.Count == 0)
@@ -365,28 +373,33 @@ internal sealed partial class MirBorrows
             var given = types.OriginBehind(origin, behind) ?? BoundOrigin.Static;
             if (ReferenceEquals(given, origin) && types.IsCalleeOrigin(given, null, this.body.Key.Body))
             {
-                this.groupEnds.Add((node, null));
+                this.groupEnds.Add((node, choice, null));
             }
             else
             {
-                this.AddGiven(node, given);
+                this.AddGiven(node, choice, given);
             }
+        }
+
+        foreach (var named in this.naming ? types.NamedOrigins(origin.OwnedType) : default)
+        {
+            this.AddGroupEnds(node, this.groupEnds.Count, named, behind);
         }
     }
 
     // What the call gives a node. An Origin there that another callable chooses at each call of its own, as for a result without a source (SPEC 15.8.2),
     // is none of this body: no relation here leads to it (15.6.4), so it is no end, and a meet that names one has its other operands as its ends.
-    private void AddGiven(short node, BoundOrigin given)
+    private void AddGiven(short node, int choice, BoundOrigin given)
     {
         if (!types.IsCalleeOrigin(given, null, this.body.Key.Body))
         {
-            this.groupEnds.Add((node, given));
+            this.groupEnds.Add((node, choice, given));
             return;
         }
 
         for (var i = 0; i < given.Operands.Count; i++)
         {
-            this.AddGiven(node, given.Operands[i]);
+            this.AddGiven(node, choice, given.Operands[i]);
         }
     }
 

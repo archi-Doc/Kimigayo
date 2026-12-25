@@ -169,6 +169,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.placeAsks += inference.AsksPlace ? 1 : 0;
         var (opened, entries) = (inference.Opened, this.valueAtoms);
         for (var i = 0; i < opened.Count;)
         {
@@ -453,17 +454,18 @@ public sealed partial class Binding
     private BindingObligation CallFitRow(in CallFit context, BoundOrigin longer, BoundOrigin shorter, bool equality, BoundOrigin? variable, BoundType? slot)
     {
         Koto? fixedBy = null;
+        var value = IsCallRegion(shorter) ? this.Region(shorter)?.Value ?? shorter : shorter; // The input that fixed the variable names its value (FixedBySeveral).
         if (variable is not null && this.CalleeRegion(context.Call, context.Selected, variable) is { } region && this.Region(region)?.StaticClause is { } clause)
         {
             fixedBy = clause;
         }
         else if (equality && variable is not null)
         {
-            fixedBy = this.EqualitySource(context, variable, shorter);
+            fixedBy = this.EqualitySource(context, variable, value);
         }
         else if (equality && slot is not null)
         {
-            fixedBy = this.SlotEqualitySource(context, slot, shorter);
+            fixedBy = this.SlotEqualitySource(context, slot, value);
         }
 
         return new(BindingObligationKind.OriginOutlives, context.At, BindingDeadline.BodyOrigins, context.Parameter, longer, shorter, Equality: equality, FixedBy: fixedBy);
