@@ -37,6 +37,7 @@ namespace Kimi.Compiler.Mir;
 // - Prohibitions: no cap on the choices; no edge to a non-Fixed node; no record (Join and Chains judge the derived edges).
 internal sealed partial class MirOrigins
 {
+    private readonly List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> formed = []; // What nested bodies form into the class's regions (Formed), reused.
     private int[] lawTails = []; // The class's edges before the law, by edge, indexed by tail and by head.
     private int[] lawHeads = [];
     private int[] lawOutStart = [];
@@ -65,7 +66,6 @@ internal sealed partial class MirOrigins
     private int[] choices = []; // A close's bounds, operand i's from choiceStart[i], and the digits of its current choice.
     private int[] choiceStart = [];
     private int[] digits = [];
-    private readonly List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> formed = []; // What nested bodies form into the class's regions (Formed), reused.
     private int[] ledStamps = []; // Per node: the last walk of a region read from below that reached it (Formed; Lead).
     private long meetWords;
 

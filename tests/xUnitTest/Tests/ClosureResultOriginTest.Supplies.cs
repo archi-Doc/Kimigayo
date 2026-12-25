@@ -329,13 +329,13 @@ public partial class ClosureResultOriginTest
     [InlineData("", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2")]
     [InlineData("    origin b outlives o\n", "")]
     public void ASlotHeldInOneMeetAloneIsPublishedAsThatMeet(string premise, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            premise,
-            $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        let tt: Option<C{{t}}> = .None\n            origin t.s outlives h.s\n" +
+    {
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        let tt: Option<C{{t}}> = .None\n            origin t.s outlives h.s\n" +
             "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during t.s> = .None\n" +
             "        let w = func [e4] (z: ref/i32 during b) -> ref/i32 during t.s => z\n        let r = w(b)\n        let r2: ref/i32 during (h.s and o) = r\n        return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2\n" +
-            "    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return x\npublic func main() => ()\n",
-            records);
+            "    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return x\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(premise, program, records);
+    }
 
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t.s, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)

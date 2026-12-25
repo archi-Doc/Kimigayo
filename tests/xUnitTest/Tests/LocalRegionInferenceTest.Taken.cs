@@ -231,30 +231,32 @@ public partial class LocalRegionInferenceTest
 
     [Fact]
     public void WhatANestedBodyOnlyCapturesFormsNoRelation()
-        => CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow(
-            "func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref/i32 during o\n    origin q outlives o\n",
-            "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] () -> i32 => 1\n    let g: ref/i32 during h.s = q\n    var r = pk(o, .Some(g))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()\n"), string.Empty);
+    {
+        var body = "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] () -> i32 => 1\n    let g: ref/i32 during h.s = q\n    var r = pk(o, .Some(g))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()\n";
+        CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow("func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref/i32 during o\n    origin q outlives o\n", body), string.Empty);
+    }
 
     // As above for a Constraint proof (15.2.3): the erased Closure is Owned, so r is read as `static`, and h.s leads there.
     [Theory]
     [InlineData("", "UnprovenOriginRelation_Kd: r = .Some(q)")]
     [InlineData("    origin b outlives static\n", "")]
     public void WhatARegionReadFromBelowLeadsToByAProofIsOutlivedByItsValue(string premise, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow(
-            $"func k(b: ref/i32, o: Option<ref/i32 during static>) -> () -> i32\n{premise}",
-            "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)\n    var r = o\n    r = .Some(q)\n" +
-            "    return func [r] () -> i32\n        match r\n            .Some(let x) => return x@follow\n            .None => return 0\n"), records);
+    {
+        var body = "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)\n    var r = o\n    r = .Some(q)\n" +
+            "    return func [r] () -> i32\n        match r\n            .Some(let x) => return x@follow\n            .None => return 0\n";
+        CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: Option<ref/i32 during static>) -> () -> i32\n{premise}", body), records);
+    }
 
     // A meet that no reader takes as its value asks nothing of the value of a region above it (Binding.ReadsMeet): d reads x.s as k, and nobody reads o.s, so `k outlives (q and t)` is not
     // owed. Label: blind VALID .79 (hcown-v).
     [Fact]
     public void AMeetThatNoReaderTakesAsksNothingOfAValueFromBelow()
-        => CompilationTestHelper.AssertRecordsAtLines("untaken-meet", FromBelow(
-            "func f(q: ref/i32, t: ref/i32, k: ref/i32) -> i32\n",
-            "    var h: Option<C{x}> = .None\n    var g: (Option<C{w}>, Option<ref/(ref/i32 during w.s) during q>) = (.None, .None)\n    var m: Option<D{o}> = .None\n" +
+    {
+        var body = "    var h: Option<C{x}> = .None\n    var g: (Option<C{w}>, Option<ref/(ref/i32 during w.s) during q>) = (.None, .None)\n    var m: Option<D{o}> = .None\n" +
             "    let e0: Option<ref/(ref/i32 during w.s) during o.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (o.s and t)> = .None\n" +
-            "    let e2: Option<ref/(ref/i32 during x.s) during k> = .None\n    let d = func [h@move] (w1: ref/i32 during k) -> ref/i32 during x.s => w1\n    return 0\n",
-            regions: string.Empty), string.Empty);
+            "    let e2: Option<ref/(ref/i32 during x.s) during k> = .None\n    let d = func [h@move] (w1: ref/i32 during k) -> ref/i32 during x.s => w1\n    return 0\n";
+        CompilationTestHelper.AssertRecordsAtLines("untaken-meet", FromBelow("func f(q: ref/i32, t: ref/i32, k: ref/i32) -> i32\n", body, string.Empty), string.Empty);
+    }
 
     // A program over C, contravariant, and D, covariant, with the regions h.s and c.s of two `.None` locals.
     private static string FromBelow(string head, string body, string regions = "    var hh: Option<C{h}> = .None\n    var cc: Option<C{c}> = .None\n")
