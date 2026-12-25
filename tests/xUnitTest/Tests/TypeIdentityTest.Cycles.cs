@@ -753,9 +753,9 @@ public partial class TypeIdentityTest
 
     // The delta re-check's ov3, line for line: two paths to one conformance (D: C), C's under `T.Next^68.Up is Inner`, D's under that,
     // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound where their mappings are compared (G1406-53).
-    private static readonly string Ov3SelfC = "    Self is C when T is Pq, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner";
+    private static readonly string Ov3SelfC = "    Self is C when T is Pq_70, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner";
 
-    private static readonly string Ov3SelfD = "    Self is D when T is Pq, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner, T" +
+    private static readonly string Ov3SelfD = "    Self is D when T is Pq_70, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner, T" +
         string.Concat(Enumerable.Repeat(".(Pq).Next", 69)) + ".(Pq).Up is Inner, T is Copy";
 
     private static readonly string Ov3 = "contract Inner\n    associate Z\n" + Pq + "contract C\n    associate Item\ncontract D: C\nstruct Box<T>\n    var v: i32\n" + Ov3SelfC + "\n" +
@@ -898,9 +898,11 @@ public partial class TypeIdentityTest
     // R7-C2c3 (SPEC 8.3.3 Limits and Finality, 23.1.1): a link past Binding.LinkRowLimit premises ends every supply of its request, which
     // walks once more over the listed facts, so its declaration has the limit's one record whatever the order of its clauses and of its
     // uses: never an acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
-    // (Fan), the largest supply within the limit (in: its answers stand) and one level more (out, and every other row); recursive-*: a
-    // Contract over its own argument, which supplies without end (before the limit: no end, or TypeHeightLimit_Kd). Labels: -v valid (refused
-    // at the limit, which 8.3.3 allows), the others invalid.
+    // (Fan), the largest supply within the limit (in: its answers stand) and one level more (out, and every other row). Labels: -v valid
+    // (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a Contract over its own argument is its declaration's
+    // error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978). The link's walk (SupplyOf) reads no clause's state, so it
+    // still meets the limit where one link repeats: the record at f, which goes with the walk (PLAN G170). It ends whatever the growth:
+    // one argument, a shared one (dag), two links by turns (swing), three Contracts in either order of their clauses (flip).
     public static TheoryData<string, string, string> LinkRowRows => new()
     {
         { "fan-in-v", Fan(-1, "G") + NeedG + FanOf("T", "T"), string.Empty },
@@ -915,15 +917,13 @@ public partial class TypeIdentityTest
         { "fan-copy-i", Fan(0) + TwoBelow("Copy") + FanOf("T", null, null, "T is Two<T>\n    T is not Copy"), "AnalysisLimit_Kd: func f<T>() -> i32" },
         { "fan-call-v", Fan(0) + TwoBelow("Callable<() -> i32>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
         { "fan-call-i", Fan(0) + TwoBelow("Callable<() -> i64>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
-        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-silent-v", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\ngroup K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: struct S<T> | AnalysisLimit_Kd: public func a(self: ref/Self, x: ref/T) => K.needs(x) | AnalysisLimit_Kd: public func b(self: ref/Self, x: ref/T) => K.needs(x)" }, // Q-1562 p3: a and b read the view of S, and the limit is each one's own, though its answer is proven
-        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "InvalidConstraint_Kd: contract K2<A, B>: H <- Self.(H).N is K3<B, A> | InvalidConstraint_Kd: contract K3<A, B>: H <- Self.(H).N.(H).N is K2<A, (Self, B)> | AnalysisLimit_Kd: func f<U, E>() -> i32" },
-        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "AnalysisLimit_Kd: func f<U, E>() -> i32" },
-        { "recursive-flip-v", Flip(true, "    A is G\n"), "AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-flip-back-v", Flip(false, "    A is G\n"), "AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-flip-i", Flip(true, string.Empty), "AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-flip-back-i", Flip(false, string.Empty), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "fan-silent-v", Fan(0) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: struct S<T> | AnalysisLimit_Kd: public func a(self: ref/Self, x: ref/T) => K.needs(x) | AnalysisLimit_Kd: public func b(self: ref/Self, x: ref/T) => K.needs(x)" }, // Q-1562 p3: a and b read the view of S, and the limit is each one's own, though its answer is proven
+        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H | AnalysisLimit_Kd: func f<U, E>() -> i32" },
+        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H | AnalysisLimit_Kd: func f<U, E>() -> i32" },
+        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
     };
 
     // A reader that finds one candidate has an answer, not a miss: with the second candidate behind the cut (`cut`) its use has the limit's
@@ -1079,15 +1079,15 @@ public partial class TypeIdentityTest
 
     // The growth between two links: K2 and K3 supply each other, K3 by `clause`, at H's associate, which K0 makes Self two steps on.
     private static string Swing(string parameters, string clause, string arguments)
-        => $"contract G\ncontract H\n    associate N is H\ncontract K0: H\n    Self.(H).N.(H).N is Self\ncontract K2<{parameters}>: H\n    Self.(H).N is K3<B, A{parameters[4..]}>\n" +
-            $"contract K3<{parameters}>: H\n    {clause}\n" + NeedG + $"func f<U, E>() -> i32\n    U is K2<{arguments}>\n    U is K0\n    return needG<U>()\n";
+        => $"contract G\ncontract H\n    associate N\ncontract K0: H\n    Self.(H).N is H\n    Self.(H).N.(H).N is Self\ncontract K2<{parameters}>: H\n    Self.(H).N is K3<B, A{parameters[4..]}>\n" +
+            $"contract K3<{parameters}>: H\n    Self.(H).N is H\n    {clause}\n" + NeedG + $"func f<U, E>() -> i32\n    U is K2<{arguments}>\n    U is K0\n    return needG<U>()\n";
 
     // Three Contracts that each grow of their own argument and state the next one, before (`near`) or after the growing clause.
-    private static string Flip(bool near, string last)
+    private static string Flip(bool near)
     {
         string Of(int i)
         {
-            var (next, grow) = (i == 2 ? last : $"    A is D{i + 1}<Self, B>\n", $"    A is D{i}<Self, Option<B>>\n");
+            var (next, grow) = (i == 2 ? string.Empty : $"    A is D{i + 1}<Self, B>\n", $"    A is D{i}<Self, Option<B>>\n");
             return $"contract D{i}<A, B>\n" + (near ? next + grow : grow + next);
         }
 

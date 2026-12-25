@@ -209,26 +209,12 @@ public sealed partial class Binding
                 rows.RemoveRange(own, rows.Count - own);
                 alone.ForEach(Open);
 
-                // The nearest subject on its own chain, itself included, of which premises were read that are by class all that is said of
-                // `subject`; else the first subject below the same root with its first Contract, where it is one: below another root it would make
-                // two Types one that nothing relates. Null: `subject` has to be read.
+                // `subject` itself, where premises were read of its class that are by class all that is said of it; else the first subject below the
+                // same root with its first Contract, where it is one: below another root it would make two Types one that nothing relates. Null:
+                // `subject` has to be read.
                 BoundType? Partner(BoundType subject)
-                {
-                    for (var link = subject; ; link = link.Components[0])
-                    {
-                        if (Holds(link, subject))
-                        {
-                            return link;
-                        }
-
-                        if (link.Kind != BoundTypeKind.AssociatedProjection)
-                        {
-                            break;
-                        }
-                    }
-
-                    return first.TryGetValue((Chain(subject).Root, classes.ClassOf(premises[subject][0].Contract!.Type!)), out var other) && Holds(other, subject) ? other : null;
-                }
+                    => Holds(subject, subject) ? subject :
+                        first.TryGetValue((Chain(subject).Root, classes.ClassOf(premises[subject][0].Contract!.Type!)), out var other) && Holds(other, subject) ? other : null;
 
                 bool Holds(BoundType link, BoundType subject)
                     => premises[subject].TrueForAll(premise => known.Contains((classes.ClassOf(link), classes.ClassOf(premise.Contract!.Type!))));

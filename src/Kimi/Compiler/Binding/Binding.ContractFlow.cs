@@ -140,12 +140,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound.
-            if (exits.Contains(true))
-            {
-                this.retentionPast.AddRange(this.types.HandedSubjects);
-            }
-
+            this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (callee is null ? default : new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), ShownTypes.Kept), view);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
@@ -204,8 +199,11 @@ public sealed partial class Binding
                 this.AddRegionMeet(environment, environment.Closure.Origin(node));
             }
 
-            var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
-            flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
+            // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound and on no form left undecided. What a known Self's
+            // projection holds may be such a place itself, and no exit shows it (unread).
+            var keeps = exits.Contains(true);
+            var deep = keeps && (this.AnyCarries(this.retentionPast) || this.retentionLimit);
+            flow.State = unread || (keeps && this.retentionUnsupported) ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             this.Relate(environment.Closure, at, flow);
             return flow;
         }

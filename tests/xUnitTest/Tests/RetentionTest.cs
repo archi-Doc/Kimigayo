@@ -107,6 +107,10 @@ public sealed partial class RetentionTest
     private const string TwoKeys = "contract H\n    associate N\n    associate I\n    associate J\n    associate L\ncontract Fa<V>: H\n    Self.(H).N is V\n" +
         "contract Fb<V>: H\n    Self.(H).N is V\n";
 
+    // Two ways into one chain, a step apart, whose Contracts turn their arguments at each level; the levels stand between the two.
+    private const string Crossed = "contract Me: H\n    associate Q\n    associate O is H\n    Self.(Me).Q is Option<Self.(H).N>\ncontract Ro";
+    private const string CrossedEnd = "<A, B>\n    associate M is Me\n    Self.(Ro<A, B>).M.(Me).O is Fa<A>\n    Self.(Ro<A, B>).M.(H).I is Ro<B, A>\ncontract Pr<A, B>\n    associate X is Ro<A, B>\n    associate Y is Ro<B, A>\n";
+
     // G2618's holders: a member function calls what the holder's premise hands it, and their callers up to the call.
     private const string PutHolder = "contract Put<E>\n    func put(self: Self, v: E)\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n" +
         "    public func call(x: X, v: E) -> () => x@move.put(v@move)\n";
@@ -1937,7 +1941,7 @@ public sealed partial class RetentionTest
     [InlineData("contract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro[9]<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).J is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "")] // loop-v: the same at two Types
     [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // wide-i: beside 2^12 premises
     [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).L is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "")] // wide-v
-    [InlineData("contract Me: H\n    associate Q\n    associate O is H\n    Self.(Me).Q is Option<Self.(H).N>\ncontract Ro[6]<A, B>\n    associate M is Me\n    Self.(Ro<A, B>).M.(Me).O is Fa<A>\n    Self.(Ro<A, B>).M.(H).I is Ro<B, A>\ncontract Pr<A, B>\n    associate X is Ro<A, B>\n    associate Y is Ro<B, A>\n", "    T is Pr<Ka, Kb>\n", "")] // cross-v: two ways into one chain, a step apart (nine levels are past OriginsAsideBudget: PLAN G3285)
+    [InlineData(Crossed + "[6]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "")] // cross-v: two ways into one chain, a step apart (nine levels are past OriginsAsideBudget: PLAN G3285)
     [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n", "    T is Pr<Ka, Kb>\n", "")] // tail-v: a head that differs from its later links
     [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n    Self.(H).I.(H).I.(H).I.(H).N is A\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // tail-i
     [InlineData("contract No[9]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n", "    T is Pr<Ka, Kb>\n", "")] // node-v: one Contract spelled anew at each link
@@ -1959,6 +1963,20 @@ public sealed partial class RetentionTest
             $"func g<T>(y: uniq/i32 during c, w: {Lent}) -> i32\n{premises.Replace("Ka", Lent, StringComparison.Ordinal).Replace("Kb", Lent, StringComparison.Ordinal)}" +
             $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n")));
     }
+
+    // SPEC 15.6.4 (PLAN G3285): the supply of `T is Pr<A, B>` is past OriginsAsideBudget (cross-v above with nine levels), so a form that a callee's
+    // identities give is undecided. A call that may leave no Loan anywhere rests on none: only a result that holds a Loan and a place that the callee
+    // may write ask for one. Fail-before: each of the first five was Unsupported_Kd.
+    [Theory]
+    [InlineData("func see<T, A, B>(a: ref/A, b: ref/B, r: ref/i32)\n    T is Pr<A, B>\n    return\n", "    see<T, A, B>(a, b, y@ref)\n    y = 2\n", "")]
+    [InlineData("func see<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: ref/i32)\n    T is Pr<A, B>\n    return\n", "    see<T, A, B>(s, a, b, y@ref)\n    y = 2\n", "")]
+    [InlineData("func see<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: ref/i32) -> i32\n    T is Pr<A, B>\n    return r@follow\n", "    let n = see<T, A, B>(s, a, b, y@ref)\n    y = n\n", "")]
+    [InlineData("func bump<T, A, B>(t: ref/T, a: ref/A, b: ref/B, r: uniq/i32)\n    T is Pr<A, B>\n    r@follow = 2\n", "    bump<T, A, B>(s, a, b, y@uniq)\n    y = 3\n", "")]
+    [InlineData("struct Log\n    public var n: i32\n    public init() => self.n = 0\n    public func add<T, A, B>(self: uniq/Self, t: ref/T, a: ref/A, b: ref/B)\n        T is Pr<A, B>\n        self.n = self.n + 1\n", "    var log = Log.init()\n    log.add<T, A, B>(s, a, b)\n    log.add<T, A, B>(s, a, b)\n", "")]
+    [InlineData("func pick<T, A, B>(a: ref/A, b: ref/B, r: ref/i32) -> ref/i32 during r\n    T is Pr<A, B>\n    return r\n", "    let k = pick<T, A, B>(a, b, y@ref)\n    let n = k@follow\n    y = n\n", "Unsupported_Kd pick<T, A, B>(a, b, y@ref)")] // valid; its result holds the Loan
+    [InlineData("func put<T, A, B>(a: ref/A, b: ref/B, d: uniq/(ref/i32 during o), r: ref/i32 during o)\n    T is Pr<A, B>\n    d@follow = r\n", "    var h = z\n    put<T, A, B>(a, b, h@uniq, y@ref)\n    y = 2\n    let n = h@follow\n", "Unsupported_Kd put<T, A, B>(a, b, h@uniq, y@ref); ComparisonLoanConflict_Kd y = 2")] // invalid
+    public void ACallThatMayKeepNothingRestsOnNoUndecidedForm(string callee, string body, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{Crossed}[9]{CrossedEnd}{callee}func use<T, A, B>(s: ref/T, a: ref/A, b: ref/B, z: ref/i32)\n    T is Pr<A, B>\n    var y: i32 = 1\n{body}public func main() => ()\n")));
 
     // SPEC 8.5.3 (PLAN G3435): a clause of a family binds its own name for the family's Origin, in the arguments of its Contract too, so that Buf conforms
     // and use's r names what `lend` borrowed. Fail-before: Buf was refused.
