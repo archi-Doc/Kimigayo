@@ -81,6 +81,10 @@ public sealed partial class Binding
     // (StorageAt.NoAccess false), naming an Origin.
     private static bool Lending(int node, PositionReads reads, bool noAccess) => reads == PositionReads.Exclusive && !noAccess && node >= 0;
 
+    // An owning raw layer whose pointee states no Origin and has no abstract part shows Places of Owned Types alone (SPEC 15.5): it lends no
+    // referent that a row could refuse, one not proven Owned (JudgeLending).
+    private static bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false };
+
     // The fact's entry (the declaration's and the Closure literal's forms): Retains' entry, then the rows.
     private SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, BoundType? held, SemanticsKind? receiver)
     {
@@ -363,10 +367,6 @@ public sealed partial class Binding
 
         return (through, shared, layered, rawThrough, rawShared, unsupported);
     }
-
-    // An owning raw layer whose pointee states no Origin and has no abstract part shows Places of Owned Types alone (SPEC 15.5): it lends no
-    // referent that a row could refuse, one not proven Owned (JudgeLending).
-    private static bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false };
 
     // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where every node naming the layer's own value
     // (OwnNodes) outlives the position's Origin by the position's closure (marked `stamp`; OriginPremiseClosure.Outlives, which also
