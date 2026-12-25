@@ -614,8 +614,8 @@ public partial class PropertyBindingTest
 
     // SPEC 11.3, 11.4, 23.1.2 (PLAN G296): a use of an accessor whose `get` result or stored `set` input is not its Property's Type takes
     // the Property's Type, which those rules fix, and after validation rests on the declaration's TypeMismatch_Kd. A consumer that accepts
-    // that Type adds no record (updates, a generic Field, a qualified group update, reads and writes, a computed `get`, a requirement);
-    // one that rejects it keeps its own record (dev's read the accessor's Type), as do a user arithmetic `+=`, G295's bare group limit, a
+    // that Type adds no record (updates, a generic Field, a group update by either name, reads and writes, a computed `get`, a requirement);
+    // one that rejects it keeps its own record (dev's read the accessor's Type), as do a user arithmetic `+=`, a
     // missing or string operand, and a use through the standard accessor beside a failed one. An accessor resting on its missing receiver
     // Type rests its uses too, which record no InternalInvariant_Kd; one with an access or shape error keeps that record, its mismatch
     // unreported (one failure per node). A `get` result or `set` input whose formation fails is no mismatch, so dev's records stay. The
@@ -643,7 +643,7 @@ public partial class PropertyBindingTest
     [InlineData(WrongComputedGetter, "var h = HG.init()\n    let v: bool = h.level", "TypeMismatch_Kd get() -> i64 => 1;TypeMismatch_Kd let v: bool = h.level")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    let v: bool = h.x + 1", "TypeMismatch_Kd get() -> i64;TypeMismatch_Kd let v: bool = h.x + 1")]
     [InlineData(AddableWrongGetter, "var h = HW.init(x: 3)\n    h.x += Counter.init(2)", "TypeMismatch_Kd get() -> Counter;ArithmeticSelection_Kd h.x += Counter.init(2)")]
-    [InlineData(BareCountUpdate, "Config.bump()", "TypeMismatch_Kd get() -> i64;Unsupported_Kd count")]
+    [InlineData(BareCountUpdate, "Config.bump()", "TypeMismatch_Kd get() -> i64")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += missing", "TypeMismatch_Kd get() -> i64;UnresolvedBinding_Kd missing")]
     [InlineData(WrongGetter, "var h = HW.init(x: 3)\n    h.x += \"a\"", "TypeMismatch_Kd get() -> i64;NonNumericOperand_Kd h.x += \"a\"")] // PLAN G1356, Q13: was TypeMismatch_Kd
     [InlineData(WrongSetter, "var h = HW.init(x: 3)\n    let v: bool = h.x", "TypeMismatch_Kd set(value: i64) -> ();TypeMismatch_Kd let v: bool = h.x")]
@@ -809,24 +809,35 @@ public partial class PropertyBindingTest
         Assert.Equal(records, string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length).Split('\n')[0]}")));
     }
 
-    // SPEC 11.8, 13.7.2, 23.1.1 (PLAN G295): a bare update of a group Property beside a custom accessor, inside its group, completes its
-    // sides, then is Binding's located Unsupported_Kd at the target until P42 (before, no record and a PrerequisiteUnavailable_Kd without
-    // a root). Twins bind: the standard accessors, the qualified form (the later phases' limit), a bare read and a bare write.
+    // SPEC 11.3.1, 11.8, 13.7.1, 13.7.2 (PLAN G295): a static Property has no receiver, so an update beside a custom accessor binds and fits
+    // its operand and its result by the bare name (`$count`) as by the qualified one: in its group, a group nested in that, a Closure and an accessor
+    // (its own included); no `set` and a result that does not fit the `set`'s input keep their record at both. Fail-before: Unsupported_Kd at the
+    // bare name of each update beside a custom accessor whose Property has a `set`. Twins: the standard accessors, a read and a write.
     [Theory]
-    [InlineData(CountSetter, "count += 1", "Unsupported_Kd count")]
-    [InlineData(CountGetter, "count |= 1", "Unsupported_Kd count")]
-    [InlineData(CountGetter + CountSetter, "count -= 1", "Unsupported_Kd count")]
-    [InlineData("", "count += 1", "")]
-    [InlineData(CountSetter, "Config.count += 1", "")]
-    [InlineData(CountGetter, "let v = count", "")]
-    [InlineData(CountSetter, "count = 1", "")]
-    public void ABareGroupPropertyUpdateBesideACustomAccessorIsTheLocatedLimit(string accessors, string use, string record)
+    [InlineData(CountSetter, "$count += 1", "")]
+    [InlineData(CountGetter, "($count) |= 1", "")]
+    [InlineData(CountGetter + CountSetter, "$count -= $count", "")]
+    [InlineData("", "$count += 1", "")]
+    [InlineData(CountGetter, "let v = $count", "")]
+    [InlineData(CountSetter, "$count = 1", "")]
+    [InlineData(CountSetter, "let f = func () => $count += 1\n        f()", "")]
+    [InlineData(CountSetter + "    public group Inner\n        public func up() => $count += 1\n", "Inner.up()", "")]
+    [InlineData("        get\n        set(value: i32) -> ()\n            storage = value\n            if value < 5\n                $count += 1\n            storage += 1\n", "$count += 1", "")]
+    [InlineData(CountSetter, "$count += true", "NonNumericOperand_Kd $count += true")]
+    [InlineData(CountSetter, "$count += missing", "UnresolvedBinding_Kd missing")]
+    [InlineData("    public computed level: i32\n        get() -> i32 => 1\n        set(value: i64) -> () => ()\n", "$level += 1", "TypeMismatch_Kd $level += 1")]
+    [InlineData("    public computed level: i32\n        get() -> i32 => 1\n", "$level += 1", "InaccessibleBinding_Kd $level")]
+    public void AStaticPropertysUpdateIsOneByItsBareAndItsQualifiedName(string accessors, string use, string record)
     {
-        var c = MinimalEmissionTest.Analyze($"group Config\n    public var count: i32 = 0\n{accessors}    public func bump() -> ()\n        {use}\n" +
-            "        return\npublic func main() -> ()\n    Config.bump()\n    return\n");
-        c.Binding.ReportDiagnostics();
-        Assert.Equal(record.Length == 0 ? [] : [record], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
-        Assert.DoesNotContain(TestDiagnostics.Of(c), static x => x.Code == nameof(DiagnosticCode.PrerequisiteUnavailable_Kd));
+        foreach (var name in new[] { string.Empty, "Config." })
+        {
+            var c = MinimalEmissionTest.Analyze(($"group Config\n    public var count: i32 = 0\n{accessors}    public func bump() -> ()\n        {use}\n" +
+                "        return\npublic func main() -> ()\n    Config.bump()\n    return\n").Replace("$", name, StringComparison.Ordinal));
+            Assert.Equal(record.Length == 0 ? [] : [record.Replace("$", name, StringComparison.Ordinal)], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+            Assert.Empty(c.Problems);
+            c.Binding.ReportDiagnostics();
+            Assert.DoesNotContain(TestDiagnostics.Of(c), static x => x.Code == nameof(DiagnosticCode.PrerequisiteUnavailable_Kd));
+        }
     }
 
     [Fact]
