@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -58,8 +59,9 @@ public sealed partial class Binding
         return type;
     }
 
-    // Those of each path's own Contract's clauses, which its uses owe and its comparisons assume with its column; one on a family is an atom that holds
-    // for every value of its Origins, so no use owes it (SupplyPremises) and its specification proves its rows.
+    // Those of each path's own Contract's clauses, at the path's reference (ReferenceAt: its key keeps the Self of the Contract that wrote it), which its
+    // uses owe and its comparisons assume with its column; one on a family is an atom that holds for every value of its Origins, so no use owes it
+    // (SupplyPremises) and its specification proves its rows.
     private void AddClauseParts()
     {
         foreach (var path in this.impls.InPass.Paths)
@@ -70,14 +72,14 @@ public sealed partial class Binding
             }
 
             var (owner, self) = (path.Type.Declaration!, this.SelfType(path.Type));
-            foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, path.Contract.Contract!, self, path.Scope))
+            foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, this.ReferenceAt(path).Contract!, self, path.Scope))
             {
                 if (ancestor >= 0 || premise is null || clause is null)
                 {
                     continue;
                 }
 
-                var atom = this.ContractConstraint(premise, path.Scope, self);
+                var atom = this.ContractConstraint(premise, path.Scope, null);
                 if (AssociatedHead(clause) is OriginApplicationKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is { } identity &&
                     this.SpecifiedFamily(path, identity) is { } family)
                 {
@@ -99,10 +101,10 @@ public sealed partial class Binding
             foreach (var witness in path.Invalid ? [] : path.WitnessStorage.FindAll(x => path.Contract.Contract!.Declares(x.Identity)))
             {
                 var (self, implementation, mapped, requirement) = (this.SelfType(path.Type), witness.Implementation, witness.Function, witness.Requirement.Declaration as FunctionKoto);
-                BoundType[] slots = [.. (requirement?.BoundSymbol!.Schema!.GenericSlots ?? []).Select(static x => x.Symbol.WholeType!)];
+                BoundType[] slots = [.. (requirement is null ? [] : HirTables.Symbol(requirement)!.Schema!.GenericSlots).Select(static x => x.Symbol.WholeType!)];
                 var pairs = SubstitutionOf(implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
-                foreach (var atom in CollectionsMarshal.AsSpan(this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope)))
+                foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
                 {
                     this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null, null));
                 }
@@ -140,9 +142,9 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], at, stated: false);
                 }
-                else if (path.InheritedFrom is null && path.Use.BindingFailure == BindingFailure.None && !this.ProvesPlaced(path, at, row))
+                else if (path.InheritedFrom is null && this.RecordedFailure(path.Use) == BindingRequirement.None && !this.ProvesPlaced(path, at, row))
                 {
-                    this.Fail(path.Use, BindingFailure.Unsupported);
+                    this.Record(path.Use, BindingRequirement.Unsupported, []);
                 }
             }
         }
@@ -154,7 +156,7 @@ public sealed partial class Binding
     // `Self` the conforming Type. What an implementation uses is the comparison's with its requirement (Owe).
     private bool ProvesPlaced(BoundConformancePath path, Koto at, in OriginRelation row)
     {
-        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Condition, fixedBinders: row.FixedBinders))
+        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Cases))
         {
             return true;
         }
@@ -162,6 +164,6 @@ public sealed partial class Binding
         var family = (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!;
         var domain = AssociatedFormationType(family) is { } formation && path.Contract.Contract!.AssociatedStorage.Find(x => x.Symbol.Declaration == family) is { } identity
             ? this.WithInputs(this.types.Tuple([this.ContractType(this.SubstituteContractReference(formation, identity.Contract, out _), path.Scope, this.SelfType(path.Type))]), null) : null;
-        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, new CallableInstance(domain, null, null), row.Condition, fixedBinders: row.FixedBinders);
+        return this.ProvesOriginOutlives(row.Longer, row.Shorter, family, default, new CallableInstance(domain, null, null), row.Cases);
     }
 }

@@ -12,6 +12,13 @@ public sealed partial class Binding
     // The words a set of `count` slots holds beyond its inline word (RentSlotSet's and AllSlots').
     private static int TailWords(int count) => count > 64 ? ((count - 1) >> 6) : 0;
 
+    // An empty set that is not returned: only one of more than 64 slots allocates.
+    private static SlotSet NewSlotSet(int count)
+    {
+        var words = TailWords(count);
+        return new(words == 0 ? [] : new ulong[words], words);
+    }
+
     // Most calls fit in the inline word. Larger declarations borrow only the additional words;
     // scratch lifetime follows candidate nesting, not a language limit; the one shared form is AllSlots' read-only all-ones words.
     private SlotSet RentSlotSet(int count)

@@ -4,10 +4,10 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
 
-// MirOrigins' publication for the Loan stratum's rule W (SPEC 15.6.5; DECISIONS R4-M132), of the body Judge last judged, read after Judge
-// and before the next body's.
+// MirOrigins' publication for the Loan stratum's rule W (SPEC 15.6.5; DECISIONS R4-M132), of the body Judge last judged, read after its
+// Record and before the next body's Judge.
 // - Responsibility: per Ref statement, the recorded Refuted problems (UnsatisfiedOriginRelation_Kd) whose finite source, their Reason's
-//   longer end, is that Ref's own Origin (Causes), counted by the atom's index once per Judge; whether the body has any (Refutes, the Loan
+//   longer end, is that Ref's own Origin (Causes), counted by the atom's index once per Record; whether the body has any (Refutes, the Loan
 //   stratum's gate); and whether a receiving Type holds an Origin and every Origin it holds is Fixed at a site under a run's views
 //   (Fixed): its atom is Fixed, or is Inferred and every class of those views has one Fixed node that the class's edges reach from the
 //   atom and that reaches the atom, neither path through another Fixed node, so the body's relations make it equal to that fixed Origin
@@ -79,48 +79,12 @@ internal sealed partial class MirOrigins
         return this.FixedOrigins(type, site, views) > 0;
     }
 
-    // The Origins a part holds, each Fixed, or -1 where one is not or the part is one the body does not know: a raw layer, a Type an
-    // instance decides (BoundType.IsAbstract; in a case Type a Type parameter or a projection, its pair layers being replaced) or a
-    // Callable (a Function, Closure or Function Item Type); a part met before counts none.
-    private int FixedOrigins(BoundType? type, SourceRef site, ulong views)
-    {
-        var callable = type?.Kind is BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem;
-        if (type is null || type.IsPointer || type.IsAbstract || callable)
-        {
-            return -1;
-        }
-
-        if (!this.parts.Add(type))
-        {
-            return 0;
-        }
-
-        var count = 0;
-        if (type.Origin is { } origin)
-        {
-            count = this.IsFixed(origin, site, views) ? 1 : -1;
-        }
-
-        for (var i = 0; count >= 0 && i < type.OriginArguments.Count; i++)
-        {
-            count = this.IsFixed(type.OriginArguments[i], site, views) ? count + 1 : -1;
-        }
-
-        for (var i = 0; count >= 0 && i < type.Components.Count; i++)
-        {
-            var inner = this.FixedOrigins(type.Components[i], site, views);
-            count = inner < 0 ? -1 : count + inner;
-        }
-
-        return count;
-    }
-
     // Whether an atom is Fixed in every class of the views, by its kind there (ClassKind), or equal to a Fixed one there: an Inferred atom,
     // or an exclusive raw borrow's, Finite but for its bound (AtStatic), that Pin has marked in that class. No view fails, with no class read
     // (the contract: no atom is Fixed under no view). Invariant (RS-6b, M's rulings 4.1 and 5.1): every view of a non-empty request is
     // classified (Judge classifies each view it is given, and a run's views are among them), so the classes cover them; asserted, never a
     // fallback.
-    private bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
+    internal bool IsFixed(BoundOrigin origin, SourceRef site, ulong views)
     {
         if (views == 0)
         {
@@ -161,6 +125,42 @@ internal sealed partial class MirOrigins
 
             return all;
         }
+    }
+
+    // The Origins a part holds, each Fixed, or -1 where one is not or the part is one the body does not know: a raw layer, a Type an
+    // instance decides (BoundType.IsAbstract; in a case Type a Type parameter or a projection, its pair layers being replaced) or a
+    // Callable (a Function, Closure or Function Item Type); a part met before counts none.
+    private int FixedOrigins(BoundType? type, SourceRef site, ulong views)
+    {
+        var callable = type?.Kind is BoundTypeKind.Function or BoundTypeKind.Closure or BoundTypeKind.FunctionItem;
+        if (type is null || type.IsPointer || type.IsAbstract || callable)
+        {
+            return -1;
+        }
+
+        if (!this.parts.Add(type))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        if (type.Origin is { } origin)
+        {
+            count = this.IsFixed(origin, site, views) ? 1 : -1;
+        }
+
+        for (var i = 0; count >= 0 && i < type.OriginArguments.Count; i++)
+        {
+            count = this.IsFixed(type.OriginArguments[i], site, views) ? count + 1 : -1;
+        }
+
+        for (var i = 0; count >= 0 && i < type.Components.Count; i++)
+        {
+            var inner = this.FixedOrigins(type.Components[i], site, views);
+            count = inner < 0 ? -1 : count + inner;
+        }
+
+        return count;
     }
 
     // Once per class and Judge: the nodes its edges make equal to a Fixed node F, on a cycle through F and no other Fixed node (SPEC 15.6.1,
@@ -207,7 +207,7 @@ internal sealed partial class MirOrigins
         }
     }
 
-    // After Judge records: the recorded Refuted problems by the atom of their finite source that is some Ref's own (counting sort); nothing
+    // At Record's end: the recorded Refuted problems by the atom of their finite source that is some Ref's own (counting sort); nothing
     // where Judge found none, as Refutes is then false and Causes unread.
     private void IndexCauses()
     {

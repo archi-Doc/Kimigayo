@@ -103,10 +103,10 @@ public partial class TypeIdentityTest
         { "nestp", Cy + "func f<T, U>(x: ref/U.(Inner).F)\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    U is T\n    return\n", string.Empty },
         { "ambcy", Cy + Named + "func f<T>(t: ref/T, e: ref/T.F)\n    T is Cy2\n    T is NamedF\n    T.(Cy2).X.(Mid).Next is T\n    return\n", "AmbiguousBinding_Kd" },
         { "ambcyv", Cy + Named + "func f<T>(t: ref/T, e: ref/T.F)\n    T is Cy2\n    T is NamedG\n    T.(Cy2).X.(Mid).Next is T\n    return\n", string.Empty },
-        { "nosup", Cy + "func f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 255, Q13): the use's proof reads neither a failed premise nor the named unproven input, so its requirement is the remainder's own (23.1.2); the input fails no premise (ruling 252)
-        { "nosupc", Cy + "func needCopy<X>(x: ref/X)\n    X is Copy\n    return\nfunc f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    needCopy(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 rulings 254, 255): `T is Copy` has no premise: an independent requirement keeps its record (23.1.2)
-        { "nosupi", Cy + "func needCopyV<X>(x: X)\n    X is Copy\n    return\nfunc f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    needCopyV(1)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 254): `i32 is Copy` is answered in the remainder, accepted
-        { "selfsup", Selfs + "func f<T>(t: ref/T)\n    T.(InnerS).G.(MidS).Next is T\n    needS(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's (c), ruling 230): no record at the use; its requirement check rests on f's reported failure (8.2.3, 23.1.2)
+        { "nosup", Cy + "func f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 255, Q13): the use's proof reads neither a failed premise nor the named unproven input, so its requirement is the remainder's own (23.1.2); the input fails no premise (ruling 252)
+        { "nosupc", Cy + "func needCopy<X>(x: ref/X)\n    X is Copy\n    return\nfunc f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    needCopy(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 rulings 254, 255): `T is Copy` has no premise: an independent requirement keeps its record (23.1.2)
+        { "nosupi", Cy + "func needCopyV<X>(x: X)\n    X is Copy\n    return\nfunc f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    needCopyV(1)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 254): `i32 is Copy` is answered in the remainder, accepted
+        { "selfsup", Selfs + "func f<T>(t: ref/T)\n    T.(InnerS).G.(MidS).Next is T\n    needS(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's (c), ruling 230): no record at the use; its requirement check rests on f's reported failure (8.2.3, 23.1.2)
         { "hcy2", Cy + "func fjc2<T>(dst: uniq/T, p: raw/u8)\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    return\nfunc fjc2Bad<T>(x: T) -> ()\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hcy2bare", Cy + "func fjc2<T>(dst: uniq/T, p: raw/u8)\n    T is Cy20\n    T.(Cy20).X.(Mid0).Next is T\n    return\nfunc fjc2Bad<T>(x: T) -> ()\n    T is Cy20\n    T.(Cy20).X.(Mid0).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
         { "hcy2o", Cy + "func fjc2<T>(dst: uniq/T, p: raw/u8)\n    T.(Cy2).X.(Mid).Next is T\n    T is Cy2\n    return\nfunc fjc2Bad<T>(x: T) -> ()\n    T.(Cy2).X.(Mid).Next is T\n    T is Cy2\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
@@ -127,12 +127,12 @@ public partial class TypeIdentityTest
         { "r3n", Q + "func f<T>(t: ref/T)\n    T is CyQ0\n    T.(CyQ0).X.(Mid2Q0).Next is T\n    T.(InnerQ0).G.(MidQ0).Next is T\n    needQ2(t)\n", "UnprovenConstraint_Kd" },
         { "r4", Q + "func f<T>(t: ref/T)\n    T is CyQ\n    T.(CyQ).X.(Mid2Q).Next is T\n    T.(InnerQ).G.(MidQ).Next is T\n    T.(Q2).H.(MidR).Next is T\n    needQ3(t)\n", string.Empty },
         { "r4o", Q + "func f<T>(t: ref/T)\n    T.(Q2).H.(MidR).Next is T\n    T.(InnerQ).G.(MidQ).Next is T\n    T.(CyQ).X.(Mid2Q).Next is T\n    T is CyQ\n    needQ3(t)\n", string.Empty },
-        { "r4n", Q + "func f<T>(t: ref/T)\n    T is CyQ\n    T.(CyQ).X.(Mid2Q).Next is T\n    T.(Q2).H.(MidR).Next is T\n    needQ3(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 255, Q13): the use's proof reads neither a failed premise nor the named unproven input, so its requirement is the remainder's own (23.1.2); the input fails no premise (ruling 252): r4n's only failure is `T is Q2`, unproven
+        { "r4n", Q + "func f<T>(t: ref/T)\n    T is CyQ\n    T.(CyQ).X.(Mid2Q).Next is T\n    T.(Q2).H.(MidR).Next is T\n    needQ3(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 255, Q13): the use's proof reads neither a failed premise nor the named unproven input, so its requirement is the remainder's own (23.1.2); the input fails no premise (ruling 252): r4n's only failure is `T is Q2`, unproven
         { "hr3", Qr + "func fq<T>(dst: uniq/T, p: raw/u8)\n    T is CyQI\n    T.(CyQI).X.(Mid2QI).Next is T\n    T.(InnerQI).G.(MidQI).Next is T\n    return\nfunc fqBad<T>(x: T) -> ()\n    T is CyQI\n    T.(CyQI).X.(Mid2QI).Next is T\n    T.(InnerQI).G.(MidQI).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fq<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hr3bare", Qr + "func fq<T>(dst: uniq/T, p: raw/u8)\n    T is CyQI0\n    T.(CyQI0).X.(Mid2QI0).Next is T\n    T.(InnerQI0).G.(MidQI0).Next is T\n    return\nfunc fqBad<T>(x: T) -> ()\n    T is CyQI0\n    T.(CyQI0).X.(Mid2QI0).Next is T\n    T.(InnerQI0).G.(MidQI0).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fq<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
         { "pm", Cy + "func f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    W is T.(Inner).F\n    return w(p)\n", string.Empty },
         { "pmr", Cy + "func f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    T.(Inner).F is W\n    return w(p)\n", string.Empty },
-        { "pmn", Cy + "func f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy20\n    T.(Cy20).X.(Mid0).Next is T\n    W is T.(Inner).F\n    return w(p)\n", "NotCallable_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (C2 rulings 245 (i), 250 (2), Q13): as fcn, the clause projections' records go (8.2.3 "once")
+        { "pmn", Cy + "func f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy20\n    T.(Cy20).X.(Mid0).Next is T\n    W is T.(Inner).F\n    return w(p)\n", "NotCallable_Kd UnprovenConstraint_Kd" }, // R7-C3 (C2 rulings 245 (i), 250 (2), Q13): as fcn, the clause projections' records go (8.2.3 "once")
         { "hw", Wr + "func fw<T>(dst: uniq/T, p: raw/u8)\n    T is CyW\n    T.(CyW).X.(MidW2).Next is T\n    return\nfunc fwBad<T>(x: T) -> ()\n    T is CyW\n    T.(CyW).X.(MidW2).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fw<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hwbare", Wr + "func fw<T>(dst: uniq/T, p: raw/u8)\n    T is CyW0\n    T.(CyW0).X.(MidW20).Next is T\n    return\nfunc fwBad<T>(x: T) -> ()\n    T is CyW0\n    T.(CyW0).X.(MidW20).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fw<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
         { "ext", Ex + "func f<T>(t: ref/T)\n    T is CyE\n    need(t)\n", string.Empty },
@@ -309,7 +309,7 @@ public partial class TypeIdentityTest
         { "q4o", RvA + "contract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc f<T, U, V, W>(t: ref/T, u: ref/U)\n    T.(Ca).X.(Mid).Next is U\n    W.(Ff).Q is T\n    V.(Dd).W.(Ee).Next is W\n    U.(Cb).Y is V\n    U is Cb\n    need(u)\n    needO(t)\n    needCa(t)\n", string.Empty },
         { "q4t", RvA + "contract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc f<T, U, V, W>(t: ref/T, u: ref/U)\n    U is Cb\n    U.(Cb).Y is V\n    V.(Dd).W.(Ee).Next is W\n    W.(Ff).Q is T\n    T.(Ca).X.(Mid).Next is U\n    needO(t)\n    need(u)\n", string.Empty },
         { "q4n", RvA + "contract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc f<T, U, V, W>(t: ref/T, u: ref/U)\n    U is Cb0\n    U.(Cb0).Y is V\n    V.(Dd0).W.(Ee0).Next is W\n    W.(Ff0).Q is T\n    T.(Ca).X.(Mid).Next is U\n    need(u)\n    needO(t)\n", "UnprovenConstraint_Kd" },
-        { "q4m", RvA + "contract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc f<T, U, V, W>(t: ref/T, u: ref/U)\n    U is Cb\n    U.(Cb).Y is V\n    V.(Dd).W.(Ee).Next is W\n    W.(Ff).Q is T\n    T.(Ca).X.(Mid0).Next is U\n    need(u)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 255, Q13): the use's proof reads neither a failed premise nor the named unproven input, so its requirement is the remainder's own (23.1.2); the input fails no premise (ruling 252): q4m's only failure is `T.(Ca).X is Mid0`, unproven (ruling 250 (2)'s re-check)
+        { "q4m", RvA + "contract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc f<T, U, V, W>(t: ref/T, u: ref/U)\n    U is Cb\n    U.(Cb).Y is V\n    V.(Dd).W.(Ee).Next is W\n    W.(Ff).Q is T\n    T.(Ca).X.(Mid0).Next is U\n    need(u)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 255, Q13): the use's proof reads neither a failed premise nor the named unproven input, so its requirement is the remainder's own (23.1.2); the input fails no premise (ruling 252): q4m's only failure is `T.(Ca).X is Mid0`, unproven (ruling 250 (2)'s re-check)
         { "hq4", RvE + "contract Ca\n    associate X is Mid\ncontract Ca0\n    associate X is Mid0\ncontract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc fj4<T, U, V, W>(dst: uniq/U, p: raw/u8)\n    U is Cb\n    U.(Cb).Y is V\n    V.(Dd).W.(Ee).Next is W\n    W.(Ff).Q is T\n    T.(Ca).X.(Mid).Next is U\n    return\nfunc fj4Bad<T, U, V, W>(x: U) -> ()\n    U is Cb\n    U.(Cb).Y is V\n    V.(Dd).W.(Ee).Next is W\n    W.(Ff).Q is T\n    T.(Ca).X.(Mid).Next is U\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fj4<T, U, V, W>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hq4bare", RvE + "contract Ca\n    associate X is Mid\ncontract Ca0\n    associate X is Mid0\ncontract Ff\n    associate Q is Ca\n    Self.(Ff).Q is Other\ncontract Ff0\n    associate Q is Ca\ncontract FfB\n    associate Q is Ca0\n    Self.(FfB).Q is Other\ncontract Ee\n    associate Next is Ff\ncontract Ee0\n    associate Next is Ff0\ncontract EeB\n    associate Next is FfB\ncontract Dd\n    associate W is Ee\ncontract Dd0\n    associate W is Ee0\ncontract DdB\n    associate W is EeB\ncontract Cb\n    associate Y is Dd\ncontract Cb0\n    associate Y is Dd0\ncontract CbB\n    associate Y is DdB\nfunc needCa<X>(x: ref/X)\n    X is Ca\n    return\nfunc fj4<T, U, V, W>(dst: uniq/U, p: raw/u8)\n    U is CbB\n    U.(CbB).Y is V\n    V.(DdB).W.(EeB).Next is W\n    W.(FfB).Q is T\n    T.(Ca0).X.(Mid0).Next is U\n    return\nfunc fj4Bad<T, U, V, W>(x: U) -> ()\n    U is CbB\n    U.(CbB).Y is V\n    V.(DdB).W.(EeB).Next is W\n    W.(FfB).Q is T\n    T.(Ca0).X.(Mid0).Next is U\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fj4<T, U, V, W>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
         { "dc2", RvB + "func f<T>(t: ref/T)\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    T is CyO2\n    T.(CyO2).X.(MidO).Next is T\n    need(t)\n    needO(t)\n", string.Empty },
@@ -329,16 +329,16 @@ public partial class TypeIdentityTest
         { "sc2", RvC + "func f<T, U>(t: ref/T)\n    T is Cy2\n    U is Dm\n    T.(Cy2).X is U.(Dm).W\n    U.(Dm).W.(Mid).Next is T\n    T.(Cy2).X.(Mid).Next is U.(Dm).W.(Mid).Next\n    need(t)\n", string.Empty },
         { "hsc", RvE + "contract Dm\n    associate W\nfunc fs<T, U>(dst: uniq/T, p: raw/u8)\n    T is Cy2\n    U is Dm\n    T.(Cy2).X is U.(Dm).W\n    U.(Dm).W.(Mid).Next is T\n    return\nfunc fsBad<T, U>(x: T) -> ()\n    T is Cy2\n    U is Dm\n    T.(Cy2).X is U.(Dm).W\n    U.(Dm).W.(Mid).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fs<T, U>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hscbare", RvE + "contract Dm\n    associate W\nfunc fs<T, U>(dst: uniq/T, p: raw/u8)\n    T is Cy20\n    U is Dm\n    T.(Cy20).X is U.(Dm).W\n    U.(Dm).W.(Mid0).Next is T\n    return\nfunc fsBad<T, U>(x: T) -> ()\n    T is Cy20\n    U is Dm\n    T.(Cy20).X is U.(Dm).W\n    U.(Dm).W.(Mid0).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fs<T, U>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
-        { "ub", RvD + "func f<T>(t: ref/T)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    need(t)\n", "InvalidConstraint_Kd UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle
-        { "uba", RvD + "func f<T, U>(u: ref/U)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is U\n    need(u)\n", "InvalidConstraint_Kd UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle
-        { "ubh", RvD + "func fb<T>(dst: uniq/T, p: raw/u8)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    return\nfunc fbBad<T>(x: T) -> ()\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fb<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", "InvalidConstraint_Kd UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle; fbBad's body is judged: its W (15.6.2) is independent. Its `y = 5` conflict, which rested on the raw argument carrying y's Loan into t, went: V at `y = 5` by S1-h18 and S2-h5, FIRST A3a
+        { "ub", RvD + "func f<T>(t: ref/T)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    need(t)\n", "UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle
+        { "uba", RvD + "func f<T, U>(u: ref/U)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is U\n    need(u)\n", "UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle
+        { "ubh", RvD + "func fb<T>(dst: uniq/T, p: raw/u8)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    return\nfunc fbBad<T>(x: T) -> ()\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fb<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", "UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle; fbBad's body is judged: its W (15.6.2) is independent. Its `y = 5` conflict, which rested on the raw argument carrying y's Loan into t, went: V at `y = 5` by S1-h18 and S2-h5, FIRST A3a
         // ubh with a safe argument (ruling 80): fb takes w itself, a `ref/i32`, and w is used below `y = 5`, so fbBad's body is judged
         // beside MidBad's records: the write conflicts with w's live shared Loan on y (SPEC 15.6.2, 23.1.2; I).
-        { "ubh-ref", RvD + "func fb<T>(dst: uniq/T, p: ref/i32)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    return\nfunc fbBad<T>(x: T) -> ()\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fb<T>(t@uniq, w)\n    y = 5\n    consume(t@move)\n    consume(w)\n", "ComparisonLoanConflict_Kd InvalidConstraint_Kd UnresolvedBinding_Kd" },
-        { "ubc", RvD + "\ncontract CyO2\n    associate X is MidO\ncontract CyO20\n    associate X is MidO0\nfunc f<T>(t: ref/T)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    T is CyO2\n    T.(CyO2).X.(MidO).Next is T\n    needO(t)\n    need(t)\n", "InvalidConstraint_Kd UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle
+        { "ubh-ref", RvD + "func fb<T>(dst: uniq/T, p: ref/i32)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    return\nfunc fbBad<T>(x: T) -> ()\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fb<T>(t@uniq, w)\n    y = 5\n    consume(t@move)\n    consume(w)\n", "ComparisonLoanConflict_Kd UnresolvedBinding_Kd" },
+        { "ubc", RvD + "\ncontract CyO2\n    associate X is MidO\ncontract CyO20\n    associate X is MidO0\nfunc f<T>(t: ref/T)\n    T is CyB\n    T.(CyB).X.(MidBad).Next is T\n    T is CyO2\n    T.(CyO2).X.(MidO).Next is T\n    needO(t)\n    need(t)\n", "UnresolvedBinding_Kd" }, // R7-C3 gate 2 (F's C2 rulings 255, 264; SPEC 8.2.3, 23.1.2): MidBad's unbound `Bad is Nope` fails alone with MidBad's record; CyB's `X is MidBad` and f's premises read only MidBad's remainder (`Next is Inner`), so they hold, as pm's cycle
         { "fc", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T>(w: ref/T.(Inner).F, p: raw/u8) -> T\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    return callIt<T.(Inner).F, T>(w, p)\n", string.Empty },
-        { "fcn", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy20\n    T.(Cy20).X.(Mid0).Next is T\n    W is T.(Inner).F\n    return callIt<W, T>(w, p)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (C2 rulings 245 (i), 255; Q13): the clause projections' records go (8.2.3 "once"); the call's proof reads neither a failed premise nor the named input `T is Inner`: its own record (23.1.2)
-        { "heqx", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc f<T, U, W>(w: ref/W, p: raw/u8) -> T\n    U is Inner\n    W is T.(Inner).F\n    return callIt<W, T>(w, p)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (review h.eqx, I; F's C2 ruling 255, Q13): T.(Inner).F needs T is Inner (8.5.2); fcn's class: the call's proof reads neither a failed premise nor the named input, its own record (23.1.2)
+        { "fcn", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy20\n    T.(Cy20).X.(Mid0).Next is T\n    W is T.(Inner).F\n    return callIt<W, T>(w, p)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (C2 rulings 245 (i), 255; Q13): the clause projections' records go (8.2.3 "once"); the call's proof reads neither a failed premise nor the named input `T is Inner`: its own record (23.1.2)
+        { "heqx", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc f<T, U, W>(w: ref/W, p: raw/u8) -> T\n    U is Inner\n    W is T.(Inner).F\n    return callIt<W, T>(w, p)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (review h.eqx, I; F's C2 ruling 255, Q13): T.(Inner).F needs T is Inner (8.5.2); fcn's class: the call's proof reads neither a failed premise nor the named input, its own record (23.1.2)
         { "fbn", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    W is T.(Inner).F\n    return applyC<W, T>(w, p)\n", "UnsatisfiedEffectBound_Kd" }, // R7-C3: applyC applies (W is Callable by Inner's clause); its bound fails at `w` (SPEC 8.11.4, 10.1)
         { "fbwn", RvF + "func callIt<X, Y>(x: ref/X, p: raw/u8) -> Y\n    X is Callable<(raw/u8) -> Y>\n    return x(p)\nfunc applyC<F, R>(f: ref/F, p: raw/u8) -> R\n    F is Callable<(raw/u8) -> R>\n        effect confined\n    return f(p)\nfunc f<T, W>(w: ref/W, p: raw/u8) -> T\n    T is Inner\n    W is T.(Inner).F\n    return applyC<W, T>(w, p)\n", "UnsatisfiedEffectBound_Kd" }, // R7-C3: applyC applies (W is Callable by Inner's clause); its bound fails at `w` (SPEC 8.11.4, 10.1)
         { "rk", RvX + "func f<T>(t: ref/T)\n    T is CyK\n    T.(CyK).X.(MidK).Next is T\n    need(t)\n", "AnalysisLimit_Kd" }, // e2-7 (G1406-53 S4, G1406-26 D1, SPEC 8.3.3; Q13 class 4, counted): the cycle supplies Mk, whose `Self.(Mk).Next.(Mk).Up is Self` gives T a closure the round limit cuts, so `T is Inner` is Unknown over a Limited reading; D1 refuses that negative answer, a resource failure at the same use, where dev read the cut rows as a refutation (UnprovenConstraint_Kd). The program stays rejected
@@ -491,7 +491,7 @@ public partial class TypeIdentityTest
     // prefix requests are first walks that prove (8.3.2), so f without `need(x)` is accepted (pfx-b, pfx-e16). The body's order
     // changes nothing (8.3.3): s1-a after a statement naming `T.Next^34` (bd-before) and before it (bd-after) are both accepted, and so
     // is s1-a beside an unused y at `T.Next^33.Up` (s1-ay33). The owner's O-413 (a) known limit (STATUS: whether an extending request
-    // extends stays its first walk's, until R7-C3) is unchanged; these programs no longer reach it. Each family's twins pin the
+    // extends stays its first walk's, R7-M44) is unchanged; these programs no longer reach it. Each family's twins pin the
     // refusal: under stride 2 a premise at an odd depth, 3 or 67 links, joins `T.Next.Up`'s class, not x's (spm-, dg-, dm-o3 and -o67),
     // and no family's x has a premise without one (-np): INVALID (SPEC 8.2.3), x's class never closes, so the limit's record (8.3.3).
     // Under stride 1 every depth joins x's class, so s1- and bd-o3 and -o67 are VALID: -o3 is accepted, and -o67 has the limit's
@@ -708,8 +708,24 @@ public partial class TypeIdentityTest
     private const string BoxWhen = HasItems + "struct Box<T>\n    var v: i32\n    Self is Has1 when T is Pq\n        associate Has1.Item is T.(Pq).Up\n" +
         "    Self is Has2 when T is Pq\n        associate Has2.Item is T.(Pq).Up\n";
 
+    private const string Below = "T.(H0).X.(A1).Y";
+
+    private const string Shows = "contract S1\n    func show(self: ref/Self) -> i32\ncontract S2\n    func show(self: ref/Self) -> i32\n";
+
+    private const string Makes = "contract S1\n    func mk() -> i32\ncontract S2\n    func mk() -> i32\n";
+
+    private const string Associates = "contract S1\n    associate El\ncontract S2\n    associate El\n";
+
+    private const string NeedG = "func needG<X>() -> i32\n    X is G\n    return 0\n";
+
+    private const string NeedCall = "func need<X>(x: ref/X) -> i32\n    X is Callable<() -> i32>\n    return 0\n";
+
+    private const string FanMate = "contract Pr\n    associate X\n";
+
+    private const string Mates = "T is Pr\n    S is Pr\n    T.(Pr).X is M\n    S.(Pr).X is M";
+
     // The delta re-check's ov3, line for line: two paths to one conformance (D: C), C's under `T.Next^68.Up is Inner`, D's under that,
-    // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound (G1406-53).
+    // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound where their mappings are compared (G1406-53).
     private static readonly string Ov3SelfC = "    Self is C when T is Pq, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner";
 
     private static readonly string Ov3SelfD = "    Self is D when T is Pq, T" + string.Concat(Enumerable.Repeat(".(Pq).Next", 68)) + ".(Pq).Up is Inner, T" +
@@ -717,6 +733,16 @@ public partial class TypeIdentityTest
 
     private static readonly string Ov3 = "contract Inner\n    associate Z\n" + Pq + "contract C\n    associate Item\ncontract D: C\nstruct Box<T>\n    var v: i32\n" + Ov3SelfC + "\n" +
         "        associate C.Item is T.(Pq).Up.(Inner).Z\n" + Ov3SelfD + "\n        associate C.Item is T.(Pq).Next.(Pq).Up.(Inner).Z\npublic func main() => ()\n";
+
+    private static readonly string Ov3Same = Ov3.Replace("T.(Pq).Next.(Pq).Up.(Inner).Z", "T.(Pq).Up.(Inner).Z", StringComparison.Ordinal);
+
+    private static readonly string Ov3Sup = "contract K\n    associate E\ncontract Ki: K\n    Self.(K).E is i32\ncontract Ks: K\n    Self.(K).E is string\n" +
+        Ov3Same.Replace(Ov3SelfC, Ov3SelfC + ", T is Ki", StringComparison.Ordinal).Replace(Ov3SelfD, Ov3SelfD + ", T is Ks", StringComparison.Ordinal);
+
+    private static readonly string Ov3Pair2 = string.Concat(new[] { Ov3SelfC, Ov3SelfD }.Select(static x => x.Replace(" when", "2 when", StringComparison.Ordinal) + "\n        associate C2.Item is T.(Pq).Up.(Inner).Z\n"));
+
+    private static readonly string Ov3Two = Ov3Same.Replace("contract C\n", "contract C2\n    associate Item\ncontract D2: C2\ncontract C\n", StringComparison.Ordinal)
+        .Replace("public func main", Ov3Pair2 + "public func main", StringComparison.Ordinal);
 
     // PLAN G881b, F's ruling 216 (SPEC 8.3.3 Limits: the limit "is reported once ... at the declaration that reaches it"; 8.2.1,
     // 7.5): the declaration whose premise closure reaches the bound is the nearest one with a Constraint region, so a refused use in
@@ -752,20 +778,27 @@ public partial class TypeIdentityTest
 
     // F's ruling 222 (SPEC 8.3.3 Limits, 23.1.2): a check that reads a declaration the premise-closure limit refused rests on the
     // limit's record and keeps none of its own (8d4e74206 gave each reader an InvalidConstraint_Kd beside the limit). ov3 is invalid
-    // (G1406-52, SPEC 8.9.2): C's own path and D's refinement give C.Item `T.Up.Z` and `T.Next.Up.Z`, never one class under the
-    // stride-2 Pq, so their agreement cannot be proven. e2-7 (G1406-53; Q13 class 4, counted): D's judgments are Proven within the cut,
+    // (G1406-52, SPEC 8.9.2): C's own path and D's refinement give C.Item `T.Up.Z` and `T.Next.Up.Z`, never one Type in the paths'
+    // joint head scope, which holds no Contract atom, so the disagreement is both clauses' record before any condition is asked (R7-C9, F5;
+    // the limit met on the way hid it). ov3-same: with one Type the mappings are compared under both conditions, whose closure reaches
+    // the bound. e2-7 (G1406-53; Q13 class 4, counted): D's judgments are Proven within the cut,
     // and Proven results stand (8.3.3), so D records nothing (dev's limit at `Self is D` was D's closure stopping before the proof);
     // the agreement's refusal is at C's path `Self is C`, the declaration that reaches it. ov3-own: C's specification names no associate
     // of Inner, an independent failure whose record stays (23.1.2); `Self is C` rests on that specification and keeps no
     // InvalidAssociatedType_Kd of its own (PLAN G1405 with G1386's unit; Q13 rule W: one dependent record), and the agreement's refusal
-    // reaches that already-failed `Self is C` (rule W), so the specification's record is the program's one.
+    // reaches that already-failed `Self is C` (rule W), so the specification's record is the program's one. ov3-sup: the two conditions also
+    // supply facts that cannot both hold (Ki's E is i32, Ks's string), and the conditions' proofs still reach the bound. ov3-two: a second
+    // such pair, of another Contract, reaches it too: the pairs' agreement is the Type's (8.9.2), so the program has the Type's one refusal.
     public static TheoryData<string, string, string> RefusedDeclarationReadRows => new()
     {
-        { "ov3", Ov3, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
+        { "ov3", Ov3, "IncompatibleContractImplementation_Kd: " + Ov3SelfC.Trim() + " | IncompatibleContractImplementation_Kd: " + Ov3SelfD.Trim() },
+        { "ov3-same", Ov3Same, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
         {
             "ov3-own", Ov3.Replace("(Inner).Z\n    Self is D", "(Inner).Zz\n    Self is D", StringComparison.Ordinal),
             "UnresolvedBinding_Kd: associate C.Item is T.(Pq).Up.(Inner).Zz"
         },
+        { "ov3-sup", Ov3Sup, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() + ", T is Ki" },
+        { "ov3-two", Ov3Two, "AnalysisLimit_Kd: " + Ov3SelfC.Trim() },
     };
 
     [Theory]
@@ -835,6 +868,122 @@ public partial class TypeIdentityTest
     public void AReaderOverACutReadingRestsOnItsLimit(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, source, records);
 
+    // R7-C2c3 (SPEC 8.3.3 Limits and Finality, 23.1.1): a link past Binding.LinkRowLimit premises ends every supply of its request, which
+    // walks once more over the listed facts, so its declaration has the limit's one record whatever the order of its clauses and of its
+    // uses: never an acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
+    // (Fan), the largest supply within the limit (in: its answers stand) and one level more (out, and every other row); recursive-*: a
+    // Contract over its own argument, which supplies without end (before the limit: no end, or TypeHeightLimit_Kd). Labels: -v valid (refused
+    // at the limit, which 8.3.3 allows), the others invalid.
+    public static TheoryData<string, string, string> LinkRowRows => new()
+    {
+        { "fan-in-v", Fan(-1, "G") + NeedG + FanOf("T", "T"), string.Empty },
+        { "fan-in-i", Fan(-1) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
+        { "fan-out-v", Fan(0, "G") + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "fan-out-i", Fan(0) + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "fan-after-i", Fan(0) + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
+        { "fan-before-i", Fan(0) + NeedG + FanOf("T, S", "S", "T", "S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
+        { "fan-mate-i", Fan(0) + NeedG + FanMate + FanOf("M, T, S", "T.(Pr).X", "S.(Pr).X", Mates), "AnalysisLimit_Kd: func f<M, T, S>() -> i32" },
+        { "fan-mate-back-i", Fan(0) + NeedG + FanMate + FanOf("M, T, S", "S.(Pr).X", "T.(Pr).X", Mates), "AnalysisLimit_Kd: func f<M, T, S>() -> i32" },
+        { "fan-mate-v", Fan(0) + NeedG + FanMate + FanOf("M, T, S", "T.(Pr).X", "S.(Pr).X", Mates + "\n    M is G"), "AnalysisLimit_Kd: func f<M, T, S>() -> i32" },
+        { "fan-copy-i", Fan(0) + TwoBelow("Copy") + FanOf("T", null, null, "T is Two<T>\n    T is not Copy"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "fan-call-v", Fan(0) + TwoBelow("Callable<() -> i32>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
+        { "fan-call-i", Fan(0) + TwoBelow("Callable<() -> i64>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
+        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-silent-v", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\ngroup K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: struct S<T> | AnalysisLimit_Kd: public func a(self: ref/Self, x: ref/T) => K.needs(x) | AnalysisLimit_Kd: public func b(self: ref/Self, x: ref/T) => K.needs(x)" }, // Q-1562 p3: a and b read the view of S, and the limit is each one's own, though its answer is proven
+        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "InvalidConstraint_Kd: contract K2<A, B>: H <- Self.(H).N is K3<B, A> | InvalidConstraint_Kd: contract K3<A, B>: H <- Self.(H).N.(H).N is K2<A, (Self, B)> | AnalysisLimit_Kd: func f<U, E>() -> i32" },
+        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "AnalysisLimit_Kd: func f<U, E>() -> i32" },
+        { "recursive-flip-v", Flip(true, "    A is G\n"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-flip-back-v", Flip(false, "    A is G\n"), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-flip-i", Flip(true, string.Empty), "AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-flip-back-i", Flip(false, string.Empty), "AnalysisLimit_Kd: func f<T>() -> i32" },
+    };
+
+    // A reader that finds one candidate has an answer, not a miss: with the second candidate behind the cut (`cut`) its use has the limit's
+    // record, and with both listed (small) its own rule's: 8.6.4 (member, type-member, property), 8.5.2 (associate, and in a Contract's own
+    // scope: contract), 8.10 (receiver), 4.7.1 (index). Each with its valid twin (-v), whose third chain states nothing more: refused at the
+    // limit alone. signature*: 10.5.2, one signature found over the cut is no S of the candidate, whose Constraint is then Unknown (10.1): with
+    // another candidate (signature-i, ambiguous whatever its Constraint gives) and alone, where the row behind the cut proves it (-v) or no row
+    // does (-i). joined-*: the cut is in the walk of an identity's other member (T is that of U.(E).El.(H).Y), whose closure is filed.
+    public static TheoryData<string, string, string> OneCandidateRows()
+    {
+        var rows = new TheoryData<string, string, string>();
+        foreach (var (form, contracts, first, last, body, use, failure) in new[]
+        {
+            ("member", Shows, "S1", "S2", $"    let x = make<{Below}>()\n", "return x.show()", "AmbiguousBinding_Kd"),
+            ("type-member", Makes, "S1", "S2", string.Empty, $"return {Below}.mk()", "AmbiguousBinding_Kd"),
+            ("associate", Associates, "S1", "S2", string.Empty, $"let x = make<{Below}.El>()", "AmbiguousBinding_Kd"),
+            ("receiver", string.Empty, "Callable<ref, () -> i32>", "Callable<uniq, () -> i64>", $"    var x = make<{Below}>()\n", "return x()", "ReceiverShapeMismatch_Kd"),
+            ("property", "contract S1\n    property count: i32 has get\ncontract S2\n    property count: i32 has get\n", "S1", "S2", $"    let x = make<{Below}>()\n", "return x.count", "Unsupported_Kd"),
+            ("index", string.Empty, "Indexable<i32>", "Indexable<i64>", $"    let x = make<{Below}>()\n", "let y = x[1]@ref", "AmbiguousBinding_Kd"),
+            ("contract", Associates, "S1", "S2", "    return 0\ncontract Z: K1, K2, K3\n", "Self.(H0).X.(A1).Y.El is i32", "AmbiguousBinding_Kd"),
+        })
+        {
+            foreach (var cut in new[] { true, false })
+            {
+                var tail = $"{body}    {use}\n{(use.StartsWith("let", StringComparison.Ordinal) ? "    return 0\n" : string.Empty)}";
+                var (row, limit) = (cut ? form : form + "-small", $"AnalysisLimit_Kd: {use}");
+                rows.Add(row + "-i", Three(cut, contracts, first, last, tail), cut ? limit : string.Join(" | ", failure.Split(' ').Select(x => $"{x}: {use}")));
+                rows.Add(row + "-v", Three(cut, contracts, first, string.Empty, tail), cut ? limit : string.Empty);
+            }
+        }
+
+        const string Picks = "func pick<F, R>(f: ref/F, a: ref/R, c: i32 = 0) -> i32\n    F is Callable<ref, () -> Option<R>>\n    return 1\n";
+        const string Other = "func pick<F, R>(f: ref/F, a: ref/R, d: i64 = 0) -> i32\n    return 2\n";
+        const string Use = "return pick(x, v@ref)";
+        const string Listed = "Callable<ref, () -> i32>";
+        const string Behind = "Callable<ref, () -> Option<i64>>";
+        const string Declared = "AnalysisLimit_Kd: func f<T, U, V>(x: ref/T) -> i32";
+        foreach (var cut in new[] { true, false })
+        {
+            var small = cut ? string.Empty : "-small";
+            var call = $"    let x = make<{Below}>()\n    let v: i64 = 1\n    {Use}\n";
+            rows.Add($"signature{small}-i", Three(cut, Picks + Other, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"AmbiguousBinding_Kd: {Use}");
+            rows.Add($"signature-alone{small}-v", Three(cut, Picks, Listed, Behind, call), cut ? $"AnalysisLimit_Kd: {Use}" : string.Empty);
+            rows.Add($"signature-alone{small}-i", Three(cut, Picks, Listed, string.Empty, call), cut ? $"AnalysisLimit_Kd: {Use}" : $"NoApplicableOverload_Kd: {Use}");
+            rows.Add($"joined{small}-i", Joined(cut, "    V is S2\n"), cut ? Declared : "AmbiguousBinding_Kd: return x.show()");
+            rows.Add($"joined{small}-v", Joined(cut, string.Empty), cut ? Declared : string.Empty);
+        }
+
+        return rows;
+    }
+
+    // Contradictory evidence for a queried proposition (SPEC 8.3.2, 8.2.3) whose second half lies behind the cut: the proof is Proven by the
+    // first half, so the limit is the declaration's whatever a proof answers (RefuseCut). `lost` asks by a candidate that loses (10.4 step 4),
+    // `nested` by one in an argument of an overloaded call. One valid twin (-v), whose third chain states nothing more.
+    public static TheoryData<string, string, string> CutContradictionRows()
+    {
+        var rows = new TheoryData<string, string, string>();
+        foreach (var cut in new[] { true, false })
+        {
+            foreach (var (name, clause) in new[] { ("copy", "Copy"), ("payload", "ObjectPayload"), ("contract", "G"), ("callable", "Callable<ref, () -> i32>") })
+            {
+                Add($"{name}-i", clause, "not " + clause, "return need(x@ref)");
+            }
+
+            Add("copy-v", "Copy", string.Empty, "return need(x@ref)");
+            Add("lost-i", "Copy", "not Copy", "return pick(x@ref)");
+            Add("nested-i", "Copy", "not Copy", "return wrap(pick(x@ref))");
+
+            void Add(string row, string first, string last, string use)
+            {
+                var asks = $"contract G\nfunc need<Z>(z: ref/Z) -> i32\n    Z is {first}\n    return 0\nfunc pick<Z>(z: ref/Z, c: i32 = 0) -> i32\n    Z is {first}\n    return 1\n" +
+                    "func pick<Z>(z: ref/Z) -> i32\n    return 2\nfunc wrap(a: i32) -> i32 => a\nfunc wrap(a: i32, b: i32 = 0) -> i32 => a\n";
+                var records = cut ? $"AnalysisLimit_Kd: {use}" : last.Length == 0 ? string.Empty : $"InvalidConstraint_Kd: func f<T>() -> i32 | InvalidConstraint_Kd: {use}";
+                rows.Add(cut ? row : "small-" + row, Three(cut, asks, first, last, $"    let x = make<{Below}>()\n    {use}\n"), records);
+            }
+        }
+
+        return rows;
+    }
+
+    [Theory(Timeout = 120000)]
+    [MemberData(nameof(LinkRowRows))]
+    [MemberData(nameof(OneCandidateRows))]
+    [MemberData(nameof(CutContradictionRows))]
+    public async Task ALinkPastItsRowsIsItsDeclarationsLimit(string row, string source, string records)
+        => await Task.Run(() => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records), TestContext.Current.CancellationToken);
+
     // PLAN G881 with G881b: a query made after the pass has counted its failures fails no node. MIR's destruction analysis asks Copy
     // of `T.(Pq).Up` (pqcallv, valid), a request that reaches the round bound: it keeps Unknown, as before the bound's rounds, and a
     // re-check finds the pass as it was counted (a version that failed `func f` there left a node failed after the count).
@@ -864,6 +1013,58 @@ public partial class TypeIdentityTest
         var grown = c.Binding.IdentityRounds - before;
         const int Operations = AllocationMeasurement.WarmupOperations + AllocationMeasurement.MeasuredOperations;
         Assert.True(grown >= Binding.PremiseClosureLimit * Operations, $"{grown} rounds in the measured Binds");
+    }
+
+    // Contracts F0 to Fn, each stating both references of the next of its own argument, so `T is F0<T, i32>` supplies 2^(n + 1) - 1 premises
+    // of T: LinkRowLimit - 1 at `more` -1, past the limit from 0. The last one states `A is last`. No Contract refers to itself.
+    internal static string Fan(int more, string last = "")
+        => "contract G\n" + Chain("F", int.Log2(Binding.LinkRowLimit) + more) + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
+
+    private static string Chain(string name, int levels)
+        => string.Concat(Enumerable.Range(0, levels).Select(i => $"contract {name}{i}<A, B>\n    A is {name}{i + 1}<Self, Option<B>>\n    A is {name}{i + 1}<Self, (B, i32)>\n")) + $"contract {name}{levels}<A, B>\n";
+
+    // f<T> with `body`, whose Type `T.(H0).X.(A1).Y` (Below) stands in the body alone and has the premises of three chains: the first states
+    // `first` of it, the last `last`. With `cut` each chain is within the limit and their sum past it, so `last` lies behind the cut.
+    private static string Three(bool cut, string contracts, string first, string last, string body)
+        => contracts + "contract H\n    associate Y\ncontract H0\n    associate X is H\n" +
+            string.Concat(new[] { first, string.Empty, last }.Select((clause, c) => Chain($"C{c}L", cut ? int.Log2(Binding.LinkRowLimit) - 2 : 2) +
+                $"contract A{c + 1}: H\n    Self.(H).Y is C{c}L0<Self.(H).Y, i32>\n" + (clause.Length == 0 ? string.Empty : $"    Self.(H).Y is {clause}\n") +
+                $"contract K{c + 1}: H0\n    Self.(H0).X is A{c + 1}\n")) +
+            "func make<Z>() -> Z\n    return make<Z>()\nfunc f<T>() -> i32\n    T is K1\n    T is K2\n    T is K3\n" + body;
+
+    // f<T, U, V> with `T is S1` and `last`, whose T and V are one class through the third chain of U's associate alone (Three's chains).
+    private static string Joined(bool cut, string last)
+        => Shows + "contract H\n    associate Y\ncontract E\n    associate El is H\ncontract D1<A, W>\n    A is H\n    A.(H).Y is Option<W>\ncontract D0<A, W>\n    A is D1<A, W>\n" +
+            string.Concat(Enumerable.Range(0, 3).Select(c => Chain($"C{c}L", cut ? int.Log2(Binding.LinkRowLimit) - 2 : 2) +
+                $"contract K{c + 1}{(c == 2 ? "<W>" : string.Empty)}: E\n    Self.(E).El is C{c}L0<Self.(E).El, i32>\n" + (c == 2 ? "    Self.(E).El is D0<Self.(E).El, W>\n" : string.Empty))) +
+            $"func f<T, U, V>(x: ref/T) -> i32\n    T is S1\n{last}    U is K1\n    U is K2\n    U is K3<V>\n    U.(E).El.(H).Y is Option<T>\n    return x.show()\n";
+
+    // f over the first parameter's F0 premise and `premises`, asking `X is G` of `first`, then of `second`.
+    private static string FanOf(string parameters, string? first, string? second = null, string premises = "")
+    {
+        var fanned = parameters.Split(',')[0];
+        return $"func f<{parameters}>() -> i32\n    {fanned} is F0<{fanned}, i32>\n" + (premises.Length == 0 ? string.Empty : $"    {premises}\n") +
+            (first is null ? string.Empty : $"    let p = needG<{first}>()\n") + (second is null ? string.Empty : $"    let q = needG<{second}>()\n") + "    return 0\n";
+    }
+
+    // `what` two Contracts below its premise `A is Two<A>`, of its argument.
+    private static string TwoBelow(string what) => $"contract Two<A>\n    A is Three<A>\ncontract Three<A>\n    A is {what}\n";
+
+    // The growth between two links: K2 and K3 supply each other, K3 by `clause`, at H's associate, which K0 makes Self two steps on.
+    private static string Swing(string parameters, string clause, string arguments)
+        => $"contract G\ncontract H\n    associate N is H\ncontract K0: H\n    Self.(H).N.(H).N is Self\ncontract K2<{parameters}>: H\n    Self.(H).N is K3<B, A{parameters[4..]}>\n" +
+            $"contract K3<{parameters}>: H\n    {clause}\n" + NeedG + $"func f<U, E>() -> i32\n    U is K2<{arguments}>\n    U is K0\n    return needG<U>()\n";
+
+    // Three Contracts that each grow of their own argument and state the next one, before (`near`) or after the growing clause.
+    private static string Flip(bool near, string last)
+    {
+        string Of(int i)
+        {
+            var (next, grow) = (i == 2 ? last : $"    A is D{i + 1}<Self, B>\n", $"    A is D{i}<Self, Option<B>>\n");
+            return $"contract D{i}<A, B>\n" + (near ? next + grow : grow + next);
+        }
+
+        return "contract G\n" + Of(0) + Of(1) + Of(2) + NeedG + "func f<T>() -> i32\n    T is D0<T, i32>\n    return needG<T>()\n";
     }
 
     // The rows' programs: Pq's chains (n links of `.(Pq).Next`); Pq of stride 2 with the premise at 68 links (spm) or of stride 1 at

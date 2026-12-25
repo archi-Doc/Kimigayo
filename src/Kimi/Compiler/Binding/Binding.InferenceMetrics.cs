@@ -14,14 +14,10 @@ public sealed partial class Binding
     private long inferenceCorrelations;
     private long inferenceFixedChecks;
     private long inferenceFixedReuses;
-    private long evidenceNameReads;
     private long inferenceQueries;
     private long layerReads;
 
     internal bool MeasureCallInference { get; set; }
-
-    /// <summary>Gets the rows premise discovery's evidence names read in the latest pass (EvidenceNames), which a scaling check reads.</summary>
-    internal long EvidenceNameWork => this.evidenceNameReads;
 
     /// <summary>Gets the parts whose pair layers comparisons and pair slots' arguments read so far, each once a read (ReadLayers, SameLayers), which a
     /// scaling check reads.</summary>
@@ -52,7 +48,6 @@ public sealed partial class Binding
     {
         this.inferenceMappings = this.inferenceComparisons = this.inferenceCandidateChecks = 0;
         this.inferenceCorrelations = this.inferenceFixedChecks = this.inferenceFixedReuses = 0;
-        this.evidenceNameReads = 0;
         this.inferenceQueries = 0;
     }
 }

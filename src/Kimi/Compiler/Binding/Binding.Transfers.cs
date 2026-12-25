@@ -17,6 +17,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -75,7 +76,7 @@ public sealed partial class Binding
             {
                 if (nodes[id] is { } node && this.TransferSubject(node))
                 {
-                    this.FailAcquisition(node, BindingFailure.TransferRequired, node);
+                    this.FailAcquisition(node, BindingRequirement.TransferRequired, node);
                     failed = true;
                 }
             }
@@ -95,7 +96,7 @@ public sealed partial class Binding
             {
                 if (nodes[id] is { } node && this.TransferSubject(node))
                 {
-                    this.Fail(node, BindingFailure.Internal);
+                    this.Record(node, BindingRequirement.Internal, []);
                 }
             }
         }
@@ -114,7 +115,7 @@ public sealed partial class Binding
         }
 
         if (op is HirOp.Unset or HirOp.Error || HirTables.PlaceOf(node).Kind is HirPlaceKind.Unset or HirPlaceKind.Value ||
-            node.BindingFailure != BindingFailure.None)
+            this.RecordedFailure(node) != BindingRequirement.None)
         {
             return false;
         }
@@ -144,7 +145,7 @@ public sealed partial class Binding
     private bool ByValueSource(Koto node)
     {
         var place = KotoHelper.UnwrapParentheses(node);
-        if (node.Parent is ParenthesizedKoto || node.BindingFailure != BindingFailure.None || place.BindingFailure != BindingFailure.None ||
+        if (node.Parent is ParenthesizedKoto || this.RecordedFailure(node) != BindingRequirement.None || this.RecordedFailure(place) != BindingRequirement.None ||
             HirTables.State(node) == BindingState.Invalid || HirTables.State(place) == BindingState.Invalid ||
             (HirTables.TypeOf(place) is { } stored && this.StoresExclusiveReference(place, stored)))
         {
@@ -167,7 +168,7 @@ public sealed partial class Binding
     // Omitted kind, numbered by its storage row), whatever the Closure's slot already holds (SPEC 7.7.2 "each must be Copy", 23.1.2);
     // each proven one is a Copy, set explicitly. True when a capture failed the creation, which then has no Type (PublishClosure, as a
     // failed written entry's, R7-M150).
-    private bool JudgeOmittedCaptures(FunctionKoto function, BoundClosure plan)
+    private bool JudgeOmittedCaptures(FunctionKoto function, ClosureDef plan)
     {
         var failed = false;
         if (function.Captures is not null)
@@ -183,14 +184,20 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.ProveCopy(type, function) == ConstraintProof.Proven)
+            this.failedCause = null;
+            if (this.ProveCopy(type, this.ConstraintScope(EvaluatedAt(function)), QuerySite.Owing(function, function)) == ConstraintProof.Proven)
             {
                 environment.CaptureAcquisition = CaptureAcquisition.Copy;
             }
             else
             {
-                this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, source);
-                this.RecordCapture(function, BindingFailure.TransferRequired);
+                var facts = this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, source);
+                if (this.TakeFailedCause().Use is { } input && !ReferenceEquals(input, function))
+                {
+                    facts.Add(this.Cause(input)); // The failed Type or the refused analysis (SPEC 8.3.3) the proof rests on.
+                }
+
+                this.RecordCapture(function, BindingRequirement.TransferRequired);
                 failed = true;
             }
         }

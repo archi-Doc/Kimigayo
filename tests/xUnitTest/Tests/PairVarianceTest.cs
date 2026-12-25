@@ -406,7 +406,8 @@ public sealed class PairVarianceTest
     }
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
-    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.
+    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and the relation that fails passes no
+    // Loan (SPEC 15.6.5; DECISIONS Q34).
     [Fact]
     public void AnAppliedPairLayerAdmittingUniqKeepsItsTargetInvariant()
     {
@@ -416,7 +417,7 @@ public sealed class PairVarianceTest
             "func caller(keep: ref/i32) -> i32\n    var c = Rh<ref/i32 during keep>.init(keep)\n    leak(P<uniq/i32 during keep>.init(c@uniq), keep)\n    return c.r@follow\n" +
             "public func main() => ()\n";
         Assert.Equal(
-            ["ComparisonLoanConflict_Kd let gone = 2", "UnsatisfiedOriginRelation_Kd gone@ref"],
+            ["UnsatisfiedOriginRelation_Kd gone@ref"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(static x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal));
     }
 
@@ -491,6 +492,15 @@ public sealed class PairVarianceTest
     [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo-v
     [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo-meet-v
     [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo-meet-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo2-v
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo2-i
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo2m-v
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo2m-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/i32 during x) -> Option<ref/i32 during x> => .None\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // m-clomix-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] () -> Option<ref/i32 during x> => .None\n    var k = outer(p)\n    k = outer(q)\n    return 0", "")] // m-clocov-v
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref or uniq\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(p)\n    return 0", "")] // nb-v
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref or uniq\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(q)\n    return 0", "UnprovenOriginRelation_Kd 4:13 | UnprovenOriginRelation_Kd 4:13")] // nb-i
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(q)\n    return 0", "")] // nb-cov-v
     [InlineData("struct HookP {r, o}\n    public let call: (ref/(ref/i32 during r) during o) -> i32\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 6:9")] // held-i
     [InlineData("struct HookP {r, o}\n    public let call: (ref/(ref/i32 during r) during o) -> i32\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
     [InlineData("struct HG<T> {r}\n    public let call: (ref/(ref/T during r)) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 6:9")] // heldg-i

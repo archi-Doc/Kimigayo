@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Capture formation (SPEC 7.7.2): which binding a capture entry or a use in an omitted-list Closure captures, the environment binding
-// it initializes and how (CaptureAcquisition), the enclosing regions its entries name (BoundClosure.Carried, its own entries' regions;
+// it initializes and how (CaptureAcquisition), the enclosing regions its entries name (ClosureDef.Carried, its own entries' regions;
 // CarryRegions, SPEC 15.6.5, R7-O2 A1; read by Binding.CarriedIn, which admits them and reads what is carried in turn), and the
 // repeated names of a written list. A literal's written header is bound only in the scope ClosureHeaderScope gives (R7-O2 O2-H), which
 // records first the literal's evaluating body and the regions its written entries name, in its Carried and in each enclosing omitted
@@ -42,7 +42,7 @@ public sealed partial class Binding
 
     // SPEC 7.7.2: a binding a Closure body can capture: an outer runtime local or parameter (a pattern's, a loop's, an environment's, an
     // accessor's storage among them); Types, Containers, static storage and named functions are never captures. The one kind rule of an
-    // outer use (BindReference) and of an environment no body forms (CanCapture).
+    // outer use (BindReference).
     private static bool IsRuntimeBinding(BindingSymbol symbol)
         => symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Storage or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Capture;
 
@@ -70,32 +70,6 @@ public sealed partial class Binding
         => (symbol is { Kind: BindingSymbolKind.Capture } && ReferenceEquals(symbol.Declaration, owner)) ||
             (symbol is not null && owner is FunctionKoto { IsAnonymous: true } closure && CaptureEntryOf(closure, symbol.Name) is not null);
 
-    // SPEC 7.7.2 with 9.3 (G812 ruling 182): whether a body at `literal` can capture a binding of `scope`: a name whose first binding
-    // visible at the literal (VisibleAt, the lookup's rule) is a runtime binding. It answers for every use in the body: a binding visible
-    // at the literal's start is visible at each of them, and one not visible there at none. Read by TypedByHeader.
-    private bool CanCapture(BindingScope scope, FunctionKoto literal)
-    {
-        foreach (var head in scope.Values.Values)
-        {
-            for (var candidate = head; candidate is not null; candidate = candidate.Next)
-            {
-                if (!this.VisibleAt(candidate, literal))
-                {
-                    continue;
-                }
-
-                if (IsRuntimeBinding(candidate))
-                {
-                    return true;
-                }
-
-                break;
-            }
-        }
-
-        return false;
-    }
-
     // SPEC 7.7.2, 23.1.2 (PLAN G1129): each capture name that an earlier entry repeats, and each entry's name that a parameter repeats,
     // its own record at the later name with the entry it repeats named (RecordCapture), judged from the written list alone, so it stands
     // beside any other failure of the list. Whether the list repeats a name; a valid list records nothing.
@@ -107,7 +81,7 @@ public sealed partial class Binding
             if (RepeatedEntry(captures, i) is >= 0 and var earlier)
             {
                 this.CaptureFacts(function, CaptureProblem.Repeat, captures[i].Span, earlier, null);
-                this.RecordCapture(function, BindingFailure.Duplicate);
+                this.RecordCapture(function, BindingRequirement.Duplicate);
                 repeats = true;
                 continue;
             }
@@ -117,7 +91,7 @@ public sealed partial class Binding
                 if (function.Parameters[p].InternalName == captures[i].Name)
                 {
                     this.CaptureFacts(function, CaptureProblem.ParameterRepeat, function.Parameters[p].ExternalNameSpan, i, null);
-                    this.RecordCapture(function, BindingFailure.Duplicate);
+                    this.RecordCapture(function, BindingRequirement.Duplicate);
                     repeats = true;
                     break;
                 }
@@ -187,7 +161,7 @@ public sealed partial class Binding
         {
             if (entry is not null)
             {
-                this.Record(entry, BindingFailure.Capture, []);
+                this.Record(entry, BindingRequirement.Capture, []);
             }
 
             return null;
@@ -221,7 +195,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.Fail(function, BindingFailure.Unsupported);
+                this.Record(function, BindingRequirement.Unsupported, []);
             }
 
             return null;
@@ -234,7 +208,7 @@ public sealed partial class Binding
         if (entry is { Operation: Constants.UniqKeyword } && !Reassignable(source))
         {
             this.CaptureFacts(entry, CaptureProblem.Entry, entry.Span, Array.IndexOf(function.Captures!, entry), source);
-            this.RecordCapture(entry, BindingFailure.InvalidAssignment);
+            this.RecordCapture(entry, BindingRequirement.InvalidAssignment);
             return null;
         }
 
@@ -278,14 +252,14 @@ public sealed partial class Binding
         return environment;
     }
 
-    // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (BoundClosure.Carried): each local region an entry's Type names
+    // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (ClosureDef.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a
     // region of that body or one it carries, under the Condition of the slot it stands at (SPEC 8.15.2: each case has its own complete
     // Type), numbered by the pair binders of `literal`, those of every Closure of its definition; each distinct part of the Type once
     // (DECISIONS BU-19), as a pair layer's target is in every case. The case Types of an adaptation family's binding (SemanticsAdaptation)
     // are read in every case: no program is known where one of them alone names a region. Then each carried region's back-relation, a
     // relation of its own body where the Closure body reads its value otherwise (RecordCarriedWithin; SPEC 15.6.5; PLAN G2167).
-    private void CarryRegions(BoundClosure plan, BoundType type, FunctionKoto literal)
+    private void CarryRegions(ClosureDef plan, BoundType type, FunctionKoto literal)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         var use = new UseScope(literal);
@@ -305,20 +279,20 @@ public sealed partial class Binding
     }
 
     // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and
-    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
-    // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
-    // signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
+    // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). The Type of a Closure or
+    // of a named nested function's value names its signature's fixed Origins (15.2.3, 15.3.4), so its signature (ClosureSignature,
+    // FunctionItemSignature) is one more part; a Closure's own Origin arguments are atoms the signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
     // definition is a located limit (CheckCaseBound).
-    private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
+    private void CarryPart(ClosureDef plan, BoundType type, ref UseScope use, uint query)
     {
-        if (!type.CarriesAnyOrigin)
+        if (!type.MayNameOrigin)
         {
             return;
         }
 
         this.CarryOrigin(plan, this.StoredSlot(type, ref use, out var slot, default), slot);
-        var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
-        for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        var (parts, signature) = (this.PartsOf(type), this.ClosureSignature(type) ?? this.FunctionItemSignature(type));
+        for (var i = type.Kind == BoundTypeKind.Closure ? type.OriginArguments.Count : 0; i < parts.Origins.Count; i++)
         {
             this.CarryOrigin(plan, parts.Origins[i], BorrowPattern.None);
         }
@@ -340,7 +314,7 @@ public sealed partial class Binding
     // Each region slot `origin` names under `condition`, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of
     // whether one is carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound
     // (CarriedRegions; R7-O2 A1+A2: the capture formation reads no candidate).
-    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, BorrowPattern condition)
+    private void CarryOrigin(ClosureDef plan, BoundOrigin? origin, BorrowPattern condition)
     {
         if (origin is null)
         {
@@ -349,7 +323,7 @@ public sealed partial class Binding
 
         if (RegionVariable(origin))
         {
-            MergeEntry(null, plan.Carried, new RegionEntry(origin, condition));
+            MergeEntry(null, plan.Carried, new RegionEntry(origin, new(condition)));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -380,15 +354,15 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function`, judged once (`plan` is published), Copies is
-    // judged again once every body is bound (ProduceFailures), where its Type names an Origin: a conditional Copy may rest on Owned over a
+    // judged again once every body is bound (ProduceFailures), where its Type may name an Origin: a conditional Copy may rest on Owned over a
     // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
     // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
-    private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
+    private void JudgeCopiedCaptures(FunctionKoto function, ClosureDef plan)
     {
-        for (var i = 0; function.BindingFailure == BindingFailure.None && i < plan.Storage.Count; i++)
+        for (var i = 0; this.RecordedFailure(function) == BindingRequirement.None && i < plan.Storage.Count; i++)
         {
             var (source, environment) = plan.Storage[i];
-            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { CarriesAnyOrigin: true })
+            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { MayNameOrigin: true })
             {
                 continue;
             }
@@ -413,7 +387,7 @@ public sealed partial class Binding
     // receiver too, so its binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan
     // Reborrows the layer: the bare Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an
     // enclosing local's or parameter's keeps its Type (BU-28).
-    private BindingFailure? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
+    private BindingRequirement? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
     {
         var type = source.Type!;
         switch (capture.Operation)
@@ -426,7 +400,7 @@ public sealed partial class Binding
                 var bare = this.BareAcquire(type, function, out _);
                 if (bare == HirAcquire.Move)
                 {
-                    return BindingFailure.TransferRequired;
+                    return BindingRequirement.TransferRequired;
                 }
 
                 environment.CaptureAcquisition = bare == HirAcquire.Copy ? CaptureAcquisition.Copy : bare == HirAcquire.ByCase ? CaptureAcquisition.Bare : CaptureAcquisition.Reborrow;
@@ -456,7 +430,7 @@ public sealed partial class Binding
         if (IsContextualBinding(symbol) && use is IdentifierNameKoto)
         {
             this.CaptureFacts(use, CaptureProblem.Contextual, use.Span, -1, symbol).Add(new(ProblemFactKind.Related, this.FactSite(symbol.Declaration), 0));
-            this.RecordCapture(use, BindingFailure.Capture);
+            this.RecordCapture(use, BindingRequirement.Capture);
             return null;
         }
 
@@ -474,7 +448,7 @@ public sealed partial class Binding
             }
         }
 
-        this.Record(use, BindingFailure.Capture, []);
+        this.Record(use, BindingRequirement.Capture, []);
         return null;
     }
 }

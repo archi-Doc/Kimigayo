@@ -55,7 +55,7 @@ public sealed partial class Binding
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
 
     // Whose well-formedness premises an enumeration reads: an input's, which no other premise of the definition replaces (its Types' own
-    // clauses included); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
+    // clauses included); the same as the callee's body assumes them, whatever proves them for the use, for what it may supply by them (SupplyInput); the result a definition assumes (AssumesResult) in a whole-contract comparison, whose definition may prove each
     // relation without the premise; a selected call's result, the same, but with every clause of its Types, which are the call's where
     // they are relations of the body (RequireClause), whatever premise the definition proves one from; a part that a requirement writes, as its
     // conformance's comparison assumes it (AddDeclaredPart): what each call owes for it, as an input's; the Type that a body's binding
@@ -65,6 +65,7 @@ public sealed partial class Binding
     private enum WellFormedSubject : byte
     {
         Input,
+        Supplied,
         NamedResult,
         CallResult,
         Requirement,
@@ -99,20 +100,16 @@ public sealed partial class Binding
     }
 
     // A well-formedness premise: a relation a borrow layer stores, `Longer outlives Outer` in the pattern (none where the walk reads a
-    // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (None for every case), stored
+    // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Cases, stored
     // in Type; or a declared clause of Type (Clause), its ends in the same two pairs of terms, an equality where Equality.
     private readonly record struct WellFormedPremise(
-        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, Koto? Clause, bool Equality)
+        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, RegionCases Cases, BoundType Type, Koto? Clause, bool Equality)
     {
         internal BoundType? Projection { get; init; } // The bound projection the stored end was read in (WellFormedFrame.Projection).
 
         internal OriginPremiseRule? Rule { get; init; } // The clause's own (OriginRelation.Rule).
 
-        internal BorrowPattern FixedBinders { get; init; } // The clause's own (OriginRelation.FixedBinders).
-
         internal bool OnOpenPath { get; init; } // The clause's own (OriginRelation.OnOpenPath).
-
-        internal (BorrowPattern Condition, BorrowPattern FixedBinders) Cases => (this.Condition, this.FixedBinders);
 
         internal BindingSymbol? Layer { get; init; } // The clause's own, or the pair whose own layer stores the relation (OriginRelation.Layer).
 
@@ -130,12 +127,10 @@ public sealed partial class Binding
 
     // A part of an enumeration's walk: a pattern part as the walk reads it (PatternPart; none inside a slot's solution) beside its Type at
     // the use and the argument part beside them, above a borrow layer or below one (Stored), with the step it resumes at and, above a
-    // layer, the next of the clauses its Type adds (NextClause), and the same clause of the pattern part (PatternClauses).
+    // layer, the next of the clauses its Type adds (NextClause).
     private record struct WellFormedFrame(BoundType? Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
         internal ClauseCursor Clauses;
-
-        internal ClauseCursor PatternClauses;
 
         internal BoundType? Projection { get; init; } // The pattern's projection whose binding the part lies in (PatternPart), or null.
 
@@ -350,7 +345,7 @@ public sealed partial class Binding
             // (StateDomains), which its use owes with its clauses; a solve reads it in both.
             var stated = pattern is { Kind: BoundTypeKind.AssociatedProjection } && this.pairs.Binder is not null && this.subject != WellFormedSubject.Bounds;
             var clauses = this.TypeClauses(pattern, type, argument, stated, out var covered);
-            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, Covered = covered });
+            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, Variance = variance, Covered = covered });
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
@@ -410,6 +405,11 @@ public sealed partial class Binding
                 return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.pairs, this.use, this.comparison);
             }
 
+            if (this.subject == WellFormedSubject.Supplied)
+            {
+                return this.definition is null ? this.binding.GivenEvidence(type, this.use, this.comparison) : null; // A definition's are its clauses.
+            }
+
             if (this.subject == WellFormedSubject.Requirement)
             {
                 return null; // Its declaration states them, and the comparison takes them with its other clauses (AddStatedPremises).
@@ -438,8 +438,8 @@ public sealed partial class Binding
                 {
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
-                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, Layer = clause.Layer }
-                        : new(null, null, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders, OnOpenPath = clause.OnOpenPath, Layer = clause.Layer };
+                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Cases, frame.Type, null, clause.Equality) { Rule = clause.Rule, Layer = clause.Layer }
+                        : new(null, null, clause.Longer, clause.Shorter, new(this.Case(clause.Cases.Fixed), clause.Cases.Absent), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, OnOpenPath = clause.OnOpenPath, Layer = clause.Layer };
                     return true;
                 }
 
@@ -448,27 +448,16 @@ public sealed partial class Binding
                     return false; // A declared relation that the argument part's own well-formedness covers (TypeClauses).
                 }
 
-                // The pattern part's same row: one declaration, one position (a formation row the use selects no case of is skipped at
-                // both, since the pattern's argument for its binder is the use's own or what the call's binding replaces).
-                var own = (OriginRelation?)null;
-                if (pattern is not null && frame.PatternClauses.Declaration is not null)
-                {
-                    // A pair-slot clause's counterpart is the pattern part's row (S6): its longer end holds the owned atom whose image at
-                    // the use the slot is an operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
-                    // The pattern's binders and projections are the callee's, so its row is read under the callee's premises (SPEC 8.2.3),
-                    // never under those of the use, where another premise may hold of the same name.
-                    frame.PatternClauses = new(frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
-                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.definition ?? this.pairs.Binder ?? this.use, default, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
-                        : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{frame.Type}` at its position (InternalInvariant; O-757).");
-                }
-
+                // The pattern's binders and projections are the callee's, so its row is read under the callee's premises (SPEC 8.2.3), never
+                // under those of the use, where another premise may hold of the same name.
+                var own = pattern is null ? null : this.binding.StatedClause(pattern, frame.Type, frame.Clauses, this.definition ?? this.pairs.Binder ?? this.use);
                 if (this.subject == WellFormedSubject.NamedResult && own is { } relation && this.DefinitionProves(relation.Longer, relation.Shorter, BorrowPattern.None) &&
                     (!relation.Equality || this.DefinitionProves(relation.Shorter, relation.Longer, BorrowPattern.None)))
                 {
                     return false;
                 }
 
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Layer = clause.Layer };
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, new(this.Case(clause.Cases.Fixed)), frame.Type, clause.Syntax, clause.Equality) { Layer = clause.Layer };
                 return true;
             }
 
@@ -618,7 +607,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, frame.Type, null, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
+            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, new(condition), frame.Type, null, Equality: false) { Projection = frame.Projection, Layer = this.layer.Pair };
             return true;
         }
 
@@ -633,7 +622,7 @@ public sealed partial class Binding
             return (argument is not null && this.ArgumentIsEvidence) ||
                 !this.Premise(ref frame, pattern is null ? null : this.binding.OwnedOrigin(pattern), owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None) ||
                 (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
-                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, this.layer.Condition));
+                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, new(this.layer.Condition)));
         }
 
         // The Semantics cases of an item: those in which a use owes it (RequiredCondition), but the raw Condition of a part that a requirement writes,
@@ -644,14 +633,14 @@ public sealed partial class Binding
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN
         // G492-a (ii)).
         private readonly bool SameAtUse(BoundOrigin a, BoundOrigin b, BorrowPattern condition)
-            => ReferenceEquals(this.binding.OriginAtUse(a, this.use, this.comparison, condition), this.binding.OriginAtUse(b, this.use, this.comparison, condition));
+            => ReferenceEquals(this.binding.OriginAtUse(a, this.use, this.comparison, new(condition)), this.binding.OriginAtUse(b, this.use, this.comparison, new(condition)));
 
         // Whether a result's definition proves the relation, in its own terms, without the rule Result (SPEC 15.6.1: no premise proves
         // itself; RR-1 c2 design 5 point 2): its own result premise and an enclosing function's, whose row is then owed at the use inside
         // that function. A Closure's result is no premise: nothing is set aside.
         private readonly bool DefinitionProves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => this.subject != WellFormedSubject.Input && this.definition is { } definition && this.binding.ProvesOriginOutlives(
-                longer, shorter, definition, this.binding.formingBody, default(CallableInstance), condition, AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
+            => this.subject is not (WellFormedSubject.Input or WellFormedSubject.Supplied) && this.definition is { } definition && this.binding.ProvesOriginOutlives(
+                longer, shorter, definition, this.binding.formingBody, default(CallableInstance), new(condition), AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
 
         private void Push(in WellFormedFrame frame)
         {

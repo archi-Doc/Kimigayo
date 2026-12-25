@@ -189,8 +189,9 @@ public class ReferenceDiagnosticTest
     }
 
     // SPEC 15.3.1, 23.1.2: `{x}` on a qualifier introduces a new set name and never applies the visible set x, so each reuse is one
-    // DuplicateBinding_Kd at the set with the first declaration related. The call and the reference that rest on the failed qualifier
-    // report nothing more; they were NoApplicableOverload_Kd and Unsupported_Kd.
+    // DuplicateBinding_Kd at the set relating the binding its check hit (R7-E5 b2-set, PLAN G1375): direct's set the parameter's set, p's
+    // set direct's set, which it repeats in the block. The call and the reference that rest on the failed qualifier report nothing more;
+    // they were NoApplicableOverload_Kd and Unsupported_Kd.
     [Fact]
     public void AReusedSetOnAQualifierIsOnlyTheDuplicate()
     {
@@ -198,13 +199,14 @@ public class ReferenceDiagnosticTest
         var output = DiagnosticCorpus.Check(Source);
         Assert.Equal(2, output.Diagnostics.Length);
         var first = Source.IndexOf("Holder{x}", StringComparison.Ordinal);
+        var direct = Source.IndexOf("Holder{x}", first + 1, StringComparison.Ordinal);
         foreach (var error in output.Diagnostics)
         {
             Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), "Holder{x}"), (error.Code, error.Span is { } span ? Source.Substring(span.Start, span.Length) : string.Empty));
             Assert.Equal("'x' is declared again", error.Label);
             Assert.Equal("A binding set introduces a new set name and never applies an existing Origin or set (SPEC 15.3.1); x is already declared in this scope", error.Note);
             var related = Assert.Single(error.Related!);
-            Assert.Equal(("declaration", first), (related.Role, related.Span!.Value.Start));
+            Assert.Equal(("declaration", error.Span!.Value.Start == direct ? first : direct), (related.Role, related.Span!.Value.Start));
         }
     }
 
@@ -238,6 +240,51 @@ public class ReferenceDiagnosticTest
         Assert.Equal(("declaration", "Origin slot", new SourceSpan(Source.IndexOf("{a}", StringComparison.Ordinal) + 1, 1)), (related.Role, related.Label, related.Span!.Value));
         Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref/i32 during a) -> Holder during a => Holder.init(value)\n" + Tail).Diagnostics);
         Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref/i32 during a) -> Holder{a2}\n        origin a2.a == a\n        return Holder.init(value)\n" + Tail).Diagnostics);
+    }
+
+    // SPEC 15.3.1, 15.3.2 (R7-E5 b2-set; PLAN G1375): a signature's second set of one name relates the first, which it repeats; the first
+    // relates the container's slot it reuses.
+    [Fact]
+    public void ARepeatedSetRelatesTheSetItRepeats()
+    {
+        const string Source = "struct Holder {a}\n    public let item: ref/i32 during a\n\n    public init(item: ref/i32 during a) => self.item = item\n\n" +
+            "    public func pair(x: ref/Holder{a}, y: ref/Holder{a}) -> i32 => 0\n\nlet n = 3\nrequire n == 3 else => $abort(\"n\")";
+        var x = Source.IndexOf("Holder{a}", StringComparison.Ordinal);
+        var y = Source.LastIndexOf("Holder{a}", StringComparison.Ordinal);
+        var slot = Source.IndexOf("{a}", StringComparison.Ordinal) + 1;
+        var errors = DiagnosticCorpus.Check(Source).Diagnostics;
+        Assert.Equal(
+            new[] { $"DuplicateBinding_Kd {x} declaration Origin slot {slot}", $"DuplicateBinding_Kd {y} declaration first declaration {x}" },
+            errors.OrderBy(static e => e.Span!.Value.Start).Select(static e => $"{e.Code} {e.Span!.Value.Start} {Assert.Single(e.Related!).Role} {e.Related![0].Label} {e.Related![0].Span!.Value.Start}"));
+    }
+
+    // SPEC 15.3.1, 15.3.4, 7.2.3 (R7-E5 b2-set; PLAN G1375, DECISIONS BU-298): a set reusing a parameter's name, in the body or in a default
+    // before that later parameter, relates the parameter's name, not its function.
+    [Theory]
+    [InlineData("func f(z: ref/i32) -> i32\n    let c: Cursor{z} = Cursor.init(z)\n    return 0\n")]
+    [InlineData("func f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{z} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k\n")]
+    public void AReusedParameterNameRelatesTheParameter(string function)
+    {
+        var source = "struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n\n" + function + "let n = 3\nrequire n == 3 else => $abort(\"n\")";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), "Cursor{z}"), (error.Code, source.Substring(error.Span!.Value.Start, error.Span!.Value.Length)));
+        var related = Assert.Single(error.Related!);
+        Assert.Equal(("declaration", "first declaration", new SourceSpan(source.IndexOf("z:", StringComparison.Ordinal), 1)), (related.Role, related.Label, related.Span!.Value));
+    }
+
+    // SPEC 15.3.1, 15.3.4, 7.7.2 (R7-E5 b2-set; PLAN G1375): an omitted capture list declares no name, so a set reusing a captured variable's
+    // name relates the variable, whether the body reads it before the set or after.
+    [Theory]
+    [InlineData("        let j = k\n        let c: Cursor{k} = Cursor.init(x)\n        return j\n")]
+    [InlineData("        let c: Cursor{k} = Cursor.init(x)\n        return k\n")]
+    public void AReusedNameOfAnUnwrittenCaptureRelatesTheVariable(string body)
+    {
+        var source = "struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n\n" +
+            "func run(a: ref/i32) -> i32\n    let k = 2\n    let f = func (x: ref/i32) -> i32\n" + body + "    return f(a)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), "Cursor{k}"), (error.Code, source.Substring(error.Span!.Value.Start, error.Span!.Value.Length)));
+        var related = Assert.Single(error.Related!);
+        Assert.Equal(("declaration", "first declaration", source.IndexOf("let k", StringComparison.Ordinal)), (related.Role, related.Label, related.Span!.Value.Start));
     }
 
     // SPEC 15.3.3, 7.3: a Field initializer, a parameter default, a base initializer and an anonymous function in either keep the limit

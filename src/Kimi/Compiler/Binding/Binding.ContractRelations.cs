@@ -20,8 +20,8 @@ namespace Kimi.Compiler;
 // one's result rows are set aside only by its other rows (WellFormedPremises.DefinitionProves).
 // Must not: choose rows by syntax or by the caller; judge a fit (RelationWalk) or a region (RegionTable); record or explain a failure.
 // Temporary (removal condition): calls, constructions, written Types and associated applications still list their rows in their own
-// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result clauses are no premise
-// until RR-2 owes an instantiated result (G2234). A conformance's comparison rests, in every request and in its solve, on what each use of
+// members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result gives its layers alone:
+// its Types' clauses are proven where that signature occurs, from the premises there and its inputs, and are no premise (15.3.4). A conformance's comparison rests, in every request and in its solve, on what each use of
 // the conformance owes and on nothing else (8.6.1, 8.6.3; CallableInstance.Requirement): what its requirement writes, which a call through
 // the Contract proves; the well-formedness of the bindings that the Contract declaring the requirement declares or inherits, never a
 // child's (O-820), and of its bound reference's arguments, with what these use as evidence, which each use of it as evidence proves
@@ -69,12 +69,32 @@ public sealed partial class Binding
         }
     }
 
+    // Whether what `comparison` assumes of its required signatures alone (Assume) says more than the premises at `use` prove, in `body`.
+    private bool SupposesMore(Koto use, ExecutableBody body, in CallableInstance comparison)
+    {
+        if (this.BeginRequest(use, body, comparison.RequirementAlone, BoundOrigin.Static, null) is not { } environment)
+        {
+            return true;
+        }
+
+        var more = false;
+        for (var edge = 0; !more && edge < environment.Closure.EdgeCount; edge++)
+        {
+            var (longer, shorter, _, _) = environment.Closure.Edge(edge);
+            more = environment.Closure.Origin(longer) is not { } outer || environment.Closure.Origin(shorter) is not { } inner ||
+                (!ReferenceEquals(outer, inner) && !this.ProvesOriginOutlives(outer, inner, use, body));
+        }
+
+        this.EndRequest(environment);
+        return more;
+    }
+
     // SPEC 15.3.6, 15.6.4 steps 2 and 3 (PLAN G2224; D-1922): (5) a call's region stands for the bounds that the call's waiting parts give its
     // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
     // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
     // through it proves a relation between fixed Origins). The rows are read at each request (the rows grow while the comparison runs),
-    // never in the base (a failed comparison drops its own), and from the environment's comparison: a request that sets the sink aside, so
-    // as to leave no row for one operand of a meet, reads them too. They add no column to the environment's key.
+    // never in the base (a failed comparison drops its own), and from the environment's comparison, whose sink each request of the comparison
+    // carries, that for one operand of a meet too (CallableInstance.MeetOperand). They add no column to the environment's key.
     private void AssumeOwed(OriginPremiseEnvironment environment)
     {
         if (environment.Shorter is null || environment.Comparison.Rows is not { } rows)
@@ -84,9 +104,9 @@ public sealed partial class Binding
 
         foreach (var row in rows)
         {
-            if (row is { Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
+            if (row is { SupplyOnly: false, Longer: { } region, Shorter: { } owed } && IsCallRegion(region))
             {
-                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, CaseSet(row.Condition, BorrowPattern.None));
+                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, region), this.PremiseNode(environment, owed), OriginPremiseRule.LocalPlace, new(row.Cases.Fixed));
             }
         }
     }
@@ -171,7 +191,7 @@ public sealed partial class Binding
 
         foreach (var premise in new WellFormedPremises(this, declared, substitution, image, null, WellFormedSubject.Requirement, null, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Condition, premise.FixedBinders);
+            this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Cases);
         }
     }
 
@@ -212,7 +232,7 @@ public sealed partial class Binding
     // correspondence (`pairs`), read in the comparison beside `demanded[i]`, whose own well-formedness is a premise of the comparison
     // (Assume) and so answers for a projection below a layer, as an argument's Type does at a call (CollectInputPremises' evidence; SPEC
     // 15.2.3); the result `produced`'s fit to `expected`; the binder's declared relations under `declaringType`; and a definition's result
-    // premises under `pairs` and `bound` (SolveCallOriginInference). `site` is the comparison's judgment, `use` the node its input premises
+    // premises under `pairs` and `bound` (AddResultBounds). `site` is the comparison's judgment, `use` the node its input premises
     // are read at. The solution is in `origins` and `inputs`; false: no solution, the first bound that none satisfies in the inference's
     // failure.
     private bool Bound(
@@ -251,9 +271,13 @@ public sealed partial class Binding
 
         inference.Source = default;
         this.CollectDeclaredRelations(inference, declaringType, pairs);
-        return inference.Binder is FunctionKoto
-            ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, pairs, bound)
-            : this.SolveOriginInference(inference, origins, inputs, []);
+        if (inference.Binder is FunctionKoto function && CarriesResultPremises(function))
+        {
+            this.AddResultBounds(function, inference, declaringType, pairs, bound);
+        }
+
+        // SPEC 15.6.1, 15.6.4 step 3: where no solution satisfies what the result needs too, the comparison is solved without it and owes it (OweResult).
+        return this.SolveComparison(inference, origins, inputs) || (inference.DropResultPremises() && this.SolveComparison(inference, origins, inputs));
     }
 
     // SPEC 10.7, 15.3.4, 15.3.6 (RR-1 c2 design 2.2 step 2): a Function Type `implementation` under its comparison's solution: the solve
@@ -316,6 +340,22 @@ public sealed partial class Binding
                 comparison) with { Part = part };
     }
 
+    // Whether the comparison of `actual` with `required` whose row sink is `rows` publishes supplies to it (CallableInstance.Supplies): a value that is no Closure is called in
+    // shared mode, as a nested Function Type is, and a call of a Closure needs its own mode.
+    private bool Supplies(BoundType required, List<BindingObligation>? rows, BoundType? actual)
+        => rows is not null && this.formingBody.IsBody && this.MayStore(required, actual is null ? SemanticsKind.Ref : ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref);
+
+    // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a callable that a body converts or hands on relates by this comparison is a source in that body, also where
+    // the comparison's premises prove it, so that no row asks it: each relation that holds is published to the comparison's row sink, marked (SupplyOnly), where the
+    // required contract may store at all (CallableInstance.Supplies).
+    private void PublishSupply(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        if (comparison is { Supplies: true, Rows: { } rows } && !ReferenceEquals(longer, shorter))
+        {
+            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality) { Cases = new(condition), Compared = true, SupplyOnly = true });
+        }
+    }
+
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`), the conditions it states of
     // its Types' evidence included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS
     // R7-M516) or proven from the premises at `use`: the comparison's failure for the first that is neither, substituted, that is no limit,
@@ -326,7 +366,7 @@ public sealed partial class Binding
         var pairs = implementation.Pairs;
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use, comparison))
         {
-            var condition = RequiredCondition(row.Condition);
+            var condition = RequiredCondition(row.Cases.Fixed);
             if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison))))
             {
                 var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
@@ -336,8 +376,10 @@ public sealed partial class Binding
                 }
             }
 
+            this.PublishSupply(row.Longer, row.Shorter, row.Equality, use, comparison, condition);
+
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition));
         }
 
         return limit;
@@ -396,14 +438,16 @@ public sealed partial class Binding
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
-                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Condition, premise.Clause))
+                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
                 {
-                    var limited = this.ComparedRegionLimit(longer, shorter, false, use, comparison, premise.Condition);
+                    var limited = this.ComparedRegionLimit(longer, shorter, false, use, comparison, premise.Cases.Fixed);
                     if (Decides(new(limited ? ComparisonFailureKind.Limit : kind, longer, shorter, false, comparison), comparison, ref limit) is { } failure)
                     {
                         return failure;
                     }
                 }
+
+                this.PublishSupply(longer, shorter, equality: false, use, comparison, premise.Cases.Fixed);
             }
         }
 
@@ -413,8 +457,8 @@ public sealed partial class Binding
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
     // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
-    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone (the comparison without its row
-    //   sink): by one operand, as the fit reads it, or whole, by a premise that names the meet (ProvesOriginOutlives);
+    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone: by one operand, as the fit reads
+    //   it but with no row (CallableInstance.MeetOperand), or whole, by a premise that names the meet (ProvesOriginOutlives);
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
     //   BoundedInitializer).
@@ -436,7 +480,7 @@ public sealed partial class Binding
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
             return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition)
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
 
@@ -458,16 +502,16 @@ public sealed partial class Binding
             return true;
         }
 
-        var premises = comparison with { Rows = null };
+        var operand = comparison with { MeetOperand = true };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.ComparedFit(longer, shorter.Operands[i], use, premises, condition, clause))
+            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition, clause))
             {
                 return true;
             }
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition));
     }
 
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
@@ -489,6 +533,15 @@ public sealed partial class Binding
             if (Decides(this.OweInput(function, inputs.Components[i], required.Components[i], i, use, comparison), comparison, ref limit) is { } owed)
             {
                 return owed;
+            }
+
+            if (comparison.Supplies && inputs.Components[i].FormsRelation)
+            {
+                // The implementation's body assumes each premise of its input, also one that the required input's own Type proves, which OweInput spares.
+                foreach (var premise in new WellFormedPremises(this, inputs.Components[i], default, inputs.Components[i], null, WellFormedSubject.Supplied, function, use, comparison))
+                {
+                    this.PublishSupply(premise.Value, premise.Substituted, premise.Equality, use, comparison, premise.Cases.Fixed);
+                }
             }
         }
 
@@ -519,7 +572,7 @@ public sealed partial class Binding
         // conformance does not publish as its Type's own: as read when its column stood (PartRows), never by which conformances are verified by now.
         foreach (var (requirement, row) in CollectionsMarshal.AsSpan(comparison.Requirement.Conformance?.PlacedConditions))
         {
-            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Condition), row.Syntax))
+            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Cases.Fixed), row.Syntax))
             {
                 return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
             }

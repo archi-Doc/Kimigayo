@@ -1,0 +1,198 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
+
+namespace Kimi.Compiler;
+
+// Operand Types (SPEC 12.3.1, 13.3.1, 13.4): the Type each operand of an operation is bound at.
+// - Responsibility: asking an operand whether it has a Type of its own (BindOperand); the Type operands without one take together, or one
+//   takes alone (OperandsType, BindAlone); the one an operand takes beside the other's terminal Type (OriginsAside); and the order of the
+//   built-in route of every operation but an assignment, `not`, `and` and `or` (BindOperands).
+// - Inputs: the operation, its scope, its expected Type, and the terminal Type its route admits (OperatorApplicabilityOf's Counterpart).
+// - Outputs: both operands bound, each once: at no expected Type where it has a Type of its own, else at the other's, the expected or the
+//   common one; or an operation whose operands all wait, a waiting nested call itself at a classified position (DeferNestedCall).
+// - Invariants: an operand is asked as a source of a selection is: bound with no expected Type while its operation is its decider
+//   (collectingElements, DecidedLater), it waits exactly where it has none (Deferred): an untyped literal, a Tuple, array, fill or
+//   Dictionary literal, a Case, a nested call that is not independently typable, a selection, `do` or `loop` none of whose sources
+//   has one, and an operation all of whose operands wait. An operand that waited holds nothing bound that its later binding forms again,
+//   and it is asked once: asking it again reads that it waits, so nested operations bind in linear time.
+// - Prohibitions: no second classification of an operand by its form, no trial binding and no record of its own here.
+public sealed partial class Binding
+{
+    // SPEC 12.3.1: whether the node is an operation of the built-in route that waits for a Type where its operands do (BindOperands).
+    private static bool IsNumericOperation(Koto node) => node switch
+    {
+        UnaryKoto => node.Akind is KotoKind.PrefixPlus or KotoKind.PrefixMinus,
+        BinaryKoto => node.Akind is KotoKind.Asterisk or (>= KotoKind.Slash and <= KotoKind.GreaterThanGreaterThan) or (>= KotoKind.Ampersand and <= KotoKind.Bar),
+        _ => false,
+    };
+
+    // SPEC 13.4: whether the node, through the forms that deliver it, is an operand of the operation now asking its operands.
+    private bool IsAskedOperand(Koto node)
+    {
+        if (this.collectingElements is not (BinaryKoto or UnaryKoto))
+        {
+            return false;
+        }
+
+        while (node.Parent is { } parent && !ReferenceEquals(parent, this.collectingElements))
+        {
+            if (!ReferenceEquals(DeliveredOperand(parent), node))
+            {
+                return false;
+            }
+
+            node = parent;
+        }
+
+        return node.Parent is not null;
+    }
+
+    // SPEC 13.3.1, 13.4: binds an operand with the operation as its decider: the Type it has of its own, or null where it has none and
+    // waits (Deferred), or where it failed.
+    private BoundType? BindOperand(Koto operation, Koto operand, BindingScope scope)
+    {
+        if (HirTables.State(operand) == BindingState.Unresolved && this.Deferred(operand))
+        {
+            return null;
+        }
+
+        var collecting = this.collectingElements;
+        this.collectingElements = operation;
+        var type = this.BindNode(operand, scope);
+        this.collectingElements = collecting;
+        return type;
+    }
+
+    // SPEC 14.9.2 step 3: the Type waiting operands take together with none from outside (PlaceAlone), which is their operation's.
+    private BoundType? AloneType(Koto first, Koto? second, BindingScope scope)
+    {
+        var start = this.positionParts.Count;
+        this.AddResultPart(first);
+        if (second is not null)
+        {
+            this.AddResultPart(second);
+        }
+
+        var type = this.PlaceAlone(start, scope, first);
+        this.ClosePosition(start);
+        return type;
+    }
+
+    // SPEC 13.3.4: binds a waiting operand at the Type it takes alone; null where it does not wait or takes none.
+    private BoundType? BindAlone(Koto operation, Koto operand, BindingScope scope)
+        => this.Deferred(operand) && this.OperandsType(operation, operand, null) is { } type
+            ? this.BindAside(operand, scope, type) : null;
+
+    // SPEC 13.3.1, 13.4, 14.9.2 steps 2-3: the Type operands without one take as the sources of a selection without an expected Type do
+    // (one operand, alone, as its one source): the Type their parts form (FormRoot), the waiting calls typed by their own literals'
+    // defaults taking their Types first. Null where they form none; a conflict or a call without a Type is then recorded where the
+    // operands are bound without one.
+    private BoundType? OperandsType(Koto operation, Koto first, Koto? second)
+    {
+        var own = this.ownTypeParts.Count;
+        var kind = ComparisonFailureKind.None;
+        Koto? cause = null;
+        var type = this.FormRoot(operation, first, second, ref kind, ref cause);
+        var taken = false;
+        for (var i = own; i < this.ownTypeParts.Count; i++)
+        {
+            if (this.TypedByDefaults(this.ownTypeParts[i]))
+            {
+                taken = true;
+                _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]));
+            }
+        }
+
+        type = taken ? this.FormRoot(operation, first, second, ref kind, ref cause) : type;
+        this.CloseOwnTypes(own);
+        return type;
+    }
+
+    // SPEC 13.4, 14.9.2 step 2: binds a waiting operand at the Type it takes beside `terminal` (OriginsAside), the root of whose place it is (EndPlace).
+    private BoundType? BindAside(Koto operand, BindingScope scope, BoundType? terminal)
+        => this.EndPlace(PartCore(operand), this.BindNode(operand, scope, this.OriginsAside(operand, terminal)));
+
+    // SPEC 13.4: the Type an operand without one is checked against beside a counterpart of terminal Type `terminal`, Origins aside: the
+    // Types of its typed parts stand at their places wherever they agree with `terminal` in structure (PlaceType).
+    private BoundType? OriginsAside(Koto operand, BoundType? terminal)
+    {
+        if (terminal is not { CarriesAnyOrigin: true })
+        {
+            return terminal;
+        }
+
+        var start = this.positionParts.Count;
+        this.AddResultPart(operand);
+        var conflict = ComparisonFailureKind.None;
+        var type = this.PlaceType(start, this.positionParts.Count, terminal, late: false, PlaceAt(PartCore(operand)), ref conflict);
+        this.ClosePosition(start);
+        return conflict == ComparisonFailureKind.Shape ? terminal : type ?? terminal;
+    }
+
+    // SPEC 12.3.1: the Type a built-in operation's operands take from its expected Type where none has one of its own: a built-in numeric
+    // one's (at `ref/U`, U's); no other expected Type reaches them.
+    private BoundType? NumericExpectation(BoundType? expected, BindingScope scope, QuerySite site)
+        => expected is not null && this.ExpectedTypeOf(expected) is { } type && this.BuiltinNumeric(type, scope, site) ? type : null;
+
+    // SPEC 12.3.1, 13.3.1, 13.4: the operands of a built-in operation, one of a unary one (`second` null). One without a Type of its own
+    // takes the other's terminal Type, on whichever side it stands. Where neither has one, or the other is Never, a built-in numeric
+    // expected Type reaches them (no comparison's), else the operation waits for its position's Type as a nested call does, else they
+    // take the Type they form together. A shift's count has no part in this: it is bound alone. Only the binding runs from the operand
+    // that has a Type: the operands are evaluated in their written order. `decision` is the operator's over both. False where the
+    // operation waits.
+    private bool BindOperands(
+        Koto operation, Koto first, Koto? second, BindingScope scope, BoundType? expected, out BoundType? left, out BoundType? right, out OperatorApplicability decision)
+    {
+        var shift = OperatorKind(operation) is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan;
+        left = this.ReadReferent(first, this.BindOperand(operation, first, scope));
+        right = second is null ? null : this.ReadReferent(second, shift ? this.BindNode(second, scope) : this.BindOperand(operation, second, scope));
+        decision = this.OperatorApplicabilityOf(operation, left, right, scope);
+        var leftWaits = left is null && this.Deferred(first);
+        var rightWaits = second is not null && !shift && right is null && this.Deferred(second);
+        if (!leftWaits && !rightWaits)
+        {
+            if (right is not null && ReferenceEquals(decision.ExpectedOperand, second) && decision.Counterpart is { CarriesAnyOrigin: false } counterpart)
+            {
+                right = this.ReadReferent(second!, this.BindNode(second!, scope, counterpart)); // Its misfit there is its own record.
+            }
+
+            return true;
+        }
+
+        var together = second is null || (shift ? right is not null : (leftWaits || ReferenceEquals(left, BoundType.Never)) && (rightWaits || ReferenceEquals(right, BoundType.Never)));
+        var comparison = Parser.IsComparison(operation.Akind);
+        var (waiting, other) = leftWaits ? (first, rightWaits ? second : null) : (second!, null);
+        if (together && !comparison && expected is null && this.AtClassifiedPosition(operation))
+        {
+            return !this.DeferNestedCall(operation, null, ComparisonReferent(this.AloneType(waiting, other, scope)));
+        }
+
+        var common = comparison ? null : this.NumericExpectation(expected, scope, operation);
+        common ??= together ? this.OperandsType(operation, waiting, other) : null;
+        if (leftWaits)
+        {
+            left = this.ReadReferent(first, this.BindAside(first, scope, decision.Counterpart ?? common));
+            decision = this.CompleteDecision(operation, left, right, scope, decision);
+        }
+
+        if (rightWaits)
+        {
+            right = this.ReadReferent(second!, this.BindAside(second!, scope, decision.Counterpart ?? common));
+            decision = this.CompleteDecision(operation, left, right, scope, decision);
+        }
+
+        if ((left is null || (second is not null && right is null)) && this.AwaitsCall(operation))
+        {
+            this.EndAwait(operation); // It gets no Type, so it rests on the operand that failed (PartFailed).
+        }
+
+        return true;
+    }
+
+    // SPEC 13.3.4: a decision made from operands that gave the other no Type (one waited, or is Never, which fits the other) is made once
+    // more with the Types they have since.
+    private OperatorApplicability CompleteDecision(Koto operation, BoundType? left, BoundType? right, BindingScope scope, OperatorApplicability decision)
+        => decision.Failure == BindingRequirement.None && decision.ExpectedOperand is null ? this.OperatorApplicabilityOf(operation, left, right, scope) : decision;
+}

@@ -201,7 +201,7 @@ A stored Property states its Type, and its declaration initializer is checked ag
 
 Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors introduce per-call Origins through borrow annotations ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
 
-A stored custom accessor's `value` and result inherit omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. Computed and required accessors use ordinary function elision: a getter whose only borrowed input is `self` may elide its result Origin to `self`.
+A stored custom accessor's `value` and result inherit omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. Computed and required accessors use ordinary function elision: a getter with a borrowed receiver may elide its result Origin to `self`.
 
 ```kimi
 struct Clock

@@ -48,14 +48,14 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(TwinClauses, "UnprovenOriginRelation_Kd h0@move|UnsatisfiedOriginRelation_Kd H.init(local@ref)")]
     [InlineData("public func main()\n    let f = func (x: i32) => x@ref\n    let r = f(1)\n", "UnsatisfiedOriginRelation_Kd x@ref")]
     [InlineData(CallPositions, "UnprovenOriginRelation_Kd t|UnsatisfiedOriginRelation_Kd t")]
-    // R7-M95 E4d (ruling 45): a return under an omitted result that SPEC 15.4.3 rule 2 makes `static`, whose Origin is an Option input's,
+    // R7-M95 E4d (ruling 45): a return under an omitted result that SPEC 15.4.3 rule 3 makes `static`, whose Origin is an Option input's,
     // is A5's row, so no Binding record carries the elision Note (P5o); a Move through a shared layer there is its take record alone (P6o).
     [InlineData(OmittedBox + "func f(x: ref/i32? during a, b: Box during a) -> ref/i32\n    return b.r\n", "UnprovenOriginRelation_Kd b.r")]
     [InlineData(OmittedWrap, "")]
     public void NoBodyRelationIsBindingsRecord(string source, string records)
     {
         var c = MirBuildTest.Compile(source);
-        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
+        Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
         var origins = string.Join('|', MirTargetSide.MirSide(c).Where(static x => x.Code.ToString().Contains("Origin", StringComparison.Ordinal))
             .Select(x => $"{x.Code} {source.Substring(x.Node.Span.Start, x.Node.Span.Length)}").Order(StringComparer.Ordinal));
         Assert.True(records == origins, origins);

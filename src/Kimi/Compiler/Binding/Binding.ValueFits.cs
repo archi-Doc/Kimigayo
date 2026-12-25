@@ -93,9 +93,12 @@ public sealed partial class Binding
         => this.SameStructuralPart(this.ReadLayers(a, scope), this.ReadLayers(b, scope), out failure);
 
     // The same identity with the walk's failure where it does not hold, which a reader that records the difference passes on.
-    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure)
+    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, null, out failure);
+
+    // The same identity at a use, in whose view the walk forms the two Types (SPEC 8.2.3; J3): a function reference's input against S's (10.7).
+    internal bool SameStructuralPart(BoundType a, BoundType b, Koto? use, out ComparisonFailure failure)
     {
-        var walk = new RelationWalk(this, this, null, OriginPart.Everywhere);
+        var walk = new RelationWalk(this, this, use, OriginPart.Everywhere);
         var fits = walk.Fits(a, b);
         failure = fits ? default : walk.Failure;
         return fits;
@@ -192,7 +195,7 @@ public sealed partial class Binding
         for (var p = part.PositionStart; p < part.PositionEnd; p++)
         {
             var position = this.relationPositions[p];
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Condition: position.Condition, Site: site));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Site: site) { Cases = new(position.Condition) });
         }
     }
 }

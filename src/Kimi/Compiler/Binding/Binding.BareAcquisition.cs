@@ -205,9 +205,10 @@ public sealed partial class Binding
     // SPEC 3.5.1: the bare acquisition of a Place storing an exclusive reference Reborrows it in its own Semantics, exactly as an
     // annotation of the same complete Type would. Returns the Type the node delivers: the Reborrow's, none where its acquisition is
     // refused (recorded at the Place), or its own where it is acquired otherwise. SPEC 10.2, 14.9.2 steps 2-3: at a position whose Type is
-    // decided later (AtClassifiedPosition) the Place's one operation is its decided Type's, so it is only named (BareType).
+    // decided later (AtClassifiedPosition) the Place's one operation is its decided Type's, so it is only named (BareType); a Place that is
+    // an operand has its own Type (SPEC 13.4).
     private BoundType? StoredReborrow(Koto node, BoundType? actual)
-        => this.ReborrowsBare(node, actual) && !this.AtClassifiedPosition(node) ? this.ExpectedAdaptation(node, actual, actual) : this.BareType(node, actual);
+        => this.ReborrowsBare(node, actual) && (this.IsAskedOperand(node) || !this.AtClassifiedPosition(node)) ? this.ExpectedAdaptation(node, actual, actual) : this.BareType(node, actual);
 
     // SPEC 14.9.2 step 2 (DECISIONS BU-27): the Type a node storing `stored` supplies before its operation is taken, with nothing recorded:
     // an erased node's Function Type, the Reborrow's (its stored Type where that is refused), which a join's common Type takes from each

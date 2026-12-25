@@ -4,20 +4,18 @@ using System.Numerics;
 
 namespace Kimi.Compiler.Mir;
 
-// A5's check sets (A3 5, E5 and E13 (1), (5)): every access at a location is checked on the closure of the states before it of the holders
-// live after it that it does not overwrite and of E, with the values it takes. One gather per location builds every access's set: each
-// Loan it finds, once per mode, is tagged with the sources that reach it, through the closure (a live direct Loan naming T makes σ(T)
-// live), in passes: the live holders (Based); the location's stores into a holder live after it or made live by the closure, or into E,
-// and E5's seeds (Stored); a borrow's R2 parents (Parented); an observing destruction's value (Observed); an activation holder's seed
-// (Seeded); then each operand's value in operand order, so a Loan keeps the first operand that reaches it, and each operand's root in
-// reverse, so it keeps the last. Every memo of a gather read is keyed by its holder: a pass scans a holder's state once (its Shared set
-// until two vias read it, MirBorrows.States' Scanned), reads its stores once (pending), and takes a value once per holder it is found
-// under (a later take tags nothing more;
-// Took finds it by scanning the values taken under that holder at the location, so a take costs that list's length); the location's
-// entries are listed by holder, so a holder's lookup reads only its own entries (E13 (5)); each access then scans its root's Loans.
-// After every pass, the drop tier (DECISIONS R4-M153): from each holder live after the location only through its drop slot
-// (MirBorrows.Liveness), its Based and Stored passes again, marked DropTier, with that holder as their via; a holder an earlier pass
-// read is not read again. The elements a pass finds become candidates in MirBorrows.Candidates.
+// A5's check sets (A3 5, E5 and E13 (1), (5); SPEC 15.6.3; PLAN G3008): what an access at a location meets: the Loans in the slots of E and of the
+// holders live after it, but one that it stores whole, and those of the values that it takes. One gather for each location makes every access's
+// set, in passes: the live holders (Based); what the location puts into a slot of a holder live after it, or into E (Stored); a borrow's own value
+// and the parents that it goes through (Parented); an observing destruction's value (Observed); what an activated reservation's holder refers to
+// (Seeded); each operand's value in operand order, so a Loan keeps the first operand that has it (Valued); each operand's root in reverse, so it
+// keeps the last (Rooted). Last the drop tier (DECISIONS R4-M153): from each holder live after the location only as a drop holder, Based and Stored
+// again.
+// Input: the state before the location, the location's entries (MirBorrows.Carrying), each web's readings (MirBorrows.Readings), the live holders.
+// Invariants: a holder's Type names the positions of what it borrows, so its own readings have those Loans: no pass follows a Loan to the local that
+// it lends. A pass reads each reading once, and one set of Loans in at most two slots, which is all that an activation asks to tell apart.
+// Must not: read a Type for what a value carries, or decide a conflict (MirBorrows.Checks); the elements found become candidates
+// (MirBorrows.Candidates).
 internal sealed partial class MirBorrows
 {
     private const byte Based = 1;
@@ -27,68 +25,62 @@ internal sealed partial class MirBorrows
     private const byte Seeded = 16;
     private const byte Valued = 32;
     private const byte Rooted = 64;
-    private const byte DropTier = 128; // A Based or Stored pass of the drop tier, from a holder live only through its drop slot.
+    private const byte DropTier = 128; // A Based or Stored pass of the drop tier, from a holder live only as a drop holder.
     private const int None = int.MinValue; // No via, operand or candidate.
     private const int Taken = -2; // A witness: the access's own location, whose operation uses the value that carries the Loan.
 
     // An access's check set (A3 E13 (1)): operand i's (from 0) its earlier and own operands' values and its later operands' roots; a
-    // destination write's, a store's and an access that takes no value transit and E5's seed (TakesStores); a borrow's its R2 parents and
-    // E5's seed (TakesParents); an observing destruction's its value (TakesValue); an activation's in a holder (Activation) the operands'
-    // values and its holder's seed, its holder left out.
+    // destination write's, a store's and an access that takes no value transit (TakesStores); a borrow's its parents (TakesParents); an
+    // observing destruction's its value (TakesValue); an activation's in a slot (Activation) the operands' values and what its holder refers to,
+    // the reservation's own slot left out.
     private const int TakesStores = -1;
     private const int TakesParents = -2;
     private const int TakesValue = -3;
     private const int Activating = -4;
 
-    private readonly List<int> pending = []; // Holders reached in the Based or Stored passes whose stores are still to read.
-    private readonly List<int> scanning = []; // Holders whose states are still to read in the pass.
     private readonly List<MirOperand> operating = []; // The location's operands, in operand order.
-    private (int Value, byte Pass, int Next)[] taken = []; // The values the check's passes took, listed by holder (Took).
-    private int[] reached = []; // By slot: the check that reached it.
-    private byte[] slotFlags = []; // By slot: the passes that read its state at the check.
-    private int[] slotValue = []; // By slot: the first operand whose value read its state.
-    private int[] slotRoot = []; // By slot: the last operand whose root read its state.
-    private int[] listed = []; // By slot + 1 (0: no holder): the check whose entry and taken lists it heads.
-    private int[] entryFirst = []; // By slot + 1: the first of the location's entries into its holder at that check (None: none).
-    private int[] takenFirst = []; // By slot + 1: the last value a pass took under its holder at that check (None: none).
-    private int[] entryNext = []; // By entry: the next entry into its holder.
-    private int takenCount;
+    private int[] reached = []; // By reading: the check that read it.
+    private byte[] readFlags = []; // By reading: the passes that read it at the check.
+    private int[] readValue = []; // By reading: the first operand whose value read it.
+    private int[] readRoot = []; // By reading: the last operand whose root read it.
+    private int[] heard = []; // By reading: the last Based pass that a live holder brought it to.
+    private (int Instance, int Count)[] scannedBy = []; // By set, twice for shared: the pass that read it last, and in how many slots.
+    private int hearing; // The Based pass whose holders the Stored pass asks.
+    private int instance; // The gather's passes, never reset.
     private int stamp;
     private byte pass;
     private int passIndex; // A Valued or Rooted pass's operand.
     private int dropVia; // A drop-tier pass's holder, the via of what it finds.
 
-    // The check set of an activation in a holder.
-    private static int Activation(int holder) => Activating - holder;
+    // The check set of an activation in a slot.
+    private static int Activation(int slot) => Activating - slot;
 
-    // Restarts the checks' stamps for the view: those of its slots, Loans, roots and markers are cleared, so a view's cost
-    // is its own (markVia, candidateAt and the root, entry and taken lists are read only where their stamps hold the check's).
+    // Restarts the checks' stamps for the view, so that a view's cost is its own.
     private void Restamp()
     {
         this.stamp = 0;
         var keys = this.body.Locals.Length + this.body.Statics.Length;
-        MirDataflow.Grow(ref this.reached, this.holderCount);
-        MirDataflow.Grow(ref this.slotFlags, this.holderCount);
-        MirDataflow.Grow(ref this.slotValue, this.holderCount);
-        MirDataflow.Grow(ref this.slotRoot, this.holderCount);
-        MirDataflow.Grow(ref this.loanMarks, 2 * this.loanCount);
-        MirDataflow.Grow(ref this.candidateAt, 2 * this.loanCount);
+        var reads = 2 * this.slotCount;
+        MirDataflow.Grow(ref this.reached, reads);
+        MirDataflow.Grow(ref this.readFlags, reads);
+        MirDataflow.Grow(ref this.readValue, reads);
+        MirDataflow.Grow(ref this.readRoot, reads);
+        MirDataflow.Grow(ref this.heard, reads);
+        MirDataflow.Grow(ref this.loanMarks, 4 * this.loanCount);
+        MirDataflow.Grow(ref this.candidateAt, 4 * this.loanCount);
         MirDataflow.Grow(ref this.rootMarks, keys);
         MirDataflow.Grow(ref this.rootFirst, keys);
         MirDataflow.Grow(ref this.rootLast, keys);
         MirDataflow.Grow(ref this.markSeen, this.loanBase);
         MirDataflow.Grow(ref this.markVia, this.loanBase);
         MirDataflow.Grow(ref this.markKept, this.loanBase);
-        MirDataflow.Grow(ref this.listed, this.holderCount + 1);
-        MirDataflow.Grow(ref this.entryFirst, this.holderCount + 1);
-        MirDataflow.Grow(ref this.takenFirst, this.holderCount + 1);
-        this.reached.AsSpan(0, this.holderCount).Clear();
-        this.loanMarks.AsSpan(0, 2 * this.loanCount).Clear();
+        this.reached.AsSpan(0, reads).Clear();
+        this.heard.AsSpan(0, reads).Clear();
+        this.loanMarks.AsSpan(0, 4 * this.loanCount).Clear();
         this.rootMarks.AsSpan(0, keys).Clear();
         this.markSeen.AsSpan(0, this.loanBase).Clear();
         this.markKept.AsSpan(0, this.loanBase).Clear();
-        this.listed.AsSpan(0, this.holderCount + 1).Clear();
-        this.Work += (2 * this.holderCount) + 1 + (2 * this.loanCount) + keys + (2 * this.loanBase);
+        this.Work += (2 * reads) + (4 * this.loanCount) + keys + (2 * this.loanBase);
         if (this.drops.Count > 0)
         {
             MirDataflow.Grow(ref this.markDropped, this.loanBase);
@@ -97,93 +89,88 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The gather of a location's check sets: its entries listed by holder, the Based pass from E and the live holders (an overwritten one
-    // is reached for its stores but not read), the Stored pass from the stores into the holders those passes reach, then the passes of the
-    // location's accesses and activations, and the operands' values and roots where an access or an activation takes them; last the drop
-    // tier.
-    private void Gather(ulong[] state, MirLocation at, int stores)
+    // The gather of a location's check sets; `storing`: the local that the location stores whole, -1 for none.
+    private void Gather(ulong[] state, MirLocation at, int storing)
     {
         this.stamp++;
-        (this.candidateCount, this.takenCount) = (0, 0);
-        MirDataflow.Grow(ref this.entryNext, stores);
-        for (var e = stores - 1; e >= 0; e--)
-        {
-            var key = this.Lists(this.entries[e].Slot);
-            (this.entryNext[e], this.entryFirst[key]) = (this.entryFirst[key], e);
-        }
-
-        this.Work += stores;
-        this.BasePass(state);
-        this.StoredPass(state, Stored);
+        this.candidateCount = 0;
+        this.BasePass(state, storing);
+        this.StoredPass(Stored);
         this.TakenValues(state, at);
-        this.DropPasses(state);
-    }
-
-    // A Stored pass (plain or of the drop tier): the stores into each holder an earlier pass of the gather reached and has not yet read
-    // them for.
-    private void StoredPass(ulong[] state, byte pass)
-    {
-        this.Pass(pass);
-        while (this.pending.Count > 0)
-        {
-            var slot = this.pending[^1];
-            this.pending.RemoveAt(this.pending.Count - 1);
-            for (var e = this.entryFirst[this.Lists(slot)]; e != None; e = this.entryNext[e])
-            {
-                this.Work++;
-                if (this.entries[e].Op != Cleared)
-                {
-                    this.StoredValue(this.entries[e]);
-                }
-            }
-
-            this.Drain(state);
-        }
-    }
-
-    // The drop tier (DECISIONS R4-M153): from each holder live after the location only through its drop slot, the Based pass (overwritten,
-    // it is reached for its stores but not read) and the Stored pass, marked DropTier, with that holder as their via.
-    private void DropPasses(ulong[] state)
-    {
         foreach (var (drop, local) in this.drops)
         {
-            var holder = this.slots[local];
             this.Work++;
-            if ((this.live[drop >> 6] & (1UL << drop)) == 0 || (this.live[holder >> 6] & (1UL << holder)) != 0)
+            if (this.IsLive(drop) && !this.IsLive(this.holders[local]))
             {
-                continue;
+                this.dropVia = this.holders[local];
+                this.Pass(Based | DropTier);
+                this.hearing = this.instance;
+                this.Live(state, this.dropVia, storing);
+                this.StoredPass(Stored | DropTier);
             }
-
-            this.dropVia = holder;
-            this.Pass(Based | DropTier);
-            this.Reach(holder, scan: !this.Overwritten(holder));
-            this.Drain(state);
-            this.StoredPass(state, Stored | DropTier);
         }
     }
 
-    // The Based pass from E and the live holders (an overwritten one is reached for its stores but not read), each holder's state read and
-    // closed through the holders its direct Loans name; also Entry(B)'s gather (MirBorrows.Defaults), where no entry is listed yet.
-    private void BasePass(ulong[] state)
+    private bool IsLive(int holder) => (this.live[holder >> 6] & (1UL << holder)) != 0;
+
+    // The Based pass: E and the live holders; also Entry(B)'s gather (MirBorrows.Defaults), where nothing is stored.
+    private void BasePass(ulong[] state, int storing)
     {
         this.Pass(Based);
-        this.Reach(Escaped, scan: true);
+        this.hearing = this.instance;
+        this.heard[Reading(Escaped, shared: false)] = this.instance;
+        this.Read(state, Reading(Escaped, shared: false), Escaped);
         this.Work += (this.holderCount + 63) >> 6;
         for (var word = 0; word < (this.holderCount + 63) >> 6; word++)
         {
             for (var bits = this.live[word]; bits != 0; bits &= bits - 1)
             {
-                var slot = (word << 6) + BitOperations.TrailingZeroCount(bits);
-                this.Reach(slot, scan: !this.Overwritten(slot));
+                var holder = (word << 6) + BitOperations.TrailingZeroCount(bits);
+                if (holder != Escaped && this.holders[this.holderLocals[holder]] == holder)
+                {
+                    this.Live(state, holder, storing);
+                }
+            }
+        }
+    }
+
+    // A live holder: what stands in its slots, or in those that it has after the location where that stores it whole, what the location puts there.
+    private void Live(ulong[] state, int holder, int storing)
+    {
+        var local = this.holderLocals[holder];
+        var alone = Reading(0, this.LivesAlone(local));
+        foreach (var kept in this.ReadingsOf(local == storing ? this.WebAfter(local) : this.current[local]))
+        {
+            var reading = kept | alone;
+            this.heard[reading] = this.instance;
+            if (local != storing)
+            {
+                this.Read(state, reading, holder);
+            }
+        }
+    }
+
+    // A Stored pass (plain or of the drop tier): what the location puts into the slots that the Based pass before it met. A Loan that the location
+    // issues is none of it: a borrow is not checked against itself.
+    private void StoredPass(byte pass)
+    {
+        this.Pass(pass);
+        for (var e = 0; e < this.entryCount; e++)
+        {
+            var (slot, value, _) = this.entries[e];
+            for (var shared = 0; shared < 2; shared++)
+            {
+                if (this.heard[(2 * slot) + shared] == this.hearing)
+                {
+                    this.Scan(value, -1, -1, shared != 0);
+                }
             }
         }
 
-        this.Drain(state);
+        this.Work += this.entryCount;
     }
 
-    // The passes of what the location's accesses and activations take (A3 E13 (1)): a borrow's R2 parents and an observing destruction's
-    // value under their root's holder, each activation holder's seed (E5), and where an operand or an activation takes them, the
-    // operands' values under their roots' holders in operand order (a Loan keeps the first) and their roots in reverse (it keeps the last).
+    // The passes of what the location's accesses and activations take (A3 E13 (1)).
     private void TakenValues(ulong[] state, MirLocation at)
     {
         var operands = false;
@@ -194,16 +181,25 @@ internal sealed partial class MirBorrows
             if (access.Taking is TakesParents or TakesValue)
             {
                 this.Pass(access.Taking == TakesParents ? Parented : Observed);
-                var value = access.Taking == TakesParents ? this.Issued(state, access.Place, access.Reborrow, -1).Value : this.Read(state, access.Place);
-                this.Value(state, value, access.Place.Root);
+                if (access.Taking == TakesParents)
+                {
+                    this.Parents(state, access.Place, access.Reborrow);
+                }
+
+                this.Value(state, access.Place);
             }
         }
 
         this.Pass(Seeded);
         foreach (var (local, _, _) in this.reserving)
         {
-            this.Seed(this.Set(state[this.slots[local]]));
-            this.Drain(state);
+            foreach (var reading in this.ReadingsOf(this.current[local]))
+            {
+                if (reading >> 1 != this.FirstSlot(local))
+                {
+                    this.Read(state, reading, this.holders[local]);
+                }
+            }
         }
 
         if (!operands && this.reserving.Count == 0)
@@ -218,17 +214,19 @@ internal sealed partial class MirBorrows
             this.Pass(Valued, j < kept ? j : j + 1); // A value the operation consumes meets the later operands' accesses, not its own.
             if (this.operating[j] is { Kind: not MirOperandKind.Const } operand)
             {
-                this.Value(state, this.Read(state, operand.Place), operand.Place.Root);
+                this.Value(state, operand.Place);
             }
         }
 
         for (var j = this.operating.Count - 1; operands && j >= 0; j--)
         {
             this.Pass(Rooted, j);
-            if (this.operating[j] is { Kind: not MirOperandKind.Const, Place.Root: var root } && (root < 0 ? Escaped : this.slots[root]) is var slot and >= 0)
+            if (this.operating[j] is { Kind: not MirOperandKind.Const, Place.Root: >= 0 and var root } && this.holders[root] >= 0)
             {
-                this.Reach(slot, scan: true);
-                this.Drain(state);
+                foreach (var reading in this.ReadingsOf(this.current[root]))
+                {
+                    this.Read(state, reading, this.holders[root]);
+                }
             }
         }
     }
@@ -289,140 +287,102 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A value a pass takes, under its root's holder (-1 for a static's or another local's): its Loans, whose closure the pass reads.
-    private void Value(ulong[] state, int value, int root)
+    // A value read at a Place: its positions, by the root's. A static's is E's, which the Based pass has read.
+    private void Value(ulong[] state, MirPlace place)
     {
-        var via = root >= 0 ? this.slots[root] : -1;
-        if (this.Took(value, via))
+        if (place.Root < 0 || this.holders[place.Root] < 0)
         {
             return;
         }
 
-        this.Scan(State(value, 0), via);
-        this.Drain(state);
-    }
-
-    // Whether the pass took a value under a holder (-1: none) before at the check, else records it: a later take tags its Loans no further
-    // (a Valued pass keeps the least operand, the other passes' tags do not depend on it), so the pass reads it once.
-    private bool Took(int value, int via)
-    {
-        var key = this.Lists(via);
-        for (var t = this.takenFirst[key]; t != None; t = this.taken[t].Next)
+        if (place.Projection == 0)
         {
-            this.Work++;
-            if (this.taken[t].Value == value && this.taken[t].Pass == this.pass)
+            foreach (var reading in this.ReadingsOf(this.current[place.Root]))
             {
-                return true;
+                this.Read(state, reading, this.holders[place.Root]);
+            }
+
+            return;
+        }
+
+        var positions = types.Positions(cases.KnownTypeOf(place));
+        var map = positions.IsEmpty ? -1 : this.Map(place);
+        for (var p = 0; p < positions.Length; p++)
+        {
+            foreach (var root in this.Roots(map, p))
+            {
+                this.ReadAt(state, place.Root, root, positions[p].Shared);
             }
         }
-
-        MirDataflow.Grow(ref this.taken, this.takenCount + 1);
-        this.taken[this.takenCount] = (value, this.pass, this.takenFirst[key]);
-        this.takenFirst[key] = this.takenCount++;
-        return false;
     }
 
-    // The key of a holder's entry and taken lists at the check (slot -1: no holder), started empty.
-    private int Lists(int slot)
+    // What a borrow of a Place goes through: the own position of each layer (Layers).
+    private void Parents(ulong[] state, MirPlace place, bool reborrow)
     {
-        if (this.listed[slot + 1] != this.stamp)
+        if (place.Root < 0 || this.holders[place.Root] < 0)
         {
-            (this.listed[slot + 1], this.entryFirst[slot + 1], this.takenFirst[slot + 1]) = (this.stamp, None, None);
+            return;
         }
 
-        return slot + 1;
+        this.Layers(place, reborrow);
+        foreach (var layer in this.layers)
+        {
+            foreach (var root in this.Roots(this.Map(layer), 0))
+            {
+                this.ReadAt(state, place.Root, root, types.Positions(cases.KnownTypeOf(layer))[0].Shared);
+            }
+        }
     }
 
-    // Starts a pass instance.
+    // One position of a local, `shared` as the part that is read has it; a holder with one slot for all its positions is read as a whole.
+    private void ReadAt(ulong[] state, int local, int position, bool shared)
+    {
+        var web = this.current[local];
+        if (!this.apart[local])
+        {
+            foreach (var reading in this.ReadingsOf(web))
+            {
+                this.Read(state, reading, this.holders[local]);
+            }
+
+            return;
+        }
+
+        var at = types.Positions(cases.KnownType(this.body.Locals[local].Type))[position];
+        var spot = this.spotFirst[web] + position;
+        if (at.Held && this.spots[spot].Kind != SpotKind.None)
+        {
+            foreach (var slot in this.SlotsOf(spot))
+            {
+                this.Read(state, Reading(slot, shared), this.holders[local]);
+            }
+        }
+    }
+
+    // Starts a pass.
     private void Pass(byte pass, int index = 0) => (this.pass, this.passIndex, this.instance) = (pass, index, this.instance + 1);
 
-    // A holder reached at the check: in the Based and Stored passes, the drop tier's included, its stores count, and its state is read
-    // where the pass reads it first (a Based read stands for every pass, a Valued one for the later operands and a Rooted one for the
-    // earlier).
-    private void Reach(int slot, bool scan)
+    // A slot's Loans, where the pass reads the reading first (a Based read stands for every pass, a Valued one for the later operands and a
+    // Rooted one for the earlier).
+    private void Read(ulong[] state, int reading, int via)
     {
-        if (this.Starts(slot) && (this.pass & ~DropTier) is Based or Stored)
+        if (this.reached[reading] != this.stamp)
         {
-            this.pending.Add(slot);
+            (this.reached[reading], this.readFlags[reading], this.readValue[reading], this.readRoot[reading]) = (this.stamp, 0, int.MaxValue, -1);
         }
 
-        if (scan && this.Reads(slot))
+        var first = (this.readFlags[reading] & Based) == 0 && this.pass switch
         {
-            this.slotFlags[slot] |= this.pass is Valued or Rooted ? (byte)0 : this.pass;
-            this.slotValue[slot] = this.pass == Valued ? this.passIndex : this.slotValue[slot];
-            this.slotRoot[slot] = this.pass == Rooted ? this.passIndex : this.slotRoot[slot];
-            this.scanning.Add(slot);
-        }
-    }
-
-    // Starts a holder's marks at the check; whether it was not reached there before.
-    private bool Starts(int slot)
-    {
-        if (this.reached[slot] == this.stamp)
+            Valued => this.readValue[reading] > this.passIndex,
+            Rooted => this.readRoot[reading] < this.passIndex,
+            _ => (this.readFlags[reading] & this.pass) == 0,
+        };
+        if (first)
         {
-            return false;
-        }
-
-        (this.reached[slot], this.slotFlags[slot], this.slotValue[slot], this.slotRoot[slot]) = (this.stamp, 0, int.MaxValue, -1);
-        return true;
-    }
-
-    // Whether the pass reads a holder's state first at the check (a holder not reached there yet: yes).
-    private bool Reads(int slot) => this.reached[slot] != this.stamp || ((this.slotFlags[slot] & Based) == 0 && this.pass switch
-    {
-        Valued => this.slotValue[slot] > this.passIndex,
-        Rooted => this.slotRoot[slot] < this.passIndex,
-        _ => (this.slotFlags[slot] & this.pass) == 0,
-    });
-
-    // Reads the pass's holder states, each element found in its holder.
-    private void Drain(ulong[] state)
-    {
-        while (this.scanning.Count > 0)
-        {
-            var slot = this.scanning[^1];
-            this.scanning.RemoveAt(this.scanning.Count - 1);
-            this.Scan(this.Scanned(state[slot], slot), slot);
-            this.Work++;
-        }
-    }
-
-    private bool Overwritten(int slot)
-    {
-        for (var e = this.entryFirst[this.Lists(slot)]; e != None; e = this.entryNext[e])
-        {
-            this.Work++;
-            if (this.entries[e].Op == Replaced)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // A stored value at the check (transit): a flow's Loans are candidates; the holders a borrow's parents and every issued Loan name seed
-    // the closure (E5).
-    private void StoredValue(in Entry entry)
-    {
-        if (!entry.Issue && !this.Took(entry.Value, -1))
-        {
-            this.Scan(State(entry.Value, 0), -1);
-        }
-
-        this.Seed(entry.Issue ? this.sets.Union(entry.Value, entry.Own) : entry.Own);
-    }
-
-    // E5's seed: the holders a set's direct Loans name, and E where it carries Φ_E, are read.
-    private void Seed(int set)
-    {
-        this.Work += this.sets.Count(set);
-        foreach (var element in this.sets.Elements(set))
-        {
-            if (element == Escaped || (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true, Named: >= 0 }))
-            {
-                this.Reach(element == Escaped ? Escaped : this.loans[element - this.loanBase].Named, scan: true);
-            }
+            this.readFlags[reading] |= this.pass is Valued or Rooted ? (byte)0 : this.pass;
+            this.readValue[reading] = this.pass == Valued ? this.passIndex : this.readValue[reading];
+            this.readRoot[reading] = this.pass == Rooted ? this.passIndex : this.readRoot[reading];
+            this.Scan(Placed(state[reading >> 1]), reading >> 1, via, (reading & 1) != 0);
         }
     }
 }

@@ -9,7 +9,7 @@ public sealed partial class Binding
 {
     private readonly InheritedOriginTypeRows inheritedOriginTypes;
 
-    private static OriginContractFact? ImplementationOriginMismatch(Koto at, FunctionKoto definition, BoundType expected, BoundType actual, string member)
+    private static OriginContractFact? ImplementationOriginMismatch(Koto at, FunctionKoto definition, BoundType expected, BoundType actual, in ContractMember member)
     {
         if (expected.Origin is { } required && actual.Origin is { } written && !ReferenceEquals(required, written))
         {
@@ -307,7 +307,7 @@ public sealed partial class Binding
                 valid &= fits;
                 if (actual is not null && !fits)
                 {
-                    incompatible ??= ImplementationOriginMismatch(syntax, definition, pattern, actual, "the input '" + function.Parameters[i].ExternalName + "'");
+                    incompatible ??= ImplementationOriginMismatch(syntax, definition, pattern, actual, new(ComparisonFailureKind.Position, i));
                 }
             }
 
@@ -318,7 +318,7 @@ public sealed partial class Binding
             var resultFits = ReferenceEquals(requiredResult, boundResult);
             if (actualResult is not null && !resultFits)
             {
-                incompatible ??= ImplementationOriginMismatch(function.ReturnType ?? function, definition, result, actualResult, "the result");
+                incompatible ??= ImplementationOriginMismatch(function.ReturnType ?? function, definition, result, actualResult, new(ComparisonFailureKind.Position, -1));
             }
 
             var clauses = OriginClauses.Get(function);
@@ -337,7 +337,7 @@ public sealed partial class Binding
                 {
                     if (a is not null && b is not null)
                     {
-                        incompatible ??= new(clause, "the Origin clause", a, b, clause.IsEquality, Required: definition);
+                        incompatible ??= new(clause, new(ComparisonFailureKind.Clause), a, b, clause.IsEquality, Required: definition);
                     }
 
                     valid = false;

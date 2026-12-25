@@ -50,6 +50,7 @@ internal sealed partial class TyCtxt
 
     // A function item's Type arguments and lengths before interning, its own and its context's chain, reused.
     private BoundType?[] itemTypes = [];
+    private BoundType?[] viewTypes = []; // HeldCase's values.
     private BoundLength?[] itemLengths = [];
 
     // The lengths of a substitution whose binder has no length slot; never written, so every entry is null.
@@ -62,7 +63,7 @@ internal sealed partial class TyCtxt
         Formed,
 
         /// <summary>A step does not complete (BU-36's contract substitution that does not complete), or Binding.TypeHeight refused a
-        /// Type no formation of this query owns, recording it itself (the consultation's node during the run; after it, the innermost
+        /// Type no formation of this query owns, recording it itself (the site's node during the run; after it, the innermost
         /// after-run owner's: a site's mark, the collector frame's broken contract its run throws after the close (R7-T1), or with no owner
         /// the throw (PLAN G651 U2b R13.1)). A capability work's evaluation is such an owner too: a refusal in it is the work's Unknown,
         /// with no record (C8 ruling 30), so a formation whose normalization rests on it may be Incomplete with no record. Its readers read
@@ -158,10 +159,10 @@ internal sealed partial class TyCtxt
     // Origins, O-560 (a)); a closure no instance closed is in the identity of the declaration whose instance it holds
     // (EnclosingDeclaration), a function or a Type, else in its own, as a generic container's group static is, whose group has no
     // instance (R5-M82, X33 (a)), so the instance collector reports it as the EnclosingInstance gap (R5-M157). The closure is the Type's
-    // definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
+    // definition (ClosureDef.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
-        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || BoundClosure.Of(literal) is null)
+        if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || ClosureDef.Of(literal) is null)
         {
             return null;
         }
@@ -231,6 +232,24 @@ internal sealed partial class TyCtxt
     // Origins, which A4 never reads, so the calls of one requirement on one Self share one item and one witness answer (R4-M197).
     internal Subst InView(Subst call, BoundType self, BoundType? reference)
         => this.Intern(call.Target, self, reference, call.Types, call.Lengths, [], []);
+
+    // A call's substitution in a Semantics view (SPEC 8.15.2), as formed (DECISIONS R4-M246) but for a value with an adaptation family, which
+    // has a position and a witness in its case alone (Binding.HeldCase). The same substitution where no value has one; no allocation warm.
+    internal Subst HeldCase(Subst call, ReadOnlySpan<PairCase> cases)
+    {
+        var (count, changed) = (call.Types.Length, false);
+        var types = Fit(ref this.viewTypes, count + 2);
+        for (var i = 0; i < types.Length; i++)
+        {
+            var type = (i - count) switch { < 0 => call.Types[i], 0 => call.Self, _ => call.Declaring };
+            changed |= type is { ContainsFamily: true };
+            types[i] = type is null ? null : binding.HeldCase(type, cases);
+        }
+
+        var held = changed ? this.Intern(call.Target, types[count], types[count + 1], types[..count], call.Lengths, call.Origins, call.Inputs) : call;
+        types.Clear(); // No scratch holds a Type of another layer (KimiLibraryShapeTest).
+        return held;
+    }
 
     // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
     // Contract reference its caller has, as a call plan's is, else null; its Origins are the analyses' to relate.

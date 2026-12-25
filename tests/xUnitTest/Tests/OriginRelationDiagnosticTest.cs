@@ -177,23 +177,30 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 23.1 (PLAN G239): an Open stand-in is an unnamed Origin that occurs at its node, so it is shown as omitted by that node's text,
     // never by its kind (Inference): a `let` v's region, which constant()'s leaves with no candidate (PLAN G1974), the value call outer(p)'s result region, and the per-call stand-ins of
     // the function reference bounded and of an anonymous function argument. A result expectation or an argument written `during static`
-    // gives constant()'s `s` the contravariant candidate static (SPEC 15.3.6), so those calls are valid. Each record: its code, primary,
-    // Origin values and the text that names them (its label, else its Note).
+    // gives constant()'s `s` the contravariant candidate static (SPEC 15.3.6), so those calls are valid. A captured `let` whose region has
+    // no candidate is shown as its source, a `var` by its name. Each omitted end is related at the one node that shows it (DIAGNOSTICS,
+    // Origin relations); an Owned record also relates the capture that supplies the value, alone where the end is at the primary (outer(p)).
+    // Each record: its code, primary, Origin values, the text that names them (its label, else its Note) and its related locations.
     [Theory]
-    [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted v; Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of v, which is not static")]
-    [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static")]
-    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
-    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
-    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf2<T>(k: i32, f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(1, bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
-    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let f = bounded\n    let r = makeOf(f)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd f: omitted ref/i32, omitted f; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of f, which is not proven")]
-    [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n" + Main, "UnprovenOriginContract_Kd func (k: ref/i32) -> ref/i32 => k: omitted ref/i32, omitted func (k: ref/i32) -> ref/i32 => k; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of func (k: ref/i32) -> ref/i32 => k, which is not proven")]
+    [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted constant(); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of constant(), which is not static / origin 4:13 constant(), origin 5:19 v")] // SPEC 15.3.6: v's region has no candidate and is read as what constant() gives (blind .94, 1225ef)
+    [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static / origin 6:26 r")]
+    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:20 ref/i32, origin 6:20 bounded")]
+    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:21 ref/i32, origin 6:21 bounded")]
+    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf2<T>(k: i32, f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(1, bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:29 ref/i32, origin 6:24 bounded")]
+    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let f = bounded\n    let r = makeOf(f)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd f: omitted ref/i32, omitted f; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of f, which is not proven / origin 4:20 ref/i32, origin 7:20 f")]
+    [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n" + Main, "UnprovenOriginContract_Kd func (k: ref/i32) -> ref/i32 => k: omitted ref/i32, omitted func (k: ref/i32) -> ref/i32 => k; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of func (k: ref/i32) -> ref/i32 => k, which is not proven / origin 1:23 ref/i32, origin 3:18 func (k: ref/i32) -> ref/i32 => k")]
     [InlineData(Constant + "func keep(x: ref/i32 during static) -> i32 => 0\nfunc f() -> i32\n    return keep(constant())\n" + Main, "")]
     [InlineData(Constant + "func f() -> i32\n    let g = func () -> ref/i32 during static => constant()\n    return 0\n" + Main, "")]
+    [InlineData(Constant + "func use()\n    let k = constant()\n    let g = func () -> ref/i32 during static => k\n" + Main, "UnprovenOriginRelation_Kd k: omitted constant(), expression static; requires the omitted Origin of constant() outlives static, which is not proven / origin 3:13 constant()")]
+    [InlineData("func make() -> (Option<ref/i32 during s>, i32) => $abort(\"never\")\nfunc use()\n    let w: i32 = 1\n    var h = Option<ref/i32>.None\n    match h@move\n        .Some(let m)\n            let g = func [m] () -> ref/i32 during static => m\n        _ => ()\n" + Main, "UnprovenOriginRelation_Kd m: omitted h, expression static; requires the omitted Origin of h outlives static, which is not proven / origin 4:9 h")]
     public void AnOpenStandInIsShownByItsNode(string source, string records)
     {
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(records, string.Join(" | ", errors.Select(x => $"{x.Code} {Text(source, x.Span)}: " +
-            string.Join(", ", x.Reason!.Where(static r => r.Origin is not null).Select(static r => $"{r.Origin} {r.Value}")) + $"; {x.Label ?? x.Note}")));
+            string.Join(", ", x.Reason!.Where(static r => r.Origin is not null).Select(static r => $"{r.Origin} {r.Value}")) + $"; {x.Label ?? x.Note} / " +
+            string.Join(", ", (x.Related ?? []).Select(y => $"{y.Role} {Position(y.Span!.Value.Start)} {Text(source, y.Span)}")))));
+
+        string Position(int offset) => $"{source.AsSpan(0, offset).Count('\n') + 1}:{offset - source.AsSpan(0, offset).LastIndexOf('\n')}";
     }
 
     // SPEC 15.3.4, 15.6.1 (PLAN G216): an omitted Origin of a borrow layer nested in an anonymous function's or a local Function Type's
@@ -303,9 +310,8 @@ public partial class OriginRelationDiagnosticTest
     // g5's one record is b's, as its assignment twin g5t's, and a stated Dictionary value Type's alike (l_dict_stated: b's one record, the
     // literal's dependent one gone; B's ruling 10). Valid twins: equal inner Origins (g3, g3u), a covariant inner `ref` (g4), a
     // premise (g7) or a cycle (k1, k1u; dev: InternalInvariant_Kd) proving `p == q`, and equal Types (c1s, p1s); the cycle at a join is
-    // PLAN G394's (its root IsSubtype reads no premise). A contravariant position whose Origins differ (c1, c1c, and c1v) is the located
-    // Unsupported_Kd, its candidate (a lower bound proven to outlive the others) not formed: the interim on valid programs (SPEC 15.3.6: with
-    // no candidate the variable is a local region; 15.6.5: its chains are not Refuted).
+    // PLAN G394's (its root IsSubtype reads no premise). A contravariant position whose Origins differ (c1, c1c, and c1v) takes a region
+    // of the place, which both bound from below (SPEC 15.3.6: with no candidate it is a local region; APlacesRegionHasItsVerdict); a stated one stays (c_stated).
     // An unformed pair layer (p1) is its formation record alone, as the fit's FitOuterOrigins decides (dev: InternalInvariant_Kd beside).
     // Each element's adapted Type (a value read, an erasure, a completed Case) fits the place once, after the whole meet, at every site,
     // its record at the element: at a return (a2r) and an assignment (a2a) as at a declaration, in either source order (g1r, g13r), with
@@ -332,9 +338,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g13u", G1379Ps + "    let arr = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:16 UnprovenOriginRelation@2:24")]
     [InlineData("k1", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("k1u", G1379Pq + "    origin p outlives q\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "Unsupported@5:15")] // R7-I2 e1 (I2D2-50 item 5, class 2): the collecting literal forms its place, so BU-156's limit is located at the literal.
-    [InlineData("c1c", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr: Array<Sink<ref/i32>> = [a@move, b@move]\n    return 0\n", "Unsupported@5:46")]
-    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "Unsupported@6:15")] // R7-I2 e1 (I2D2-50 item 5, class 2): as c1, at the literal.
+    [InlineData("c1", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1c", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr: Array<Sink<ref/i32>> = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    origin q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c_stated", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    let arr: Array<Sink<ref/i32 during p>> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@5:55")]
+    [InlineData("c_stated_v", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during q>) -> i32\n    origin p outlives q\n    let arr: Array<Sink<ref/i32 during p>> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("c1s", G1379Sink + "func g(a: Sink<ref/i32 during p>, b: Sink<ref/i32 during p>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s/i32 during r>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "MissingOriginBinding@1:31")]
     [InlineData("p1s", "func g<s/T>(w: s/T, a: Option<s/i32 during r>, b: Option<s/i32 during r>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
@@ -522,7 +530,7 @@ public partial class OriginRelationDiagnosticTest
         var source = body + Main;
         // A meet's further operands are published with it; A5 records no twin, since a declaration's relation has no body row (BU-26).
         var record = Assert.Single(MirTargetSide.MirSide(MinimalEmissionTest.Analyze(source)));
-        Assert.Equal(DiagnosticRequirement.Binding(BindingFailure.OriginRelation), record.Requirement);
+        Assert.Equal(DiagnosticRequirement.Binding(BindingRequirement.OriginRelation), record.Requirement);
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(relations.Select(static x => $"requires {x}, which is not proven"), errors.Select(static x => x.Label));
         Assert.All(errors, x => Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), text, "wellFormed"), (x.Code, Text(source, x.Span), x.Reason![3].Value)));
@@ -630,6 +638,25 @@ public partial class OriginRelationDiagnosticTest
         var source = body + use + Main;
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}: {x.Label}" +
             (x.Related is null ? string.Empty : " / " + string.Join(", ", x.Related.Select(y => $"{y.Role} {Text(source, y.Span)}"))))));
+    }
+
+    // SPEC 15.6.1, 15.3.6, 23.1 (PLAN G834): a call's fit relates a clause `outlives static` where that clause made the fit's own Origin
+    // `static` (self). The callee's Origin parameter and its declaring Type's slot of one index are two Origins of the call: a clause over
+    // the one is no cause of a fit at the other, a method's (meth), a constructor's (own) and an enclosing Type's slot (enc).
+    [Theory]
+    [InlineData("self", "struct S {r}\n    origin r outlives static\n    public let v: ref/i32 during r\n    public init(v: ref/i32 during r) => self.v = v\nfunc f(k: ref/i32) -> i32\n    let s = S.init(k)\n    return 0\n", "k: relation origin r outlives static")]
+    [InlineData("meth", "struct CC {s}\n    Self is Copy\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n    public func pick(self: Self, o: ref/i32 during s, w: ref/i32 during t) -> i32\n        origin t outlives static\n        return 0\nfunc f(d: CC during b, x: ref/i32 during a, w: ref/i32 during static) -> i32\n    return d.pick(x, w)\n", "x: ")]
+    [InlineData("own", "struct Echo {c}\n    public let f: (ref/i32 during c) -> ref/i32 during c\nstruct S {r}\n    origin r outlives static\n    public let v: ref/i32 during r\n    public init(v: ref/i32 during r, x: Echo during t, y: Echo during t) => self.v = v\nfunc f(k: ref/i32 during static, x: Echo during a, y: Echo during b) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
+    [InlineData("enc", "struct Echo {c}\n    public let f: (ref/i32 during c) -> ref/i32 during c\nstruct Ct {a}\n    public struct In {b}\n        origin b outlives static\n        public let v: ref/i32 during b\n        public init(v: ref/i32 during b, p: Echo during a, q: Echo during a) => self.v = v\nfunc f(k: ref/i32 during static, x: Echo during d, y: Echo during e) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
+    // nest, nestn: an enclosing function's Origin that a nested function's parameter names is a fixed Origin of it (SPEC 15.3.4), no
+    // Origin of the call: the clause over the nested function's own Origin of its index is no cause; without that clause, the same record.
+    [InlineData("nest", "func f(x: ref/i32 during a, one: ref/i32 during b, w: ref/i32 during static) -> i32\n    func g(p: ref/i32 during a, q: ref/i32 during t) -> i32\n        origin t outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
+    [InlineData("nestn", "func f(x: ref/i32 during a, one: ref/i32 during b, w: ref/i32 during static) -> i32\n    func g(p: ref/i32 during a, q: ref/i32 during t) -> i32\n        return 0\n    return g(one, w)\n", "one: ")]
+    public void AFitRelatesOnlyTheClauseOfItsOwnOrigin(string form, string body, string records)
+    {
+        var source = body + Main;
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{Text(source, x.Span)}: {string.Join(", ", (x.Related ?? []).Select(y => $"{y.Role} {Text(source, y.Span)}"))}");
+        Assert.Equal($"{form} {records}", form + " " + string.Join(" | ", found));
     }
 
     /// <summary>Gets each declaration whose condition O-757 (A) publishes, an I twin that uses it, and the twin's records.</summary>
@@ -837,8 +864,8 @@ public partial class OriginRelationDiagnosticTest
     // has: the last row has none (formerly at `Keep<Hold during a>`, a record SPEC does not give), so it no longer covers this rule for an
     // invalid conformance's Type and stays only as the witness of that counted loss (DECISIONS Q13).
     [Theory]
-    [InlineData("struct Host {a, b}\n    public var item: (Missing, ref/(ref/i32 during a) during b)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd UnresolvedBinding_Kd", "Option<Host{z}>")]
-    [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {a, b}\n    Self is Keep\n    public let item: ref/(ref/i32 during a) during b\n    public init(item: ref/(ref/i32 during a) during b) => self.item = item\n" + UseHostAB, "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{z}>")]
+    [InlineData("struct Host {a, b}\n    public var item: (Missing, ref/(ref/i32 during a) during b)\n        get\n        set => storage = value\n    public init() => ()\n" + UseHostAB, "MissingSyntax_Kd UninitializedPlace_Kd UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{z}>")]
+    [InlineData("contract Keep : Missing\n    func size(self: ref/Self) -> i32\nstruct Host {a, b}\n    Self is Keep\n    public let item: ref/(ref/i32 during a) during b\n    public init(item: ref/(ref/i32 during a) during b) => self.item = item\n" + UseHostAB, "UnprovenOriginRelation_Kd UnresolvedBinding_Kd", "Option<Host{z}>")]
     [InlineData("open struct B {a, b}\n    public let x: ref/i32 during a\n        origin a outlives b\n    public init(x: ref/i32 during a) => self.x = x\nstruct D {c, d} : B{v}\n    origin v.a == c\n    origin v.b == d\n    public init(x: ref/i32 during c) : base(x) => ()\n", "UnprovenOriginRelation_Kd", "origin a outlives b")]
     [InlineData("contract Keep<T>\n    func get(self: ref/Self) -> Missing\nstruct Hold {s}\n    origin s outlives static\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\nstruct Host {a}\n    Self is Keep<Hold during a>\n    public init() => ()\n", "MissingContractImplementation_Kd UnresolvedBinding_Kd", "")]
     public void ADeclarationsRelationIsOneRecordBesideACopiedFailure(string body, string codes, string occurrence)

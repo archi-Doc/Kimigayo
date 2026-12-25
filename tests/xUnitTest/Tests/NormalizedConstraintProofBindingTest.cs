@@ -114,21 +114,21 @@ public class NormalizedConstraintProofBindingTest
     // record selected by the valid facts, DECISIONS Q13.
     [Theory]
     [InlineData("dv1", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "clean")]
-    [InlineData("dv1n", "public contract Origin\npublic struct Source\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "1*InvalidConstraint_Kd 1*TypeMismatch_Kd 2*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290): dev's record back: f's premise `T is K` names K, whose closed `Source is Origin` is Refuted (SPEC 8.3.1, 8.2.3)
+    [InlineData("dv1n", "public contract Origin\npublic struct Source\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc f<T>(v: T.(K).X) -> i32\n    T is K\n    return v\n", "1*TypeMismatch_Kd 2*UnprovenConstraint_Kd 1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290): dev's record back: f's premise `T is K` names K, whose closed `Source is Origin` is Refuted (SPEC 8.3.1, 8.2.3)
     [InlineData("dv2", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Self.(K).X is i32\n    Source is Origin\nfunc g<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\nfunc h<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\n", "clean")]
     [InlineData("dv2n", "public contract Origin\npublic struct Source\n    Self is Origin\ncontract K\n    associate X\n    Source is Origin\nfunc g<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\nfunc h<T>(v: T.(K).X) -> (T.(K).X, T.(K).X)\n    T is K\n    return (v, v)\n", "4*TransferRequired_Kd")]
     [InlineData("m1v", "public contract Origin\npublic struct Source\n    Self is Origin\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "clean")]
-    [InlineData("m1u", "public contract Origin\npublic struct Source\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "2*UnsatisfiedConstraint_Kd")]
+    [InlineData("m1u", "public contract Origin\npublic struct Source\npublic contract A: Copy\n    Source is Origin\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("m1e", "public struct Box<T>\n    T is Copy\npublic contract A: Copy\n    Box<string> is Copy\npublic contract B: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is A\n        T is B\n        take<T>()\n", "1*ExpectedSyntax_Kd")]
-    [InlineData("m2", "public contract M: Copy\n    Self is not Copy\n" + Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\n", "2*InvalidConstraint_Kd")]
-    [InlineData("m2r", Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\npublic contract M: Copy\n    Self is not Copy\n", "2*InvalidConstraint_Kd")]
+    [InlineData("m2", "public contract M: Copy\n    Self is not Copy\n" + Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\n", "1*InvalidConstraint_Kd")]
+    [InlineData("m2r", Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\npublic contract M: Copy\n    Self is not Copy\n", "1*InvalidConstraint_Kd")]
     [InlineData("m2v", "public contract M: Copy\n" + Takes + "    func caller<T>(value: T)\n        T is M\n        take<T>()\n", "clean")]
-    [InlineData("m4", "public contract Origin\npublic struct Source\npublic contract Pending: Copy\n    Source is Origin\n" + Takes + "    func caller<T>(value: T)\n        T is Pending\n        take<T>()\n", "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
-    [InlineData("c12s", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
-    [InlineData("c12r", "public contract C\npublic struct Target<T>\n    T is Marker\n    Self is C\npublic contract Marker: Copy\n    string is Copy\n", "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
-    [InlineData("c12e", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic enum Target<T>\n    T is Marker\n    Self is C\n    A\n", "2*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
+    [InlineData("m4", "public contract Origin\npublic struct Source\npublic contract Pending: Copy\n    Source is Origin\n" + Takes + "    func caller<T>(value: T)\n        T is Pending\n        take<T>()\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
+    [InlineData("c12s", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
+    [InlineData("c12r", "public contract C\npublic struct Target<T>\n    T is Marker\n    Self is C\npublic contract Marker: Copy\n    string is Copy\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
+    [InlineData("c12e", "public contract C\npublic contract Marker: Copy\n    string is Copy\npublic enum Target<T>\n    T is Marker\n    Self is C\n    A\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 294): dev's records back: Target's premise error and `Self is C`'s kept dependent (DECISIONS Q13, as src.conf)
     [InlineData("c12v", "public contract C\npublic contract Marker: Copy\n    i32 is Copy\npublic struct Target<T>\n    T is Marker\n    Self is C\n", "clean")]
-    [InlineData("c12c", "public contract Marker: Copy\n    string is Copy\n" + Takes + "    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
+    [InlineData("c12c", "public contract Marker: Copy\n    string is Copy\n" + Takes + "    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "1*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 287-290, DECISIONS Q13): `caller`'s premise error is back (SPEC 8.3.1, 8.2.3); dev's second record, at the call, is a dependent and rests ("never again at uses")
     public void APublishedReadIsKeptOnlyWhereItIsFinal(string row, string program, string records)
         => Assert.True(records == DiagnosticCorpus.RecordProfile(program), $"{row}: {DiagnosticCorpus.RecordProfile(program)}");
 
@@ -158,9 +158,11 @@ public class NormalizedConstraintProofBindingTest
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 84 + 35 + 21 -> 0 + 53 + 21: 140 -> 74 (after it 33
     // without the document-local cut, as AViewsIndexIsFormedAtEachSerialUntilComplete's).
+    // Q-1562 p3: a scope that states no fact reads the nearest stating scope's view (ContractSolver's Stating): the scope of Box over its
+    // conditional conformance's (`T is C`) formed that view's one pair again in each of two publications: 74 -> 72 (traced).
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(74, ClosureWork(Boxed("    U is C\n")) - ClosureWork(string.Empty)); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66
+        => Assert.Equal(72, ClosureWork(Boxed("    U is C\n")) - ClosureWork(string.Empty)); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);
@@ -183,9 +185,12 @@ public class NormalizedConstraintProofBindingTest
     // PLAN G2607 (f1d12270e4): the identification of a requirement reads both sides in their class's form in the conformance's scope (SPEC
     // 8.8.2). In each of S's two conditional scopes the overload that is not the implementation asks whether U is i32 there, and the request
     // forms that view's entry with its one written pair (as x41n's): 73 -> 75.
+    // R7-C9 F5 (R7-M644): S's two paths to P (P<i32>, P<U>) prove their conditions in the pair's two overlap scopes, each a view of its own,
+    // before disjointness answers (`T is i32` against `T is string`), which was asked first: 75 -> 82 (traced: 75 with it asked first).
+    // At most a fixed number of views for each pair of paths.
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(75, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2
+        => Assert.Equal(82, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2; F5 +7
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
@@ -236,9 +241,14 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (29, 26), and the views' identity closures form one T(G)
     // entry per view per serial (GroundsEntry), 6 formations, 18 pairs on t-q and 15 with the roles swapped, no reading:
     // 29 -> 47, 26 -> 41.
+    // R7-C9 F5 (R7-M644): each pair of paths proves its conditions in its two overlap scopes, each a view of its own over one path's scope,
+    // in place of the paths' own scopes, whose entries other readers form too, and asks the Type's inputs there: 47 -> 71, 41 -> 61 (traced:
+    // 47 and 41 with the paths' own scopes read and no input asked). At most a fixed number of views for each pair of paths.
+    // Q-1562 p3: the scope of L3's clause, which states nothing over its conformance's (`T is C`, the struct's `U is C`), formed that view's
+    // two pairs again twice: 71 -> 67, 61 -> 57 (traced; `read`'s scope now forms the struct's own entry, one pair as before).
     [Theory]
-    [InlineData("T", "U", 47)]
-    [InlineData("U", "T", 41)]
+    [InlineData("T", "U", 67)]
+    [InlineData("U", "T", 57)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +

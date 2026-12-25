@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -70,7 +71,8 @@ public sealed partial class Binding
     // SPEC 10.1, 8.3.3 (the owner's O-335 (a)): the first refusal a candidate trial read while a selection evaluates its candidates
     // (candidateTrials), held unsettled (Refusal.Settle), so the trial's judgment is the Unknown 10.1 ranks; the trial frame carries it
     // to its selection as its other facts (CloseTrial), which takes it per candidate (TakeTrialRefusal) and settles only the selected
-    // candidate's, whose Unknown judgments are its obligations (SettleSelected). A cause, not payload: it decides the call's failure.
+    // candidate's, whose Unknown judgments are its obligations (SettleSelected). A cause, not payload: it decides the call's failure. A cut
+    // supply's is the declaration's and not held back (RefuseCut).
     private (Refusal Held, long Epoch)? trialRefusal;
 
     // The innermost open frame's epoch (0: none) and the monotonic counter that issues them, never reused (design-r2 Amendment 5), and
@@ -81,7 +83,7 @@ public sealed partial class Binding
 
     // The site frame the outermost proof scope opened at its judgment's node (BeginProof, OpenQuerySite), closed with that scope (EndProof);
     // null: none opened.
-    private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
+    private QuerySite? proofSite;
 
     // What the running judgment owes (QuerySite.Owed of its outermost scope); null for one that is asked once.
     private Koto? proofOwed;
@@ -102,11 +104,15 @@ public sealed partial class Binding
     // The first clause at the highest rank of a clause list, or of the lists a scope holds (G351a).
     private static ClauseFact? FirstAtVerdict(ClauseFact? best, ClauseFact clause) => clause.Rank > (best?.Rank ?? 0) ? clause : best;
 
+    // The run's refusal of `limit` for `scope`'s declaration (its row), recorded or not; null while none was reached.
+    private static Refusal? RefusalOf(BindingScope scope, BindingRequirement limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
+
     // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a conformance's own parts, a
     // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
     // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
     // and first drops the facts the last one left untaken (r2-6). `site` is the judgment's (QuerySite; PLAN G651 a1): its opener names
-    // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no consultation frame open runs in
+    // it, a nested scope Nested. The outermost scope of a judgment's query asked during the pass with no site open runs in
     // a site frame at its node (OpenQuerySite, BU-161's third form; R7-C6 a), the one opener of that frame: what its proof forms past the
     // height limit, or a limit it reaches, is refused there (RefuseHeight, RefuseProof); its reads explain nothing.
     private void BeginProof(QuerySite site)
@@ -191,6 +197,11 @@ public sealed partial class Binding
         this.failedCause ??= cause;
         return ConstraintProof.Error;
     }
+
+    // An Error answer that rests on the failed node `failed`: the node's one cause (BindingScope.FailedCause) joins the open proof, or is
+    // left in the channel where no proof is open (SPEC 23.1.2). A failed declaration that an open proof reads joins it at the read
+    // (ReadFailedDeclaration).
+    private ConstraintProof ErrorFrom(Koto failed) => this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null);
 
     // The cause the answer of the proof scope in progress rests on: an Unknown's limit, an Error's cause (EndProof).
     private ICheckCause? ProofCause(ConstraintProof proof)
@@ -399,7 +410,7 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Fail(use, BindingFailure.Internal);
+        this.Record(use, BindingRequirement.Internal, []);
         return false;
     }
 
@@ -512,9 +523,10 @@ public sealed partial class Binding
     // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome). Returns the
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
-    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, TypeHeightLimit
-    // and ContractTypeCore's closed read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
-    private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
+    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, RefuseCut (a supply
+    // cut at LinkRowLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
+    // read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
+    private Koto? RefuseProof(BindingScope scope, BindingRequirement limit)
     {
         if (!this.producing)
         {
@@ -547,8 +559,8 @@ public sealed partial class Binding
     // The node of the run's recorded refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too), else null: the record
     // an after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer), and the record a held agreement's limited
     // answer rests on (HeldAgreementAnswer; O-639 (e) A4-2, DECISIONS R7-M275). The library holds no row.
-    private Koto? RecordedRefusal(BindingScope scope, BindingFailure limit)
-        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit) is { Recorded: true } refusal ? refusal.Use : null;
+    private Koto? RecordedRefusal(BindingScope scope, BindingRequirement limit)
+        => RefusalOf(scope, limit) is { Recorded: true } refusal ? refusal.Use : null;
 
     // SPEC 8.3.3 Limits, 23.1.1, 23.1.2 (O-639 (e) OE-200, OE-203): whether a declaration's failure is its own limit refusal's record
     // (its row, read here too; AnalysisLimit or TypeHeightLimit), recorded at the declaration itself (RefuseProof with no frame open, or
@@ -616,15 +628,15 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1 (design-r2 Amendment 4): a Callable proof that is Unknown only in the Origin part of its whole-contract comparison, with
-    // the proposition it judged (its record's Constraint fact, R7-E4 E4e) and that comparison's failure, stamped with the outermost
-    // CheckConstraints clause it was proven for. Diagnostic payload only.
+    // the proposition it judged (its record's Constraint fact, R7-E4 E4e) and that comparison's failure. `Clause`: each
+    // clause list hands on a copy stamped with its clause (JudgeClause), so the outermost list's is the last. Diagnostic payload only.
     internal sealed class CallableUnknown(BoundConstraint proposition, ComparisonFailure failure)
     {
         internal BoundConstraint Proposition { get; } = proposition;
 
         internal ComparisonFailure Failure { get; } = failure;
 
-        internal IsKoto? Clause { get; set; }
+        internal IsKoto? Clause { get; init; }
 
         // Whether the comparison is the located limit (ComparedRegionLimit), recorded as Unsupported_Kd, never as an unproven Constraint.
         internal bool OnLimit => this.Failure.Kind == ComparisonFailureKind.Limit;
@@ -633,8 +645,8 @@ public sealed partial class Binding
         internal long Epoch { get; set; }
     }
 
-    // A clause of a clause list with its outcome: Refuted, Unknown (on a limit when `Limit`), or Error; the Constraint as proven, none
-    // for a clause that did not bind. Diagnostic payload only (G351a).
+    // A clause of a clause list with its outcome (JudgeClause): Refuted, Unknown (on a limit when `Limit`), Error, or Proven, which no list
+    // keeps; the Constraint as proven, none for a clause that did not bind. Diagnostic payload only (G351a).
     internal readonly record struct ClauseFact(IsKoto Clause, BoundConstraint? Constraint, ConstraintProof Outcome, bool Limit)
     {
         // The epoch of the innermost open frame it is read in (design-r2 Amendment 5).
@@ -647,12 +659,13 @@ public sealed partial class Binding
         // i, in which this clause has this rank (the cases whose own clause fact it is); 0 for a judgment made once for every case.
         internal ulong Cases { get; init; }
 
-        // The clause's index in its clause list (CheckConstraints): the visit order by which a judgment per Semantics case names the first
+        // The clause's index in its clause list: the visit order by which a judgment per Semantics case names the first
         // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
         internal int Order { get; init; }
 
-        // Whether its comparison is the located limit (CallableUnknown.OnLimit), which explains a list only where no other clause is Unknown
-        // on its own (SPEC 8.3.3 Limits; for the cause channel's limits that order is PLAN G1930).
+        // Whether it is Unknown on a located limit alone: its comparison's (CallableUnknown.OnLimit), or that of a Semantics case with premises of
+        // its own (CheckCaseConstraints). It explains a list, and the cases of a call, only where no other fact is Unknown on its own (SPEC 8.3.3
+        // Limits; for the cause channel's limits that order is PLAN G1930).
         internal bool Compared { get; init; }
 
         // Whether its proof read a region with no answer yet (StaticOrigin): a Refuted by it holds by the bounds recorded so far, so it is
@@ -678,7 +691,7 @@ public sealed partial class Binding
     // Unknown rests on (design-r2 Amendment 4); the clause fact, the clause a clause list's combined verdict rests on, handed one step
     // outward (G351a); the first Origin not proven `static` an Owned answer rests on, kept only when the answer is not Proven
     // (R4-M161, r2-1b; CapabilityWork.Origin); and the R fact, the conformance a Refuted Contract answer selected (ResolveConformance
-    // writes it first in its own scope), kept only when the answer is Refuted and taken per clause into its clause fact (CheckConstraints;
+    // writes it first in its own scope), kept only when the answer is Refuted and taken per clause into its clause fact (JudgeClause;
     // PLAN G1386). All but the causes are diagnostic payload only.
     private struct ProofReads
     {
@@ -691,9 +704,9 @@ public sealed partial class Binding
     }
 
     // What a proof that read a refused analysis rests on (RefuseProof): a declaration's limit and the node it is recorded at, failed
-    // where an answer resting on it is no longer combined within the pass (Settle; its first failure only, Fail); its declaration's
+    // where an answer resting on it is no longer combined within the pass (Settle; an equal record is the one kept); its declaration's
     // row of NodeColumns.Refusals.
-    internal sealed class Refusal(Binding binding, BindingFailure limit) : ICheckCause
+    internal sealed class Refusal(Binding binding, BindingRequirement limit) : ICheckCause
     {
         private ulong recorded; // The run (Binding.storageVersion) whose record Use holds, 0 before the first.
         private Refusal? other; // The declaration's refusal of another limit (Of), in the same row.
@@ -712,10 +725,10 @@ public sealed partial class Binding
         // The declaration's refusal of `reached`: each limit a declaration reaches is its own record (SPEC 23.1.2: independent). Its one
         // `other` slot covers exactly the two limits RefuseProof serves (AnalysisLimit, TypeHeightLimit); a third limit needs a
         // slot of its own (F's C8 ruling 29, note).
-        internal Refusal Of(BindingFailure reached) => reached == limit ? this : (this.other ??= new(binding, reached));
+        internal Refusal Of(BindingRequirement reached) => reached == limit ? this : (this.other ??= new(binding, reached));
 
         // Whether the run recorded the refusal of `reached` at `node` itself (RefusedAt's read; Of's slot is not made).
-        internal bool RecordedAt(Koto node, BindingFailure reached)
+        internal bool RecordedAt(Koto node, BindingRequirement reached)
             => reached == limit ? this.Recorded && ReferenceEquals(this.Use, node) : this.other?.RecordedAt(node, reached) == true;
 
         // A request of the declaration refused at `site` (RefuseProof).
@@ -742,9 +755,15 @@ public sealed partial class Binding
                 return false;
             }
 
-            binding.Fail(this.Use, limit);
-            this.recorded = binding.storageVersion;
+            this.Record();
             return true;
+        }
+
+        // The record at Use, whatever the proof in progress answers and whichever candidate is selected (RefuseCut).
+        internal void Record()
+        {
+            binding.RecordNumbered(this.Use, limit, []); // Beside another bound's analysis limit at the node (its Reason fact).
+            this.recorded = binding.storageVersion;
         }
     }
 }

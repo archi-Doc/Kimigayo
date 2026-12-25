@@ -8,6 +8,8 @@ public contract Callable
 public contract Sealed
 #Lang("ObjectPayload")
 public contract ObjectPayload
+#Lang("Transferable")
+public contract Transferable
 /// One of the twelve integer Types under `owner` Semantics: `i8` to `i128`, `u8` to `u128`, `isize` and `usize` (SPEC 8.7.4).
 #Lang("PrimitiveInteger")
 public contract PrimitiveInteger: Copy, Owned, Addable<Self>, Subtractable<Self>, Multipliable<Self>, Dividable<Self>, RemainderProvider<Self>

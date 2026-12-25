@@ -105,7 +105,7 @@ public partial class KimiLibraryShapeTest
 
     // PLAN G949 S1-r1b (v2's r1b clause; s1r1-design 1.3, M6; F's ruling 178 (2)): a pass that asks for a rerun starts a new run of
     // every pass, the library pass's included, which runs as the run's second (StartRuns once per Bind). j4's cold Bind restarts (its
-    // program pass reads a base before its clause is bound), and its library layer is the empty program's: the library pass's second
+    // program pass learns a base), and its library layer is the empty program's: the library pass's second
     // run binds the library as its first one does. The numbers the dump prints by value that are counters, not facts, are excluded by
     // name (RestartCounters, each with what it counts), since a second run of the library pass moves them: mutation counters (a List's,
     // an environment's, a scope's link), requirement calls and the run's reset stamps.
@@ -114,7 +114,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = CompilationTestHelper.Parse(BaseInputFormationBindingTest.J4);
         Assert.True(c.Bind().IsComplete);
-        Assert.True((bool)typeof(Binding).GetField("secondRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
+        Assert.True(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
         SameLayer("j4 after its restart", LibraryLayer.Dump(Bound(string.Empty), RestartCounters), LibraryLayer.Dump(c, RestartCounters), c.Library.Layer.TypeCount);
     }
 
@@ -402,6 +402,10 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.copies"] = Rule.Memo, // A definition's Copy facts, each a function of the definition and the Type proven.
             ["Binding.types.topLevelCopies"] = Rule.Memo, // The top-level statements' Copy facts (no definition), each a function of the Type proven.
             ["Binding.types.retentions"] = Rule.Memo, // A callee's retention by callee, Subst, premise scope, region version and Closure receiver.
+            ["Binding.types.contracts"] = Rule.Memo, // What the declarations say of a callee's contract, by the retentions' key and with their lifetime (Premises, PLAN G3008).
+            ["Binding.types.numberedInstances"] = Rule.Memo, // A callee's Subst with a placeholder at each position: a function of the Subst, with the same lifetime.
+            ["Binding.types.numbered"] = Rule.Memo, // A Type with the placeholder of its number at each position: a function of the Type and the first number, with the same lifetime.
+            ["Binding.types.statedCallables"] = Rule.Memo, // The callables that a declared Type's scope, or a conformance path's, states: a function of the scope's premises, with the same lifetime.
             ["Binding.retentionEvidence"] = Rule.Memo, // What the evidence for a requirement's atom owes, by atom, scope and retention state (AddEvidence, PLAN G2987); the retentions' lifetime.
             ["Binding.types.handedCallables"] = Rule.Memo, // HandedCallables' answer per interned Type.
             ["Binding.types.handing"] = Rule.Memo, // Whether a callee's contract hands its body a callable (Solved): a function of the callee, its scope chain's facts and its signature.
@@ -447,7 +451,7 @@ public partial class KimiLibraryShapeTest
             // (SettleViewSerials) and a frozen work is never active, so a later step's write to a library one is a difference.
             ["InlineSummary.Index"] = Rule.Number,
             ["InlineSummary.Low"] = Rule.Number,
-            ["ComponentSummary.Index"] = Rule.Number, // An Owned component summary's (R7-C6 c, DECISIONS R7-M233), as the inline summary's.
+            ["ComponentSummary.Index"] = Rule.Number, // A component summary's (R7-C6 c, DECISIONS R7-M233), as the inline summary's.
             ["ComponentSummary.Low"] = Rule.Number,
 
             // A per-pass scratch, pool or cache both passes use (G949 S1-r1b; O9, rulings 152 and 178): the program pass's after a Bind.
@@ -460,6 +464,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.resultStructure.outward"] = Rule.Program, // That walk's Outward target chains, emptied by its Clear for each body.
             ["Binding.hirPublisher.completion.outward"] = Rule.Program, // The publisher's Outward target chains for the body it published last (M4).
             ["Binding.memberSelections.rows"] = Rule.Program, // MemberSelections' rows its column's slots index (R7-N5 B1b-2), emptied by each pass's ResetContracts.
+            ["Binding.receiverOperations.rows"] = Rule.Program, // ReceiverOperations' rows, in the same form.
             ["Binding.comparisonFacts"] = Rule.Program, // The last recording root walk's facts, cleared at each such root's start; a fact's failing pair names Types (OE-419).
             ["Binding.staticPremises"] = Rule.Program, // PremisesProveStatic's facts per signature, cleared with the declarations at each pass's start (PLAN G2080).
 

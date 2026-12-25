@@ -422,7 +422,7 @@ public class QualificationRequiredTest
     // records a stop's QualificationRequired_Kd once, with the repairs the walk selects at the miss (`self.` in a constructor only for an
     // own stored Field, none from a closure; an opened or default alias target's and an enclosing Container's path; none for a mismatched
     // arity or an inaccessible candidate), and nothing beside a record its lookup made
-    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no consultation frame open, so a later Container's
+    // (an ambiguity, an access, a dependent's rest). The repairs are decided with no site open, so a later Container's
     // failed base clause is no prerequisite of the stopped use (M's B1: b1c, b1r, b1r2). Repairs: text, then verified/required conditions.
     [Theory]
     [InlineData("struct S\n    public var count: i32 = 0\n    public init()\n        let k: i32 = count\n", "", "QualificationRequired_Kd count", "self. Selection/UsageLegality")] // r01i
@@ -450,6 +450,25 @@ public class QualificationRequiredTest
     [InlineData("open struct B\n    public init() => ()\nstruct C: B\n    public init(): base() => ()\n    func m(self) -> i32 => base(1)\n", "", "InvalidBaseCall_Kd base", "")] // bref
     [InlineData("struct A\n    public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb1 (SPEC 12.5.2's T(args): the Value role finds no A, 9.2; design-g1817)
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f() -> i32 => A(1)\n", "", "UnresolvedBinding_Kd A", "")] // amb (opened Types join stage 5 in their own namespace, 18.2.1: no ambiguity; p4 is the Type role's)
+    [InlineData("func f() -> i32\n    return (missing)(other)\n", "", "UnresolvedBinding_Kd missing; UnresolvedBinding_Kd other", "")] // ind (R7-E5 b2-sel's twins: ind to icr)
+    [InlineData("func f() -> i32\n    return (1 +)(2)\n", "", "ExpectedSyntax_Kd )", "")] // rec
+    [InlineData("func f() -> i32\n    return ([])(1)\n", "", "UnresolvedBinding_Kd []", "")] // c46
+    [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // icr (SPEC 9.5: the inferred Case reads its failed expected Type)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct W<T>\n            public init() => ()\ngroup G2\n    public struct A\n        public struct W<T>\n            public init() => ()\nfunc f(v: A.W<i32>) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // par-aw (R7-E5 b2-sel's dependents, SPEC 23.1.2 rule W: a site, its clause, its owner and a call add no record of their own: par-aw to copy-arg)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f<T>(v: T) -> i32\n    T is A.B\n    return 0\n", "", "AmbiguousBinding_Kd A", "")] // con-ab (the function's record is dev's, as over a missing name)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nstruct F<T>\n    Self is A.B\n    public init() => ()\n", "", "AmbiguousBinding_Kd A", "")] // self-ab
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f<F>(v: F) -> i32\n    F is Callable<ref, (A.B) -> i32>\n    return v(1)\n", "", "AmbiguousBinding_Kd A", "")] // call-ab
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f<F>(v: F) -> i32\n    F is Callable<ref, (A) -> i32>\n    return v(1)\n", "", "AmbiguousBinding_Kd A", "")] // call-amb (a Callable whose part fails itself)
+    [InlineData("struct F<T>\n    Self is T.(Nope).X\n    public init() => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // self-pq
+    [InlineData("contract K\n    associate X\nstruct F<T>\n    Self is K\n    associate X is T.(Nope).X\n    public init() => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // assoc-pq
+    [InlineData("struct S<T>\n    public init() => ()\nstruct F<T>\n    Self is S<Missing>\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-ctl-arg (`S<Missing>` only rests)
+    [InlineData("struct S<T>\n    public init() => ()\nstruct F<T>\n    Self is ((S<Missing>))\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-sm-gg (a group records what its operand records: self-sm-gg to ass-sm-g)
+    [InlineData("contract Mark\ncontract Box<T>\n    T is Mark\nstruct F<T>\n    Self is (Box<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-boxmiss-g (a Contract Reference that formed nothing)
+    [InlineData("func f<T>(x: ref/T) -> i32\n    T is (Callable<ref, (Missing) -> i32>)\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // req-call-g
+    [InlineData("contract K\n    associate X\nstruct S<T>\n    public init() => ()\nstruct F<T>\n    Self is K\n    associate X is (S<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // ass-sm-g (the conformance reads the group, which rests)
+    [InlineData("func f<T>(v: T) -> i32 => T.(Nope).X.mk()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // tpx
+    [InlineData("func f<T>(v: T) -> i32\n    let x = T.(Nope).X.mk()\n    return 0\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // tpx-let
+    [InlineData("struct S<T>\n    public init() => ()\nstruct F\n    Self is Copy\n    var a: S<Missing>\n    public init(v: S<Missing>) => self.a = v\nfunc use(x: F) -> i32\n    let y = x\n    let z = x\n    return 0\n", "", "UnresolvedBinding_Kd Missing; UnresolvedBinding_Kd Missing", "")] // copy-arg (no record at the opt-in and no TransferRequired_Kd at the uses, as over a stored Type `Missing`)
     [InlineData("alias Nowhere\nfunc f() -> i32 => foo\n", "", "UnresolvedBinding_Kd Nowhere", "")] // s2m
     [InlineData("struct C: Missing\n    public init() => ()\n    struct S\n        public init() => ()\n        public func m(self) -> i32 => 2\n        func f() -> ()\n            let k = m()\n", "", "QualificationRequired_Kd m; UnresolvedBinding_Kd Missing", "")] // b1c
     [InlineData("struct C:\n    public init() => ()\n    struct S\n        public var count: i32 = 0\n        public init() => ()\n        func g() -> i32 => count\n", "", "MissingSyntax_Kd ; QualificationRequired_Kd count", "")] // b1r

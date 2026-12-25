@@ -8,7 +8,7 @@
 //   FormNestedResult), each binding of the written header in the scope Binding.Captures' ClosureHeaderScope gives (R7-O2 O2-H); its
 //   capture entries, body and result, and the published Signature and EnvironmentType
 //   (BindConcreteClosure, by FormClosure's BindClosureHeader and FormEnvironment, BindClosureBody, ClassifyReceiver and
-//   PublishClosure); a waiting Closure argument at F bound under a consultation, under its written header with no header fit
+//   PublishClosure); a waiting Closure argument at F bound under the call's site, under its written header with no header fit
 //   (BindClosureArgument); the body of a literal whose call ends with
 //   no selection, checked unpublished and undecided (CheckUnselectedClosure, PLAN R1e); for TryCandidate, the one Closure
 //   argument whose receiver a candidate's Callable Constraint does not permit (ClosureReceiverMismatch, permitClosureReceivers,
@@ -16,18 +16,16 @@
 // - Inputs: the literal, its scope, an expected Type and its open parts (OpenParts), the capture sources it looks up; capture
 //   formation (Binding.Captures.cs), the receiver classification (Binding.ClosureReceivers.cs) and the call-local result test
 //   (Binding.ClosureResults.cs).
-// - Outputs: the literal's Type (its EnvironmentType) or its failure; BoundClosure's Signature, EnvironmentType and InfersResult (its
+// - Outputs: the literal's Type (its EnvironmentType) or its failure; ClosureDef's Signature, EnvironmentType and InfersResult (its
 //   Storage and Carried are Binding.Captures'; the symbol's DeclaringBody the index walk's); the Environment query (FormEnvironment);
 //   a ClosureReceiverRefutation; the located InternalInvariant_Kd of each use no consumer takes.
 // - Invariants: BindClosure clears the published Signature, Published, Classified and the result context (DECISIONS BU-275) before a
 //   binding of an unbound body (BodyBound); the environment (Storage, Carried) is formed once in the pass (FormEnvironment, from the index
-//   walk's reset, BoundClosure.ResetPass) and kept by every later binding, and is not ready before the literal's header binds an
+//   walk's reset, ClosureDef.ResetPass) and kept by every later binding, and is not ready before the literal's header binds an
 //   omitted parameter Type or an entry's source binds (abandoned, no record); FormClosure resets the receiver facts (Shared, no
 //   exclusive cause), which ClassifyReceiver classifies right after the body is bound (a relation naming a pending atom is a row, DECISIONS
 //   R7-M66); PublishClosure publishes the definition on both paths, with no Signature where a parameter's or the
-//   result's slot failed (BoundClosure's Access paragraph), and, in a Property header's frame, for a literal its header types before
-//   any body (TypedByHeader), whose body the Property's variable binding binds with its parts (BindLeftBodies), as it binds a named
-//   function there (BindNamedFunction): the two say all that such a header leaves; a header probe binds no
+//   result's slot failed (ClosureDef's Access paragraph); a header probe binds no
 //   parameter, visits no body and restores the enclosing probe on exit (its header scope records the literal's written entries'
 //   regions, as the binding's does, and forms no capture). A literal's body binds once per pass: a literal whose body the pass bound
 //   is never bound again (BodyBound), and a later binding reads that binding's Type, or none.
@@ -35,6 +33,7 @@
 //   Binding.Captures.cs, Binding.CaptureDiagnostics.cs).
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -90,7 +89,7 @@ public sealed partial class Binding
     // SPEC 7.7.3, 8.10: a refuted candidate's closure argument whose minimum call receiver its Callable Constraint does not permit is the
     // candidate's failure only when the candidate applies once that receiver is permitted (TryCandidate); a rejected candidate then names
     // both receivers (NoApplicableOverload_Kd).
-    private ClosureReceiverRefutation? PermittedClosureReceiver(in SlotSolution solution, bool waitingCallables)
+    private ClosureReceiverRefutation? PermittedClosureReceiver(in SlotSolution solution, bool waitingCallables, SlotSet unbound)
     {
         if (this.ClosureReceiverMismatch(solution.Call, solution.Function, solution.Mapping) is not { } mismatch)
         {
@@ -100,7 +99,7 @@ public sealed partial class Binding
         this.permitClosureReceivers = true;
         try
         {
-            var permitted = solution.Prove(solution.Types[..CallOwnSlots(solution.Function).Count], waitingCallables);
+            var permitted = solution.Prove(solution.Types[..CallOwnSlots(solution.Function).Count], waitingCallables, unbound);
             return permitted == ConstraintProof.Proven ? mismatch : null;
         }
         finally
@@ -119,7 +118,7 @@ public sealed partial class Binding
             var actual = BoundTypeOf(PartAt(call, i));
             var owner = actual is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? actual.Components[0] : actual;
             var pattern = HirTables.TypeOf(function.Parameters[mapping[i]].Type);
-            if (BoundClosure.Of(owner) is not { Receiver: not SemanticsKind.Ref } closure ||
+            if (ClosureDef.Of(owner) is not { Receiver: not SemanticsKind.Ref } closure ||
                 (pattern is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? pattern.Components[0] : pattern)?.Kind != BoundTypeKind.Parameter ||
                 !this.TryCallable(pattern!, this.ConstraintScope(function), out _, out var required) || CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {
@@ -138,7 +137,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.4, 10.8: a selected candidate's waiting anonymous function (CompleteWaitingPart; FailUnboundSlots where a slot stays
-    // unbound) bound under a consultation with the fixed expected call signature S (`signature`) as its body context, not an erasure
+    // unbound) bound under the call's site with the fixed expected call signature S (`signature`) as its body context, not an erasure
     // target: F keeps the concrete Closure under its written header, whose fit the candidate's trial judged (InferClosureHeader at F; the
     // erasure's fit, ClosureSignatureFits, at a common Function Type) and the Callable Constraint proves after selection, so no header fit
     // runs here. A header arity other than S's is a broken contract: the trial refuses it (InferClosureHeader's count), and
@@ -146,7 +145,7 @@ public sealed partial class Binding
     // header and the body.
     private BoundType? BindClosureArgument(Koto argument, FunctionKoto closure, BindingScope scope, BoundType? signature, OpenParts open = default)
     {
-        var parent = this.BeginConsultation(closure);
+        var parent = this.BeginSite(closure);
         var body = this.NodeScope(closure, scope);
         if (this.BeginClosureBinding(closure, body, ref signature, ref open))
         {
@@ -158,7 +157,7 @@ public sealed partial class Binding
             this.BindConcreteClosure(closure, body, signature, open);
         }
 
-        this.EndConsultation(closure, parent);
+        this.EndSite(parent);
         return this.BindNode(argument, scope);
     }
 
@@ -183,15 +182,14 @@ public sealed partial class Binding
         {
             // An expectation that is no Function Type, such as a Type parameter F under Callable (SPEC 7.2.3), names the
             // anonymous function as found.
-            // Transitional, R7-E5 (D-924; B's E3a-2 ruling): the Closure recorded its own located limit at its header first (a
-            // parameter past the subset), so a mismatch here is that header's second record; it keeps its first failure, as a Fail does,
-            // until R7-E5's per-problem inputs (PropertyBindingTest's field-Closure rows; probe g4). An entry's failure, the
+            // The Closure recorded its own located limit at its header first (a parameter past the subset), so a mismatch here is that
+            // header's second record (PropertyBindingTest's field-Closure rows; probe g4). An entry's failure, the
             // Environment query's Error that a demand from the body recorded first, is no input of this fit: the mismatch is its own
             // record beside the entry's (SPEC 23.1.2; F's G230H-12 C-b, thdr_inf).
-            if (this.RecordedFailure(function) != BindingFailure.None &&
-                !(this.symbols.GetValueOrDefault(function) is { } symbol && this.QueryRecord(symbol, DeclQueryKind.Environment) is not null))
+            if (!(this.symbols.GetValueOrDefault(function) is { } symbol && this.QueryRecord(symbol, DeclQueryKind.Environment) is not null) &&
+                this.KeepsFirst(function))
             {
-                return this.Fail(function, BindingFailure.TypeMismatch);
+                return null;
             }
 
             return this.FailMismatch(function, function, new(null, MismatchForm.AnonymousFunction), expected, ComparisonFailure.Shape);
@@ -215,7 +213,7 @@ public sealed partial class Binding
                 var parameter = function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? inputs.Components[i] : this.BindType(function.Parameters[i].Type, scope);
                 if (parameter is null)
                 {
-                    return this.Fail(function, BindingFailure.TypeMismatch);
+                    return this.Record(function, BindingRequirement.TypeMismatch, [this.Cause(function.Parameters[i].Type)]);
                 }
 
                 types[i] = parameter;
@@ -225,7 +223,7 @@ public sealed partial class Binding
             var result = function.ReturnType is not null ? this.FormNestedResult(this.ClosureResultType(function, inputs, scope), function.ReturnType) : restated.Components[1];
             if (result is null)
             {
-                return this.Fail(function, BindingFailure.TypeMismatch);
+                return this.Record(function, BindingRequirement.TypeMismatch, [this.Cause(function.ReturnType!)]);
             }
 
             return this.FailMismatch(function, function, this.HeaderSignature(types.AsSpan(0, count), result), expected, ComparisonFailure.Shape);
@@ -241,7 +239,8 @@ public sealed partial class Binding
         => this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters.IsEmpty ? BoundType.Unit : this.types.Tuple(parameters), result]);
 
     // SPEC 10.5.4, 15.6.1 (design-r2 Amendment 3): the written header against a fixed signature, by its structural part only (Origins
-    // treated as equal): a Function Type of its arity whose written parameter and result Types agree in structure. Their Origins are the
+    // treated as equal): a Function Type of its arity whose written parameter and result Types agree in structure, a result Never with any
+    // (10.7, RequiredResult). Their Origins are the
     // conversion's, judged once by erasure (SPEC 7.7.4, ErasesToFunction) after the closure binds under its written header, and never
     // select a candidate. SPEC 10.8 (Binding.OpenSlots' rule): at a candidate's open Type it holds only at an atom: a written part whose
     // expected part holds one is compared by the relation walk's structural fit (FitsStructuralPartAt, whose atom arm holds against any part
@@ -282,8 +281,8 @@ public sealed partial class Binding
             return true;
         }
 
-        var result = this.ClosureResultType(function, inputs, scope);
-        return expected.Components[1].ContainsOpenSlot ? result is not null && this.FitsStructuralPartAt(result, expected.Components[1], function) : this.StorageMeets(expected.Components[1], result, scope);
+        return this.ClosureResultType(function, inputs, scope) is { } result && RequiredResult(result, expected.Components[1]) is var required &&
+            (required.ContainsOpenSlot ? this.FitsStructuralPartAt(result, required, function) : this.StorageMeets(required, result, scope));
     }
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)
@@ -340,9 +339,7 @@ public sealed partial class Binding
 
         if (HirTables.ClosureStorage(function) is { } previous)
         {
-            previous.Signature = null;
-            previous.Published = false; // BoundClosure.Of is this binding's definition, set once it is published.
-            previous.Classified = false; // And its receiver facts this binding's, once it has classified them.
+            previous.Withdraw();
             this.resultContexts.Remove(function); // And its result context this binding's: one its body opens, or none (InfersUnit).
         }
 
@@ -357,15 +354,7 @@ public sealed partial class Binding
             return null; // A pending entry source it rests on (SPEC 23.1.2).
         }
 
-        var plan = HirTables.ClosureStorage(function)!;
-        if (this.TypedByHeader(function, scope, plan, open) is { } property)
-        {
-            // Typing the Property needs this Type, not the body, which its variable binding binds with its parts (BindLeftBodies).
-            (property.LeftBodies ??= []).Add((function, expected));
-            return this.PublishClosure(function, plan, expected, open);
-        }
-
-        return this.BindClosureChecks(function, scope, plan, expected, open);
+        return this.BindClosureChecks(function, scope, HirTables.ClosureStorage(function)!, expected, open);
     }
 
     // The literal before its body: its reset receiver facts, its header against `expected` (restated over its binder, or null) and its
@@ -391,7 +380,7 @@ public sealed partial class Binding
     }
 
     // The body and what reads it: the receiver's classification, the result's sources and the omitted captures (SPEC 7.7.3, 15.8.2).
-    private BoundType? BindClosureChecks(FunctionKoto function, BindingScope scope, BoundClosure plan, BoundType? expected, OpenParts open)
+    private BoundType? BindClosureChecks(FunctionKoto function, BindingScope scope, ClosureDef plan, BoundType? expected, OpenParts open)
     {
         this.BindClosureBody(function, scope);
         this.ClassifyReceiver(function, plan);
@@ -402,7 +391,7 @@ public sealed partial class Binding
     // classification reads neither the signature nor the environment Type. A use of a pair-layer capture that no consumer takes is a
     // broken contract, a located InternalInvariant_Kd (DECISIONS R7-M53; it was R4-M145's net). No relation waits for the classification:
     // one naming a pending atom is a row, which A5 judges (SPEC 15.8.2; DECISIONS R7-M66).
-    private void ClassifyReceiver(FunctionKoto function, BoundClosure plan)
+    private void ClassifyReceiver(FunctionKoto function, ClosureDef plan)
     {
         var effects = this.closureEffects ??= new(this);
         effects.Classify(function, plan);
@@ -414,14 +403,14 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ClassifyMove();
         foreach (var use in effects.Unlisted)
         {
-            this.Fail(use, BindingFailure.Internal);
+            this.Record(use, BindingRequirement.Internal, []);
         }
     }
 
     // The header (SPEC 10.5): each parameter, the result a written annotation or the expectation fixes, the Origin declaration over them,
     // in the literal's header scope (ClosureHeaderScope, which also states its evaluating body). An omitted parameter Type at an open
     // input takes the expected input in the header, and the body reads it as resting (OpenParts).
-    private void BindClosureHeader(FunctionKoto function, BoundType? expected, OpenParts open, BoundClosure plan)
+    private void BindClosureHeader(FunctionKoto function, BoundType? expected, OpenParts open, ClosureDef plan)
     {
         var scope = this.ClosureHeaderScope(function);
         var symbol = this.symbols[function];
@@ -570,7 +559,7 @@ public sealed partial class Binding
 
             if (this.Lookup(capture.Name, scope.Parent!, function).Symbol is not { } source)
             {
-                this.Record(capture, BindingFailure.Capture, []); // An unresolved name, without facts.
+                this.Record(capture, BindingRequirement.Capture, []); // An unresolved name, without facts.
                 failed ??= capture;
                 continue;
             }
@@ -581,7 +570,7 @@ public sealed partial class Binding
                 // SPEC 7.7.2, 6.3, 16.3: an explicit capture obeys the construction and destruction restrictions, under
                 // which self is reached only through its Fields (Receiver).
                 this.CaptureFacts(capture, CaptureProblem.Receiver, capture.Span, i, source);
-                this.RecordCapture(capture, BindingFailure.Capture);
+                this.RecordCapture(capture, BindingRequirement.Capture);
                 failed ??= capture;
                 continue;
             }
@@ -672,86 +661,6 @@ public sealed partial class Binding
         return DeclState.Error;
     }
 
-    // SPEC 11.6, 3.2.1, 7.7.1, 7.7.2, 10.5.4 (G812 rulings 174, 176): typing a Property's initializer needs a literal's Type, not its body,
-    // where the header fixes that Type and the call receiver checks in the header read without the body: its signature (a written or
-    // expected result, no input a split leaves open) and an empty environment (a written empty list, or no runtime binding visible at it
-    // between it and the Property, CanCapture), whose receiver is Shared whatever the body does (SPEC 7.7.3). A capturing literal keeps its body
-    // in the frame: its receiver comes from the body (G812 ruling 179). While that Property's header is computed or failed
-    // (HeaderRunningOrFailed), such a literal of its initializer is published with its Type and no body (BoundProperty.LeftBodies): the
-    // Property, or null.
-    private BoundProperty? TypedByHeader(FunctionKoto function, BindingScope scope, BoundClosure plan, OpenParts open)
-    {
-        if (plan.InfersResult || open.Inputs != 0 || function.Captures is { Length: > 0 } || this.InitializerHeader(function) is not { } property)
-        {
-            return null;
-        }
-
-        var declaration = this.DeclarationScope(property);
-        for (var enclosing = scope.Parent; function.Captures is null && !ReferenceEquals(enclosing, declaration); enclosing = enclosing.Parent)
-        {
-            if (enclosing is null || this.CanCapture(enclosing, function))
-            {
-                return null;
-            }
-        }
-
-        return property.Property;
-    }
-
-    // SPEC 10.5, 11.6: a named function's result is written or Unit, so nothing but its header can type a Property, and a use demands that
-    // header itself: in an initializer whose Property's header is computed or failed (InitializerHeader) the declaration is left whole
-    // (BoundProperty.LeftBodies), its Constraints among it (they bind after the formations, DECISIONS R7-M432). It is Unit until then, so
-    // that a second binding of the initializer does not meet it again.
-    private BoundType? BindNamedFunction(FunctionKoto function, BindingScope scope)
-    {
-        if (this.InitializerHeader(function)?.Property is not { } property)
-        {
-            return this.BindFunction(function, scope);
-        }
-
-        (property.LeftBodies ??= []).Add((function, null));
-        return Complete(function, BoundType.Unit);
-    }
-
-    // SPEC 11.6: the Property whose initializer holds the function, in no other named function's body, while that Property's header is
-    // computed or failed (HeaderRunningOrFailed), else null.
-    private BindingSymbol? InitializerHeader(FunctionKoto function)
-        => Definition(function) is PropertyKoto { InitializerKoto: { } initializer } definition && IsWithin(function, initializer) &&
-            this.symbols[definition] is { Property: not null } property && this.HeaderRunningOrFailed(property) ? property : null;
-
-    // SPEC 10.5.4, 23.1.2 (G812 ruling 174): what a Property's header left (a literal's body, TypedByHeader; a named function,
-    // BindNamedFunction), bound by its variable binding with its parts, outside its frame (DECISIONS G52-1): its header is complete, so
-    // each body is checked against its written signature and reads formed headers; its records are its own, as when the header bound it.
-    // A named function has its own node frame, as its dispatch gives it (BindNode).
-    private void BindLeftBodies(BoundProperty property)
-    {
-        if (property.LeftBodies is not { Count: > 0 } left)
-        {
-            return;
-        }
-
-        for (var i = 0; i < left.Count; i++)
-        {
-            var (function, expected) = left[i];
-            if (BodyBound(function))
-            {
-                continue; // Met again while unresolved or failed, and bound: a body binds once per pass.
-            }
-
-            if (function.IsAnonymous)
-            {
-                this.BindClosureChecks(function, this.scopes[function], HirTables.ClosureStorage(function)!, expected, default);
-                continue;
-            }
-
-            var frame = this.BeginConsultation(function);
-            this.BindFunction(function, this.scopes[function]);
-            this.EndConsultation(function, frame);
-        }
-
-        left.Clear();
-    }
-
     // SPEC 10.5.4, 23.1.2 (PLAN R1e; DECISIONS BU-224): the body of a literal whose call ends with no selection (CompleteUnselectedPart's
     // function leaf, `call` the innermost call whose argument it is) is checked once in the pass, so its own failures are reported beside
     // the call's record.
@@ -759,12 +668,11 @@ public sealed partial class Binding
     // - Outputs: the body's records; the literal's omitted parameter Types resting on `call` (MarkOmittedHeaders) on every exit.
     // - Invariants: nothing the call's next try reads is written at the literal (its Type, state, failure or prerequisite range, its
     //   part record): the check runs in a site frame at the literal, which keeps no reads (BeginSite), and a literal's FinishResult,
-    //   which decides its result, is the selected binding's alone (BindClosureBody). It starts from the pass's reset (BoundClosure.ResetPass)
+    //   which decides its result, is the selected binding's alone (BindClosureBody). It starts from the pass's reset (ClosureDef.ResetPass)
     //   and FormClosure's receiver reset; it leaves the literal Classified with an undecided result context, which no later binding in the
-    //   pass replaces (BodyBound) and the next pass's reset clears (BoundClosure.ResetPass; the result contexts are per pass). A literal
-    //   of a Property's initializer whose header is running or failed (InitializerHeader, TypedByHeader's Property condition) and a literal
-    //   with written entries (they record at the literal) are skipped.
-    // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, TypedByHeader, PublishClosure, Complete).
+    //   pass replaces (BodyBound) and the next pass's reset clears (ClosureDef.ResetPass; the result contexts are per pass). A literal
+    //   with written entries (they record at the literal) is skipped.
+    // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, PublishClosure, Complete).
     //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim rows refuse fails the literal (PLAN R1e (6)).
     private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
     {
@@ -777,7 +685,7 @@ public sealed partial class Binding
         var parent = this.BeginSite(closure);
         try
         {
-            if (body is null || this.InitializerHeader(closure) is not null || closure.Captures is { Length: > 0 } ||
+            if (body is null || closure.Captures is { Length: > 0 } ||
                 this.FormClosure(closure, null, default) is DeclState.Error or DeclState.NotStarted)
             {
                 return;
@@ -797,7 +705,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(parent);
+            this.EndSite(parent);
             this.MarkOmittedHeaders(closure, call);
         }
     }
@@ -845,7 +753,7 @@ public sealed partial class Binding
 
     // The result, the Signature and the EnvironmentType, once the receiver is classified, and what the published result's fit and the omitted
     // captures judge (SPEC 15.8.2, 7.7.2).
-    private BoundType? PublishClosure(FunctionKoto function, BoundClosure plan, BoundType? expected, OpenParts open)
+    private BoundType? PublishClosure(FunctionKoto function, ClosureDef plan, BoundType? expected, OpenParts open)
     {
         var symbol = this.symbols[function];
 
@@ -876,6 +784,7 @@ public sealed partial class Binding
         // Signature null and the creation failed; the definition is still published (Published) with its final EnvironmentType, its
         // Origin arguments from the typed header parts only (a failed part names no atom).
         var failed = symbol.Type is null;
+        Koto? slot = null;
         var buffer = this.typeScratch.Rent(Math.Max(function.Parameters.Count + 1, plan.Storage.Count));
         try
         {
@@ -889,6 +798,7 @@ public sealed partial class Binding
                 else
                 {
                     failed = true;
+                    slot ??= function.Parameters[i].Type;
                 }
             }
 
@@ -933,7 +843,7 @@ public sealed partial class Binding
         var refused = this.JudgeOmittedCaptures(function, plan);
         // SPEC 7.7.2, 23.1.2 (R7-M150): a literal whose creation failed has no Type, so its readers rest on it: a failed slot, an entry of its
         // written list (the Environment query's answer; it rests on that cause) or a capture its omitted list cannot Copy (its own record).
-        return Complete(function, failed || refused || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
+        return failed || refused || this.FormEnvironment(function) == DeclState.Error ? this.CompleteUntyped(function, slot, function.ReturnType, this.resultContexts.TryGetValue(function, out var context) ? context.Cause : null) : Complete(function, plan.EnvironmentType);
     }
 
     // SPEC 10.5, 10.8, 23.1.2: the parts of an anonymous function's fixed expected signature that guide nothing: the result, inferred

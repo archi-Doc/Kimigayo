@@ -10,6 +10,32 @@ namespace XunitTest;
 // projection that the call binds (PLAN G2227), the owned atom it holds (PLAN G2863) and a Function Type that it infers (PLAN G3121) included.
 public partial class ResultPremiseTest
 {
+    // A value that a leak would read after its drop.
+    internal const string MarkedV = "struct V\n    public var n: i32\n    public init(n: i32) => self.n = n\n    drop => self.n = 91\n";
+
+    // A Conv whose two regions idc leaves open.
+    internal const string Convs = MarkedV + "struct C {s}\n    public let call: Option<(ref/V during s) -> i32>\n    public init() => self.call = .None\n" +
+        "struct Conv {i, o}\n    public let call: (ref/V during i) -> ref/V during o\n    public init(call: (ref/V during i) -> ref/V during o) => self.call = call@move\n" +
+        "func idc() -> Conv{k}\n    origin k.i outlives k.o\n    return Conv.init(func [] (y: ref/V) -> ref/V during y => y)\n";
+
+    // A Conv from a0, which wz bounds in every case and wa where s2 is a borrow, down to m.s; its caller f reads the Conv at wy, and `#` is f's relations.
+    internal const string ConvSink = "func sink<s2/U>(wz: ref/V during a0, wa: s2/U during a0, wb: Conv{h}, wd: C{m}) -> Conv{r}\n    s2 is owner or ref\n";
+
+    internal const string ConvEnds = "    origin a0 outlives m.s\n    origin r.i == a0\n    origin r.o == m.s\n";
+
+    internal const string ConvCaller = "func f<s/T>(wz: ref/V during z, wy: ref/V during y, wa: s/i32 during a, wm: Option<s/(ref/i32 during a) during c.s>, wd: C{c}) -> ref/V during c.s\n    s is owner or ref\n    origin z outlives c.s\n#";
+
+    internal const string ConvCall = "    let gc = idc()\n    let k = sink(wz, wa@move, gc@move, wd@move)\n";
+
+    internal const string ConvRead = "    let g = k.call@ref\n    return g@follow(wy)\n";
+
+    // A result Type whose formation needs its argument's Copy: of `Q<P<ref/V during q0> during a0>`, so `q0 outlives a0`, in the case where it is an owner.
+    internal const string CopyRes = ConditionalConformanceBindingTest.CopyTypes + ResOpen + "    T is Copy\n" + ResRest;
+
+    internal const string CopySink = "Res<s2/Q<P<ref/V during q0> during a0> during a0>{r}\n    s2 is owner or ref\n";
+
+    internal const string ConvResult = "    let c = idc()\n    return Res.init(c.call@move)\n";
+
     private const string Ends = "struct D {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: ref/i32 during n\n";
 
     private const string MakeEnds = "func mk(x: uniq/(ref/i32 during p), y: uniq/(ref/i32 during q)) -> Option<D{r}>\n    origin r.m == p\n    origin r.n == q\n    return .None\n";
@@ -21,6 +47,19 @@ public partial class ResultPremiseTest
     private const string OuterS = "func outer(s: ref/(S during b), x: ref/i32 during b, y: uniq/(ref/i32 during e))\n#\n";
 
     private const string Chain = nameof(DiagnosticCode.UnprovenOriginRelation_Kd) + ": ";
+
+    private const string SinkTw = Convs + "struct Tw {q, x}\n    origin q outlives x\n    public let a: Option<ref/V during q>\n    public let b: Option<ref/V during x>\n" +
+        "func sink(wz: ref/V during q0, wa: ref/i32 during a0, wb: Conv{h}) -> Option<Tw{w}>\n    origin w.q == q0\n    origin w.x == a0\n    origin h.o == a0\n    return .None\n";
+
+    private const string TakeTw = SinkTw + "func f(wz: ref/V during z, wa: ref/i32 during a) -> Option<ref/V during a>\n#    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    match k\n        .Some(let t) => return t.b\n        .None => return .None\n";
+
+    private const string ResOpen = "struct Res<T> {i, o}\n";
+
+    private const string ResRest = "    public let t: Option<T>\n    public let call: (ref/V during i) -> ref/V during o\n    public init(call: (ref/V during i) -> ref/V during o)\n        self.t = .None\n        self.call = call@move\n";
+
+    private const string SinkRes = Convs + ResOpen + ResRest +
+        "func sink(wz: ref/V during q0, wb: Conv{h}, wd: C{m}) -> Res<ref/(ref/V during q0) during a0>{r}\n    origin h.o == a0\n    origin a0 outlives m.s\n    origin r.i == a0\n    origin r.o == m.s\n    let c = idc()\n    return Res.init(c.call@move)\n" +
+        "func f(wz: ref/V during z, wy: ref/V during y, wd: C{c}) -> ref/V during c.s\n    origin z outlives c.s\n#    let gc = idc()\n    let k = sink(wz, gc@move, wd@move)\n    let g = k.call@ref\n    return g@follow(wy)\n";
 
     private const string SourceItem = "contract Source\n    associate Item\n";
 
@@ -250,6 +289,18 @@ public partial class ResultPremiseTest
     public void ACallOwesNoMoreOfItsTypes(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, string.Empty);
 
+    // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2973; O-761 (a)): a relation of the solve with an end that has no value, here a region of the Conv that idc left open, is a chain that A5 judges, and the
+    // result's premises still bound the call. clause: Tw's `q outlives x` shortens a0 to (z and a), so the call is well formed (-v) and what its result holds does not last a (-i), but where z
+    // does (-w). layer: `ref/(ref/V during q0) during a0` shortens a0 to z, so g takes only what outlives z.
+    [Theory]
+    [InlineData("clause-v", SinkTw + "func f(wz: ref/V during z, wa: ref/i32 during a) -> i32\n    let gc = idc()\n    let k = sink(wz, wa, gc@move)\n    return 7\n", "", "")]
+    [InlineData("clause-i", TakeTw, "", Chain + ".Some(let t) => return t.b")]
+    [InlineData("clause-w", TakeTw, "    origin z outlives a\n", "")]
+    [InlineData("layer-i", SinkRes, "    origin y outlives c.s\n", Chain + "return g@follow(wy)")]
+    [InlineData("layer-v", SinkRes, "    origin y outlives z\n", "")]
+    public void ARelationWithAnOpenEndDropsNoResultPremise(string form, string program, string relation, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", relation, StringComparison.Ordinal) + Main, records);
+
     // PLAN G2422: a read over an abstract subject owes OwnedOrigins(U.(Source).Item) outlives e at the receiver's region, whose published value
     // the judge reads, each with its record, and is valid with `origin o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
     // on G2227b's first commit: both accepted (the native `g2227b/p/gt2-absid-n` read a dead frame).
@@ -463,6 +514,20 @@ public partial class ResultPremiseTest
             return string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.AsSpan(0, x.Span!.Value.Start).Count('\n') + 1}").Order(StringComparer.Ordinal));
         }
     }
+
+    // SPEC 15.6.4 step 3, 15.3.6 ("Each case keeps its own bounds and the premises of its proofs"), 8.15.2: a0 has wa's `a` where s is a borrow alone, and in every case what the call's own Types
+    // state of it, `q0 outlives a0` (z's): the layer of an input that got `.None` (input), the result's layer (result), the Copy that the result's Type needs where s2 is an owner, its own layer where not
+    // (copy). So where s is an owner a0 is z, and wy needs `y outlives z`; `y outlives c.s` does not serve. Labels, blind: input .88, .89 / .87, .91 (1225-m-rv, -qx, -qz), copy .78 / .80 (-rc), result-i .94, .91 (-qp, -qx).
+    // result-v: VALID by Middle's ruling of 12-24 05:20; its one INVALID word (.75, -qp) takes a layer's premise for no bound, against K's ruling of 12-23 on O-761 (a), and the program spelled out has VALID .83 to .93.
+    [Theory]
+    [InlineData("input-v", Convs + "func sink<s2/U>(wz: ref/V during w0, wo: Option<ref/(ref/V during w0) during a0>, wa: s2/U during a0, wd: C{m}) -> Conv{r}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c.s\n    origin y outlives z\n", "")]
+    [InlineData("input-i", Convs + "func sink<s2/U>(wz: ref/V during w0, wo: Option<ref/(ref/V during w0) during a0>, wa: s2/U during a0, wd: C{m}) -> Conv{r}\n    s2 is owner or ref\n" + ConvEnds + "    return idc()\n" + ConvCaller + "    let k = sink(wz, .None, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c.s\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("result-v", Convs + ResOpen + ResRest + "func sink<s2/U>(wz: ref/V during q0, wa: s2/U during a0, wb: Conv{h}, wd: C{m}) -> Res<ref/(ref/V during q0) during a0>{r}\n    s2 is owner or ref\n    origin h.o == a0\n" + ConvEnds + ConvResult + ConvCaller + ConvCall + ConvRead, "    origin y outlives z\n", "")]
+    [InlineData("result-i", Convs + ResOpen + ResRest + "func sink<s2/U>(wz: ref/V during q0, wa: s2/U during a0, wb: Conv{h}, wd: C{m}) -> Res<ref/(ref/V during q0) during a0>{r}\n    s2 is owner or ref\n    origin h.o == a0\n" + ConvEnds + ConvResult + ConvCaller + ConvCall + ConvRead, "    origin y outlives c.s\n    origin y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    [InlineData("copy-v", Convs + CopyRes + "func sink<s2/U>(wz: ref/V during q0, wa: s2/U during a0, wd: C{m}) -> " + CopySink + ConvEnds + ConvResult + ConvCaller + "    let k = sink(wz, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives z\n", "")]
+    [InlineData("copy-i", Convs + CopyRes + "func sink<s2/U>(wz: ref/V during q0, wa: s2/U during a0, wd: C{m}) -> " + CopySink + ConvEnds + ConvResult + ConvCaller + "    let k = sink(wz, wa@move, wd@move)\n" + ConvRead, "    origin y outlives a\n    origin y outlives c.s\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
+    public void APremiseOfACallsTypesBoundsARegionInEachCase(string form, string program, string given, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
     // KeepPrelude and `program` in one group: a member's body reads the functions beside its Type.
     private static string Grouped(string program) => "group P0\n    " + (KeepPrelude + program).TrimEnd('\n').Replace("\n", "\n    ", StringComparison.Ordinal) + "\n" + Main;

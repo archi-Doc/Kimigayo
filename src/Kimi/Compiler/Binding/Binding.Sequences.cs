@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -84,7 +85,7 @@ public sealed partial class Binding
         };
         if (!valid)
         {
-            result = this.Fail(source, BindingFailure.MissingName, false);
+            result = this.Record(source, BindingRequirement.MissingName, []);
             return true;
         }
 
@@ -178,7 +179,8 @@ public sealed partial class Binding
         for (var i = 0; i < source.Bindings.Count; i++)
         {
             // SPEC 23.1.2: a binding of a failed iterable rests on it, as a local rests on a failed initializer (BindReference).
-            _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable) : Complete(source.Bindings[i], HirTables.Symbol(source.Bindings[i])!.Type);
+            _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable)
+                : HirTables.Symbol(source.Bindings[i])!.Type is { } item ? Complete(source.Bindings[i], item) : this.CompleteUntyped(source.Bindings[i], source.Iterable);
         }
 
         this.BindNode(source.Body, scope);
@@ -190,7 +192,7 @@ public sealed partial class Binding
 
         if (iterable is null)
         {
-            return Complete(source, null);
+            return this.CompleteUntyped(source, source.Iterable);
         }
 
         if (!userEntry)
@@ -200,7 +202,7 @@ public sealed partial class Binding
 
         if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
         {
-            return this.Fail(source, BindingFailure.TypeMismatch);
+            return this.Record(source, BindingRequirement.TypeMismatch, []);
         }
 
         return this.FinishResult(source, result);
@@ -212,11 +214,13 @@ public sealed partial class Binding
     private BoundType? FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
     {
         var entry = this.IterationEntry(source, scope, ref subject);
-        var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: entry));
+        var proposition = this.Proposition(subject, entry);
         var proof = this.ProveConstraint(proposition, scope, source);
         if (proof == ConstraintProof.Proven)
         {
-            return this.Fail(source, BindingFailure.Unsupported);
+            // SPEC 23.1.2: the boundary's input is the entry or step call that did not bind.
+            var input = this.FailedInput(HirTables.EntryCall(source)) ?? this.FailedInput(HirTables.Iteration(source)!.Next);
+            return this.Record(source, BindingRequirement.Unsupported, input is { } failed ? [failed] : []);
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types
@@ -227,7 +231,7 @@ public sealed partial class Binding
             proof,
             proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
             BindingState.Invalid);
-        return Complete(source, null);
+        return this.CompleteUntyped(source, source.Iterable);
     }
 
     // SPEC 14.6.2, 3.4.3: the Subject mode selects the entry, which a borrowing mode searches at the referent of every
@@ -256,7 +260,7 @@ public sealed partial class Binding
         // A built-in Type's entry conformance is the witness table's (SPEC 22.1): it adds no member, so its requirement is the call.
         var library = WitnessGroup(subject, entry.LibraryDeclaration) is { } group && this.ContractWitness(group, entry) is not null;
         var nominal = library || (subject.Symbol is { Declaration: StructKoto or EnumKoto } && this.SelectConformance(subject, entry.Type!, scope, source, out _) is not null &&
-                this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, subject, contract: entry)), scope, source) is var proof &&
+                this.ProveConstraint(subject, entry, scope, source) is var proof &&
                 (proof == ConstraintProof.Proven || (proof != ConstraintProof.Refuted && !IsRangeShape(subject))));
         if (!nominal && !this.PremiseRefines(subject, entry, scope))
         {
@@ -301,7 +305,7 @@ public sealed partial class Binding
 
         var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
         HirTables.WriteEntryCall(source, call);
-        return call.BindingFailure == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
+        return this.RecordedFailure(call) == BindingRequirement.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }
 
     // SPEC 14.6.2: only the selected entry conformance authorizes enumeration. A declared or abstract entry is the ordinary member call,
@@ -335,7 +339,7 @@ public sealed partial class Binding
                 this.CallOf(iteration.Next) is { } next &&
                 !(this.SelectsWitness(call.Target, subject, entry) && this.SelectsWitness(next.Target, iterator, this.Library.LendingIterator)))
             {
-                this.Fail(loop, BindingFailure.Ambiguous);
+                this.Record(loop, BindingRequirement.Ambiguous, []);
             }
         }
     }
@@ -346,7 +350,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.userIterations.Count; i++)
         {
-            var plan = BoundMatch.Of(this, this.userIterations[i].Loop);
+            var plan = PatternPlan.Of(this, this.userIterations[i].Loop);
             for (var p = 0; plan is not null && p < plan.PositionStorage.Count; p++)
             {
                 if (plan.PositionStorage[p].Kind == BoundPatternKind.Binding)
@@ -440,13 +444,13 @@ public sealed partial class Binding
 
     // SPEC 14.6.2: Some delivers one owned item, independently of the entry mode. Reuse the ordinary match decomposition and its
     // acquisition validation; the synthetic nodes never replace source parents. The plan starts with its Some position, owned.
-    private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
+    private PatternPlan? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
     {
         var plan = HirTables.Iteration(source)!;
         if (HirTables.TypeOf(plan.Next) is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
             option.Components.Count != 1 || !ReferenceEquals(option.Components[0], item))
         {
-            this.Fail(source, BindingFailure.TypeMismatch);
+            this.Record(source, BindingRequirement.TypeMismatch, []);
             return null;
         }
 
@@ -469,7 +473,7 @@ public sealed partial class Binding
 
     // The None position and the two arms after the item's positions; a parenthesized binding of an item that is no Tuple of its
     // arity leaves the plan not current (the loop reports the mismatch).
-    private void EndIterationStep(ForKoto source, BoundMatch match, BoundType? tuple)
+    private void EndIterationStep(ForKoto source, PatternPlan match, BoundType? tuple)
     {
         if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
         {

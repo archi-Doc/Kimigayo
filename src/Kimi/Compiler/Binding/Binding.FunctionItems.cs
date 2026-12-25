@@ -251,8 +251,8 @@ public sealed partial class Binding
     // SPEC 7.3.4: the family's one record (R7-E3 E3c-2), the method the value names as Related role 0, whose declaration shows the receiver
     // it would need; fact-less when no method is at hand. B1 none at each site: each returns at once, and BoundMethodReference fails nothing.
     private BoundType? FailBoundMethodValue(Koto use, Koto? method)
-        => method is FunctionKoto declaration ? this.Record(use, BindingFailure.BoundMethodValue, [new(ProblemFactKind.Related, this.FactSite(declaration), 0)])
-            : this.Record(use, BindingFailure.BoundMethodValue, []);
+        => method is FunctionKoto declaration ? this.Record(use, BindingRequirement.BoundMethodValue, [new(ProblemFactKind.Related, this.FactSite(declaration), 0)])
+            : this.Record(use, BindingRequirement.BoundMethodValue, []);
 
     // SPEC 10.5.3: the one closed declaration of a group whose reference needs no S, or none.
     private BindingSymbol? IndependentFunctionItem(Koto use, BindingSymbol? head)
@@ -366,7 +366,7 @@ public sealed partial class Binding
         var group = this.GroupOf(use, symbol);
         if (UnsupportedGroup(group, unbound, declaring))
         {
-            return this.Fail(use, BindingFailure.Unsupported); // No later context makes the form a value (SPEC 23.1.1).
+            return this.Record(use, BindingRequirement.Unsupported, []); // No later context makes the form a value (SPEC 23.1.1).
         }
 
         var count = 0;
@@ -377,7 +377,7 @@ public sealed partial class Binding
             var function = (FunctionKoto)candidate.Declaration;
             if (function.GenericArguments.Count == 0 && function.TypeConstraints.Count != 0 && !ContainerBound(candidate, declaring))
             {
-                return this.Fail(use, BindingFailure.Unsupported, true);
+                return this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
 
             (only, count) = (function, count + 1);
@@ -387,8 +387,8 @@ public sealed partial class Binding
         {
             // SPEC 10.5: its first Type parameter is the slot nothing binds (role 0), as at a call (FailUnboundSlots).
             return only!.GenericArguments.Count != 0
-                ? this.Record(use, BindingFailure.UnboundTypeArgument, [new(ProblemFactKind.Related, this.FactSite(only.GenericArguments[0]), 0)])
-                : this.Record(use, BindingFailure.UnboundTypeArgument, []);
+                ? this.Record(use, BindingRequirement.UnboundTypeArgument, [new(ProblemFactKind.Related, this.FactSite(only.GenericArguments[0]), 0)])
+                : this.Record(use, BindingRequirement.UnboundTypeArgument, []);
         }
 
         // A reference use, no call: each earlier failure returns, so the record is always written (R7-E3 E3b delta 2.4).
@@ -398,7 +398,7 @@ public sealed partial class Binding
             this.CandidateFacts((FunctionKoto)candidate.Declaration, null, CandidateFlags.UnfixedReference, this.FunctionItemSignature(item) is { } signature ? (use, signature, null) : null);
         }
 
-        this.Record(use, BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+        this.Record(use, BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return null;
     }
@@ -445,7 +445,7 @@ public sealed partial class Binding
 
             if (UnsupportedReference(candidate, unbound, declaring))
             {
-                return this.Fail(use, BindingFailure.Unsupported);
+                return this.Record(use, BindingRequirement.Unsupported, []);
             }
 
             selected = candidate;
@@ -454,13 +454,13 @@ public sealed partial class Binding
 
         if (candidates != 1)
         {
-            return this.Record(use, candidates == 0 ? BindingFailure.NoApplicableCandidate : BindingFailure.Ambiguous, []);
+            return this.Record(use, candidates == 0 ? BindingRequirement.NoApplicableCandidate : BindingRequirement.Ambiguous, []);
         }
 
         var target = (FunctionKoto)selected!.Declaration;
         if (DirectCallOnly(target))
         {
-            return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
+            return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
         }
 
         var arguments = this.typeScratch.Rent(count);
@@ -469,7 +469,7 @@ public sealed partial class Binding
         {
             if (!this.ExplicitReferenceArguments(explicitReference, target, scope, arguments, lengths))
             {
-                return this.RecordPending(use, BindingFailure.NoApplicableCandidate, []);
+                return this.RecordPending(use, BindingRequirement.NoApplicableCandidate, []);
             }
 
             return this.FormFunctionItem(use, selected, arguments.AsSpan(0, count), lengths.AsSpan(0, count), scope);

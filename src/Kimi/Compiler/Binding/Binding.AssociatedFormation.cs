@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -58,13 +59,13 @@ public sealed partial class Binding
         if (declaration is IsKoto clause && AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
         {
             // SPEC 8.5.4: a requirement that fixes its Type takes no formation Type; no other check judges it, so the record is its own.
-            this.Record(declaration, BindingFailure.InvalidAssociatedType, []);
+            this.Record(declaration, BindingRequirement.InvalidAssociatedType, []);
             return;
         }
 
         if (this.BindType(syntax, scope) is { } type && !this.HasSupportedAssociatedFormation(type))
         {
-            this.Fail(declaration, BindingFailure.Unsupported);
+            this.Record(declaration, BindingRequirement.Unsupported, []);
         }
     }
 
@@ -108,7 +109,7 @@ public sealed partial class Binding
         {
             if (stored.Origin is { } origin)
             {
-                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, condition | RequiredCondition(stored.Case), default));
+                least = Least(least, this.AnswerOriginOutlives(origin, outer, use, body, default, new(condition | RequiredCondition(stored.Case)), default));
             }
 
             if (least == OriginEntailment.Unproven)

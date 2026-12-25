@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -53,7 +54,7 @@ public sealed partial class Binding
     private Koto? UnboundCause(BoundOrigin atom)
         => atom.Binder is not { } binder ? null :
             OriginOwner(binder) is { } owner && this.originDeclarations.TryGetValue(owner, out var declaration) &&
-            declaration.PendingCause is { } failure ? failure : binder.BindingFailure != BindingFailure.None ? binder : null;
+            declaration.PendingCause is { } failure ? failure : this.RecordedFailure(binder) != BindingRequirement.None ? binder : null;
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): whether an end rests (RestingPart).
     private bool Rests(BoundOrigin origin) => this.RestingPart(origin) is not null;
@@ -61,7 +62,7 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
     // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
     // declaration fixes for the slot, so a check on the region reads that input directly; the relation still reads the region itself
-    // (the owner's O-363 (a)). It rests where its value rests in every case: an entry present in every case (Condition None) that rests,
+    // (the owner's O-363 (a)). It rests where its value rests in every case: an entry present in every case (RegionCases.IsEvery) that rests,
     // which each case's value, the meet of the entries present there, then names (an upper row; RS-7f adds a lower row's form, each entry
     // resting). This holds the region whole, which is sound where it is the shorter end (exact up to the weakest-case form, RS-7f); as
     // the longer end (OperandsHold) the region is one leaf, so a value's other conjuncts are not split there (PLAN G2139).
@@ -77,7 +78,7 @@ public sealed partial class Binding
             foreach (var entry in row.Published)
             {
                 // RS-7f c2: an exact entry stands in its case alone
-                if (entry is { Condition.IsNone: true, Absent.IsNone: true } && this.RestingPart(entry.Origin) is { } part)
+                if (entry.Cases.IsEvery && this.RestingPart(entry.Origin) is { } part)
                 {
                     return part;
                 }
@@ -101,7 +102,7 @@ public sealed partial class Binding
     // an end that rests. A resting shorter end holds whole (`x outlives a` proves `x outlives (a and b)`); a meet at the longer end
     // outlives an Origin exactly when each operand does, so a resting operand's conjunct holds and every other operand's is `leaf`'s.
     // The one split of its readers, each with its own leaf: the fit (FitOrigin) and the contract
-    // comparison's decisions, an implementation's claims (ClaimHolds), the Origin inference's bounds (SolveOriginInference) and the
+    // comparison's decisions, an implementation's claims (ClaimHolds), a comparison's solve (SolveComparison) and the
     // Owned judgment's Origin (StaticOrigin's StaticLeaf).
     private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in T leaf)
         where T : struct, IOriginConjunct
@@ -134,7 +135,7 @@ public sealed partial class Binding
         (declaration.Forming.FailedClauses ??= new(1)).Add((left, right));
         if (IsRecovery(clause, out _))
         {
-            this.Record(clause, BindingFailure.InvalidOrigin, []);
+            this.Record(clause, BindingRequirement.InvalidOrigin, []);
         }
         else
         {

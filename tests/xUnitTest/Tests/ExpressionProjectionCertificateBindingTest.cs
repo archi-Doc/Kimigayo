@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -16,7 +17,7 @@ public class ExpressionProjectionCertificateBindingTest
         var c = MinimalEmissionTest.Analyze(Source("internal", runtime));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         AssertCertificate(c, runtime, false);
         Assert.False(c.Bind().IsComplete);
         AssertCertificate(c, runtime, false);

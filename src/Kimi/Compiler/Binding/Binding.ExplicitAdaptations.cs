@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -52,7 +53,7 @@ public sealed partial class Binding
         var source = this.BindNode(conversion.Left, scope);
         if (source is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left);
         }
 
         if (ReferenceEquals(source, BoundType.Never))
@@ -113,7 +114,7 @@ public sealed partial class Binding
     private BoundType? BindCaseAdaptation(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, bool shorthand = false)
     {
         // A definition beyond the case bound verifies none of its cases (Binding.CaseLimits); within it, a row is one of its cases.
-        if (Definition(conversion) is { BindingFailure: BindingFailure.CaseLimit } definition)
+        if (Definition(conversion) is { } definition && this.RecordedFailure(definition) == BindingRequirement.CaseLimit)
         {
             return this.CompleteDependent(conversion, definition);
         }
@@ -146,7 +147,7 @@ public sealed partial class Binding
                 ref creationTarget);
             if (verdict != true)
             {
-                return verdict is null ? this.Fail(conversion, BindingFailure.Unsupported) : null;
+                return verdict is null ? this.Record(conversion, BindingRequirement.Unsupported, []) : null;
             }
         }
         finally
@@ -156,7 +157,7 @@ public sealed partial class Binding
 
         if (creationSource is not null && this.BindObjectCreationCall(conversion, scope, creationSource, creationTarget!, selectedCase: true) is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, HirTables.CreationStorage(conversion));
         }
 
         var plan = HirTables.AdaptationStorage(conversion);
@@ -202,7 +203,7 @@ public sealed partial class Binding
             var admitted = this.AdmittedSemantics(whole, scope);
             if (admitted == SemanticsMask.None || caseCount == cases.Length)
             {
-                this.Fail(conversion, BindingFailure.UnprovenConstraint);
+                this.Record(conversion, BindingRequirement.UnprovenConstraint, []);
                 return false;
             }
 
@@ -217,7 +218,7 @@ public sealed partial class Binding
                     var expected = this.CaseType(target, selected);
                     if (ReferenceEquals(actual, source) && ReferenceEquals(expected, target))
                     {
-                        this.Fail(conversion, BindingFailure.UnprovenConstraint);
+                        this.Record(conversion, BindingRequirement.UnprovenConstraint, []);
                         return false;
                     }
 
@@ -279,13 +280,13 @@ public sealed partial class Binding
     {
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
         {
-            this.Fail(conversion, BindingFailure.UnprovenConstraint);
+            this.RecordFirst(conversion, BindingRequirement.UnprovenConstraint); // SPEC 23.1.2: rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
             return false;
         }
 
         if (operation == ConversionBinding.ObjectCreation)
         {
-            if (this.ObjectPayloadOptOut(source.Symbol) is { } renounced)
+            if (source.Symbol?.ObjectPayloadOptOut is { } renounced)
             {
                 this.FailObjectPayload(conversion, renounced);
                 return false;
@@ -330,7 +331,7 @@ public sealed partial class Binding
                 : this.OwnedLending(conversion.Left, scope, exclusive, explicitBorrow: true, receiver: false, fixedExpectation: false) is null)
             {
                 var failure = this.BorrowFailure(conversion.Left, scope, exclusive);
-                if (failure == BindingFailure.Unsupported)
+                if (failure == BindingRequirement.Unsupported)
                 {
                     return fits ? null : false;
                 }
@@ -344,7 +345,7 @@ public sealed partial class Binding
         {
             if (!this.ProofRestsOnLimit(conversion, copyProof))
             {
-                this.FailAcquisition(conversion, BindingFailure.TransferRequired, conversion.Left);
+                this.FailAcquisition(conversion, BindingRequirement.TransferRequired, conversion.Left);
             }
 
             return false;

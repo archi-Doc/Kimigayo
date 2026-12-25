@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -77,7 +78,7 @@ public sealed partial class Binding
             }
             else if (obligation is { Refuted: { } refuted, Discharge: OriginDischarge.Refutation })
             {
-                this.JudgeRefutation(obligation.Use, refuted);
+                this.JudgeRefutation(obligation, refuted);
             }
             else if (obligation.Kind == BindingObligationKind.Owned)
             {
@@ -85,7 +86,7 @@ public sealed partial class Binding
             }
             else if (this.IsUnjudged(obligation))
             {
-                this.Fail(obligation.Use, BindingFailure.Internal);
+                this.Record(obligation.Use, BindingRequirement.Internal, []);
             }
         }
     }
@@ -94,12 +95,19 @@ public sealed partial class Binding
     // is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record names it. Proven: the candidate applies,
     // and a selection is not made again here, so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof
     // answers Unknown for it still (PLAN G1032), so such a program, valid by its first candidate, has the clause's record here.
-    private void JudgeRefutation(Koto use, ReferenceConstraintFailure clause)
+    // A reference's candidate (`Type`: S) is asked whole, since the bounds decide what its slots have too: now every region has its answer (ReferenceSlots.Read).
+    private void JudgeRefutation(in BindingObligation owed, ReferenceConstraintFailure clause)
     {
-        var proof = this.ProveConstraint(clause.Constraint, this.ConstraintScope(use), use);
+        var (use, scope) = (owed.Use, this.ConstraintScope(owed.Use));
+        var proof = owed is not { Type: { } required, Dropped: { } dropped } ? this.ProveConstraint(clause.Constraint, scope, use) : this.ReferenceState(use, dropped, required, scope) switch
+        {
+            (CandidateApplicability.Applicable, var unknown) => unknown ? ConstraintProof.Unknown : ConstraintProof.Proven,
+            (CandidateApplicability.Error, _) => ConstraintProof.Error,
+            _ => ConstraintProof.Refuted,
+        };
         if (proof == ConstraintProof.Proven)
         {
-            this.Fail(use, BindingFailure.Unsupported);
+            this.Record(use, BindingRequirement.Unsupported, []);
         }
         else if (proof == ConstraintProof.Unknown)
         {
@@ -132,22 +140,28 @@ public sealed partial class Binding
     // or a region chain) is the row whatever (2) said, since its obligation bounds the region graph (RecordLocalRegionBound), its ends
     // read as the fit reads them, a `let` region of the use's body as its value (RegionValueAtUse; PLAN G492-a (ii)); (4) a fixed-fixed
     // relation (2) proves needs no row; (5) any other is the row, through AddObligation, but for one whose shorter end (2) bounded: the
-    // bound's obligation is its row (BoundInitializerOrigin; PLAN G2269).
+    // bound's obligation is its row (BoundInitializerOrigin; PLAN G2269). A supply alone (SupplyOnly) asks nothing and is recorded as one.
     private void FormBodyRelation(in BindingObligation row)
     {
-        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Condition);
+        if (row.SupplyOnly)
+        {
+            this.RecordContractSupply(this.Stamped(row));
+            return;
+        }
+
+        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
         if (ReferenceEquals(longer, shorter))
         {
             return;
         }
 
-        var chain = ConstrainsRegions(this.RegionValueAtUse(longer, at, condition), this.RegionValueAtUse(shorter, at, condition), this.formingBody);
-        if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, condition, FixedBinders: row.FixedBinders), at, default))
+        var chain = this.IsBodyChain(longer, shorter, at, new(condition));
+        if (!chain && this.HoldsInItsCases(new(longer, shorter, equality, at, row.Cases), at, default))
         {
             return;
         }
 
-        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition) == ConjunctFit.None)
+        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -157,7 +171,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (from, to) = (this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition));
+        var (from, to) = (this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)));
         var forward = this.FitConjunct(from, to, at, default, condition);
         if (!equality && forward == ConjunctFit.Initializer)
         {
@@ -165,12 +179,18 @@ public sealed partial class Binding
             return;
         }
 
-        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition) != ConjunctFit.None;
+        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, new(condition)), this.OriginAtUse(longer, at, new(condition)), at, default, condition) != ConjunctFit.None;
         if (chain || forward == ConjunctFit.None || !backward)
         {
             this.AddObligation(row);
         }
     }
+
+    // SPEC 15.6.1, 15.6.5: whether the relation is a body chain at `at` (FormBodyRelation (3)): an end, read there as its value, is not fixed in
+    // the forming body, so the row bounds the region graph and A5 alone judges it, with every bound recorded. Where one forms no failure is known,
+    // so nothing may rest on one (OriginInference.Marked); of any other relation the premises decide, and an unproven one is its row's record.
+    private bool IsBodyChain(BoundOrigin longer, BoundOrigin shorter, Koto at, RegionCases cases)
+        => ConstrainsRegions(this.RegionValueAtUse(longer, at, cases), this.RegionValueAtUse(shorter, at, cases), this.formingBody);
 
     // The door of a declaration's rows, those that wait to become one (ownAtomRows) included.
     private void AddObligation(BindingObligation obligation)
@@ -263,10 +283,10 @@ public sealed partial class Binding
     // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
     // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
     // relation), but for a pair's own layer beside a plain one, whose rows a holder reads apart (`Layer`).
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, BorrowPattern FixedBinders, BoundConstraint? Refuted, BindingSymbol? Layer)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BoundConstraint? Refuted, BindingSymbol? Dropped, BindingSymbol? Layer)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.FixedBinders, obligation.Refuted?.Constraint, obligation.Layer)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Refuted?.Constraint, obligation.Dropped, obligation.Layer)
         {
             Debug.Assert(
                 Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),
@@ -277,7 +297,7 @@ public sealed partial class Binding
     }
 
     // Whether an Origin relation has an end that ForeignDeclarationAtom classes foreign to the forming body, a meet by its operands as
-    // ClassifyMeet classes them (a Closure's result defaulting to the meet of its borrowed inputs, SPEC 15.4.3 rule 1; meets are flat).
+    // ClassifyMeet classes them (a Closure's result defaulting to the meet of its borrowed inputs, SPEC 15.4.3 rule 2; meets are flat).
     // A call's argument fit relates the call's images and regions of its callee's Origins, never the callee's own atoms (a composite's
     // value Type formed at the trial's parameter is completed at the call's, CompleteOperationTypes), so no call forms such a row.
     private bool ForeignEnd(in BindingObligation obligation)

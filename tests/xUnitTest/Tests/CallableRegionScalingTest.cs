@@ -54,6 +54,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     [InlineData("regions", 5)]
     [InlineData("fixed-calls", 5)]
     [InlineData("fixed-roots", 5)]
+    [InlineData("fixed-inputs", 5)]
     [InlineData("fixed-joins", 5)]
     public void EachAxisScalesWithinItsBound(string axis, double factor)
         => WorkScales(output, Sizes(axis), factor);
@@ -329,7 +330,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // The cold Analyze of three sizes of a workload, each double the one before, bound with its startup checked outside the window:
     // each verifies, and the allocation grows within the factor (V16: a[2] - a[1] <= factor (a[1] - a[0]); 3 is linear).
-    internal static void ColdAnalysisScales(ITestOutputHelper output, string[] sources, double factor)
+    internal static long[] ColdAnalysisScales(ITestOutputHelper output, string[] sources, double factor)
     {
         var compilations = new Compilation[sources.Length];
         var allocated = AllocationMeasurement.MeasureSeries(sources.Length, i =>
@@ -340,6 +341,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         output.WriteLine($"cold analysis allocation {string.Join(", ", allocated)}");
         Assert.All(compilations, static c => Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c)));
         Assert.True(allocated[2] - allocated[1] <= factor * (allocated[1] - allocated[0]), $"cold analysis allocation {string.Join(", ", allocated)}");
+        return allocated;
     }
 
     // The valid workload: `var x1 = p`, `x1 = q`, `var x2 = x1`, `x2 = q`, ..., then m comparisons `(ref/i64 during xk) -> ref/i64 during p`
@@ -388,13 +390,20 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         public void TheColdAnalysisScalesWithinItsBound(string axis, double factor)
             => ColdAnalysisScales(output, Sizes(axis), factor);
 
-        // PLAN G768 (V16): N chained borrows (`let a_k = a_(k-1)@ref`) end each borrowed local's Loan at its StorageLive, write and
-        // StorageDead in every held slot (E8's, MirBorrows.Solve: each a_k holds a Loan, so all of them), whose sets all lie apart from it,
-        // so an apart Remove makes no memo entry (MirLoanSets.Remove) and the cold analysis allocates linearly in N (the memo held one entry
-        // per distinct holder set and ended set, N(N + 1)/2).
+        // PLAN G768 (V16): N borrows of N locals (`let a_k = x_k@ref`) end each borrowed local's Loan at its StorageLive, write and StorageDead in
+        // every held slot (E8's, MirBorrows.Solve: each a_k holds a Loan, so all of them), whose sets all lie apart from it, so an apart Remove
+        // makes no memo entry (MirLoanSets.Remove) and the cold analysis allocates linearly in N (the memo held one entry per distinct holder
+        // set and ended set, N(N + 1)/2).
         [Fact]
-        public void TheColdAnalysisOfABorrowChainAllocatesLinearly()
-            => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 3);
+        public void TheColdAnalysisOfManyBorrowsAllocatesLinearly()
+            => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(Borrows)], 3);
+
+        // A borrow of a reference slot is a reference to it (SPEC 10.2), so a_k of N chained borrows (`let a_k = a_(k-1)@ref`) is ref^k/i32, with k Origins
+        // of its own. The owner's answer to O-1152 (PLAN G3207): each N is accepted, the bytes grow at most 4 times per doubling and are at most
+        // 64 MB at N = 512, a MB of 1024 * 1024 bytes.
+        [Fact]
+        public void TheColdAnalysisOfABorrowChainStaysWithinItsBound()
+            => Assert.InRange(ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 4)[2], 1, 64L * 1024 * 1024);
 
         // RP8 (PLAN G492-a (iii)): a warm rebind of comparisons over chained regions allocates nothing (the row sink is one reused list).
         [Fact]
@@ -407,10 +416,14 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             Assert.True(valid, MinimalEmissionTest.Describe(c));
         }
 
-        // A body of N chained borrows, each a reference to the one before: a_k is ref^k/i32 (SPEC 10.2's explicit acquisition of a
-        // reference slot).
+        // A body of one local and N borrows, each of the borrow before it.
         private static string BorrowChain(int n)
             => "func f() -> i32\n    let a0: i32 = 1\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    let a{k} = a{k - 1}@ref\n")) +
+                "    return 0\npublic func main() => ()\n";
+
+        // A body of N locals and N borrows, each of its own local.
+        private static string Borrows(int n)
+            => "func f() -> i32\n" + string.Concat(Enumerable.Range(1, n).Select(static k => $"    let x{k}: i32 = 1\n    let a{k} = x{k}@ref\n")) +
                 "    return 0\npublic func main() => ()\n";
     }
 }

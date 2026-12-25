@@ -60,6 +60,10 @@ public sealed partial class Binding
     // result R is compared as, Q where R is Never (Q stays a premise).
     private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? required : result;
 
+    // SPEC 10.7, 10.8: the same rule from the required side, for a match that the later fit relates by 10.7: the required result a known
+    // result is matched against, Never where it is Never (CompatibleResult), which then names no slot and supplies no evidence.
+    private static BoundType RequiredResult(BoundType result, BoundType required) => ReferenceEquals(CompatibleResult(result, required), result) ? required : result;
+
     // SPEC 15.3.5, 15.8.1: the Semantics invariant in their target (uniq, obj, objuniq, raw), the one set both arms of IsInvariantLayer
     // read.
     private const SemanticsMask InvariantTargets = SemanticsMask.Uniq | SemanticsMask.Obj | SemanticsMask.ObjUniq | SemanticsMask.Raw;
@@ -116,8 +120,7 @@ public sealed partial class Binding
         return this.RestatedSignature(required, binder, level);
     }
 
-    // The required signature an implementation's is compared against: the required one, its result Never where the implementation's is
-    // (CompatibleResult).
+    // The required signature an implementation's is compared, or a known one matched, against: the required one, its result RequiredResult's.
     private BoundType CompatibleSignature(BoundType implementation, BoundType required)
     {
         if (implementation.Kind != BoundTypeKind.Function || required.Kind != BoundTypeKind.Function ||
@@ -126,8 +129,9 @@ public sealed partial class Binding
             return required;
         }
 
-        return ReferenceEquals(CompatibleResult(implementation.Components[1], required.Components[1]), implementation.Components[1]) ? required
-            : this.types.Rebuild(required, [required.Components[0], BoundType.Never], required.Origin, (BoundOrigin[])required.OriginArguments);
+        var result = RequiredResult(implementation.Components[1], required.Components[1]);
+        return ReferenceEquals(result, required.Components[1]) ? required
+            : this.types.Rebuild(required, [required.Components[0], result], required.Origin, (BoundOrigin[])required.OriginArguments);
     }
 
     // SPEC 8.3.2, 8.2.3, 10.7: whether a call signature is known to differ from a required one as compatibility compares it: its

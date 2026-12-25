@@ -799,6 +799,8 @@ public class ConformanceConditionTest
     // reference, a Closure's body, a nested argument, a per-call input, two references, a call that a local function's header demands in
     // the declaration phase (dem-i) and a parameter's default value (def-i) (refused at the call; fixb-nat-n, fixw-nat-n, r-meth-n,
     // r-par-n, tw-gm-i, tw-clo-i, tw-nest-i, tw-pc2-i, dem-i and def-i read a dead local on 6df707004). Valid: the caller proves it.
+    // def-i has a second record, of the Loan that its failed relation passes (PLAN G3200; the text has the relation alone, SPEC 15.6.5): what
+    // a default's copy moves, its caller judges, which does not ask the relations of the template.
     [Theory]
     [InlineData("fixb-nat-n", Ws + KeepS + Gk + "func k(p: ref/i32, s: ref/S{t}) -> ref/i32 during static\n    origin t.a == p\n    return g(s, p)\n" + Mk, "UnprovenOriginRelation_Kd g(s, p)")]
     [InlineData("fixw-nat-n", Ws + "contract K<E>\n    associate Item is Option<W<E>>\n    func keep(self: ref/Self, e: E) -> ref/i32 during static\nstruct S {a}\n    Self is K<ref/i32 during a>\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func keep(self: ref/Self, e: ref/i32 during static) -> ref/i32 during static => e\n" + Gk + "func k(p: ref/i32, s: ref/S{t}) -> ref/i32 during static\n    origin t.a == p\n    return g(s, p)\n" + Mk, "UnprovenOriginRelation_Kd g(s, p)")]
@@ -823,7 +825,7 @@ public class ConformanceConditionTest
     [InlineData("fixw-use-v", Ws + "contract K<E>\n    associate Item is Option<W<E>>\n    func num(self: ref/Self) -> i32\nstruct S {a}\n    Self is K<ref/i32 during a>\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func num(self: ref/Self) -> i32 => 0\nfunc g<T>(t: ref/T, q: ref/i32 during b) -> i32\n    T is K<ref/i32 during b>\n    return t.num()\nfunc k(p: ref/i32, s: ref/S{t}) -> i32\n    origin t.a == p\n    origin p outlives static\n    return g(s, p)\n", "")]
     [InlineData("fixrw-use-v", Ws + "contract K\n    associate Item\ncontract J<E>: K\n    Self.(K).Item is Option<W<E>>\n    func num(self: ref/Self) -> i32\nstruct S {a}\n    Self is J<ref/i32 during a>\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func num(self: ref/Self) -> i32 => 0\nfunc g<T>(t: ref/T, q: ref/i32 during b) -> i32\n    T is J<ref/i32 during b>\n    return t.num()\nfunc k(p: ref/i32, s: ref/S{t}) -> i32\n    origin t.a == p\n    origin p outlives static\n    return g(s, p)\n", "")]
     [InlineData("dem-i", Ws + KeepS + Gk + "func mk() -> ref/i32 during static\n    let short: Array<i32> = [7, 7, 7, 7]\n    let s = S.init(short[0]@ref)\n    let v = g(s@ref, s.x)\n    func inner(y: Option<ref/i32 during v>) -> i32 => 0\n    return v\n", "UnsatisfiedOriginRelation_Kd g(s@ref, s.x)")]
-    [InlineData("def-i", Ws + KeepS + Gk + "func h(s: ref/S{t}, v: ref/i32 during static = g(s, s.x)) -> ref/i32 during static\n    return v\nfunc mk() -> ref/i32 during static\n    let short: Array<i32> = [7, 7, 7, 7]\n    let s = S.init(short[0]@ref)\n    return h(s@ref)\n", "UnprovenOriginRelation_Kd g(s, s.x)")]
+    [InlineData("def-i", Ws + KeepS + Gk + "func h(s: ref/S{t}, v: ref/i32 during static = g(s, s.x)) -> ref/i32 during static\n    return v\nfunc mk() -> ref/i32 during static\n    let short: Array<i32> = [7, 7, 7, 7]\n    let s = S.init(short[0]@ref)\n    return h(s@ref)\n", "ComparisonLoanConflict_Kd let short: Array<i32> = [7, 7, 7, 7]; UnprovenOriginRelation_Kd g(s, s.x)")]
     [InlineData("dem-v", Ws + KeepS + Gk + "func mk(p: ref/i32 during static) -> ref/i32 during static\n    let s = S.init(p)\n    let v = g(s@ref, s.x)\n    func inner(y: Option<ref/i32 during v>) -> i32 => 0\n    return v\n", "")]
     [InlineData("def-v", Ws + KeepS + Gk + "func h(s: ref/S{t}, v: ref/i32 during static = g(s, s.x)) -> ref/i32 during static\n    origin t.a outlives static\n    return v\n", "")]
     public void AUseOwesTheConditionsItsProofSelected(string form, string declarations, string records)
@@ -1100,6 +1102,20 @@ public class ConformanceConditionTest
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd gc<Z during p, ref/i32 during p>(.None, .None, x)", null);
         }
     }
+
+    // SPEC 8.4.3, 8.6.1, 15.3.7 (PLAN G402): S's path to A is keyed as D writes it, A<Self> with D's Self. A's clause on P is read at S, so the
+    // comparison of cv assumes the condition of the evidence `Q<S>{a, b} is Mk<S>`, `a outlives b`.
+    [Theory]
+    [InlineData(" is Mk<X>", "clean")]
+    [InlineData("", "1*IncompatibleContractImplementation_Kd")]
+    public void AComparisonAssumesTheEvidenceOfAnAncestorsClause(string clause, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            "contract Mk<X>\n    associate W\nstruct Q<Y> {a, b}\n    Self is Mk<Y>\n    associate Mk<Y>.W is Option<ref/(ref/i32 during a) during b>\n    public let n: Option<Y>\n" +
+            "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+            $"contract A<X>\n    associate In\n    associate Out\n    associate P{clause}\n    func cv(self: ref/Self, x: Self.In) -> Self.Out\ncontract D: A<Self>\n" +
+            "struct S {a, b}\n    Self is D\n    associate A<Self>.In is ref/i32 during a\n    associate A<Self>.Out is ref/i32 during b\n" +
+            "    associate A<Self>.P is Q<Self>{v}\n        origin v.a == a\n        origin v.b == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+            "    public func cv(self: ref/Self, x: ref/i32 during a) -> ref/i32 during a => x\n"));
 
     // SPEC 15.6.1 "A definition may assume that the Types of its signature (... and `Self`) ... are well-formed" (PLAN G2242;
     // OriginPremiseRule.Evidence): what the signature's, or the own Type's, published evidence needs is a premise of the body for every Type that
@@ -1556,8 +1572,8 @@ public class ConformanceConditionTest
     // SPEC 8.6.1, 8.5.4: a Contract's clause that no binding holds keeps its condition where it is written: a Constraint's argument, a clause of its own.
     [Theory]
     [InlineData("a binding", "    associate L is (Zn<Self.In> during static).(Kk).X\n", "")]
-    [InlineData("a Constraint", "    associate L is Mk<(Zn<Self.In> during static).(Kk).X>\n", "InvalidConstraint_Kd (Zn<Self.In> during static).(Kk).X; UnprovenConstraint_Kd contract")]
-    [InlineData("a clause", "    associate L\n    Self.L is (Zn<Self.In> during static).(Kk).X\n", "InvalidConstraint_Kd (Zn<Self.In> during static).(Kk).X; UnprovenConstraint_Kd contract")]
+    [InlineData("a Constraint", "    associate L is Mk<(Zn<Self.In> during static).(Kk).X>\n", "UnprovenConstraint_Kd contract")]
+    [InlineData("a clause", "    associate L\n    Self.L is (Zn<Self.In> during static).(Kk).X\n", "UnprovenConstraint_Kd contract")]
     public void AContractsClauseOwesWhatNoBindingHolds(string form, string clause, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, $"{Zn}contract Mk<E>\ncontract Pa\n    associate In\n{clause}", records, null);
 
@@ -1648,6 +1664,7 @@ public class ConformanceConditionTest
     // nothing. A path whose condition is Refuted at the Type (SPEC 8.2.3: heads that differ, whatever Origins stand beside them) is none of them, so the input gives what f owes. One that a use may have proven
     // counts, so it gives nothing: an Origin that is `static` there, an equal one, a Type parameter; f, a definition, chooses CA's and its
     // uses owe the relation (O-829 (D)). One that is Proven leaves f itself nothing.
+    // E is not proven Owned either, which h's conversion records beside the relation (SPEC 7.7.4, 23.1.2).
     [Theory]
     [InlineData("D is MC", "i32", "", "", "")]
     [InlineData("D is Copy", "Pl", "", "", "")]
@@ -1659,8 +1676,8 @@ public class ConformanceConditionTest
     [InlineData("D is Owned", "i32", "", "", "UnprovenOriginRelation_Kd x")]
     [InlineData("D is Owned", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
     [InlineData("T is MD<D>", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
-    [InlineData("D is MC", "E", "<E>", "", "UnprovenOriginContract_Kd f<E>")]
-    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is MC", "E", "<E>", "", "UnprovenConstraint_Kd f<E>; UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenConstraint_Kd f<E>; UnprovenOriginContract_Kd f<E>")]
     public void ATypeGivesWhatItsAvailablePathsNeed(string condition, string d, string binder, string premises, string records)
     {
         string[] clauses = ["    Self is CA when T is MA\n", $"    Self is CC when {condition}\n"];
@@ -1764,7 +1781,7 @@ public class ConformanceConditionTest
 
     // SPEC 8.1.1, 8.6.1, 8.15.2 (PLAN G2904): a condition of a conformance is read at `s/V` as a formation's row is (SplitCase): at `owner/(ref/X)` the pair
     // is a `ref` whose target is X, so its own layer `t/X during static` asks nothing of the Borrow's own Origin, and what the pair's owner case needs
-    // (OriginRelation.FixedBinders) is neither given nor owed. A body is given what each use owes.
+    // (RegionCases.Absent) is neither given nor owed. A body is given what each use owes.
     [Theory]
     [InlineData("a layer, given at s owner", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during o, d: ref/W<H<s/(ref/i32 during o)>>) -> i32\n    s is owner\n    return keep(v)\n", "UnprovenOriginRelation_Kd v")]
     [InlineData("a layer, given at s ref", true, "func k<s/T>(z: s/T, u: ref/i32 during o, v: ref/i32 during o, d: ref/W<H<s/(ref/i32 during o) during o>>) -> i32\n    s is ref\n    return keep(v)\n", "")]

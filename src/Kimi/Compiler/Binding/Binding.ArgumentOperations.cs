@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -75,7 +76,7 @@ public sealed partial class Binding
     private readonly AdaptationRows adaptations;
 
     /// <summary>Gets whether an expression of Type <c>ref/T</c> or <c>uniq/T</c> is read as its Copy referent where a <c>T</c> is expected (SPEC 3.5.3).</summary>
-    /// <param name="node">The bound expression; its BoundType remains the reference Type.</param>
+    /// <param name="node">The bound expression; its Type remains the reference Type.</param>
     /// <returns>Whether the expression's value is the copied referent.</returns>
     public bool ReadsReferent(Koto node) => this.adaptations.TryGetValue(node, out var adaptation) && adaptation.Kind == ExpectedAdaptationKind.ReferentRead;
 
@@ -173,7 +174,7 @@ public sealed partial class Binding
     // storage receiver (BindPropertyUpdate) defer only to drop it, which the accessor call or CheckDestination records.
     private AcquisitionFailure? acquisitionFailure;
 
-    private bool RequireAcquisition(Koto source, BindingFailure failure, bool @object, bool deferAcquisition)
+    private bool RequireAcquisition(Koto source, BindingRequirement failure, bool @object, bool deferAcquisition)
     {
         if (!deferAcquisition)
         {
@@ -184,7 +185,7 @@ public sealed partial class Binding
         return true;
     }
 
-    private readonly record struct AcquisitionFailure(Koto Place, BindingFailure Kind, bool Object);
+    private readonly record struct AcquisitionFailure(Koto Place, BindingRequirement Kind, bool Object);
 
     // SPEC 23.1.1, 23.1.2, 10.1 (PLAN P42, G254c): the located limits of a selected input, judged where its operation is final and nowhere
     // else, so selection never depends on them; each limit is its owner's decision. An implicit Borrow of a static root (BorrowsStaticRoot)
@@ -199,13 +200,13 @@ public sealed partial class Binding
     {
         if (this.BorrowsStaticRoot(source, kind, mode))
         {
-            this.Fail(source, BindingFailure.Unsupported);
+            this.Record(source, BindingRequirement.Unsupported, []);
             return true;
         }
 
         if (kind == ArgumentOperationKind.Reborrow && this.BareReborrowLimit(source, read, supplied))
         {
-            this.RecordBeside(source, BindingFailure.Unsupported, [LocatedFact(source, source.Span)]);
+            this.RecordBeside(source, BindingRequirement.Unsupported, [LocatedFact(source, source.Span)]);
         }
         else if (kind == ArgumentOperationKind.Borrow && IsExclusive(mode))
         {
@@ -332,7 +333,7 @@ public sealed partial class Binding
     private bool AcquiresBare(in ArgumentPart source, BoundType judged, bool deferAcquisition)
         => judged.Semantics is not (SemanticsKind.Owner or SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc) || !this.IsBarePlace(source) ||
             this.BareAcquire(judged, source.Node!, out _) != HirAcquire.Move ||
-            this.RequireAcquisition(source.Node!, BindingFailure.TransferRequired, @object: false, deferAcquisition);
+            this.RequireAcquisition(source.Node!, BindingRequirement.TransferRequired, @object: false, deferAcquisition);
 
     /// <summary>
     /// Adapts an input to a parameter Type. <paramref name="receiver"/> marks a Receiver Expression, which SPEC 7.3
@@ -348,7 +349,7 @@ public sealed partial class Binding
 
         // Rule W (DECISIONS BU-79): a Receiver Expression whose whole use its special receiver's row refuses carries BindCall's record,
         // so its lending and bare acquisition are not judged again; its Types are formed as for a lent Place (SPEC 7.3.2).
-        var judged = !(receiver && RefusedReceiver(source.Node!));
+        var judged = !(receiver && this.RefusedReceiver(source.Node!));
         actual = this.ComparedType(actual, scope);
         adapted = actual;
         quality = ArgumentAdaptation.Exact;
@@ -407,7 +408,7 @@ public sealed partial class Binding
             }
 
             this.acquisitionFailure ??= before;
-            return this.acquisitionFailure is null ? this.RequireAcquisition(source.Node!, BindingFailure.Unsupported, true, deferAcquisition) : deferAcquisition;
+            return this.acquisitionFailure is null ? this.RequireAcquisition(source.Node!, BindingRequirement.Unsupported, true, deferAcquisition) : deferAcquisition;
         }
 
         // SPEC 7.3.3, 3.4.3, 13.5.5, 15.6.3: selection through a Receiver Expression's safe value-reference layers stops at an object
@@ -604,7 +605,7 @@ public sealed partial class Binding
                 // SPEC 3.5.1: a stored uniq reached through a shared path has no Reborrow, so its bare acquisition needs the Move a bare
                 // Place never makes (TransferRequired, DECISIONS BU-45), deferred as every bare acquisition's; a written one is its own.
                 return actual.Semantics == SemanticsKind.Uniq && !explicitBorrow &&
-                    this.RequireAcquisition(source.Node!, BindingFailure.TransferRequired, @object: false, deferAcquisition);
+                    this.RequireAcquisition(source.Node!, BindingRequirement.TransferRequired, @object: false, deferAcquisition);
             }
 
             referent = actualReferent;
@@ -630,9 +631,9 @@ public sealed partial class Binding
             // SPEC 15.1.5 lending rule (OwnedLending): an owned Place is lent exclusively by @uniq at every position other than a
             // Receiver Expression, whatever its access path; a receiver is acquired implicitly (SPEC 7.3), and a denied implicit
             // acquisition fails as written (SPEC 7.3.3).
-            var lending = judged ? this.OwnedLending(source, scope, target == SemanticsKind.Uniq, explicitBorrow, receiver, fixedExpectation) : BindingFailure.None;
+            var lending = judged ? this.OwnedLending(source, scope, target == SemanticsKind.Uniq, explicitBorrow, receiver, fixedExpectation) : BindingRequirement.None;
             if (lending is not { } verdict ? !(target == SemanticsKind.Ref && this.KindOf(source) == PartKind.Literal)
-                : verdict != BindingFailure.None && !this.RequireAcquisition(source.Node!, verdict, false, deferAcquisition))
+                : verdict != BindingRequirement.None && !this.RequireAcquisition(source.Node!, verdict, false, deferAcquisition))
             {
                 return false;
             }
@@ -679,7 +680,7 @@ public sealed partial class Binding
                 // SPEC 3.5.1: as a stored uniq's (AdaptInput), an objuniq view's bare acquisition through a shared path needs a Move; a
                 // receiver's denial is the arm's (AdaptInput).
                 return actual.Semantics == SemanticsKind.ObjUniq && !explicitOwner &&
-                    this.RequireAcquisition(source, BindingFailure.TransferRequired, @object: true, deferAcquisition);
+                    this.RequireAcquisition(source, BindingRequirement.TransferRequired, @object: true, deferAcquisition);
             }
 
             if (actual.Semantics == SemanticsKind.ObjRef)
@@ -695,7 +696,7 @@ public sealed partial class Binding
         {
             // SPEC 13.5.5, 13.5.6: a handle lends its object from a Place or a Temporary Value (OwnedLending); an owned handle is lent
             // exclusively by @objuniq except as a receiver, and a denied implicit acquisition fails as written (SPEC 15.1.5, 7.3).
-            if (lending != BindingFailure.None &&
+            if (lending != BindingRequirement.None &&
                 !this.RequireAcquisition(source, lending, true, deferAcquisition))
             {
                 return false;
@@ -744,18 +745,38 @@ public sealed partial class Binding
     }
 
     /// <summary>The `receiverOperations` family's one accessor (DECISIONS BU-220): a working-state family, the receiver or storage
-    /// operation selected for a call or member access, kept in its node's module's NodeColumns at its SyntaxId (a selected operation always
-    /// has its Source, so the column's default is none). The HIR publisher reads it at its pass's publication and TryGetReceiverOperation
-    /// refuses a frozen node, so no reader reads a library row after the library pass, and the freeze releases them (NodeColumns.Freeze).
-    /// Its members keep the names its readers use.</summary>
+    /// operation selected for a call or member access, kept in its node's module's NodeColumns at its SyntaxId: the column's slot is the
+    /// row's index in the pass's rows plus 1 (0 absent), as MemberSelectionRows' is and for its reason (about one use per page, and a row
+    /// is 64 bytes). The HIR publisher reads it at its pass's publication and TryGetReceiverOperation refuses a frozen node, so no reader
+    /// reads a library row after the library pass, and the freeze releases them (NodeColumns.Freeze). A refused library's columns are not
+    /// released, so its slots name rows that are gone and TryGetReceiverOperation at one of its nodes throws; no caller asks there. Its
+    /// members keep the names its readers use.</summary>
     private readonly struct ReceiverOperationRows(Binding binding)
     {
+        private readonly List<BoundArgumentOperation> rows = []; // The pass's, in first-selection order; emptied and kept as MemberSelectionRows' are.
+
         internal BoundArgumentOperation this[Koto use]
         {
-            set => HirTables.Of(use).Families.ReceiverOperations.Ref(use.SyntaxId, binding) = value;
+            set
+            {
+                ref var slot = ref HirTables.Of(use).Families.ReceiverOperations.Ref(use.SyntaxId, binding);
+                if (slot == 0)
+                {
+                    this.rows.Add(default);
+                    slot = this.rows.Count;
+                }
+
+                this.rows[slot - 1] = value;
+            }
         }
 
         internal bool TryGetValue(Koto use, out BoundArgumentOperation operation)
-            => (operation = use.SyntaxOwner is { } table ? HirTables.In(table).Families.ReceiverOperations.Get(use.SyntaxId, binding) : default).Source is not null;
+        {
+            var slot = use.SyntaxOwner is { } table ? HirTables.In(table).Families.ReceiverOperations.Get(use.SyntaxId, binding) : 0;
+            operation = slot > 0 ? this.rows[slot - 1] : default;
+            return slot > 0;
+        }
+
+        internal void Clear() => this.rows.Clear();
     }
 }

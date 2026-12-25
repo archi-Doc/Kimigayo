@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -16,12 +17,12 @@ public sealed partial class Binding
         // literal's environment (BodyEnvironment, which forms it when the local comes first; PLAN G230-H (i)). Where it is not ready,
         // the demand cannot form the declaration before its evaluating construct binds (F's G230H-6, Q-B's class): it rests with no
         // record and no read, the local stays unbound, and its statement binds it.
-        var frame = this.BeginConsultation(variable);
+        var frame = this.BeginSite(variable);
         var body = this.FormingBodyOf(variable);
         var environment = this.BodyEnvironment(body, out _);
         if (environment == DeclState.NotStarted)
         {
-            this.DropConsultation(frame);
+            this.EndSite(frame);
             return null;
         }
 
@@ -39,13 +40,12 @@ public sealed partial class Binding
             (this.formingBody, this.bindingLaterClauses) = (saved, later);
         }
 
-        this.EndConsultation(variable, frame);
-        this.Consulted(variable);
+        this.EndSite(frame);
         return type;
     }
 
-    // A stored Property's parts, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type (PLAN
-    // G2426: no body binds before the formations are published): the bodies its header left and its accessors' bodies.
+    // A stored Property's accessor bodies, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type
+    // (PLAN G2426: no body binds before the formations are published).
     private void BindStoredParts(Koto member, BindingScope scope)
     {
         if (member is PropertyKoto property && HirTables.Symbol(property)?.Property is { IsStored: true })
@@ -55,14 +55,12 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is its
-    // header's or its initializer's, SPEC 11.4, 11.6), nor of the bodies its header left (G812 ruling 174, SPEC 10.5, 10.5.4), so they
-    // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
+    // header's, SPEC 11.4, 11.6), so they are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
     private void BindPropertyParts(PropertyKoto property, BindingScope scope)
     {
-        var consultation = this.SuspendConsultation();
+        var outer = this.SuspendSite();
         try
         {
-            this.BindLeftBodies(HirTables.Symbol(property)!.Property!);
             for (var i = 0; i < property.Accessors.Count; i++)
             {
                 this.BindNode(property.Accessors[i], scope);
@@ -70,7 +68,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(consultation);
+            this.EndSite(outer);
         }
     }
 
@@ -92,28 +90,24 @@ public sealed partial class Binding
             return this.CompleteDependent(variable, directive);
         }
 
-        // Interim until R7-D2 d4 (Binding.DeclQuery): the variable binding and the header read each other's Running state.
-        if (symbol.Resolving || this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Running)
+        // The Variable kind's re-entry rule (Binding.DeclQuery; SPEC 9): pending, withdrawn where the interrupted binding completes the declaration.
+        if (this.BeginQuery(symbol, DeclQueryKind.Variable) == DeclState.Running)
         {
-            return this.RecordPending(variable, BindingFailure.Cycle, []);
+            return this.RecordPending(variable, BindingRequirement.Cycle, []);
         }
 
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
         // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
-        // stays the header's and it is not completed, while its parts are still bound (the initializer, the bodies its header left
-        // and the accessor bodies), so their independent records stay visible.
+        // stays the header's and it is not completed, while its parts are still bound (the initializer and the accessor bodies), so their
+        // independent records stay visible.
         var rests = false;
-        var signaturesWait = false;
         if (symbol.Property is not null)
         {
             this.BindHeader(symbol);
             rests = this.QueryRecord(symbol, DeclQueryKind.Signature) is not null;
-            signaturesWait = SignaturesWaitForType(symbol.Property); // The header left them to the publication below.
             this.CheckCaseBound(variable);
         }
-
-        symbol.Resolving = true;
 
         // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) and its
         // initializer's written set Types' (BindOriginSetTypes; SPEC 15.4.4) among them. Its initializer's close (ResolveInitializerOrigins) and
@@ -152,15 +146,7 @@ public sealed partial class Binding
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
-            // SPEC 15.3.2, 11.6 (StoredInitializerType): an inferred stored Type the header did not publish, because the header rested, its
-            // query failed, or its own check failed the initializer. The last is load-bearing: a failed node keeps its Type, so BindExpected
-            // returns the region's Type again, which `declared ?? inferred` below would publish; asked again, the same record is kept once.
-            if (symbol.Property is not null && variable.TypeKoto is null && declared is null && variable.InitializerKoto is { } stored)
-            {
-                inferred = this.StoredInitializerType(stored, inferred);
-            }
-
-            symbol.Resolving = false;
+            this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: in a valid program nothing past it re-enters the binding (the Variable row).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
@@ -223,45 +209,21 @@ public sealed partial class Binding
         }
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
-        symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
+        symbol.Type = variable.TypeKoto is null ? declared ?? inferred : declared;
         Debug.Assert(symbol.Type is null || !this.NamesReplacedOrigin(symbol.Type, variable), "A local's Type names an Origin that the local's declaration replaced (InferLocalOrigins).");
         HirTables.WriteSymbol(variable.NameKoto, symbol);
-        Complete(variable.NameKoto, symbol.Type);
-        if (variable is PropertyKoto property)
+        _ = symbol.Type is { } named ? Complete(variable.NameKoto, named) : this.CompleteUntyped(variable.NameKoto, variable.TypeKoto, variable.InitializerKoto);
+        if (variable is PropertyKoto property && !symbol.Property!.IsStored)
         {
-            // The accessor signatures the header left wait for the Type (SignaturesWaitForType) and are bound outside the Property's frame
-            // (BindPropertyParts' reason); its parts are bound here for a computed Property, and with the bodies for a stored one
-            // (BindStoredParts, PLAN G2426: a stored Property's Type may be bound before the formations are published).
-            var consultation = this.SuspendConsultation();
-            try
-            {
-                if (signaturesWait)
-                {
-                    this.BindAccessorSignatures(symbol.Property!);
-                }
-            }
-            finally
-            {
-                this.ResumeConsultation(consultation);
-            }
-
-            if (!symbol.Property!.IsStored)
-            {
-                this.BindPropertyParts(property, scope);
-            }
+            this.BindPropertyParts(property, scope); // A stored one's are bound with the bodies (BindStoredParts, PLAN G2426).
         }
 
-        if (symbol.Type is null && variable.BindingFailure == BindingFailure.None)
+        if (symbol.Type is null && this.RecordedFailure(variable) == BindingRequirement.None)
         {
-            if (variable.TypeKoto is { } written)
-            {
-                // A property's written Type is bound with its header; the variable consulted it all the same.
-                this.Consulted(written);
-            }
-
-            this.RecordPending(variable, BindingFailure.MissingType, []);
+            // SPEC 23.1.2: the variable reads its written Type (a Property's is bound with its header), else its initializer.
+            this.RecordPending(variable, BindingRequirement.MissingType, this.FailedInput(variable.TypeKoto ?? variable.InitializerKoto) is { } input ? [input] : []);
         }
 
-        return rests ? null : Complete(variable, symbol.Type);
+        return rests ? null : symbol.Type is { } formed ? Complete(variable, formed) : this.CompleteUntyped(variable, variable.TypeKoto, variable.InitializerKoto);
     }
 }

@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -78,7 +79,7 @@ public sealed partial class Binding
 
         if (target is not StructKoto || attribute.LayoutMode is null)
         {
-            this.Record(attribute, BindingFailure.InvalidLayoutAttribute, []);
+            this.Record(attribute, BindingRequirement.InvalidLayoutAttribute, []);
             this.InvalidateAttributeTarget(attribute);
         }
         else
@@ -100,7 +101,7 @@ public sealed partial class Binding
         }
 
         var name = attribute.NameSite;
-        this.RecordPending(name, BindingFailure.MissingName, []);
+        this.RecordPending(name, BindingRequirement.MissingName, []);
         return this.CompleteDependent(attribute, name);
     }
 
@@ -157,7 +158,7 @@ public sealed partial class Binding
             {
                 if (!held)
                 {
-                    this.RecordAtOrdinal(attribute, BindingFailure.InvalidLibraryImport, [], failed++);
+                    this.RecordAtOrdinal(attribute, BindingRequirement.InvalidLibraryImport, [], failed++);
                 }
             }
 
@@ -173,7 +174,7 @@ public sealed partial class Binding
                 kind = reserved.Kind;
                 if (symbol is not null && !TargetProfile.Provides(reserved.Name, symbol))
                 {
-                    this.Record(attribute, BindingFailure.UnavailableReservedImport, []);
+                    this.Record(attribute, BindingRequirement.UnavailableReservedImport, []);
                 }
             }
             else if (name is not null)
@@ -184,7 +185,7 @@ public sealed partial class Binding
                 var supply = configuration is not null && configuration.NativeLibraries.TryGetValue(target, out var supplies) ? supplies.GetValueOrDefault(name) : null;
                 if (requirement is null && supply is null)
                 {
-                    this.Record(attribute, BindingFailure.MissingNativeRequirement, []);
+                    this.Record(attribute, BindingRequirement.MissingNativeRequirement, []);
                 }
                 else
                 {
@@ -216,7 +217,7 @@ public sealed partial class Binding
                 // reserved supply's name, which no program library carries (IMPL 20.4), so the identities compare as the names would.
                 if (TargetProfile.TryGetRuntimeDeclaration(symbol, out var declared, out var provider) && (declared != signature || identity != (null, provider)))
                 {
-                    this.Record(attribute, BindingFailure.ConflictingRuntimeSymbol, []);
+                    this.Record(attribute, BindingRequirement.ConflictingRuntimeSymbol, []);
                 }
             }
 
@@ -232,13 +233,13 @@ public sealed partial class Binding
             {
                 if (signature is not null && entry.Signature is not null && entry.Signature != signature)
                 {
-                    this.Record(attribute, BindingFailure.ConflictingImportSignature, []);
+                    this.Record(attribute, BindingRequirement.ConflictingImportSignature, []);
                 }
 
                 entry.Signature ??= signature;
                 if ((entry.Module, entry.Library) != identity)
                 {
-                    this.Record(attribute, BindingFailure.ConflictingImportSupply, []);
+                    this.Record(attribute, BindingRequirement.ConflictingImportSupply, []);
                 }
             }
 
@@ -247,10 +248,11 @@ public sealed partial class Binding
             // 20.4); the selected row links neither another row's reserved supply or symbol nor a kind outside its Kinds (IMPL 20.4, 21.2;
             // SPEC 22 ¶1). A target without a row is never built, so it reports neither. A later import's conflict above replaces its
             // limit, the edge's and the row's alike (T's ruling 1a, BU-92).
-            if ((reserved is null && !ReferenceEquals(attribute.CodeContext.Kotonoha, this.compilation.Kotonoha)) ||
-                (row is not null && !RowLinks(row, reserved, symbol, kind)))
+            if (HirTables.State(attribute) != BindingState.Invalid &&
+                ((reserved is null && !ReferenceEquals(attribute.CodeContext.Kotonoha, this.compilation.Kotonoha)) ||
+                (row is not null && !RowLinks(row, reserved, symbol, kind))))
             {
-                this.Fail(attribute, BindingFailure.Unsupported);
+                this.Record(attribute, BindingRequirement.Unsupported, []);
             }
 
             // A failure above already made the attribute Invalid; Complete keeps that state.
@@ -357,7 +359,7 @@ public sealed partial class Binding
             }
             else if ((codes[p] = p == 0 && ReferenceEquals(type, BoundType.Unit) ? 'v' : this.PhysicalCode(type)) == '\0')
             {
-                this.RecordAtOrdinal(attribute, BindingFailure.InvalidImportSignature, [], invalid++);
+                this.RecordAtOrdinal(attribute, BindingRequirement.InvalidImportSignature, [], invalid++);
                 complete = false;
             }
             else
@@ -437,7 +439,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (symbol.Declaration.BindingFailure != BindingFailure.None || this.InvalidDeclarationCause(symbol.Declaration) is not null)
+        if (this.RecordedFailure(symbol.Declaration) != BindingRequirement.None || this.InvalidDeclarationCause(symbol.Declaration) is not null)
         {
             return null;
         }
@@ -484,7 +486,7 @@ public sealed partial class Binding
 
                 if (previousFragment == attribute.FragmentOrdinal)
                 {
-                    this.Record(attribute, BindingFailure.InvalidLayoutAttribute, []);
+                    this.Record(attribute, BindingRequirement.InvalidLayoutAttribute, []);
                 }
 
                 if (HirTables.State(attribute) == BindingState.Invalid)
@@ -498,7 +500,7 @@ public sealed partial class Binding
                 {
                     if (mode is not null && mode != explicitMode)
                     {
-                        this.Record(latestSpecification!, BindingFailure.ConflictingLayout, []);
+                        this.Record(latestSpecification!, BindingRequirement.ConflictingLayout, []);
                         this.InvalidateAttributeTarget(latestSpecification!);
                         valid = false;
                     }
@@ -518,7 +520,7 @@ public sealed partial class Binding
                 {
                     if (storageFragment >= 0 && storageFragment != field.FragmentOrdinal)
                     {
-                        this.Record(field, BindingFailure.SplitCLayoutStorage, []);
+                        this.Record(field, BindingRequirement.SplitCLayoutStorage, []);
                         this.RestOnPart(container, field);
                         valid = false;
                     }

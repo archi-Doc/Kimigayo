@@ -13,9 +13,9 @@ namespace Kimi.Compiler;
 // the part in a scope (ContractType), which interprets the layer again.
 // Inputs: a bound Type syntax node and its scope. Output: a Type, stored only for a signature's part, a requirement's, an
 // implementation's or a duplicate candidate's (writtenParts and
-// programParts, WrittenSignaturePart: per signature and position, filled on its first read, kept across unchanged passes and revoked by every edit,
-// Binding.Invalidate), so a warm read walks and allocates nothing. Invariants: a node with no projection or owner layer written below it is its
-// BoundType; a composed Type keeps its BoundType's kind, symbol and Origins and takes the
+// programParts, WrittenSignaturePart: per signature and position, filled on its first read, kept across unchanged passes and revoked by every edit
+// (Binding.Invalidate) and before the declarations run again, LearnBases), so a warm read walks and allocates nothing. Invariants: a node with no
+// projection or owner layer written below it is its bound Type; a composed Type keeps its bound Type's kind, symbol and Origins and takes the
 // written parts in the binder's component order for the form: the Type list a form interns, a container reference's own arguments and
 // then its environment (ContainerPath and QualifierEnvironment, the binder's members: the lookup at the qualifier's declared Self, the
 // written qualifier's arguments substituted, StoredType), a Wrapping over a written projection the Constructed Wrapping TyCtxt interns.
@@ -29,7 +29,8 @@ public sealed partial class Binding
     // frozen layer's rule (DECISIONS BU-220, OriginAtomRows' form; CC-60): writtenParts holds the rows a module's own bind forms, the
     // library's included; from the freeze (PLAN G949 S1-1) a row a later step forms for a signature of the frozen library table (its
     // written node's SyntaxOwner) is a program fact, a row of programParts, found after writtenParts, so the frozen layer holds no row a
-    // later step made. Owner Binding.AsWritten; both emptied by Binding.Invalidate with the other facts kept across unchanged passes.
+    // later step made. Owner Binding.AsWritten; both emptied by Binding.Invalidate with the other facts kept across unchanged passes, and by
+    // LearnBases where the declarations run again: a part may hold a base that the next run reads otherwise.
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> writtenParts = [];
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> programParts = [];
 

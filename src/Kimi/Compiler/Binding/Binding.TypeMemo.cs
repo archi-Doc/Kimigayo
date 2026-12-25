@@ -44,6 +44,9 @@ public sealed partial class Binding
 
     private readonly TypeMemo<(BoundType Left, BoundType Right), bool> layeredPairs = new(); // SameLayers' pairs met, each in one form (PLAN G2467).
 
+    // FormOfPlace's opened parts (PartForm), and a reference's Constraints' read ones (ReferenceSlots.Part), each keyed by the variance it stands at too, by which its Origins are regions or the place's own.
+    private readonly TypeMemo<(BoundType Part, OriginVariance At), BoundType> partForms = new();
+
     // Viewed's images of a declared Type's parts as its function's body sees them (PLAN G935 c3-2), each keyed by its depth too: the depth
     // bound's cut makes an answer a function of the depth where a premise chain is deeper than StorageBound.
     private readonly TypeMemo<(BoundType Declared, int Depth), BoundType?> viewedParts = new();
@@ -53,7 +56,7 @@ public sealed partial class Binding
     // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add,
     // CollectSlotEdges, StoredOrigins (a bit inside a held Function Type, one outside), ClosureType's Collect, AbstractParts (a
     // leaf recorded too), LocalInputRows, LocalBorrowType's MarkMerged (one query per opening, begun at its first part met again),
-    // AccumulateSlots (a bit per polarity and StoragePosition), ScanPremises, ClosureArgumentOccurrence's Occurrences and the call
+    // AccumulateSlots (a bit per polarity and StoragePosition), ScanPremises, OccurrenceOf's Occurrences and the call
     // positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames
     // above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per call, its inputs (the
     // call's slots or solution and target sets) fixed, and a query begun inside one writes only its own frame, so each entry such a walk

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Diagnostics;
 using Tinyhand;
 using Xunit;
 
@@ -30,7 +31,7 @@ public class StaticElementUpdateTest
     {
         var c = MinimalEmissionTest.Analyze(ExchangeSource(first, second));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.ExclusiveBorrowRequired);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.ExclusiveBorrowRequired);
         Assert.False(c.Generate(TextWriter.Null));
     }
 

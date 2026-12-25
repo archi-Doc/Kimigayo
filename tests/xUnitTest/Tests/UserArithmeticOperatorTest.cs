@@ -44,14 +44,15 @@ public class UserArithmeticOperatorTest
         Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(compilation.Binding.Issues).Code);
     }
 
-    // PLAN G506 (SPEC 12.3, 13.3.4): a unary operand takes the expected Type only when it is literal-only; any other operand is typed
-    // once, on its own, and the record is the operand's. Fail-before: dev bound `-make()` and `+make()` under `i64` and accepted them.
+    // SPEC 12.3.1 (PLAN G2977; the revised words replace PLAN G506's reading): a unary operand without a Type of its own takes a built-in
+    // numeric expected Type; no other expected Type reaches it, and the record is the operand's.
     [Theory]
-    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return -make()", "make()")]
-    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return +make()", "make()")]
+    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return -make()", null)]
+    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> string\n    return -make()", "make()")]
+    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return +make()", null)]
     [InlineData("enum E\n    A\nfunc f() -> E\n    return -.A", ".A")]
     [InlineData("func f() -> Wrapping<u8>\n    return -(1)", null)]
-    public void AUnaryOperandTakesTheExpectedTypeOnlyWhenLiteralOnly(string declarations, string? failed)
+    public void AUnaryOperandTakesABuiltInNumericExpectedType(string declarations, string? failed)
     {
         var compilation = CompilationTestHelper.ParseSuccess(declarations + "\npublic func main() => ()");
         Assert.Equal(failed is null, compilation.Bind().IsComplete);
@@ -273,6 +274,12 @@ public class UserArithmeticOperatorTest
     private const string UseV2 = "func use(a: ref/V2, b: ref/V2) -> V2\n    return a + b\n";
     private const string PairsBox = "contract Pairs<R>\n    associate Out\n    func pair(self: ref/Self, r: ref/R) -> Self.Out\nstruct Box<T>\n    Self is Pairs<T>\n    associate Pairs<T>.Out is i32\n    public func pair(self: ref/Self, r: ref/T) -> i32 => 0\n";
 
+    // `T is P` supplies `T.X.Child.Child.L is LeftAddable<T.X.Child.Child.N>` at Tree's third unrolling (SPEC 8.3.2); Deep's operands are
+    // those two projections.
+    private const string Tree3 = "contract Tree\n    associate Child is Tree\n    associate N\n    associate L is LeftAddable<Self.(Tree).N>\ncontract Via<A>\n    A is Tree\n    A.(Tree).Child is Tree\ncontract P\n    associate X is Tree\ncontract Q: P, Via<Self.(P).X>\n";
+    private const string Deep = "u: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).N, v: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).L";
+    private const string LeftValue = "struct Value\n    Self is LeftAddable<i32>\n    associate Output is i32\n    public func addedFrom(left: ref/i32, self: ref/Self) -> i32 => left + 1\n";
+
     // PLAN G882 (SPEC 13.3.4 under 8.2.3 and 8.3.2): the coverage table's programs (labels from SPEC first; design-g882 §3) and the
     // independent review's twins (t*). One operand pair is one up to the view's identity, on either side and in either direction, and
     // its opposite premise may be written or supplied by a Contract premise at any depth; the contradiction is recorded once, at the
@@ -402,6 +409,18 @@ public class UserArithmeticOperatorTest
         var result = DiagnosticCorpus.Check(program);
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(result));
         Assert.All(result.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd)), x => Assert.Equal(program.IndexOf(at!, StringComparison.Ordinal), x.Span!.Value.Start));
+    }
+
+    // SPEC 13.3.4 through a premise two Contracts below a written one: the pair is met; behind a supply past Binding.LinkRowLimit (8.3.3
+    // Limits) the direction it lacks is no answer, so the declaration has the limit's record, never an acceptance (R7-C2c3).
+    [Theory]
+    [InlineData(false, "ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
+    [InlineData(true, "AnalysisLimit_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
+    public void ADirectionBelowAContractIsMetOrTheLimits(bool cut, string records)
+    {
+        var program = TypeIdentityTest.Fan(0) + "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n" +
+            (cut ? "    T is F0<T, i32>\n" : string.Empty) + "    return 0\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"direction, cut {cut}", program, records);
     }
 
     // PLAN G882's scaling row: the direction check asks the rows once per written arithmetic premise of a view (OppositeRow), so the
@@ -598,7 +617,7 @@ public class UserArithmeticOperatorTest
     [Theory]
     [InlineData("ar-inh", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    return a + b\n", "clean")]
     [InlineData("ar-inh-dup", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is Addable<T>\n    return a + b\n", "clean")]
-    [InlineData("ar-str-n", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is string\n    return a + b\n", "2*InvalidConstraint_Kd")]
+    [InlineData("ar-str-n", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is string\n    return a + b\n", "1*InvalidConstraint_Kd")]
     [InlineData("ar-proj", MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, b: ref/T.(HasNum).N) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + b\n", "clean")]
     [InlineData("ar-proj2", MyNum + HasNum + "contract HasHas\n    associate H is HasNum\nfunc sum<T>(a: ref/T.(HasHas).H.(HasNum).N, b: ref/T.(HasHas).H.(HasNum).N) -> T.(HasHas).H.(HasNum).N.(Addable<T.(HasHas).H.(HasNum).N>).Output\n    T is HasHas\n    return a + b\n", "clean")]
     [InlineData("ar-mul-ref2", "contract MyMul: Multipliable<Self>\ncontract MyMul2: MyMul\ncontract HasM\n    associate M is MyMul2\nfunc mul<T>(a: ref/T.(HasM).M, b: ref/T.(HasM).M) -> T.(HasM).M.(Multipliable<T.(HasM).M>).Output\n    T is HasM\n    return a * b\n", "clean")]
@@ -668,6 +687,8 @@ public class UserArithmeticOperatorTest
     [InlineData("s1r-range", Shift + "    return x + (0..5)\n", "none; TypeMismatch_Kd 3:16 (0..5)")]
     [InlineData("s1r-range-p", Shift + "    T is Addable<Range<i32, i32>>\n    T.(Addable<Range<i32, i32>>).Output is T\n    return x + (0..5)\n", "Addable; clean")]
     [InlineData("s1f-cf-mix", Flow + AddableOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 5:35 null")]
+    [InlineData("s1r-cf-o", Flow + AddableOption + "    return x + (if c => 1 else => 2)\n", "none; clean")]
+    [InlineData("s1f-cf-o", None + Flow + AddableOption + "    return x + (if c => none() else => none())\n", "Addable; clean")]
     [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 3:12 x + (if c => 0..5 else => 1..3)")]
     [InlineData("s1rc-left-nofit", "func f<T, V>(x: T, v: ref/V) -> T\n    T is PrimitiveInteger\n    V is LeftAddable<i64>\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 5:12 x + v")]
     [InlineData("s1rc-neg-p", Step + Negatable + "    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
@@ -706,8 +727,8 @@ public class UserArithmeticOperatorTest
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1554]", program + MainLine, string.Empty);
 
     // The twins (G1554, Q13): t7's `added` takes ref/i32, so Addable<V2> has no implementation (SPEC 8.6.1; was
-    // AssociatedTypeInferenceFailed_Kd) and `a + b` now selects Addable<V2> and records over that failed conformance (was
-    // ArithmeticSelection_Kd; whether that record is derived is R7-E5's question); in K, V2's only Addable is Addable<V2>, so
+    // AssociatedTypeInferenceFailed_Kd) and `a + b` now selects Addable<V2> and rests on that failed conformance (was
+    // ArithmeticSelection_Kd); in K, V2's only Addable is Addable<V2>, so
     // `V2.(Addable<Self>).Output` has no evidence (t12, Unknown: 8.3.3; were V2's AssociatedTypeInferenceFailed_Kd and
     // InvalidAssociatedType_Kd and InvalidConstraint_Kd at the projection); `Box<Self>` in K is only `Pairs<Self>` (t9n); D's inherited
     // identity is read with D as Self (t14, the named limit: `right: ref/B` fits no `Addable<D>`; B's own conformance is verified, so
@@ -715,12 +736,68 @@ public class UserArithmeticOperatorTest
     // judged by the ancestor path inside MyNum's check (G1141-B2; SPEC 8.6.3, and 8.5.5: identification never filters by result), beside
     // MyNum's `Output` (Q13 class 4: an independent record regained).
     [Theory]
-    [InlineData("t7-badimpl", MyNum + "struct V2\n    Self is MyNum\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/i32) -> V2\n        return V2.init(self.x)\n" + UseV2, "MissingContractImplementation_Kd 3:5 Self is MyNum,  | MissingContractImplementation_Kd 3:5 Self is MyNum,  | InvalidConstraint_Kd 10:12 a + b")]
-    [InlineData("t12-ctxI", V2 + "contract K\n    func f(self: ref/Self) -> V2.(Addable<Self>).Output\n", "UnprovenConstraint_Kd 11:10 f(self: ref/Self) -> V2.(Addable<Self>).Output | UnprovenConstraint_Kd 11:31 V2.(Addable<Self>).Output")]
-    [InlineData("t9n-ctxself", PairsBox + "contract K\n    func f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out\n", "UnsatisfiedConstraint_Kd 9:10 f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out | UnsatisfiedConstraint_Kd 9:31 Box<Self>.(Pairs<Box<Self>>).Out")]
+    [InlineData("t7-badimpl", MyNum + "struct V2\n    Self is MyNum\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/i32) -> V2\n        return V2.init(self.x)\n" + UseV2, "MissingContractImplementation_Kd 3:5 Self is MyNum,  | MissingContractImplementation_Kd 3:5 Self is MyNum, ")]
+    [InlineData("t12-ctxI", V2 + "contract K\n    func f(self: ref/Self) -> V2.(Addable<Self>).Output\n", "UnprovenConstraint_Kd 11:31 V2.(Addable<Self>).Output")]
+    [InlineData("t9n-ctxself", PairsBox + "contract K\n    func f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out\n", "UnsatisfiedConstraint_Kd 9:31 Box<Self>.(Pairs<Box<Self>>).Out")]
     [InlineData("t14-inh-dd", MyNum + "open struct B\n    Self is MyNum\n    public func added(self: ref/Self, right: ref/B) -> i32 => 0\nstruct D : B\nfunc use(d: ref/D, d2: ref/D) -> i32\n    return d + d2\n", "ArithmeticSelection_Kd 7:12 d + d2, Addable<D>")]
     public void AnInstanceThatIsNotTheRequiredReferenceStaysRejected(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + MainLine))}");
+
+    // SPEC 13.3.4 (R7-C2 c3-3 b1a): the route is the operands' own Types and the right operand's evidence. Over a failed right operand a left
+    // that takes no Contract route by its own Type is judged, though a Left premise names it (rest-lp, rest-deep: the UnprovenConstraint_Kd
+    // is new, a dependent record on a rejected program, DECISIONS Q13). A typed non-numeric left takes the right's Left Contract only by
+    // evidence at the right, at any depth (sh-pq-3): W's premise names the left but is no evidence for the pair (rev-w; rev-wp-i, whose
+    // record was ArithmeticSelection_Kd), and a built-in numeric left needs none beside a provider (rev-wp-v). A string literal left has
+    // no Type and names no counterpart (lp-str-i, 13.3.3; its record at the premise is the premise's own).
+    [Theory]
+    [InlineData("rest-lp", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    U is LeftAddable<T>\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 3:13 u + missing | UnresolvedBinding_Kd 3:17 missing")]
+    [InlineData("rest-np", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 2:13 u + missing | UnresolvedBinding_Kd 2:17 missing")]
+    [InlineData("rest-deep", Tree3 + "func add<T>(" + Deep + ") -> ()\n    T is P\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 13:13 u + missing | UnresolvedBinding_Kd 13:17 missing")]
+    [InlineData("sh-pq-3", Tree3 + "func add<T>(" + Deep + ") -> T.(P).X.(Tree).Child.(Tree).Child.(Tree).L.(LeftAddable<T.(P).X.(Tree).Child.(Tree).Child.(Tree).N>).Output\n    T is P\n    return u + v\n", "")]
+    [InlineData("rev-w", "func f<T, U, W>(u: ref/T, v: ref/U) -> ()\n    W is LeftAddable<T>\n    U is LeftAddable<i32>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 4:13 u + v")]
+    [InlineData("rev-wp-i", LeftValue + "func f<T, W>(u: ref/T, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 7:13 u + v")]
+    [InlineData("rev-wp-v", LeftValue + "func f<T, W>(u: i32, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "")]
+    [InlineData("lp-str-i", "func f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return ()\n", "InvalidConstraint_Kd 1:6 f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return () | NonNumericOperand_Kd 3:13 \"a\" + v")]
+    public void ALeftRoutesByItsOwnTypeOrTheRightsEvidence(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + MainLine))}");
+
+    // SPEC 13.3.4 under 8.2.3 (R7-C2 c3-3 b1a): the right's evidence holds for a left that is the counterpart by an identity premise
+    // (lp-id-v, lp-id-out-v, generated at i32 by lp-id-run-v) or by structure, its Origins then checked (o1-v, o1-i), as on the ordinary
+    // route. The valid rows were UnprovenConstraint_Kd or OperatorNotDefined_Kd unless another premise named the left.
+    // inline-i states today's verdict, not SPEC's: 15.6.5 refuses it as it does the same value in a local (inline-let-i), but no fit reads
+    // the Origins of a literal that its operation bound before its call (PLAN G3250).
+    [Theory]
+    [InlineData("lp-id-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U>\n    let x = t + v\n    return ()\n" + MainLine, "")]
+    [InlineData("lp-id-out-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<T>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\n" + MainLine, "")]
+    [InlineData("lp-id-run-v", LeftValue + "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
+    [InlineData("lp-id-w-i", "func f<T, U, V, W>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<W>\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
+    [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
+    [InlineData("o1-v", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    origin y outlives z\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "")]
+    [InlineData("o1-i", "func f<V>(u: ref/(ref/i32 during y, i32), v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
+    [InlineData("compound-v", "func f<T, U, V>(t: T, v: ref/V) -> T\n    T is Copy\n    T is U\n    V is LeftAddable<U>\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
+    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
+    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is LeftAddable<(ref/i32 during z, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "")]
+    public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
+
+    // R7-C2 c3-3 b1a: a pair's route asks its right operand's rows (SPEC 13.3.4), which a view with final keys keeps, so n operators under n
+    // Left premises over their left index each view's pairs once: linear in n (ClosureIndexWork, G882's measure).
+    [Fact]
+    public void RoutesAreLinearInThePremisesAndTheOperators()
+    {
+        var (w8, w16, w32) = (Work(8), Work(16), Work(32));
+        Assert.True(w8 > 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{w8} at 8, {w16} at 16, {w32} at 32");
+
+        static int Work(int n)
+        {
+            var parameters = string.Concat(Enumerable.Range(0, n).Select(static i => $", V{i}"));
+            var values = string.Concat(Enumerable.Range(0, n).Select(static i => $", v{i}: ref/V{i}"));
+            var c = MinimalEmissionTest.Analyze($"func f<T{parameters}>(u: ref/T{values}) -> ()\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    V{i} is LeftAddable<T>\n")) +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let x{i} = u + v{i}\n")) + "    return ()\n" + MainLine);
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureIndexWork;
+        }
+    }
 
     [Theory]
     [InlineData("0..1")]
@@ -800,7 +877,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void WarmOperatorPlansReuseTheirStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Declarations + "\nlet value = Value.init()\nlet added = value + 2\nlet scaled = 2.0 * value\nlet negative = -value");
+        var c = MinimalEmissionTest.Analyze(Declarations + "\nlet value = Value.init()\nlet added = value + 2\nlet scaled = 2.0 * value\nlet negative = -value\nfunc left<T, V>(u: ref/T, v: ref/V) -> ()\n    V is LeftAddable<T>\n    let sum = u + v");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));

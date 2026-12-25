@@ -15,13 +15,13 @@ public class PatternCoverageCompletionTest
         var c = MinimalEmissionTest.Analyze(Source("internal"));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
+        Assert.DoesNotContain(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
         Assert.False(c.Bind().IsComplete);
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.DoesNotContain(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.DoesNotContain(restored.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.DoesNotContain(restored.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
     }
 
     // SPEC 9.4.4, 14.8.4, 23.1.2 (PLAN G1321): the late refutation of `E<Source>` (public E's requirement exposes Hidden) is at a nested
@@ -32,8 +32,8 @@ public class PatternCoverageCompletionTest
     {
         var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, i32)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
     }
 
     [Fact]
@@ -41,12 +41,12 @@ public class PatternCoverageCompletionTest
     {
         var c = MinimalEmissionTest.Analyze(Source("public"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
         Assert.False(c.Binding.CheckBound().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.Contains(restored.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.NonExhaustiveMatch);
+        Assert.Contains(restored.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
     }
 
     [Fact]

@@ -1,16 +1,17 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// The published closure definition (C2; ClosureDef, plan 5.3; DECISIONS R4-M126, R4-M145).
+// The published closure definition (C2; plan 5.3; DECISIONS R4-M126, R4-M145).
 // - Responsibility: what a binding of an anonymous function publishes: each capture's source and environment binding (Storage), the
 //   enclosing regions its environment carries (Carried), the environment Type, the signature, whether the body
 //   infers the result (InfersResult), and the call receiver facts (SPEC 7.7.3): the strongest requirement over every admitted case
 //   (Receiver), the requirement every case has (CaseFreeReceiver), each capture whose acquisition by value Reborrows by case
-//   (BoundCapture.BareReborrows), the first Exclusive cause, and whether this binding has classified them (Classified).
+//   (BoundCapture.BareReborrows), the first Exclusive cause, the positions of its Type's slots in the signature
+//   (Slots), and whether this binding has classified them (Classified).
 // - Inputs: Binding.Closures (the literal's binding: Signature, EnvironmentType, InfersResult and the resets), Binding.Captures
-//   (Storage and Carried), Binding.ClosureReceivers (the receiver facts), Binding.Indexing (the pass's reset, ResetPass). The evaluating
-//   body is the literal's symbol's (BindingSymbol.DeclaringBody, written by the index walk, DECISIONS BU-258's rule).
-// - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody) and the header typing of a
-//   Property's frame (Binding.TypedByHeader; DECISIONS BU-275); Receiver for acquisition and every receiver reader (value calls,
+//   (Storage and Carried), Binding.ClosureReceivers (the receiver facts), Binding.ClosureInstances (Slots, SlotOf),
+//   Binding.Indexing (the pass's reset, ResetPass). The evaluating body is the literal's symbol's (BindingSymbol.DeclaringBody,
+//   written by the index walk, DECISIONS BU-258's rule).
+// - Outputs: InfersResult for Binding's static readers, the discard rule (Binding.DiscardsFunctionBody); Receiver for acquisition and every receiver reader (value calls,
 //   candidate selection and Callable proofs, effects and the MIR builder); the cause for the write record; for a view of one admitted
 //   case, that case's
 //   receiver: CaseFreeReceiver unless it is Shared, else Exclusive where a capture with BareReborrows has an exclusive layer as its
@@ -50,7 +51,7 @@ public readonly record struct BoundCapture(BindingSymbol Source, BindingSymbol E
 }
 
 /// <summary>A retained capture environment, signature and call receiver.</summary>
-public sealed class BoundClosure
+public sealed class ClosureDef
 {
     public IReadOnlyList<BoundCapture> Captures => this.Storage;
 
@@ -72,6 +73,12 @@ public sealed class BoundClosure
     // bindings' Origins are no longer pending (DECISIONS R4-M126).
     internal bool Classified { get; set; }
 
+    // SPEC 15.3.5 (R7-D3 A): the position in the call signature of each slot of the definition's Type, its input premises joined: the Type's
+    // Origin arguments, then the slots of the Type that holds the definition, in its own frame (Binding.SelfType), the Origins first.
+    // Binding.SlotOf alone writes and reads it: an entry is formed at its first read and again once the slots' facts have moved (Version,
+    // Binding.positionsVersion; 0: not formed); a position over a conformance's given conditions is not kept.
+    internal (Binding.RegionPosition Position, ulong Version)[] Slots { get; set; } = [];
+
     // The first capture use that made the call Exclusive, and whether it Reborrows a captured exclusive reference (SPEC 7.7.3).
     internal Koto? ExclusiveUse { get; set; }
 
@@ -91,7 +98,7 @@ public sealed class BoundClosure
     internal List<Binding.RegionEntry> Carried { get; } = new();
 
     // SPEC 15.6.5, 15.3.6, 8.15.2 (R7-O2 A1+A2; the owner's O-471 (a)): the regions the body carries, in turn included
-    // (Binding.CarriedRegions), each once with the set of cases that carry it, the borrow patterns of WalkVarying (Binding.PatternsAbove's
+    // (Binding.CarriedRegions), each once with the set of cases that carry it, the borrow patterns of WalkVarying (Binding.PatternsIn's
     // bits): those cases are no up-set, so one Condition does not state them. Formed once no body is being bound and once per region-graph
     // version (WalkVersion; -1 when not formed, reset with Carried when the literal is bound again); read by Binding.CarriedIn and
     // Binding.CarriedWalk. MIR never reads it.
@@ -103,15 +110,15 @@ public sealed class BoundClosure
 
     internal List<BindingSymbol> SymbolPool { get; } = new();
 
-    // The Type route to a closure's definition (ClosureDef, plan 5.3; DECISIONS R5-M63 (1), R4-M152): a Closure Type's literal's
+    // The Type route to a closure's definition (plan 5.3; DECISIONS R5-M63 (1), R4-M152): a Closure Type's literal's
     // definition (the literal route), whatever its creation's outcome (Binding.BindClosure clears the signature first; its substitution
     // is TyCtxt.SubstOfClosure of the Type); null for any other Type.
-    internal static BoundClosure? Of(BoundType? closure)
+    internal static ClosureDef? Of(BoundType? closure)
         => closure is { Kind: BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto function } ? Of(function) : null;
 
     // The literal route to a closure's definition (the file's Access paragraph: R5-M63 (1) as amended, R4-M152): the literal's plan once
     // its latest binding published it (Published); null for a named function, an unbound literal and until the definition is published.
-    internal static BoundClosure? Of(FunctionKoto literal)
+    internal static ClosureDef? Of(FunctionKoto literal)
         => HirTables.ClosureStorage(literal) is { Published: true } plan ? plan : null;
 
     // The pass's start (the index walk's reset of the literal, before any binding or demand of it; PLAN G230-H (i)): the environment
@@ -124,8 +131,15 @@ public sealed class BoundClosure
         this.Carried.Clear();
         this.Walk.Clear();
         this.WalkVersion = -1;
+        this.Withdraw();
+    }
+
+    // The definition stops being one (the pass's start; the literal bound again): its signature and all that is formed from it go together.
+    internal void Withdraw()
+    {
         this.Signature = null;
-        this.Published = false;
-        this.Classified = false;
+        this.Published = false; // Of is the latest binding's definition, set once it is published.
+        this.Classified = false; // And its receiver facts are that binding's, once it has classified them.
+        Array.Clear(this.Slots);
     }
 }

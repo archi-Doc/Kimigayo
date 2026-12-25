@@ -427,12 +427,13 @@ public class InheritedConformanceTest
     }
 
     // SPEC 8.6.2, 23.3 (PLAN G1386): a refuted clause names the retained implementation of the conformance its proof selected, however the
-    // base spells the Contract reference: over a concrete (ri1) or generic base argument (ri1g), or under a premise (ri1p); a clause the
-    // conformance does not answer names none (ri1n).
+    // base spells the Contract reference: over a concrete (ri1) or generic base argument (ri1g), or under a premise (ri1p); a condition of a
+    // conditional conformance is a clause as any other (ri1w; SPEC 8.8.2); a clause the conformance does not answer names none (ri1n).
     [Theory]
     [InlineData("ri1", "struct Derived: Base<SrcI>\n", "i32", "let value = Derived.init()\nuse(value)", true)]
     [InlineData("ri1g", "struct Derived<X>: Base<X>\n    X is HasItem\n", "i32", "let value = Derived<SrcI>.init()\nuse(value)", true)]
     [InlineData("ri1p", "struct Derived<X>: Base<X>\n    X is HasItem\n", "i32", "func g<X>(value: ref/Derived<X>)\n    X is HasItem\n    X.(HasItem).Item is i32\n    use(value)\npublic func main() => ()", true)]
+    [InlineData("ri1w", "contract Go\n    func go(self: ref/Self) -> i32\nstruct S<F>\n    public init() => ()\n    Self is Go when F is C<i32>\n        public func go(self: ref/Self) -> i32 => 1\nfunc wrap<F>(f: ref/F) -> S<F> => S<F>.init()\nstruct Derived: Base<SrcI>\n", "i32", "let value = Derived.init()\nlet n = wrap(value@ref).go()", true)]
     [InlineData("ri1n", "struct Derived: Base<SrcI>\n", "i64", "let value = Derived.init()\nuse(value)", false)]
     public void ARefutedClauseNamesTheRetainedImplementationOfItsSelectedConformance(string form, string derived, string argument, string use, bool retained)
     {
@@ -551,16 +552,15 @@ public class InheritedConformanceTest
             Records(source));
 
     // SPEC 8.6.2 (PLAN G602): a conformance whose requirement returns Self is not inherited, through a projected base as through a nominal
-    // one: the two programs have the same records.
+    // one: the two programs have the same record. It is one failed requirement at one place (SPEC 23.1.2; DECISIONS Q13): the second that each
+    // had was a duplicate, since a base clause's judgment has two owners (PLAN G1279, open).
     [Fact]
     public void AConformanceReturningSelfIsNotInheritedAcrossAProjectedBase()
     {
         const string Make = "contract HasBase\n    associate Parent\n    func make() -> Self\nopen struct Root\n    public init() => ()\nopen struct Middle\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public func make() -> Self => Self.init()\n    public init() => ()\n";
         const string Use = "struct D: Source.(HasBase).Parent\n    public init(): base() => ()\n";
         var projected = Records(Make + "struct S0\n    Self is HasBase\n    associate HasBase.Parent is Middle\n    public func make() -> Self => Self.init()\n" + ProjectedSource + Use);
-        Assert.Equal(
-            "UnsatisfiedConstraint_Kd Source.(HasBase).Parent|UnsatisfiedConstraint_Kd Source.(HasBase).Parent",
-            projected);
+        Assert.Equal("UnsatisfiedConstraint_Kd Source.(HasBase).Parent", projected);
         Assert.Equal(Records(Make + "open struct Source: Middle\n    public init(): base() => ()\n" + Use), projected);
     }
 

@@ -37,6 +37,42 @@ public partial class ClosureResultOriginTest
 
     private const string Keep = "func keep<T>(x: T) -> T => x@move\n";
 
+    // A Closure that keeps its argument in a captured binding and gives the one before (PLAN G2664).
+    private const string HeldRegion = "struct V {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mv() -> V during q => V.init()\n";
+
+    private const string HeldHead = "func g() -> i32\n    let n: i32 = 9\n    let s0 = n@ref\n";
+
+    private const string HeldInner = "func [var last] (w: ref/i32 during (t.s and s0)) -> Option<ref/i32 during (t.s and s0)>\n" +
+        "            let old = last\n            last = .Some(w)\n            return old\n";
+
+    private const string HeldMaker = "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n        return " + HeldInner;
+
+    private const string HeldTail = "    return 0\n" + MainUnit;
+
+    private const string HeldCovariant =
+        HeldHead + "    let mk = func (p: ref/i32)\n        let last: Option<ref/i32 during p> = .Some(p)\n" +
+            "        return func [last] () -> Option<ref/i32 during p> => last\n    var c = mk(s0)\n    _ = c()\n" + HeldTail;
+
+    private const string HeldParameters =
+        HeldHead + "    let mk = func (p: ref/i32, q: ref/i32)\n        var a: Option<ref/i32 during p> = .None\n        var b: Option<ref/i32 during q> = .None\n" +
+            "        return func [var b, var a] (v: ref/i32 during p, w: ref/i32 during q) -> (Option<ref/i32 during p>, Option<ref/i32 during q>)\n" +
+            "            let old = (a, b)\n            a = .Some(v)\n            b = .Some(w)\n            return old\n    var c = mk(s0, s0)\n    _ = c(s0, s0)\n" + HeldTail;
+
+    private const string HeldNested =
+        HeldRegion + HeldHead + "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n" +
+            "        let inner = " + HeldInner + "        return func [var inner@move] (w: ref/i32 during (t.s and s0)) -> Option<ref/i32 during (t.s and s0)> => inner(w)\n" +
+            "    var c = mk()\n    _ = c(s0)\n" + HeldTail;
+
+    private const string HeldMethod =
+        "struct H {h}\n    public let kept: ref/i32 during h\n    public init(kept: ref/i32 during h) => self.kept = kept\n    public func g(self: ref/Self) -> i32\n" +
+            "        let s0 = self.kept\n        let mk = func (p: ref/i32)\n            var last: Option<ref/i32 during (p and h)> = .None\n" +
+            "            return func [var last] (w: ref/i32 during (p and h)) -> Option<ref/i32 during (p and h)>\n                let old = last\n" +
+            "                last = .Some(w)\n                return old\n        var c = mk(s0)\n        _ = c(s0)\n        return 0\n" + MainUnit;
+
+    private const string HeldContra =
+        HeldRegion + HeldHead + "    let mk = func [s0] ()\n        var t = mv()\n        var last: Option<ref/i32 during (t.s and s0)> = .None\n" +
+            "        return func [var last] (w: ref/i32 during (t.s and s0)) -> i32\n            last = .Some(w)\n            return 0\n    var c = mk()\n    _ = c(s0)\n" + HeldTail;
+
     private const string TwoEnv = "    let m: i32 = 3\n    let n: i32 = 4\n    let outer = func [m, n] () => func [m@ref, n@ref] () => (m, n)\n";
 
     private const string Wrap = "    let wrap = func [outer] () => outer()()\n    let r = wrap()\n";
@@ -295,7 +331,56 @@ public partial class ClosureResultOriginTest
         AssertSides($"{shape}_d{depth}", chain + tail, mir, null);
     }
 
-    // The returned Closure at a Callable proof or an erasure (problem-draft §4.4; SPEC 8.10, 10.7, 15.4.3 rule 2, 7.7.4): its result keeps
+    // SPEC 15.8.2, 15.3.5, 15.3.6, 15.4.4 (PLAN G2664): the Type of a `var` local that states none, over a returned Closure: at each place where
+    // the definition of the Closure names one Origin in its environment and in its signature, the local's Type has one Origin, the regions it opens
+    // for the Closure's Origin arguments and the Origins of its own body (A, B, ... in the order of the signature, then the environment); a `let`
+    // local's regions have their values, which are one there. A Closure in the environment has the Type of the value that was captured, "its Origins
+    // included" (SPEC 7.7.2), whatever local held it, so its arguments are what the outer signature names too (nested: B is t.s in both). A place of the environment that the signature reads at another
+    // variance alone (contra) is a region of its own: the signature gives nothing of the cell away, and the argument may outlive it.
+    [Theory]
+    [InlineData("var", HeldRegion + HeldHead + HeldMaker + "    var c = mk()\n    _ = c(s0)\n" + HeldTail, "A&B A&B | A&B")]
+    [InlineData("reassigned", HeldRegion + HeldHead + HeldMaker + "    var c = mk()\n    c = mk()\n    _ = c(s0)\n" + HeldTail, "A&B A&B | A&B")]
+    [InlineData("tuple", HeldRegion + HeldHead + HeldMaker + "    var c = (1, mk())\n    _ = c.1(s0)\n" + HeldTail, "A&B A&B | A&B")]
+    [InlineData("covariant", HeldCovariant, "A | A")]
+    [InlineData("parameters", HeldParameters, "A B A B | B A")]
+    [InlineData("nested", HeldNested, "A&B A&B | B A&B")]
+    [InlineData("method", HeldMethod, "A&B A&B | A&B")]
+    [InlineData("contra", HeldContra, "A&B | C")]
+    public void AReturnedClosuresEnvironmentAndSignatureReadOneOrigin(string form, string source, string places)
+    {
+        var c = Compilation.CreateForTest();
+        c.Prepare(TargetProfile.Windows.Target);
+        c.Kotonoha.AddSource(new SourceDocument(Document, source));
+        c.Bind();
+        Assert.True(c.Binding.Result.IsComplete, $"{form}: {string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"))}");
+        var type = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "g").Locals.ToArray().Single(static x => x.Name == "c").Type!;
+        while (type.Kind != BoundTypeKind.Closure)
+        {
+            type = type.Components[^1];
+        }
+
+        List<BoundOrigin> atoms = [];
+        Assert.Equal(places, $"{Places(c.Binding.ClosureSignature(type)!)} | {Places(type)}");
+
+        string Places(BoundType closure) => string.Join(' ', closure.Components.SelectMany(Origins).Select(x => string.Join('&', Atoms(x).Select(Letter).Order())));
+
+        IEnumerable<BoundOrigin> Origins(BoundType part)
+            => (part.Origin is { } own ? new[] { own } : []).Concat(part.OriginArguments).Concat(part.Components.SelectMany(Origins));
+
+        char Letter(BoundOrigin atom)
+        {
+            if (!atoms.Contains(atom))
+            {
+                atoms.Add(atom);
+            }
+
+            return (char)('A' + atoms.IndexOf(atom));
+        }
+
+        static IReadOnlyList<BoundOrigin> Atoms(BoundOrigin origin) => origin.Operands.Count == 0 ? [origin] : origin.Operands;
+    }
+
+    // The returned Closure at a Callable proof or an erasure (problem-draft §4.4; SPEC 8.10, 10.7, 15.4.3 rule 3, 7.7.4): its result keeps
     // its own input or no Origin (valid); a result over the maker's ρ or input is Unknown (...AtACallableProof below). An erasure needs an Owned
     // environment, so a result borrowing the local maker's capture leaves the lone `apply` not applicable (q10; SPEC 10.1, 15.6.5).
     [Theory]
@@ -319,7 +404,7 @@ public partial class ClosureResultOriginTest
     public void AReturnedClosureKeepsItsImagesAtACallableProofOrAnErasure(string form, string source, string mir, string? published)
         => AssertSides(form, source, mir, published);
 
-    // SPEC 15.4.3 rule 2, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
+    // SPEC 15.4.3 rule 3, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
     // result over the maker's ρ (q2, q6) or input (q3, q9) would have to outlive it. The Origin part of that Callable compatibility is
     // judged from premises alone, so it is Proven or Unknown (SPEC 15.6.1), and Unknown is a Constraint failure inside a Callable
     // Constraint: UnprovenConstraint_Kd at the argument, dev's verdict. Counted rows since the owner's answer to PLAN G326 (2026-10-31,
@@ -381,12 +466,12 @@ public partial class ClosureResultOriginTest
 
     // SPEC 3.2.1, 15.3.4 (DECISIONS R4-M159, BU-73; G353's review B1): a Closure Type's Origin arguments are every enclosing atom its
     // signature names, also in a part after a Closure part of a Tuple result (`(func () => r, func () => s)`), so each later use reads
-    // its maker's image of `s`: a1-a3 keep dev's records, the valid a5, a6, a8 and a9 keep dev's verdicts (the old analysis' stop on the
-    // default side), and a10, its Closure part last, is the control.
+    // its maker's image of `s`: a1-a3 keep dev's records, a2 and a3 without the conflict that rests on theirs (15.6.5), the valid a5, a6,
+    // a8 and a9 keep dev's verdicts (the old analysis' stop on the default side), and a10, its Closure part last, is the control.
     [Theory]
     [InlineData("a1", "func f(a: ref/i32 during static, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    return need(mk().1)\n", UnprovenOwned + " return need(mk().1)", UnprovenOwned + " need(mk().1)")]
-    [InlineData("a2", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + TwoParts + "    let mk = outer(a, x@ref)\n    return mk().1()\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1()", Conflict + " let x = 5; " + Unsatisfied + " mk().1()")]
-    [InlineData("a3", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + RefPart + "    let mk = outer(a, x@ref)\n    return mk().1\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1", Conflict + " let x = 5; " + Unsatisfied + " mk().1")]
+    [InlineData("a2", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + TwoParts + "    let mk = outer(a, x@ref)\n    return mk().1()\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1()", Unsatisfied + " mk().1()")]
+    [InlineData("a3", "func f(a: ref/i32 during static) -> ref/i32 during static\n    let x = 5\n" + RefPart + "    let mk = outer(a, x@ref)\n    return mk().1\n", Conflict + " let x = 5; " + Unsatisfied + " return mk().1", Unsatisfied + " mk().1")]
     [InlineData("a5", "func f(a: ref/i32 during static) -> ref/i32 during static\n" + TwoParts + "    let mk = outer(a, a)\n    return mk().1()\n", "", null)]
     [InlineData("a6", "func f(a: ref/i32, b: ref/i32) -> i32\n" + TwoParts + "    let mk = outer(a, b)\n    let p = mk()\n    return 1\n", "", null)]
     [InlineData("a8", "func f(a: ref/i32 during static) -> ref/i32 during static\n" + RefPart + "    let mk = outer(a, a)\n    return mk().1\n", "", null)]
@@ -400,9 +485,8 @@ public partial class ClosureResultOriginTest
     // order. A verdict Binding owns, an Origin relation at a returned or stored value or a Callable or erasure constraint, is published
     // as well: the published records are exactly `published`, code and span (an Origin relation's record is A5's one at the value, R7-O1
     // H; its twin at the statement, H0b §5.4, R4-M108, went with Binding's record). A returned or stored image of a local's Borrow also
-    // shows the Loan conflict at that storage's end (F-H1-1's aggregate class: SPEC 15.6.5's `store` comment derives it; rule W shows
-    // an arrival through the Closure's environment, R4-M132), on the MIR side alone where the call's input image carries it (i1, i5:
-    // F-H-9's class, the derived conflict listed on the MIR side and one published record).
+    // shows the Loan conflict at that storage's end, on the MIR side alone: the failed relation passes no Loan (SPEC 15.6.5's `store`),
+    // so the conflict derived from it is listed there and one record is published (i1, i5, a2, a3).
     private static void AssertSides(string form, string source, string mir, string? published)
     {
         var c = VerifiedSpecExampleTest.Bind(source);

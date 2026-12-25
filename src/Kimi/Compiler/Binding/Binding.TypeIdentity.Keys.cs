@@ -94,7 +94,7 @@ public sealed partial class Binding
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
-    // unthreaded, as PremiseRefines' (ContractSolver's header), until R7-C2e2 carries Completion through the judgments' answers.
+    // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
     // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
     private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
@@ -181,7 +181,7 @@ public sealed partial class Binding
     //   Types, so two sides meet exactly when the view identifies them; (3) a form identifies nothing the view's classes do not: forming
     //   a Contract reference's arguments relates no Types (8.2.3: Contract arguments never decompose), and an erroneous or incomplete
     //   class leaves its Types as written; (4) termination (R4.1, below) and W7. NormalizeProofConstraint meets the Completion (W1);
-    //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until R7-C2e2
+    //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until PLAN G3284
     //   carries Completion through the judgments' answers.
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
     //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,

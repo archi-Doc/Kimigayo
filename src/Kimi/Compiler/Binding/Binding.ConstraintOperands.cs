@@ -71,9 +71,9 @@ public sealed partial class Binding
     private Koto? ReadFailedDeclaration(Koto declaration)
     {
         var cause = this.InvalidDeclarationCause(declaration);
-        if (cause is not null)
+        if (cause is not null && this.Combined)
         {
-            this.Consulted(cause);
+            this.ErrorFrom(cause);
         }
 
         return cause;
@@ -113,7 +113,7 @@ public sealed partial class Binding
     // failure in a proof goes through it. Its readers (F's C2 ruling 328): InvalidDeclarationCause, the context's owner, which a leaf
     // capability's Type reads (Capabilities' ObjectPayload and Sealed: a declaration whose own failure is its premise error keeps its
     // context, SPEC 8.2.3, so k2n's own `Self is ObjectPayload` is judged); and the raw failure where a proof uses another declaration:
-    // a conformance's Contract (ResolveConformance's three arms; uses of a failed Contract rest on its record, RecursiveContractTest's
+    // a conformance's Contract (ConformanceEvidence, ResolveConformance; uses of a failed Contract rest on its record, RecursiveContractTest's
     // `Missing is Copy` rows) and a called implementation or accessor (ProjectedReceiverProof; uses of a failed declaration rest).
     private bool DeclarationFailed(Koto declaration)
         => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
@@ -125,7 +125,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.UnresolvedPart(declaration) ?? (KeepsSignature(declaration) || this.KeepsPremiseErrorContext(declaration) || this.RefusedAt(declaration) ? null : declaration);
+        return this.UnresolvedPart(declaration) ?? (this.KeepsSignature(declaration) || this.KeepsPremiseErrorContext(declaration) || this.RefusedAt(declaration) ? null : declaration);
     }
 
     // The declaration contexts a Type's parts name: whether one is in a failed context and whether one is not yet resolved, each distinct
@@ -147,9 +147,9 @@ public sealed partial class Binding
     // R7-C6 a (DECISIONS BU-19 as amended): one query of clearParts spans a capability request, from the outermost request's first
     // evaluation to its settle (BeginClearParts, EndClearParts), so a chain of works whose Types share their parts walks each part once,
     // not once per work. Its fixed inputs are the declaration contexts' states, which change during a request only through the change
-    // signal's writer (Invalidated: Fail, FailPremise), so a moved signal begins a new query; the request binds no declaration (the
+    // signal's writer (Invalidated: AddProblem, FailPremise), so a moved signal begins a new query; the request binds no declaration (the
     // engine runs after declarations are bound, capabilitiesReady) and runs inside one validation step (validationStep). Only a clear
-    // answer is kept, so a failed context is read, and consulted (ReadFailedDeclaration), at every query as before. Outside a request
+    // answer is kept, so a failed context is read, and joins the proof (ReadFailedDeclaration), at every query. Outside a request
     // the query is 0: no part is kept. A request begun inside another ends both queries (the outer one walks on without the memo).
     private uint ClearQuery()
     {

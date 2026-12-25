@@ -179,7 +179,7 @@ public sealed partial class Binding
                 this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(other), 1));
             }
 
-            this.RecordSelection(call, BindingFailure.ConstructorSelectionChanged);
+            this.RecordSelection(call, BindingRequirement.ConstructorSelectionChanged);
             return false;
         }
     }
@@ -276,7 +276,7 @@ public sealed partial class Binding
             this.candidateFacts.Add(new(ProblemFactKind.Expected, parameter, this.report.Keep(left)));
         }
 
-        this.RecordSelection(call, BindingFailure.UnprovenAcquisitionCorrelation);
+        this.RecordSelection(call, BindingRequirement.UnprovenAcquisitionCorrelation);
     }
 
     // SPEC 7.4, 10.8, 23.3: a constructor check's record from its facts (Reject, RecordCorrelation): the check and a correlation's slot, the

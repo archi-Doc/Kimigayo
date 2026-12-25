@@ -74,7 +74,7 @@ public sealed partial class Binding
     // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
     // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are its definition's
     // (VaryingBinders of the judgment's node's definition, the definition of every region such a read takes), each read at the pattern's
-    // borrows alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
+    // numbers alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
     // at the relation's scope, within that definition): so one pattern is one read, not one Semantics case, whose borrows
     // (ResolvedCases.Borrows, MirCases.Borrows) also hold the binders that admit only borrows. The first read is the first pattern's that
     // has the slot (Next's ascending order; the one pattern None where the definition varies by no binder). An Origin whose read is one
@@ -162,8 +162,18 @@ public sealed partial class Binding
 
         if (proven)
         {
+            var (varying, borrows) = (this.VaryingBinders(Definition(JudgedAt(scope))) ?? BorrowPattern.None, BorrowPattern.None);
+            do
+            {
+                if ((slot & varying).PresentIn(borrows))
+                {
+                    this.Take(resolved!, varying, borrows);
+                }
+            }
+            while (!(borrows = borrows.Next(varying)).IsNone);
+
             this.readsUnboundedRegion |= held;
-            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
+            return rests is null ? ConstraintProof.Proven : this.ErrorFrom(rests);
         }
 
         if (this.readsUnboundedRegion)
@@ -221,6 +231,8 @@ public sealed partial class Binding
 
         internal BindingSymbol Intrinsic { get; } = intrinsic;
 
+        internal IntrinsicContract Row => IntrinsicContract.Of(this.Intrinsic.Intrinsic);
+
         internal BindingScope Scope { get; } = scope;
 
         internal bool Derivation { get; } = derivation;
@@ -231,8 +243,9 @@ public sealed partial class Binding
         // Every work starts with no evidence (SPEC 8.3.3: no coinduction is assumed); its value only rises in the information order.
         internal ConstraintProof Result { get; set; } = ConstraintProof.Unknown;
 
-        // Owned of a Type with structure (SPEC 15.3.5): a cycle of such works alone is coinductive (Binding.AssumeResidual).
-        internal bool Coinductive { get; } = intrinsic.Intrinsic == IntrinsicKind.Owned && !type.IsAbstract;
+        // A judgment over the components of a Type with structure (SPEC 15.3.5): a cycle of such works alone is coinductive
+        // (Binding.AssumeResidual).
+        internal bool Coinductive { get; } = !type.IsAbstract && IntrinsicContract.Of(intrinsic.Intrinsic).Components;
 
         // In the coinductive step, read as Proven by the other assumed works (Binding.AssumeResidual).
         internal bool Assumed { get; set; }
@@ -313,7 +326,7 @@ public sealed partial class Binding
         // that is not Proven is kept with its member, Origin, Type and the Type's slot; returns the work's Origin so far.
         internal BoundOrigin? Part(int member, ConstraintProof proof, BoundOrigin? origin, BoundOrigin? first, BoundType? type, BorrowPattern slot = default)
         {
-            if (proof == ConstraintProof.Proven || this.Intrinsic.Intrinsic != IntrinsicKind.Owned)
+            if (proof == ConstraintProof.Proven || !this.Row.StaticOrigins)
             {
                 return first;
             }
@@ -354,7 +367,7 @@ public sealed partial class Binding
     // or meets (a call's, or a `var` region of the body of `function`) has no candidate in the case (HasCandidateByRow), so that it cannot be
     // `static`, though the oracle reads every recorded bound as a source: an own relation gives none (the owner's O-984 (A)), nor do own raw
     // Borrows alone (the owner's O-822 (B)). Nor is it `static` where an own raw anchor is among the sources that take part in its value
-    // (ValueSources, in whatever case), which the oracle takes as above `static`: what is held during that anchor may give it a candidate
+    // (ValueSources, a `var` region's LocalRegionSources, in whatever case), which the oracle takes as above `static`: what is held during that anchor may give it a candidate
     // (HasCandidateByRow walks through it), and that candidate is no source here. One Owned reading for a region, open or solved (design
     // 4.4; F's ruling 14).
     private bool OpensWithoutCandidate(BoundOrigin origin, Koto? function, BorrowPattern condition)
@@ -372,7 +385,7 @@ public sealed partial class Binding
             return false;
         }
 
-        foreach (var source in this.ValueSources(origin))
+        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : this.LocalRegionSources(origin))
         {
             if (NeverStatic(source.Origin, origin.Body))
             {
@@ -389,7 +402,7 @@ public sealed partial class Binding
     private readonly struct StaticLeaf(Binding binding, Koto use, ExecutableBody body, Koto? function) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, body, new CallableInstance { Literal = use is FunctionKoto { IsAnonymous: true } literal ? literal : null }, condition) ||
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, new CallableInstance { Literal = use is FunctionKoto { IsAnonymous: true } literal ? literal : null }, new(condition)) ||
                 binding.SolvedStatic(longer, function, condition);
     }
 }

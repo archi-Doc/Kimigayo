@@ -54,8 +54,9 @@
   {"Name": "13.4-comparison-inspection", "Section": "13.4", "Anchor": "let same = text == \"a\"", "Family": "F1", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "let invalid = text == take(text@move)", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let invalid = text == take(text@move)"}, {"Code": "MovedPlace_Kd", "Line": "Console.writeLine(text)"}]}]},
-  {"Name": "13.4-comparison-operands", "Section": "13.4", "Anchor": "let found = i < n and matches(values[i])", "Family": "F1", "Prelude": "struct Point\n    Self is Equatable\n    public var x: i32 = 0\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.x == other.x\nenum Status\n    Self is Equatable\n    Ready\n    Idle\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc matches(value: i32) -> bool => true\nfunc start() => ()\nlet i: isize = 0\nlet n: isize = 1\nlet values: Array<i32> = [1]\nlet status = Status.Ready\nlet a = Point.init()@rc\nlet b = Point.init()@rc\n", "Omitted": {"if status == .Ready => start()": "No DIAGNOSTICS entry or catalog message states the failure of an operand that needs an expected Type (SPEC 13.4); Binding reports NoApplicableOverload_Kd."}, "Variants": [
+  {"Name": "13.4-comparison-operands", "Section": "13.4", "Anchor": "let found = i < n and matches(values[i])", "Family": "F1", "Prelude": "struct Point\n    Self is Equatable\n    public var x: i32 = 0\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.x == other.x\nenum Status\n    Self is Equatable\n    Ready\n    Idle\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc matches(value: i32) -> bool => true\nfunc start() => ()\nlet i: isize = 0\nlet n: isize = 1\nlet values: Array<i32> = [1]\nlet status = Status.Ready\nlet a = Point.init()@rc\nlet b = Point.init()@rc\n", "Variants": [
     {"Uncomment": null, "Expected": []},
+    {"Uncomment": "let same = .Ready == .Ready", "Family": "Binding", "Expected": [{"Code": "UnresolvedBinding_Kd", "Line": "let same = .Ready == .Ready"}, {"Code": "UnresolvedBinding_Kd", "Line": "let same = .Ready == .Ready"}]},
     {"Uncomment": "let bad = a == b", "Family": "Binding", "Expected": [{"Code": "UnsatisfiedConstraint_Kd", "Line": "let bad = a == b"}], "Mir": {"Records": [{"Code": "UnprovenConstraint_Kd", "Line": "let bad = a == b"}], "Category": "b", "Clause": "13.4 8.3", "Note": "Binding's record: a handle Type has no comparison, which Binding reports as Unproven (Proof) where the missing conformance is a Language failure."}}]},
   {"Name": "13.5.5-follow", "Section": "13.5.5", "Anchor": "let child = r@follow@uniq", "Family": "F2", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
@@ -113,25 +114,41 @@
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.3.6-inference", "Section": "15.3.6", "Anchor": "func choose<T>(x: ref/T, y: ref/T) -> ref/T", "Family": "F4", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
+  {"Name": "15.4.3-result-defaults", "Section": "15.4.3", "Anchor": "func invalid<T>(x: View<T>) -> View<T>", "Family": "Binding", "Prelude": "()\nstruct View<T> {source}\n    public let item: ref/T during source\n    public init(item: ref/T during source) => self.item = item\nfunc makeView<T>(item: ref/T) -> View<T> => View<T>.init(item)\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "MissingOriginBinding_Kd", "Line": "func invalid<T>(x: View<T>) -> View<T>"}]}]},
   {"Name": "15.5-exclusive-origins", "Section": "15.5", "Anchor": "struct UniqView<T> {source}", "Family": "F4", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnprovenOriginRelation_Kd", "Line": "// Error: a Reborrow through self stays within self."}]}]},
-  {"Name": "15.6-replaced-holder", "Section": "15.6", "Anchor": "r no longer carries the Loan on a.", "Family": "F1", "Prelude": "func inspect<T>(value: ref/T) => ()\n", "Variants": [
+  {"Name": "15.6-replaced-holder", "Section": "15.6", "Anchor": "r's Origin begins anew, with b's Loan alone.", "Family": "F1", "Prelude": "func inspect<T>(value: ref/T) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
+  {"Name": "15.6-write-through-reference", "Section": "15.6", "Anchor": "let r = slot@uniq", "Family": "F1", "Prelude": "func inspect<T>(value: ref/T) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": []},
+    {"Uncomment": "a = 3", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "a = 3"}]}]},
+  {"Name": "15.6-write-through-view", "Section": "15.6", "Anchor": "func intoView() -> i32", "Family": "F1", "Prelude": "()\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "b = 5"}]}]},
+  {"Name": "15.6-named-origin", "Section": "15.6", "Anchor": "func grow(xs: uniq/Array<i32> during w)", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": []}]},
+  {"Name": "15.6-last-use", "Section": "15.6", "Anchor": "func ownBorrow() -> i32", "Family": "F1", "Prelude": "()\nstruct Guard {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n    drop => ()\n", "Omitted": {"Error at the end of t": "Its record stands at the body's block, whose end destroys t (docs/dev/DIAGNOSTICS.md, escaped borrows)."}, "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "// Error: r is used below, and t's value carries"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "var t: (Option<Guard>, Array<i32>)"}]}]},
   {"Name": "15.6.1-well-formedness", "Section": "15.6.1", "Anchor": "func get(b: objref/Holder<ref/i32 during c> during o) -> ref/i32 during o", "Family": "F4", "Prelude": "()\nstruct Holder<T>\n    public let value: T\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.6.1-obligations", "Section": "15.6.1", "Anchor": "func relay(p: ref/i32, q: ref/i32) -> ref/i32 during q", "Family": "F4", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnprovenOriginRelation_Kd", "Line": "return rr@follow"}]}]},
+  {"Name": "15.6.3-cursor", "Section": "15.6.3", "Anchor": "func deepest(root: uniq/Tree) -> uniq/Tree during root", "Family": "F2", "Prelude": "()\nstruct Tree\n    public var value: i32 = 0\n    public var children: Array<Tree> = []\n    public init() => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": []},
+    {"Uncomment": "cursor.children.clear()", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "cursor.children.clear()"}]}]},
   {"Name": "15.6.3-outer-replacement", "Section": "15.6.3", "Anchor": "let c = rr@follow@follow@uniq", "Family": "F2", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "let w = rr@follow@ref", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let w = rr@follow@ref"}]},
     {"Uncomment": "slot@follow = 2", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "slot@follow = 2"}]}]},
   {"Name": "15.6.3-abstract-descent", "Section": "15.6.3", "Anchor": "func takeFirst<S>(h: uniq/(uniq/S during s, i32)) -> Option<S.Item>", "Family": "F3", "Prelude": "()\ncontract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
-  {"Name": "15.6.4-drop-retention", "Section": "15.6.4", "Anchor": "func twoLayers(y: uniq/i32)", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+  {"Name": "15.6.4-named-together", "Section": "15.6.4", "Anchor": "func pickApart(score: ref/i32, item: ref/string during q)", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "CallActivationConflict_Kd", "Line": "scores@follow.append(2)"}]}]},
+  {"Name": "15.6.4-receiver-result", "Section": "15.6.4", "Anchor": "func heldPlace()", "Family": "F1", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
-  {"Name": "15.6.4-abstract-reach", "Section": "15.6.4", "Anchor": "func count<S>(items: S) -> i32", "Family": "F1", "Prelude": "()\n", "Variants": [
-    {"Uncomment": null, "Expected": [], "Mir": {"Records": [{"Code": "ComparisonLoanConflict_Kd", "Line": "for _ in items"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "for _ in items"}], "Category": "e", "Clause": "15.6.4", "Note": "count<S> is valid (SPEC 15.6.4's reach rule, DECISIONS R4-M170). A5 composes the lent item's erased destruction (G264 (S) S2), which stores next()'s Loan on the iterator into the iterator, a self-row, so the next call and the iterator's end conflict, until PLAN G416 (the holdings fact) restores it; an (e) row of H5's list (the owner's O-9: S2 lands without GXS)."}}]},
-  {"Name": "15.6.4-abstract-writer", "Section": "15.6.4", "Anchor": "func later<T>(y: uniq/i32)", "Family": "F1", "Prelude": "()\nfunc consume<T>(x: T) => ()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+  {"Name": "15.6.4-stored-argument", "Section": "15.6.4", "Anchor": "func storedBorrow()", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "v = 2"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "y = 3"}]}]},
+  {"Name": "15.6.4-unrelated-origins", "Section": "15.6.4", "Anchor": "struct Quiet {a, b}", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.6.4-static-anchors", "Section": "15.6.4", "Anchor": "func leak(anchor: ref/i32, target: uniq/(ref/string during anchor))", "Family": "F5", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnsatisfiedOriginRelation_Kd", "Line": "return State.text@ref"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "target@follow = State.text@ref"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "// Error: g's unknown effects"}], "Mir": {"Records": [{"Code": "Unsupported_Kd", "Line": "return State.text@ref"}, {"Code": "Unsupported_Kd", "Line": "target@follow = State.text@ref"}, {"Code": "Unsupported_Kd", "Line": "let c = State.count@ref"}, {"Code": "Unsupported_Kd", "Line": "let l = State.limit@ref"}, {"Code": "Unsupported_Kd", "Line": "public var text: string = \"\""}, {"Code": "Unsupported_Kd", "Line": "public var count: i32 = 0"}], "Category": "e", "Clause": "15.6.4 15.6.5 11.8", "Note": "Binding's records: a written Borrow of group storage is the located Unsupported_Kd (DECISIONS BU-18) until P42, static storage's remainder, which R5-M13 (b) schedules right after R6-check's acceptance flip. The MIR holds no Loan on State.text or State.count, so neither the relations nor g's unknown effects are judged here; A5-F5's effect rule is tested on implicit static Loans (MirBorrowsTest.Effects, DECISIONS R4-M92). The collector's StaticStorage Unsupported_Kd at the mutable statics text and count (DECISIONS R5-M82) are independent records, published at check (R5-M156), as in its P42 kin 7.7.2/0, 15.6.4-widened-effects/0 and 16.3.3/0; P42 (R5-M82, R5-M156) removes them."}}]},
@@ -140,7 +157,7 @@
   {"Name": "15.6.5-judging", "Section": "15.6.5", "Anchor": "func bad(x: ref/i32) -> ref/i32 during x", "Family": "F4", "Prelude": "()\nstruct Box<E>\n    public let item: E\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnsatisfiedOriginRelation_Kd", "Line": "// Error: the borrow of local cannot outlive x."}, {"Code": "UnprovenOriginRelation_Kd", "Line": "// Error: r's region is x, the Origin its declaration fixes"}, {"Code": "UnprovenOriginRelation_Kd", "Line": "// Error: a outlives c holds only in the ref case."}]}]},
   {"Name": "15.6.5-derived-conflict", "Section": "15.6.5", "Anchor": "func store(target: uniq/(ref/i32 during a))", "Family": "F4", "Prelude": "()\n", "Variants": [
-    {"Uncomment": null, "Expected": [{"Code": "UnsatisfiedOriginRelation_Kd", "Line": "target@follow = local@ref"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "local = 2", "Dependent": true}, {"Code": "ComparisonLoanConflict_Kd", "Line": "value = 2"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "return r"}]}]},
+    {"Uncomment": null, "Expected": [{"Code": "UnsatisfiedOriginRelation_Kd", "Line": "target@follow = local@ref"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "value = 2"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "return r"}]}]},
   {"Name": "15.6.6-destruction", "Section": "15.6.6", "Anchor": "struct Logger {sink}", "Family": "F1", "Prelude": "()\nstruct Writer\n    public var count: i32 = 0\ngroup Log\n    public func observe(value: ref/Writer) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.6.7-reservations", "Section": "15.6.7", "Anchor": "tasks.insert(tasks.length, Task.init(9))", "Family": "F3", "Prelude": "struct Task\n    public var value: i32\n    public init(value: i32) => self.value = value\nstruct Item\n    public var value: i32 = 0\nfunc makeInventory() -> Inventory => $abort(\"inventory\")\nfunc makeItem() -> Item => Item.init()\nfunc inspect<T>(value: ref/T) => ()\nvar tasks: Array<Task> = [Task.init(1)]\n", "Variants": [
@@ -156,7 +173,7 @@
   {"Name": "15.8.2-closure-dependencies", "Section": "15.8.2", "Anchor": "let get = func [text@move] () => text@ref", "Family": "F7", "Prelude": "func makeText() -> string => \"a\"\nfunc inspectText(value: ref/string) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnprovenOriginRelation_Kd", "Line": "let invalid = func [other@move]"}]},
     {"Uncomment": "let moved = get@move", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let moved = get@move"}, {"Code": "UnprovenOriginRelation_Kd", "Line": "let invalid = func [other@move]"}]}]},
-  {"Name": "15.8.2-environment-retention", "Section": "15.8.2", "Anchor": "var copyOut = func [first, out]", "Family": "F7", "Prelude": "()\n", "Variants": [
+  {"Name": "15.8.2-environment-retention", "Section": "15.8.2", "Anchor": "var copyOut = func [x, out]", "Family": "F7", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "z@follow = 43", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "z@follow = 43"}]}]},
   {"Name": "15.8.2-bare-entry-origin", "Section": "15.8.2", "Anchor": "let take = func [u, t@move]", "Family": "F7", "Prelude": "func makeText() -> string => \"a\"\nfunc consumeText(value: string) => ()\n", "Variants": [

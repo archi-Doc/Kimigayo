@@ -9,8 +9,7 @@ the closure body and `main`, all valid in every case (SPEC §8.15). The stored-r
 `Analyze`'s allocation after Binding and startup, the bytes of one warm check (Bind, CheckStartup and
 Analyze), five samples of eight warm checks after 32 fixed warm-ups, and five samples of eight warm
 rebindings after 32 warm-ups, and reports the source's MIR bodies (`mirBodies`) and their Semantics-case
-views (`views`, the sum of `MirCases.Count`). Each workload names the check's expected verdict
-(`verified`) and fails on the other: the MIR rejects `pair-case-families` until PLAN G147 (8).
+views (`views`, the sum of `MirCases.Count`). A workload that the check does not verify fails.
 Parsing is outside the measurement. Normal verification asserts warm zero allocation without timing.
 From R6-check H9 the warm columns time the check; earlier reports timed the legacy ownership pass and
 listed its bodies, Places and operations.

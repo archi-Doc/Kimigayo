@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -17,7 +18,7 @@ public class ConditionalPremiseAccessBindingTest
         var c = MinimalEmissionTest.Analyze(Source("public", "public", "internal", "public", requirement));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(Definition(c).IsVerified);
         Assert.False(c.Bind().IsComplete);
         Assert.False(Definition(c).IsVerified);
@@ -54,7 +55,7 @@ public class ConditionalPremiseAccessBindingTest
         var source = Source("public", "internal", "internal", "public", requirement).Replace("internal contract C", "public contract Parent\ninternal contract C: Parent", StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(Definition(c).IsVerified);
         Assert.False(Definition(c, "Parent").IsVerified);
     }
@@ -66,7 +67,7 @@ public class ConditionalPremiseAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze("internal struct Restricted\n" + Source("public", "public", "public", "public", requirement));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(Definition(c).IsVerified);
     }
 

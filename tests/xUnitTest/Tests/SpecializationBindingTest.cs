@@ -7,6 +7,7 @@ namespace XunitTest;
 public class SpecializationBindingTest
 {
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
+    private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
 
     // SPEC 8.13: a length slot is supplied as an evaluated constant and enters the selection key (LengthKey(N)).
     private const string Lengths = "func pick<length N, T>(values: ref/[N of T]) -> i32 => 0\n";
@@ -172,6 +173,24 @@ public class SpecializationBindingTest
         Assert.Empty(output.ToString());
     }
 
+    // SPEC 8.13.2, 23.1.2 (R7-E5 b2-else): a specialization inherits the original's Constraints and writes none, whatever the written one
+    // says: that failure stands beside the Constraint's own, whose subject is no parameter (SPEC 8.2).
+    [Fact]
+    public void AWrittenConstraintIsReportedBesideItsOwnFailure()
+        => Assert.Equal(
+            "1*IncompatibleContractImplementation_Kd 1*InvalidConstraint_Kd",
+            DiagnosticCorpus.RecordProfile(Ordinary + "specialize func weight<i32>(value: ref/i32) -> i32\n    i32 is Copy\n    return 2\npublic func main() => ()\n", "Application"));
+
+    // SPEC 7.3, 8.13, 23.1.2 (R7-E5 b2-else): a specialization's receiver is judged from its parameters and its length argument from its value,
+    // so a second `self` or a `self` that is no receiver has a record of its own at the function, beside the header's formation, which rests on
+    // the length's record: two problems of one requirement at two keys, never a compiler defect. With a receiver the length's record is alone.
+    [Theory]
+    [InlineData("self: ref/Self, self: ref/Self", "1*DuplicateBinding_Kd 1*DuplicateExternalParameterName_Kd 2*InvalidTypeFormation_Kd")] // sp3b: the repeated name is its own (SPEC 9.1; R7-E5 a1)
+    [InlineData("self: i32, v: [2 of i32]", "2*InvalidTypeFormation_Kd")] // sp4
+    [InlineData("self: ref/Self, v: [2 of i32]", "1*InvalidTypeFormation_Kd")] // sp4v
+    public void AReceiversFailureIsReportedBesideAFailedLength(string parameters, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct S\n    public init() => ()\n    public func f<length N>(self: ref/Self, v: [N of i32]) -> i32 => 1\n    specialize func f<(-1)>(" + parameters + ") -> i32 => 2\npublic func main() => ()\n", "Application"));
+
     // SPEC 8.13.2, 15.4.2 (PLAN G863): a Type argument's omitted Origin slots are the original's, each call's, and the restated
     // inputs and result inherit them: a ref, Slice and uniq slot, one nested in a Type argument, Tuple, array or Slice element, a
     // related pair, one argument in several inputs or only in the result, a method original, a restated binder; Origins bound
@@ -215,7 +234,7 @@ public class SpecializationBindingTest
     [InlineData("a1 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nspecialize func r<Box>(x: ref/Box) -> ref/i32 => x.value")]
     [InlineData("a3 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nfunc pass(y: ref/i32) -> ref/i32 => y\nspecialize func r<Box>(x: ref/Box) -> ref/i32 => pass(x.value)")]
     [InlineData("a4 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nfunc idg<U>(y: U) -> U => y@move\nspecialize func r<Box>(x: ref/Box) -> ref/i32 => idg(x.value)")]
-    [InlineData("m1 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> ref/i32 => self.m<T>(x)\n    specialize func m<Box>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value")]
+    [InlineData("m1 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> ref/i32 during x => self.m<T>(x)\n    specialize func m<Box>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value")]
     [InlineData("d1 C-331", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W>(d: uniq/W) -> i32\n    d.data@follow = 7\n    return d.data@follow")]
     [InlineData("b1 C-331", "func two<T>(x: T, y: T) -> T => x@move\nspecialize func two<Box>(x: Box, y: Box) -> Box\n    var t = x@move\n    t = y@move\n    return t@move")]
     [InlineData("c1 C-331", "func make<T>(x: i32) -> Option<T> => .None\nfunc sref() -> ref/i32 => sref()\nspecialize func make<Box>(x: i32) -> Option<Box> => .Some(Box.init(sref()))")]
@@ -291,12 +310,12 @@ public class SpecializationBindingTest
     [InlineData("C18 n08", "func c<T>(x: ref/T) -> i32\n    T is Copy\n    return 0\nspecialize func c<W>(x: ref/W) -> i32 => 1", "specialize func c<W>(x: ref/W) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("q1i C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<i32>(x: ref/i32) -> i32 => 1", "specialize func tr<i32>(x: ref/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("a2s C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Box during static>(x: Box) -> ref/i32 => x.value", "specialize func g<Box during static>(x: Box) -> ref/i32 => x.value", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("m2 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> ref/i32 => self.m<T>(x)\n    specialize func m<Box during x>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value", "specialize func m<Box during x>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData("m2 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> ref/i32 during x => self.m<T>(x)\n    specialize func m<Box during x>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value", "specialize func m<Box during x>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("w1 C-331", "specialize func f<Box>(x: ref/(Box during q)) -> i32 => 1", "specialize func f<Box>(x: ref/(Box during q)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("w2 C-331", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", "specialize func f<Box>(x: ref/Box during q) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("w6 C-331", "func apply2<T>(x: ref/i32, f: T) -> i32 => 0\nspecialize func apply2<() -> ref/i32 during x>(x: ref/i32, f: () -> ref/i32 during x) -> i32 => 1", "specialize func apply2<() -> ref/i32 during x>(x: ref/i32, f: () -> ref/i32 during x) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C23 i4", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box during static>(x: ref/Box) -> i32 => 2", "specialize func f<Box during static>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
-    [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 1|specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", "specialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", "specialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
@@ -370,12 +389,15 @@ public class SpecializationBindingTest
     [InlineData("C19 v10", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
     [InlineData("C19 v17", Box + "func g<T>(x: Option<ref/T during a>) -> i32 => 0\nspecialize func g<i32>(x: Option<ref/i32>) -> i32 => 1\n()", "Unsupported_Kd: ref/i32")]
     [InlineData("v10-body", Box + "func h<T>(x: T) -> i32 => 0\nspecialize func h<ref/i32>(x: ref/i32) -> i32 => missing\n()", "Unsupported_Kd: ref/i32|UnresolvedBinding_Kd: missing")]
+    [InlineData("W3 input", FailedPath + "specialize func g<i32>(x: S.(Outer<Missing>.C).X) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("W3 argument", FailedPath + "specialize func g<S.(Outer<Missing>.C).X>(x: ref/i32) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("W3 name", FailedPath + "specialize func g<i32>(x: Missing) -> i32 => 2\n()", "UnresolvedBinding_Kd: Missing")]
     [InlineData("pick", "public func main()\n    func pick<A>(a: ref/A) -> i32 => 0\n    specialize func pick<i32>(a: ref/i32) -> i32 => 1\n    Console.writeLine(\"a\")\n", "")]
     public void AHeaderOverAFailedPartRestsOnItWithoutARecord(string row, string source, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);
         var specialization = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Single(static x => x.IsSpecialization);
-        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Compiler.BindingFailure.None), (specialization.StateOf(), specialization.FailureOf()));
+        Assert.Equal((Kimi.Compiler.BindingState.Invalid, Kimi.Diagnostics.BindingRequirement.None), (specialization.StateOf(), specialization.FailureOf()));
         Assert.DoesNotContain(c.Binding.Issues.Concat(c.Binding.DerivedIssues), x => ReferenceEquals(x.Node, specialization));
         Assert.Equal((row, records), (row, string.Join('|', MirTargetSide.MirSide(c).OrderBy(static x => x.Node.Span.Start).Select(static x => $"{x.Code}: {x.Node}"))));
     }

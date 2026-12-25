@@ -414,7 +414,7 @@ internal sealed class MirBody
     }
 
     /// <summary>Gets the root Place of a static, adding it at its first use.</summary>
-    /// <param name="entry">The static's symbol, its Type and whether it is mutable and holds raw authority.</param>
+    /// <param name="entry">The static's symbol, its Type and whether it is mutable.</param>
     /// <returns>The static's Place.</returns>
     internal MirPlace Static(in MirStatic entry)
     {

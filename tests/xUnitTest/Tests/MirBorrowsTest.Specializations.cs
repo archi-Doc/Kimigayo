@@ -376,7 +376,7 @@ public sealed partial class MirBorrowsTest
     private static void AssertLimit(string program)
         => Assert.Equal($"Unsupported_Kd {program[(program.IndexOf("specialize func ", StringComparison.Ordinal) + 16)..].Split('\n')[0]}", Records(program + "public func main() => ()\n"));
 
-    // A key 34 Tuple levels deep, past the retention walk's bound (RetentionTest.AnInputsPartPastTheBoundIsDecidedForTheWholeInput).
+    // A key 34 Tuple levels deep, past the retention walk's bound (RetentionTest.AnInputsPartPastTheBoundDecidesNoRelation).
     private static string Nested(string program)
         => program.Replace("{nest}", string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33), StringComparison.Ordinal);
 }

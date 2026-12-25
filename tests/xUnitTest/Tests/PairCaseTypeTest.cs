@@ -165,8 +165,8 @@ public class PairCaseTypeTest
         // The numbers (SPEC 8.15.2, 15.6.5): the binders that mix a borrow with another Semantics in their declaring scopes, outer first.
         Assert.Equal([BorrowPattern.Of(0), BorrowPattern.Of(1), BorrowPattern.None], binders.Select(static x => x.Bit));
 
-        // Beside it, from 63 down, one for those that mix `owner` with a Semantics that is neither it nor a borrow (3.5.2: such a pair's Copy may rest on `owner` alone).
-        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.Of(63)], binders.Select(static x => x.Other));
+        // Those that mix `owner` with a Semantics that is neither it nor a borrow have one too (3.5.2: such a pair's Copy may rest on `owner` alone): a binder's rank is its bit in both words.
+        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
 
         var closure = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsAnonymous);
         PairBinder.Collect(c.Binding, closure, binders);
@@ -174,7 +174,7 @@ public class PairCaseTypeTest
         Assert.Equal("H", binders[0].Target.Name);
         Assert.Equal("T", binders[1].Target.Name);
         Assert.Equal([BorrowPattern.Of(0), BorrowPattern.Of(1), BorrowPattern.None], binders.Select(static x => x.Bit));
-        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.Of(63)], binders.Select(static x => x.Other));
+        Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
     }
 
     // SPEC 8.3.4, 8.15 (PLAN G750, C-285): a binder that admits no case makes the product 0, read before any division, even after the
@@ -284,8 +284,8 @@ public class PairCaseTypeTest
     [InlineData(100, "func f<t/U{z1}, u/V, s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{is}    t is owner or ref\n    u is owner or ref\n    s is owner or ref or uniq\n    return x\n", "UnprovenOriginRelation_Kd 105:12")] // il3-i: I: three binders that mix (numbers 0, 1, 2) around 100 one-case ones; `a outlives c` unproven where s is owner
     [InlineData(64, "struct S<{z}m64/M64>\n{os}    m64 is owner or ref\n    public func g() -> i32\n{rs}        return 0\n", "OwnershipCaseLimit_Kd 1:1 | Unsupported_Kd 1:566")] // res-v: V, Resource: the Type's 2^65 cases, and m64, the 65th to mix, has no number (the residue beside a Resource record)
     [InlineData(64, "struct S<{z}C0>\n{os}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(b: ref/Option<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n{rs}        s is owner or ref\n        origin a outlives c\n        return x\n", "Unsupported_Kd 133:19")] // res-n-v: V named (PLAN G1943): every definition within the case bound, the method's own s the 65th to mix: the limit alone
-    [InlineData(31, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "")] // num31-v: V, guard: 31 binders of three kinds have 62 numbers, s the 63rd (`owner or raw`: is it `owner`?)
-    [InlineData(32, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "Unsupported_Kd 69:19")] // num32-v: V named (PLAN G1943): the numbers from below and from above have met, s has none; every definition is within the case bound
+    [InlineData(63, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "")] // num63-v: V, guard: 63 binders of three kinds have the first 63 numbers, one each, s the 64th (`owner or raw`: is it `owner`?)
+    [InlineData(64, "struct S<{z}C0>\n{o3}    public let v: i32\n    public init(v: i32)\n{rs}        self.v = v\n    public func f<s/T>(x: Option<s/T>) -> i32\n{rs}        s is owner or raw\n        return 0\n", "Unsupported_Kd 133:19")] // num64-v: V named (PLAN G1943): s is the 65th that needs a number and has none; every definition is within the case bound
     public void ABinderIsNumberedAmongThoseThatMixInTheirDeclaringScopes(int count, string source, string records)
         => Assert.Equal(records, Records(source
             .Replace("{z}", string.Concat(Enumerable.Range(0, count).Select(static i => $"z{i}/Z{i}, ")), StringComparison.Ordinal)
@@ -317,7 +317,7 @@ public class PairCaseTypeTest
     // Type argument, a Type requirement, an associated Type, a header a binding set demands) reads settled admitted sets: its binders'
     // Semantics premises, `when` lists included, are bound before any other clause, whatever the order. A set whose slot exists in every
     // case or in none is settled; a mixing one only where no Contract premise or Contract scope on its chain can narrow it later (W),
-    // else the default is the located limit until R7-D2 d3.
+    // else the default is the located limit (DECISIONS R7-M640, Q39).
     [Theory]
     [InlineData("func g<s2/U, V, F>(d: s2/U, v: V, f: F) -> i32\n    s2 is ref or uniq\n    F is Callable<owner, (s2/Option<U>, V) -> ref/i32>\n    return 0\n", "")] // fp-g-v: V, fail-first (CheckFaulted_Kd before): a Callable signature's result default over s2's all-borrow cases (E1)
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is ref or uniq\n    F is Callable<owner, (s/U) -> ref/i32>\n    return 0\n", "")] // sw-orig-v: V, fail-first: the original s/U (E1)
@@ -338,8 +338,8 @@ public class PairCaseTypeTest
     [InlineData("struct View<T> {source}\n    let data: ref/T during source\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: ref/i32, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return x\n", "")] // tw-e5-v: V, fail-first: a binding set named in a Constraint demands g's header during clause binding (E5)
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X, F>(d: s2/V, x: X, f: F) -> i32\n    s2 is uniq\n    X is Peek<s2/V, U>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "")] // tw-peek-cl-v: V, fail-first: every case is settled whatever a Contract premise supplies later
     [InlineData("contract C\n\nstruct Holder<s/T, F>\n    s is owner or ref\n    Self is C\n    F is Callable<owner, (s/T) -> ref/i32>\n    let f: F\n", "")] // tw-sconf-v: V, fail-first: a conformance declaration names a declared Contract but is no premise, so W holds (no NamesContract row)
-    [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is owner or uniq\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "InvalidConstraint_Kd 1:6 | InvalidConstraint_Kd 3:10 | MissingOriginBinding_Kd 3:35")] // sw-ex-i: I, fail-first: the owner case has no direct borrowed input for the exclusive result (SPEC 15.4.3 rule 2)
-    [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is Copy\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "InvalidConstraint_Kd 1:6 | InvalidConstraint_Kd 2:10 | InvalidConstraint_Kd 3:10 | MissingOriginBinding_Kd 3:35")] // tw-fail-i: I, fail-first: a failed clause is no Semantics premise, so s admits the owner case (an independent record, SPEC 23.1.2)
+    [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is owner or uniq\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "MissingOriginBinding_Kd 3:35")] // sw-ex-i: I, fail-first: the owner case has no direct borrowed input for the exclusive result (SPEC 15.4.3 rule 2)
+    [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is Copy\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "InvalidConstraint_Kd 2:10 | MissingOriginBinding_Kd 3:35")] // tw-fail-i: I, fail-first: a failed clause is no Semantics premise, so s admits the owner case (an independent record, SPEC 23.1.2)
     [InlineData("contract Peek<s/T, U>\n    s is ref or uniq\n\ncontract Child<s/T, U>: Peek<s/T, U>\n    func apply<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (s/T) -> uniq/i32>\n", "Unsupported_Kd 6:39")] // tw-inh-v: V, W's limit: a Contract scope's inherited Constraints arrive after the sweep (SPEC 8.4.3)
     [InlineData("contract K\n\nstruct Box<s/T, X>\n    s is owner or ref\n    X is Copy and K\n    let n: i32\n    func apply<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (s/T) -> ref/i32>\n        return 0\n", "Unsupported_Kd 8:39")] // tw-and-m-v: V, W's limit: Box's clause names the declared Contract K under `and` (Copy is intrinsic), a NamesContract row on the method's chain
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X, F>(d: s2/V, x: X, f: F) -> i32\n    X is Peek<s2/V, U>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "Unsupported_Kd 6:36")] // tw-peek-cl-i: V (O-784 (A)), W's limit: a Contract premise in g's own list may supply after the sweep; g's record rests on it (G2196)

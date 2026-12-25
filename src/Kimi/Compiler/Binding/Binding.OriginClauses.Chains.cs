@@ -154,7 +154,7 @@ public sealed partial class Binding
     private void ChainStep(int s, int e)
     {
         var (tail, head, row, _) = this.chainEdges[e];
-        var condition = this.chainStates[s].Condition | this.unboundRows[row].Obligation.Condition;
+        var condition = this.chainStates[s].Condition | this.unboundRows[row].Obligation.Cases.Fixed;
         var to = this.ChainState(head, this.chainKinds[head] == OriginAtomKind.Fixed ? BorrowPattern.None : condition);
         if (!this.chains.Joins(s, this.chainKinds[tail], to, this.chainKinds[head], e))
         {
@@ -179,7 +179,7 @@ public sealed partial class Binding
         foreach (var x in this.chains.InEdges(target))
         {
             var (tail, head, row, _) = this.chainEdges[this.chains.Label(x)];
-            var condition = this.chainStates[this.chains.Tail(x)].Condition | this.unboundRows[row].Obligation.Condition;
+            var condition = this.chainStates[this.chains.Tail(x)].Condition | this.unboundRows[row].Obligation.Cases.Fixed;
             var carried = this.chains.Carried(x);
             for (var w = 0; w < carried.Length; w++)
             {

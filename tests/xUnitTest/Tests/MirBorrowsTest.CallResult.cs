@@ -603,6 +603,14 @@ public sealed partial class MirBorrowsTest
     public void ALendingErasedCallableKeepsNoOpaqueOrFiniteInput(string function)
         => Assert.Equal(string.Empty, Records(function + "public func main() => ()\n"));
 
+    // SPEC 15.6.4: a requirement quantifies its own Type parameters itself, so what a call gives for one reaches Self only by what the
+    // requirement's own Constraints state of it.
+    [Theory]
+    [InlineData("contract Into<E>\n    func into(self: ref/Self) -> E\nstruct Key {p}\n    Self is Into<ref/i32 during p>\n    public let r: ref/i32 during p\n    public init(r: ref/i32 during p) => self.r = r\n    public func into(self: ref/Self) -> ref/i32 during p => self.r\ncontract Sto<E>\n    func keep<Q>(self: uniq/Self, q: Q) -> ()\n        Q is Into<E>\nfunc g<V>(h: uniq/V, y: uniq/i32 during v)\n    V is Sto<ref/i32 during v>\n    h.keep(Key.init(y@follow@ref))\n    y@follow = 5\n")] // a Contract's requirement gives an E
+    [InlineData("contract Sto<E>\n    func keep<Q>(self: uniq/Self, q: Q) -> ()\n        Q is Callable<() -> E>\nfunc g<V>(h: uniq/V, y: uniq/i32 during v)\n    V is Sto<ref/i32 during v>\n    let k: ref/i32 during v = y@follow@ref\n    let c = func [k] () -> ref/i32 during v => k\n    h.keep(c)\n    y@follow = 5\n")] // a Callable bound does, whose Closure's own graph the call does not read
+    public void ARequirementsOwnConstraintBringsAnArgumentToSelf(string function)
+        => Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records(function + "public func main() => ()\n"));
+
     // The kinds of key of such a lookup (SPEC 15.6.5): a Borrow rooted in a local, a parameter or a temporary of the calling body, or in an
     // environment binding in a Consuming call, ends with the body and is not kept; what a binding holds is, where the handed callable's
     // own signature keeps the key (O-840 (A): `Fn.idOf` keeps none, so the rows through it keep nothing; `keyOf` keeps it), and so is
@@ -661,16 +669,16 @@ public sealed partial class MirBorrowsTest
     public void ALookupOverARegionOfItsBodyKeepsItsKeyWhereAFiniteOriginOutlivesIt(string function, string expected)
         => Assert.Equal(expected, Records(LookupByKey + function + "public func main() => ()\n"));
 
-    // Valid forms that the rule rejects (open: PLAN G2278); the write after the last use of r is their way out.
+    // SPEC 15.6.4: what a callable that no one sees gives at an Origin that each call chooses goes on only to what each Origin above that one outlives.
     [Theory]
     [InlineData("func pick<F, T, K>(t: ref/T, key: ref/K during p, f: ref/F) -> ref/K during p\n    F is Callable<(ref/T, Option<K>) -> ref/i32>\n    K is Copy\n    let v = f(t, .Some(key@follow))\n    return key\nfunc g(f: ref/((ref/(ref/i32 during c), Option<ref/i32 during d>) -> ref/i32), y: uniq/i32 during c, k: ref/(ref/i32 during d)) -> i32\n    let x = y@follow@ref\n    let r = pick(x@ref, k, f)\n", "y@follow = 5", "r@follow@follow")] // r holds no value that f gives
-    public void ALendingErasedCallableKeepsMoreThanTheCallerKnows(string head, string write, string use)
-        => this.ALendingErasedCallableKeepsEachFixedInput(head, write, use);
+    public void AnErasedCallableKeepsNothingInAResultThatIsNotItsOwn(string head, string write, string use)
+        => this.AHandedFunctionItemKeepsWhatItsOwnSignatureKeeps(head, write, use);
 
     // SPEC 15.6.4, O-840 (A) (PLAN G2301): a handed Function Item keeps what a direct call of it by its own instantiated signature keeps.
     // `idOf` keeps a read through x, never the key k, whose Origin is a per-call one unrelated to d, so a write of the key after the call
     // meets no Loan of the result in either order (rows moved from ALendingErasedCallableKeepsEachFixedInput and
-    // ALendingErasedCallableKeepsMoreThanTheCallerKnows, which R4-M52's relation of every fixed input to the result refused; labels
+    // AnErasedCallableKeepsNothingInAResultThatIsNotItsOwn, which R4-M52's relation of every fixed input to the result refused; labels
     // `ret-hold/t2cd/labels/labels.tsv`).
     [Theory]
     [InlineData("struct Row {s}\n    public let id: i32\n    public let name: ref/i32 during s\n    public init(id: i32, name: ref/i32 during s)\n        self.id = id\n        self.name = name\nfunc idOf(x: ref/(Row during s) during d, k: ref/i32) -> ref/i32 during d => x@follow.id@ref\nfunc at<F, T, U>(t: ref/T during q, u: U, f: ref/F) -> ref/i32 during q\n    F is Callable<(ref/T, U) -> ref/i32>\n    return f(t, u@move)\nfunc g(a: ref/(Row during s), y: uniq/i32) -> i32\n    let r = at(a, y@follow@ref, idOf)\n", "y@follow = 5", "r@follow")] // a Reborrow: its region may equal s

@@ -63,28 +63,14 @@ public sealed partial class Binding
     }
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
-    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends as the compared image
+    // the member from the nearest comparison (ContractMember; a clause's or a premise's has no path), with both ends as the compared image
     // names them, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet
     // is named by its first operand that does not outlive the other end (SPEC 15.3.6), and naming it leaves the body no row; a member's and
     // a well-formedness' is named whole, as the compared Types write it.
     private OriginContractFact ContractFact(Koto at, in ComparisonFailure failure, Koto use)
     {
-        var member = string.Empty;
-        for (var depth = failure.Depth - 1; depth >= 0; depth--)
-        {
-            var step = (byte)(failure.Path >> (8 * depth));
-            member += (member.Length == 0 ? "the " : "'s ") + (step == ComparisonFailure.ResultStep ? "result" : $"{Ordinal(step)} parameter");
-        }
-
-        member = failure.Kind switch
-        {
-            ComparisonFailureKind.Clause => $"the clause '{failure.Clause}'",
-            ComparisonFailureKind.ResultPremise => "the result's well-formedness",
-            ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
-            ComparisonFailureKind.WellFormedness => (member.Length == 0 ? "the " : member + "'s ") + (failure.Part < 0 ? "result" : $"{Ordinal(failure.Part + 1)} parameter") + "'s well-formedness",
-            _ => member,
-        };
-
+        ContractMember member = failure.Kind is ComparisonFailureKind.Clause or ComparisonFailureKind.ResultPremise or ComparisonFailureKind.WhereType
+            ? new(failure.Kind, Clause: failure.Clause) : new(failure.Kind, failure.Part, failure.Path, failure.Depth);
         var (longer, shorter, instance) = (failure.Longer!, failure.Shorter!, failure.Instance);
         if (!failure.Equality && failure.Kind is (ComparisonFailureKind.Clause or ComparisonFailureKind.ResultPremise))
         {
@@ -105,23 +91,23 @@ public sealed partial class Binding
         return new(at, member, longerEnd, shorterEnd, failure.Equality, LongerNode: this.StandInNode(longerEnd), ShorterNode: this.StandInNode(shorterEnd));
     }
 
-    // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part, whose
-    // comparison's structure holds): a condition is the comparison's one record at its use (RecordErasure); a structural difference is
-    // left to the consumer's Type mismatch (even where the walk met an Origin first), a limit is the located Unsupported_Kd (design-r2
-    // A1), and no fact a broken contract (design-r2 §2).
+    // SPEC 10.7, 15.6.1: the record of an erasure that failed its signature's fit (DecideErasure's Condition part, or a condition beside
+    // its Owned part; the comparison's structure holds): a condition is the comparison's one record at its use (RecordErasure); a
+    // structural difference is left to the consumer's Type mismatch (even where the walk met an Origin first), a limit is the located
+    // Unsupported_Kd (design-r2 A1), and no fact a broken contract (design-r2 §2).
     private void RecordCondition(Koto node, in ComparisonFailure failure)
     {
         if (failure.IsCondition)
         {
-            _ = this.RecordErasure(node, BindingFailure.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
+            _ = this.RecordErasure(node, BindingRequirement.OriginContract, [this.OriginFact(node, new(null, this.ContractFact(node, failure, node)))]);
         }
         else if (failure.Kind == ComparisonFailureKind.Limit)
         {
-            _ = this.RecordErasure(node, BindingFailure.Unsupported, []);
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []);
         }
         else if (failure.Kind != ComparisonFailureKind.Shape)
         {
-            this.Fail(node, BindingFailure.Internal);
+            this.Record(node, BindingRequirement.Internal, []);
         }
     }
 
@@ -167,7 +153,7 @@ public sealed partial class Binding
         var inherited = this.FactOf(index, ProblemFactKind.Actual);
         var member = kind switch
         {
-            OwnedMemberKind.Capture => BoundClosure.Of(subjectType)!.Captures[n].Environment.Name,
+            OwnedMemberKind.Capture => ClosureDef.Of(subjectType)!.Captures[n].Environment.Name,
             OwnedMemberKind.TypeArgument => $"{Ordinal(n + 1)} Type argument",
             OwnedMemberKind.InheritedTypeArgument => $"inherited Type argument `{DiagnosticTypeName(this.report.Value(inherited!.Value))}`",
             _ => $"inherited Origin `{this.report.OriginSide(inherited!.Value).Name}`",
@@ -179,31 +165,29 @@ public sealed partial class Binding
         var origin = failing is null ? (DiagnosticOrigin?)null
             : entry is { } written ? new DiagnosticOrigin("borrow", written.Name + "@" + written.Operation) : OriginDisplay(failing, borrow, node: relation?.LongerNode);
 
-        // SPEC 23.1: a borrow end is related at its syntax: a capture entry that borrows, or the Borrow a captured binding was
-        // initialized by; otherwise at the capture entry or the converted value. An omitted end is related at its Type occurrence.
+        // SPEC 23.1, DIAGNOSTICS "Origin relations": the omitted end at its node (OmittedAt), and the syntax that supplies the value: a capture
+        // entry, or the Borrow a captured binding was initialized by. One at the record's own span is left out beside the other; with neither,
+        // the value.
         (string Role, Koto Owner, SourceSpan Span, string? Label)[]? spans = null;
         (string Role, Koto At, string? Label)[]? related = null;
-        if (origin is { Kind: "borrow" or "omitted" } relatedOrigin)
+        if (origin is { Kind: "borrow" or "omitted" } failed)
         {
-            if (entry is { } borrowing && closure is not null)
+            var end = failed.Kind == "omitted" ? OmittedAt(failing!, relation?.LongerNode) : null;
+            var capture = closure is null ? null : entry?.Span ?? (borrow is null ? named?.Span : null);
+            var supplied = capture ?? borrow?.Span;
+            end = supplied is not null && end?.Span == at.Span ? null : end;
+            if (supplied is null || (end is not null && supplied == at.Span))
             {
-                spans = [("origin", closure, borrowing.Span, null)];
+                related = [("origin", end ?? at, null)];
             }
-            else if (relatedOrigin.Kind == "omitted" && OmittedAt(failing!) is { } occurrence)
+            else if (capture is { } span)
             {
-                related = [("origin", occurrence, null)];
-            }
-            else if (borrow is not null)
-            {
-                related = [("origin", borrow, null)];
-            }
-            else if (named is { } capture && closure is not null)
-            {
-                spans = [("origin", closure, capture.Span, null)];
+                spans = [("origin", closure!, span, null)];
+                related = end is null ? null : [("origin", end, null)];
             }
             else
             {
-                related = [("origin", at, null)];
+                related = end is null ? [("origin", borrow!, null)] : [("origin", end, null), ("origin", borrow!, null)];
             }
         }
 

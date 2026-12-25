@@ -26,7 +26,7 @@ public sealed partial class Binding
     // the callee's Type admits (its one reader, TyCtxt.Retains, passes TyCtxt.ClosureReceiverIn of it: a view's case Type its case's),
     // Env the callee's Closure Type, whose environment the walk reads as the body sees it (TyCtxt.ClosureEnvironment), and ρ its receiver
     // atom (ClosureValueSlot); Env by value under `owner/Self`. The body is checked once, against the strongest receiver
-    // (BoundClosure.Receiver), which the MIR body's receiver local has over the definition's environment, without ρ (MirBuilder).
+    // (ClosureDef.Receiver), which the MIR body's receiver local has over the definition's environment, without ρ (MirBuilder).
     internal BoundType ClosureReceiver(FunctionKoto closure, SemanticsKind receiver, BoundType callee)
         => receiver == SemanticsKind.Owner ? callee : this.types.Reference(receiver, callee, this.OriginAtom(closure, OriginKind.Projection, ClosureValueSlot));
 
@@ -132,7 +132,7 @@ public sealed partial class Binding
             var variance = exclusive ? OriginVariance.Invariant : OriginVariance.Covariant;
             if (ReceiverClosure(outer, referent) is { } receiver)
             {
-                var (captures, environment) = (BoundClosure.Of(receiver)!.Captures, this.ClosureEnvironment(referent));
+                var (captures, environment) = (ClosureDef.Of(receiver)!.Captures, this.ClosureEnvironment(referent));
                 for (var i = 0; i < environment.Components.Count; i++)
                 {
                     var field = captures[i].Environment.MutableCapture ? variance : OriginVariance.Covariant;
@@ -223,7 +223,7 @@ public sealed partial class Binding
         this.AddRetentionAtom(here with { Origin = type.Origin }, callable);
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            var position = ComposeVariance(variance, this.OriginArgumentVariance(type, i, this));
+            var position = ComposeVariance(variance, this.OriginArgumentVariance(type, i));
             this.AddRetentionAtom(at with { Origin = type.OriginArguments[i], Writable = at.Writable && position == OriginVariance.Invariant }, callable);
         }
 

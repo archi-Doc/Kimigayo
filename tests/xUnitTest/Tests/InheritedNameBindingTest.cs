@@ -23,11 +23,11 @@ public class InheritedNameBindingTest
         var c = MinimalEmissionTest.Analyze("open struct Base\n    " + parent + "\nstruct S: Base\n    " + child);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
         Assert.False(c.Bind().IsComplete);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.Contains(restored.Binding.Issues, x => ReferenceEquals(x.Node, Type(restored)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(restored.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(restored)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     // SPEC 6.2.2, 9.6: a lookup that reaches a struct whose clause another lookup is binding is no inheritance cycle (R7-N2c).
@@ -83,7 +83,7 @@ public class InheritedNameBindingTest
     {
         var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    protected var f: T\nopen struct Middle<U>: Base<U>\nstruct S: Middle<i32>\n    func f() => ()");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public class InheritedNameBindingTest
         var c = MinimalEmissionTest.Analyze("contract C\n" + declarations);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class InheritedNameBindingTest
         Assert.True(c.Binding.Result.IsComplete);
         c.Kotonoha.AddSource(new SourceDocument("fragment.kimi", "struct S\n    private func f(x: i32) => ()"));
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
+        Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, Type(c)) && x.Code == DiagnosticCode.DuplicateBinding_Kd);
     }
 
     [Fact]
@@ -188,14 +188,14 @@ public class InheritedNameBindingTest
 
     // SPEC 6.1, 6.2.2, 9.6, 23.3 (R7-E2 E2-4b's O-d (b), ruling 2): a nested Container or a Value-role member repeating an accessible
     // inherited name is recorded at itself relating the inherited declaration (d1: dev related nothing; d4: dev recorded the struct alone,
-    // M1), beside the struct's own record; a member also in a Signature pair keeps both records, each at its own key (d4c: the inherited
+    // M1); the struct's failure rests on that record and adds none (R7-E5 a1; SPEC 23.1.2). A member also in a Signature pair keeps both records, each at its own key (d4c: the inherited
     // name's record is at the scope's later `g`, a grouping choice). Each record is its code, line and related labels; the twins are valid.
     [Theory]
-    [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    struct N\n    public init(): base() => ()\n", "DuplicateBinding_Kd 4|DuplicateBinding_Kd 5, first declaration")] // d1
+    [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    struct N\n    public init(): base() => ()\n", "DuplicateBinding_Kd 5, first declaration")] // d1
     [InlineData("open struct B\n    public struct N\n    public init() => ()\nstruct D: B\n    struct M\n    public init(): base() => ()\n", "")] // d1t
-    [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    public init(): base() => ()\n", "DuplicateBinding_Kd 4|DuplicateBinding_Kd 5, first declaration")] // d4
+    [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    public init(): base() => ()\n", "DuplicateBinding_Kd 5, first declaration")] // d4
     [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func h(self: ref/Self) -> i32 => 1\n    public init(): base() => ()\n", "")] // d4t
-    [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    func g(self: ref/Self) -> i32 => 2\n    public init(): base() => ()\n", "DuplicateBinding_Kd 4|DuplicateBinding_Kd 6, first declaration|DuplicateBinding_Kd 6, first declaration")] // d4c
+    [InlineData("open struct B\n    public func g(self: ref/Self) -> i32 => 0\n    public init() => ()\nstruct D: B\n    func g(self: ref/Self) -> i32 => 1\n    func g(self: ref/Self) -> i32 => 2\n    public init(): base() => ()\n", "DuplicateBinding_Kd 6, first declaration|DuplicateBinding_Kd 6, first declaration")] // d4c
     public void AnInheritedNamesRepetitionRelatesTheInheritedDeclaration(string source, string records)
     {
         var program = source + "public func main() => ()\n";

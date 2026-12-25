@@ -513,20 +513,23 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.6.2 (PLAN G602): a reversed chain of clauses through inherited conformances (L_i: S_i.(HasBase).Parent, S_i's Parent L_(i-1),
-    // declared from the far end) binds with no stack failure, and the InheritedConformances query's clause readings beyond those of the
-    // same chain written nominally are linear in its length.
+    // declared from the far end) binds with no stack failure in the runs of the same chain written nominally (two: D's own base is learned,
+    // DECISIONS Q38), and the last run takes that chain's clause readings of the InheritedConformances query, linear in its length.
     [Fact]
     public void InheritedConformanceDemandsAreLinearInTheChain()
     {
-        var work = new[] { 64, 128, 256 }.Select(static levels => Work(levels, true) - Work(levels, false)).ToArray();
-        Assert.True(work[0] > 0 && work[2] - work[1] <= (2 * (work[1] - work[0])) + 64, string.Join(' ', work));
+        var lengths = new[] { 64, 128, 256 };
+        var work = lengths.Select(static levels => Work(levels, true)).ToArray();
+        Assert.Equal(lengths.Select(static levels => Work(levels, false)), work);
+        Assert.All(work, static x => Assert.Equal(2, x.Runs));
+        Assert.True(work[0].Readings > 0 && work[2].Readings - work[1].Readings <= (2 * (work[1].Readings - work[0].Readings)) + 64, string.Join(' ', work));
 
-        static int Work(int levels, bool projected)
+        static (int Readings, int Runs) Work(int levels, bool projected)
         {
             var chain = string.Concat(Enumerable.Range(1, levels).Reverse().Select(i => (projected ? $"open struct L{i}: S{i}.(HasBase).Parent\n" : $"open struct L{i}: L{i - 1}\n") + $"    public init(): base() => ()\nstruct S{i}\n    Self is HasBase\n    associate HasBase.Parent is L{i - 1}\n"));
             var c = CompilationTestHelper.ParseSuccess($"contract HasBase\n    associate Parent\nopen struct Root\n    public func r(self) -> i32 => 1\n    public init() => ()\nstruct D: L{levels}.(HasBase).Parent\n    public init(): base() => ()\nfunc f(d: ref/D) -> i32 => d.r()\n{chain}open struct L0\n    Self is HasBase\n    associate HasBase.Parent is Root\n    public init() => ()\n");
             Assert.True(c.Bind().IsComplete);
-            return c.Binding.InheritedConformanceWork;
+            return (c.Binding.InheritedConformanceWork, BaseInputFormationBindingTest.Runs(c)); // The readings first: the runs bind again.
         }
     }
 
@@ -745,6 +748,49 @@ public partial class TypeDagScalingTest
         var c = Checked(LetDagUse(shape, depth));
         Assert.Equal(string.Empty, MinimalEmissionTest.Problems(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 15.6.4 (PLAN G3008): the positions of the DAGs above: each place holds the one Origin, or the one abstract part, so a list has one entry (a
+    // reference its layer's too), where one per path would be 2^26 or more; also the relation of a flow whose two ends list the parts apart.
+    [Theory]
+    [InlineData("use", 26)]
+    [InlineData("capture", 26)]
+    [InlineData("genericLets", 26)]
+    [InlineData("originLets", 28)]
+    public void ASharedPartsPlacesAreOnePosition(string shape, int size)
+    {
+        var c = MirBuildTest.Compile(shape is "use" or "capture" ? LetDagUse(shape, size) : Source(shape, size));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var lists = c.BuildMir().Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).Select(x => c.Types.Positions(x.Type).Length).ToArray();
+        Assert.InRange(lists.Max(), 1, 2);
+        Assert.True(lists.Count(static x => x > 0) > size, $"{lists.Length}");
+    }
+
+    // Below an exclusive layer too, where the one position says that it stands at more than one place. Layers that state no Origin are the only ones
+    // apart at each place: past the limit there is no list, which is not an empty one.
+    [Fact]
+    public void ASharedPartBelowAnExclusiveLayerIsOnePosition()
+    {
+        var c = MirBuildTest.Compile("func f(p: ref/i32 during a) -> i32 => 0\npublic func main() => ()\n");
+        var given = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f").Locals[1].Type!;
+        var held = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [Dag(given, 26)], origin: given.Origin);
+        Assert.Equal([(false, false), (true, true)], c.Types.Positions(held).ToArray().Select(static x => (x.Exclusive, x.Many)));
+
+        var unstated = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [BoundType.I32]);
+        Assert.Equal(1 << 16, c.Types.Positions(Dag(unstated, 16)).Length);
+        Assert.False(c.Types.PastPositionLimit(Dag(unstated, 16)));
+        Assert.True(c.Types.PastPositionLimit(Dag(unstated, 17)));
+        Assert.Throws<InvalidOperationException>(() => _ = c.Types.Positions(Dag(unstated, 17)).Length);
+
+        BoundType Dag(BoundType leaf, int depth)
+        {
+            for (var i = 0; i < depth; i++)
+            {
+                leaf = c.Types.Tuple([leaf, leaf]);
+            }
+
+            return leaf;
+        }
     }
 
     // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the

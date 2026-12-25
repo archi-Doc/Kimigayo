@@ -443,48 +443,6 @@ public abstract partial class Koto
         builder.Append("Koto");
     }
 
-    /// <summary>Fills every field of this node that a reader fills on its first read (PLAN G1072; DECISIONS R8-M55: after the seal no
-    /// compilation writes a frozen library object). The library pass's end calls it on every library node
-    /// (<see cref="SyntaxTable.CompleteLazyFields"/>), so a frozen node holds no lazily filled field; a node type with such a field
-    /// overrides it, and a new one joins it there. A field only a method fills is completed by the same override (FunctionKoto's
-    /// parameter index, which FindParameter forms for a signature of more than its scanned parameters); the census row
-    /// (KimiLibraryShapeTest.AReaderAfterTheFreezeFillsNoLazyField) reads properties only, so it calls no such method, which no library
-    /// signature reaches today (none has more than 8 parameters).</summary>
-    internal virtual void CompleteLazyFields()
-    {
-    }
-
-    /// <summary>Gets the current semantic binding state; this does not certify descendants.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BindingState BindingState
-    {
-        get => HirTables.State(this);
-        internal set => HirTables.WriteState(this, value);
-    }
-
-    /// <summary>Gets the resolved complete type, or null while unavailable.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BoundType? BoundType
-    {
-        get => HirTables.TypeOf(this);
-        internal set => HirTables.WriteMeaning(this, value);
-    }
-
-    /// <summary>Gets the selected symbol, or null before selection.</summary>
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    public BindingSymbol? BoundSymbol
-    {
-        get => HirTables.Symbol(this);
-        internal set => HirTables.WriteSymbol(this, value);
-    }
-
-    [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
-    internal BindingFailure BindingFailure
-    {
-        get => HirTables.Failure(this);
-        set => HirTables.Of(this).Failures[this.SyntaxId] = value;
-    }
-
     /// <summary>Visits attributes and concrete child storage without creating iterators.</summary>
     /// <param name="visitor">The reusable visitor.</param>
     public void VisitChildren(KotoVisitor visitor)
@@ -500,6 +458,17 @@ public abstract partial class Koto
     /// <param name="note">A Note formed from the facts.</param>
     public void AddDiagnostic(DiagnosticCode code, object? obj = null, object? obj2 = null, string? note = null)
         => this.DiagnosticCollection?.Add(this.Span, code, obj, obj2, this.CodeContext.SourceDocument, note);
+
+    /// <summary>Fills every field of this node that a reader fills on its first read (PLAN G1072; DECISIONS R8-M55: after the seal no
+    /// compilation writes a frozen library object). The library pass's end calls it on every library node
+    /// (<see cref="SyntaxTable.CompleteLazyFields"/>), so a frozen node holds no lazily filled field; a node type with such a field
+    /// overrides it, and a new one joins it there. A field only a method fills is completed by the same override (FunctionKoto's
+    /// parameter index, which FindParameter forms for a signature of more than its scanned parameters); the census row
+    /// (KimiLibraryShapeTest.AReaderAfterTheFreezeFillsNoLazyField) reads properties only, so it calls no such method, which no library
+    /// signature reaches today (none has more than 8 parameters).</summary>
+    internal virtual void CompleteLazyFields()
+    {
+    }
 
     /// <summary>Reports a syntax problem at a part of this node, such as the content of a literal without its delimiters.</summary>
     /// <param name="at">The part of this node's source that the problem concerns.</param>

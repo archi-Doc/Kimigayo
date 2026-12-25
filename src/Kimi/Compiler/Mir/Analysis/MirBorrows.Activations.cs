@@ -74,15 +74,15 @@ internal sealed partial class MirBorrows
     // A reservation holder's state, read once per call since the call moves it: an input that holds no reservation is not read.
     private void Reserve(ulong[] state, int local, DiagnosticCode code)
     {
-        var slot = this.slots[local];
+        var slot = this.FirstSlot(local);
         if (slot < 0 || !this.reserves[slot])
         {
             return;
         }
 
-        var held = state[slot];
-        this.Work += this.Count(held);
-        foreach (var element in this.ElementsOf(held))
+        var held = Placed(state[slot]);
+        this.Work += this.sets.Count(held);
+        foreach (var element in this.sets.Elements(held))
         {
             if (element >= this.loanBase && this.loans[element - this.loanBase] is { Mode: MirRefKind.TwoPhaseUniq } loan && loan.Holder == slot)
             {
@@ -98,11 +98,11 @@ internal sealed partial class MirBorrows
     {
         foreach (var (local, reservation, code) in this.reserving)
         {
-            var slot = this.slots[local];
+            var slot = this.FirstSlot(local);
             var loan = this.loans[reservation];
             var taking = Activation(slot);
             var kind = loan.Destroying ? AccessKind.ActivateInPlace : AccessKind.Activate;
-            if (this.Activated(state[slot], slot, reservation, kind, taking, this.Source(at).Scope) is var c and not None)
+            if (this.Activated(Placed(state[slot]), slot, reservation, kind, taking) is var c and not None)
             {
                 this.Report(this.Code(this.candidates[c], kind, code), c, taking, at, reservation, null);
             }
@@ -120,22 +120,22 @@ internal sealed partial class MirBorrows
     // at the Places of the Loans its holder carries unique, its parent Loans (ActivateThrough; the holder's reservations are shared there,
     // each its own activation; a shared Loan conflicts with none the activation meets), each parent root's candidates scanned once against
     // the parents' trie (Parents, Through), in the order of the roots' first parents.
-    private int Activated(ulong held, int slot, int reservation, AccessKind kind, int taking, int scope)
+    private int Activated(int held, int slot, int reservation, AccessKind kind, int taking)
     {
         var loan = this.loans[reservation];
-        var c = this.Conflict(loan.Root, this.loanSteps.AsSpan(loan.Start, loan.Count), kind, taking, scope, reservation);
+        var c = this.Conflict(loan.Root, this.loanSteps.AsSpan(loan.Start, loan.Count), kind, taking, reservation, 0);
         if (c != None || !this.Parents(held, slot))
         {
             return c;
         }
 
-        this.Work += this.Count(held);
-        foreach (var element in this.ElementsOf(held))
+        this.Work += this.sets.Count(held);
+        foreach (var element in this.sets.Elements(held))
         {
             var index = element - this.loanBase;
-            if (index >= 0 && index < this.loanCount && UniqueIn(this.loans[index], slot) && this.throughRoots.ContainsKey(this.loans[index].Root))
+            if (index >= 0 && UniqueIn(this.loans[index], slot) && this.throughRoots.ContainsKey(this.loans[index].Root))
             {
-                c = this.Conflict(this.loans[index].Root, [], AccessKind.ActivateThrough, taking, scope, reservation);
+                c = this.Conflict(this.loans[index].Root, [], AccessKind.ActivateThrough, taking, reservation, 0);
                 this.throughRoots.Remove(this.loans[index].Root);
                 if (c != None)
                 {
@@ -150,16 +150,16 @@ internal sealed partial class MirBorrows
     // The parents' prefix trie of an activation: the steps of each Loan its holder carries unique, under the node of the Loan's root, and
     // whether there is one. A node's children are by StepKey (MirBorrows.Checks), each step inserted once, so the trie is linear in the
     // parents' steps; a parent's last node is an end. The index ambiguity is the walk's (Below).
-    private bool Parents(ulong held, int slot)
+    private bool Parents(int held, int slot)
     {
         this.throughChildren.Clear();
         this.throughRoots.Clear();
         this.throughCount = 0;
-        this.Work += this.Count(held);
-        foreach (var element in this.ElementsOf(held))
+        this.Work += this.sets.Count(held);
+        foreach (var element in this.sets.Elements(held))
         {
             var index = element - this.loanBase;
-            if (index >= 0 && index < this.loanCount && UniqueIn(this.loans[index], slot))
+            if (index >= 0 && UniqueIn(this.loans[index], slot))
             {
                 var parent = this.loans[index];
                 if (!this.throughRoots.TryGetValue(parent.Root, out var node))
@@ -276,9 +276,8 @@ internal sealed partial class MirBorrows
         }
 
         var loan = this.loans[reservation];
-        var scope = this.Source(at).Scope;
         var steps = this.loanSteps.AsSpan(loan.Start, loan.Count);
-        if (kind == AccessKind.Observe && this.Conflict(loan.Root, steps, AccessKind.ObservePast, taking, scope, reservation) is var c and not None)
+        if (kind == AccessKind.Observe && this.Conflict(loan.Root, steps, AccessKind.ObservePast, taking, reservation, 0) is var c and not None)
         {
             this.Report(this.Code(this.candidates[c], AccessKind.ObservePast, DiagnosticCode.ComparisonLoanConflict_Kd), c, taking, at, reservation, null);
         }

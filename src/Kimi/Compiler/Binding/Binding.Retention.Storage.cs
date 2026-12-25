@@ -92,7 +92,7 @@ public sealed partial class Binding
     {
         if (view.Premises is { } premises && type.HasAbstractPart)
         {
-            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(type, premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(this.KnownForm(type), premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
         }
 
         return this.CaseType(type, view.Cases);
@@ -303,7 +303,7 @@ public sealed partial class Binding
     // no receiver Origin ρ, so SPEC 15.5's census walks an unformed receiver by it (ReceiverOutputWalk).
     private void ReceiverWalk(OriginPremiseEnvironment environment, FunctionKoto literal, bool exclusive, BoundType env)
     {
-        var (captures, bindings) = (BoundClosure.Of(literal)!.Captures, this.ClosureEnvironment(env));
+        var (captures, bindings) = (ClosureDef.Of(literal)!.Captures, this.ClosureEnvironment(env));
         if (exclusive)
         {
             this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.
@@ -675,7 +675,7 @@ public sealed partial class Binding
         {
             // A top Origin (IsTop) is tied; an Unbound one states nothing, in both of its cases: a failed part's (R4-M118), which states no
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
-            // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
+            // 15.4.3 rule 4 completes to `static`, so it unties nothing either.
             var position = states && !(environment.Closure.Origin(node) is { } stated && (stated.Kind == OriginKind.Unbound || IsTop(stated))) ? untie : RetentionUntie.None;
             this.storagePositions.Add((at.Storage, node, type, at.Signature, position, reads, at.NoAccess));
             named = true;
@@ -1201,12 +1201,35 @@ public sealed partial class Binding
         return forms[type] = form;
     }
 
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192): a Type of a contract's instance with each projection whose Self declares the conformance in the form that its associated Type has there.
+    // The call proves `Self is reference`, which makes the two references one, but the instance may name other Origins in the projection's (TyCtxt.NumberedInstance),
+    // so that no complete Type selects the conformance (ConformanceReference).
+    private BoundType KnownForm(BoundType type)
+        => type.NamesAssociatedProjection ? new KnownRewrite(this, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
+
+    private BoundType KnownPart(BoundType type, KnownRewrite parts)
+    {
+        var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+        return form is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } && this.ConformanceReference(self, reference) is { } stated
+            ? this.ContractType(this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, stated], originArguments: [.. form.OriginArguments]), this.ConstraintScope(owner.Declaration))
+            : form;
+    }
+
     // CalleeForm's rewrite of each part; an Origin stays as it is.
     private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
     {
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
-        public BoundType Part(BoundType part, OriginVariance variance) => binding.CalleeForm(part, view);
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
+    }
+
+    // KnownForm's rewrite of each part, formed once (forms): a Type may hold one part on many paths.
+    private readonly struct KnownRewrite(Binding binding, Dictionary<BoundType, BoundType> forms) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
+
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+            => !part.NamesAssociatedProjection ? part : forms.TryGetValue(part, out var form) ? form : forms[part] = binding.KnownPart(part, this);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type

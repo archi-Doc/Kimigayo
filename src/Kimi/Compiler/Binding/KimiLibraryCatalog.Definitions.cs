@@ -37,7 +37,7 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.Range),
         new(KimiDeclarationId.ClosedRange),
         new(KimiDeclarationId.Slice, Flags: EntryFlags.ManagedRepresentation),
-        new(KimiDeclarationId.UniqSlice, Flags: EntryFlags.ManagedRepresentation),
+        new(KimiDeclarationId.UniqSlice, Flags: EntryFlags.ManagedRepresentation | EntryFlags.RawExempt),
         new(KimiDeclarationId.Dictionary, Flags: EntryFlags.ManagedRepresentation),
         new(KimiDeclarationId.Equatable),
         new(KimiDeclarationId.Comparable),
@@ -167,6 +167,14 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.ErrorCodeHandler, Flags: EntryFlags.X86),
         // SPEC 4.9.6, 15.6.4, 16.3.3 (O-412 (1)): `sort(by:)` calls `by` and destroys it inside the operation.
         new(KimiDeclarationId.ArraySortBy, Row: new(Destroys: 0b10, Calls: 1)),
+        new(KimiDeclarationId.Transferable, Intrinsic: IntrinsicKind.Transferable),
+        // SPEC 15.2.4, 22.2.2: the standard iterators whose storage holds a raw pointer.
+        new(KimiDeclarationId.ArrayIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.ArrayUniqIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.ArrayOwningIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.DictionaryIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.DictionaryUniqIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.DictionaryOwningIterator, Flags: EntryFlags.RawExempt),
     ];
 
     // The public declaration of each linked implementation, by ID; -1 elsewhere.

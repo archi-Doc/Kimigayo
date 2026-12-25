@@ -98,15 +98,16 @@ public class NeverContinuationTest
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 12.3.1 ("Otherwise a Type comes from the operands"), 12.3.3 (PLAN G51, F's P1 ruling 1, reading (A)): a declared Type is
-    // no expected Type of a built-in operator's operands, and `1 & stop()` is not literal-only, so `1` defaults to i32 and the i64
-    // declaration rejects it, in either operand order; a literal-only expression and a typed counterpart give the operation i64.
+    // SPEC 12.3.1, 13.4 (PLAN G2977; the revised words replace PLAN G51's reading (A)): a built-in numeric declared Type reaches a built-in
+    // operator's operands where none has a Type of its own, and a Never operand has none, so `1` is i64 in either operand order, as in a
+    // literal-only expression and beside a typed counterpart; no other declared Type reaches them.
     [Theory]
-    [InlineData("g51-l", "let value: i64 = 1 & stop()\n", "TypeMismatch_Kd: let value: i64 = 1 & stop()")]
-    [InlineData("g51-r", "let value: i64 = stop() & 1\n", "TypeMismatch_Kd: let value: i64 = stop() & 1")]
+    [InlineData("g51-l", "let value: i64 = 1 & stop()\n", "")]
+    [InlineData("g51-r", "let value: i64 = stop() & 1\n", "")]
+    [InlineData("g51-s", "let value: string = 1 & stop()\n", "TypeMismatch_Kd: let value: string = 1 & stop()")]
     [InlineData("g51-lit", "let value: i64 = 1 + 2\n", "")]
     [InlineData("g51-wide", "let wide: i64 = 2\nlet value: i64 = 1 & wide\n", "")]
-    public void ADeclaredTypeIsNoExpectedTypeOfAnOperatorsOperands(string form, string program, string records)
+    public void ADeclaredNumericTypeReachesOperandsWithoutAType(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Stop + program, records);
 
     [Theory]
@@ -325,7 +326,7 @@ public class NeverContinuationTest
     public void ANeverElementLiteralThatDoesNotFitItsJoinIsAMismatch(string statement)
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
-        Assert.Contains(c.Binding.Issues, static x => x.Node is IfKoto && x.Failure == BindingFailure.TypeMismatch);
+        Assert.Contains(c.Binding.Issues, static x => x.Node is IfKoto && x.Failure == BindingRequirement.TypeMismatch);
     }
 
     // SPEC 23.1.2: a conflict in a join formed part by part is one record, at the join whose sources conflict, also when a later use
@@ -340,7 +341,7 @@ public class NeverContinuationTest
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return t.0\n");
         var issue = Assert.Single(c.Binding.Issues);
-        Assert.Equal(BindingFailure.TypeMismatch, issue.Failure);
+        Assert.Equal(BindingRequirement.TypeMismatch, issue.Failure);
     }
 
     // SPEC 14.9.2 step 3 ("a literal result is not fixed before outer constraints"), 23.1.2 (DECISIONS BU-43): a conflict among literal
@@ -358,7 +359,7 @@ public class NeverContinuationTest
     {
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
         var issue = Assert.Single(c.Binding.Issues);
-        Assert.Equal(BindingFailure.TypeMismatch, issue.Failure);
+        Assert.Equal(BindingRequirement.TypeMismatch, issue.Failure);
         Assert.Same(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First(), issue.Node);
     }
 
@@ -380,7 +381,7 @@ public class NeverContinuationTest
         var c = MirBuildTest.Compile(Joins + statement + "\n    return 0\n");
         var root = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First();
         Assert.Equal(2, c.Binding.Issues.Count);
-        Assert.Single(c.Binding.Issues, x => x.Failure == BindingFailure.TypeMismatch && ReferenceEquals(x.Node, root));
+        Assert.Single(c.Binding.Issues, x => x.Failure == BindingRequirement.TypeMismatch && ReferenceEquals(x.Node, root));
     }
 
     // SPEC 23.1.2 (DECISIONS BU-43): an unreadable character literal is bound as `char`, its lexer record standing for it, so a join
@@ -421,7 +422,7 @@ public class NeverContinuationTest
     public void ATypeHoldingNeverRelatesOnlyByIdentity(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.Contains(c.Binding.Issues, static x => x.Failure is BindingFailure.TypeMismatch or BindingFailure.NoApplicableCandidate);
+        Assert.Contains(c.Binding.Issues, static x => x.Failure is BindingRequirement.TypeMismatch or BindingRequirement.NoApplicableCandidate);
     }
 
     // SPEC 3.8, 10.7: Never fitting at a value position, and 10.7's result compatibility (R <: Q or R is Never) at an implementation's
@@ -442,7 +443,7 @@ public class NeverContinuationTest
     public void ANeverParameterRanksNoCandidate()
     {
         var c = MinimalEmissionTest.Analyze(Stop + "func f(x: Never) -> i32 => 1\nfunc f(x: i32) -> i32 => 2\nlet r = f(stop())\n");
-        Assert.Contains(c.Binding.Issues, static x => x.Failure == BindingFailure.Ambiguous);
+        Assert.Contains(c.Binding.Issues, static x => x.Failure == BindingRequirement.Ambiguous);
     }
 
     // SPEC 14.9.2 step 3: a literal holding Never that a join types late fits a Target Result Type fixed by an outer expectation through

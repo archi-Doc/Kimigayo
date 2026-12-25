@@ -27,7 +27,7 @@ internal enum CapabilityGap : byte
     // own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a generic container's group static, whose group has no
     // instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage. P7a's chain and the held row carry every other
     // form (R7-M153, R7-M191; R5-M157's R7-P7d amendment).
-    [Transitional("P42", Reason = "P42: group statics.")]
+    [Transitional("PLAN P42", Reason = "Group statics.")]
     EnclosingInstance,
 
     // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive

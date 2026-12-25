@@ -339,17 +339,20 @@ public class FunctionItemTest
     public void AnItemsSignatureKeepsTheCallersPairLayers(string id, string program, string records)
         => Assert.Equal((id, records), (id, DiagnosticCorpus.RecordProfile(program)));
 
-    // The invalid twins: without the clause the parameter or the result needs, the record names that relation.
+    // The invalid twins: without the clause the parameter or the result needs, the record names that relation. Where the enclosing
+    // function's T is not proven Owned either, both failures are recorded, for the reference and for its Item by way of a local alike
+    // (SPEC 23.1.2: neither check reads the other's verdict); under `T is Owned` the relation alone (Binding.DecideErasure).
     [Theory]
     [InlineData("func h(anchor0: ref/u8 during a, other: ref/u8 during b) -> i32\n    origin a outlives b\n    if true\n        func pk(x: ref/u8 during a) -> i32 => 0\n        let f: (ref/u8 during b) -> i32 = pk\n        return f(other)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
     [InlineData("func h(anchor0: ref/u8 during a, mid: ref/u8 during c, other: ref/u8 during b) -> i32\n    origin b outlives a\n    if true\n        func pk(x: ref/u8 during a) -> ref/u8 during a => x\n        let f: (ref/u8 during b) -> ref/u8 during c = pk\n        let r = f(other)\n        return 0\n    return 0", "UnprovenOriginContract_Kd pk: the result requires a outlives c, which is not proven")]
-    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
+    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0", "UnprovenConstraint_Kd pk:  | UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
+    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let k = pk\n        let f: (ref/T during b) -> i32 = k\n        return f(o)\n    return 0", "UnprovenConstraint_Kd k:  | UnprovenOriginContract_Kd k: the 1st parameter requires b outlives a, which is not proven")]
+    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    T is Owned\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
     [InlineData("func apply(g: (ref/u8 during q) -> i32, r: ref/u8 during q) -> i32 => 0\nfunc h(anchor0: ref/u8 during a, other: ref/u8 during b) -> i32\n    if true\n        func pk(x: ref/u8 during a) -> i32 => 0\n        return apply(pk, other)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
     public void NestedItemsAreNotErasedWithoutTheEnclosingFunctionsClauses(string body, string record)
     {
         var source = "public func main() => ()\n" + body;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(record, $"{error.Code} {source.Substring(error.Span!.Value.Start, error.Span.Value.Length)}: {error.Label}");
+        Assert.Equal(record, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}: {x.Label}")));
     }
 
     [Trait("Purpose", "Allocation")]
