@@ -57,11 +57,12 @@ internal readonly record struct StoredMeet(short Node, short[] Slots);
 /// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
 /// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
-// One: the node of the only part of its signature that names an Origin which a call of it chooses, -1 where there is none or several.
+/// <param name="One">The node of the only part of its signature that names an Origin which each call of it chooses; -1 with none or several.</param>
 internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen, short One);
 
-// A part of the contract that a callable's part at some choice may be (Binding.AddProjectionPremises), as a bit for each node: what stands in it, and what it leads
-// to by a form of it, itself among them where it is a node.
+/// <summary>A part of a contract that a callable's part at some choice may be (SPEC 15.6.4), each list a bit for each node.</summary>
+/// <param name="Given">What stands in it.</param>
+/// <param name="Left">Itself, where it is a node, and where a Loan at a place of its form comes to (Binding.FormPlaces).</param>
 internal sealed record ChosenPart(ulong[] Given, ulong[] Left);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
@@ -1048,25 +1049,7 @@ internal sealed class ContractFlow
     /// <param name="bits">What is there at this choice.</param>
     /// <returns>The nodes, with these in the place of that one.</returns>
     internal short[] At(short[] nodes, short some, ulong[] bits)
-        => Array.IndexOf(nodes, some) < 0 ? nodes : [.. nodes.Where(x => x != some).Union(Enumerable.Range(0, this.origins.Length).Where(x => (bits[x >> 6] & (1UL << x)) != 0).Select(static x => (short)x))];
-
-    private short[] With(short[] nodes, Func<ChosenPart, ulong[]> of)
-    {
-        var ones = new ulong[this.words];
-        foreach (var node in nodes)
-        {
-            foreach (var part in this.Parts(node))
-            {
-                for (var word = 0; word < this.words; word++)
-                {
-                    ones[word] |= of(part)[word];
-                }
-            }
-        }
-
-        Array.ForEach(nodes, node => ones[node >> 6] &= ~(1UL << node));
-        return [.. nodes, .. Enumerable.Range(0, this.origins.Length).Where(x => (ones[x >> 6] & (1UL << x)) != 0).Select(static x => (short)x)];
-    }
+        => Array.IndexOf(nodes, some) < 0 ? nodes : [.. nodes.Where(x => x != some), .. this.NodesOf(bits)];
 
     /// <summary>Gets whether the contract's own Types show an Origin (<see cref="Shown"/>).</summary>
     /// <param name="origin">The Origin.</param>
@@ -1186,4 +1169,25 @@ internal sealed class ContractFlow
     }
 
     private int Run(int input) => input < 0 ? this.Inputs : input;
+
+    private short[] With(short[] nodes, Func<ChosenPart, ulong[]> of)
+    {
+        var ones = new ulong[this.words];
+        foreach (var node in nodes)
+        {
+            foreach (var part in this.Parts(node))
+            {
+                for (var word = 0; word < this.words; word++)
+                {
+                    ones[word] |= of(part)[word];
+                }
+            }
+        }
+
+        Array.ForEach(nodes, node => ones[node >> 6] &= ~(1UL << node));
+        return [.. nodes, .. this.NodesOf(ones)];
+    }
+
+    // The nodes that have a bit, in order.
+    private short[] NodesOf(ulong[] bits) => [.. Enumerable.Range(0, this.origins.Length).Where(x => (bits[x >> 6] & (1UL << x)) != 0).Select(static x => (short)x)];
 }
