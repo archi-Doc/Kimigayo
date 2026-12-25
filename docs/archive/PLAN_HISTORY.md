@@ -1384,3 +1384,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3390** (Front; class 3, a regression) by Q-1613 (a2aaa21efd to 2dd23d2838, W-678, DECISIONS R7-M698): a projected Type was not normalized before a Constraint was refuted.
   - **G3463** (Front) withdrawn on 12-26: its program `artifacts/units/f-repairs/capident/rv/p/w13let-i` is VALID (blind .74; SPEC 15.2.3), as is its shorter form `f-repairs/harm3/p/r2z-own-v`; the two forms that must fail (`r2z2-{abs,prj}-i`) are refused.
   - **G1765**, G1764 (Front; class 4) by Q-1648 (S-3's first commit of the plan Static Slots, W-681, DECISIONS R7-M699): the walk `RetainsBorrow` is deleted, so neither its cut by symbol nor its Θ(n²) is left.
+  - **G2931** (Back; class 1 by name, no leak in 59 programs) by Q-1641 (6044801517, 4971f23f8b, W-682, DECISIONS R7-M703): an erased value that names, in a signature alone, a region which a later line bounds by a local was accepted.

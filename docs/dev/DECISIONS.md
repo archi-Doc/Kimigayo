@@ -42508,6 +42508,15 @@ current plan's prefix (R7-M* during R7).
   - **Price:** the six VALID programs of PLAN G3473; the owner accepted it (O-1239 (A), 2026-12-26).
   - **Left open:** the result published from a relation and not from a supply (PLAN G3429, Q-1630).
   - **Guard:** `ClosureResultOriginTest.Supplies`: the rows `before-the-value*`, `own-before-the-value*`, `own-at-the-value`, `two-meets*`, and `ASupplyBeforeTheValueIsHandedOnInEachCase`.
+- **R7-M703 A question of Owned that a body leaves open is asked again at its end wherever the subject may NAME an Origin** (Q-1641, W-682; 2026-12-26; Back; Binding;
+  PLAN G2931, INVALID accepted, no leak in 59 programs; the owner's O-1233 (A), O-1238 (A)) SPEC 15.2.3, 15.3.6, 7.7.4. Completes R7-M391 (b).
+  - **Why.** The proof read an Origin that a held callable's signature alone names, but the gate in front of its second question asked only whether the Type
+    states one (`CarriesAnyOrigin`). A later line that bounds that region by a local went unseen; the same line above the erasure was refused.
+  - **Rule.** `DecideErasure`, `CompleteFunctionItem` and `RequireObjectErasure` ask `MayNameOrigin`, as every other reader of a held callable's signature does.
+    A callable that is itself a capture brings no Origin of its call signature (O-1238); one inside a Tuple, an Option, a struct or a handle does.
+  - **Price:** none; no VALID name is lost in 7,911 programs.
+  - **Not built.** One method for the three gates, which the design names (`OweOwned`): the three lines change in place.
+  - **Guard:** `MirBorrowsTest`, the theory of an erased value whose captured callable names a region.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
