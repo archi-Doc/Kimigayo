@@ -223,9 +223,9 @@ public partial class TypeDagScalingTest
 
     // Binding's walks over a closed `Dup<…>.Item` chain (PLAN G140 U3), each shape sized so that a walk per path meets 2^40 visits, so the
     // check has a deadline and fails, never hangs; its asserts end at Binding, whose walks these are. SPEC 11.8, 15.2.3: proving a group
-    // stored Property Owned walks each distinct part of its Type once per container entry on its path, whether the shared parts lie below
-    // a declaration the walk re-enters through `rc` handles or in the Property's own Type (the instance collection then reports a settable
-    // non-scalar static as a capability gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
+    // stored Property Owned walks each distinct part of its Type once, whether the shared parts lie below a declaration the walk re-enters
+    // through `rc` handles or in the Property's own Type (the instance collection then reports a settable non-scalar static as a capability
+    // gap, PLAN P42). SPEC 13.6.4: a runtime test asks whether its target or operand depends on an
     // abstract part (runtimeTest). SPEC 10.8, 6.5.2: a call's positions name the callee's variables at their polarities, a closed
     // position none (slotFreeOption). SPEC 10.8 (DECISIONS BU-294 (b)): a generic callee's parameter met as the identical Type of its
     // argument holds where it names no slot of the call (identityArgument).
@@ -942,8 +942,8 @@ public partial class TypeDagScalingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
-    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity, RetainsBorrow's
-    // (staticHandles) included.
+    // A warm rebind of a program whose Types share parts allocates nothing: the answer tables keep their capacity, those of a
+    // static's Owned proof (staticHandles) included.
     [Theory]
     [InlineData("chainValues", 16)]
     [InlineData("staticHandles", 8)]
