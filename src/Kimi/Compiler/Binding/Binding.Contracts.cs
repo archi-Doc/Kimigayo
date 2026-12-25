@@ -108,9 +108,10 @@ public sealed partial class Binding
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
     /// (SPEC 8.6.1's pair), folding the conformances to its declaration (ConformancesTo) whose reference at `receiver` is `reference`
     /// (NamesReference). Candidates naming one bound reference are one conformance (SPEC 8.6.1: an explicit one and those implied by
-    /// refinement; 8.9.2: merging paths, PLAN G798's `Gx&lt;i32&gt;`), so any member represents it: their bindings and mappings must
-    /// agree, and a disagreement is the declaration's error (8.9.2). The selection returns the first member in declaration order
-    /// (ConformancesOf's registration order), the set's representative, not a preference among members.
+    /// refinement; 8.9.2: merging paths, PLAN G798's `Gx&lt;i32&gt;`), so any member represents its reference: their bindings and mappings
+    /// must agree, and a disagreement is the declaration's error (8.9.2). The selection returns the first member in declaration order
+    /// (ConformancesOf's registration order), the set's representative, not a preference among members. It stands for no conditions: each
+    /// member has its own, so what the set proves, runs or owes is read over every member (ResolveConformance, ConformancesNaming; PLAN G2658).
     /// Two declared directly are distinct conformances that collide (SPEC 8.9.1; the clause has its DuplicateBinding_Kd): ambiguous, none
     /// is selected, and each reader says what an ambiguity is for it. `candidates` counts the candidates read: 0 for none; with a
     /// selection, the members of the one conformance it represents, whose associated Types are one (PrepareAssociatedBindings keys the
