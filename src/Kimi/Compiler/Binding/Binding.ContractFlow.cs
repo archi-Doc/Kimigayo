@@ -315,8 +315,42 @@ public sealed partial class Binding
         => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, this.SummaryOf(hidden).Nodes, binder, inner))! : origin;
 
     // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
-    // in its Self or its Contract's arguments. The signature may name `static` itself.
+    // in its Self or its Contract's arguments, nor in one that the member's Constraints make one with a Type that has another Origin (Identities), directly
+    // or through a further one: what stands there, the parameter has. The signature may name `static` itself.
     internal bool Quantifies(Subst? member, BoundOrigin origin)
+    {
+        if (!this.StandsForParameter(member, origin))
+        {
+            return false;
+        }
+
+        var identities = this.Identities(member!).ConvertAll(x => (List<BoundOrigin>)[.. this.PlaceOrigins(x.Left), .. this.PlaceOrigins(x.Right)]);
+        var tied = identities.FindAll(x => x.Exists(y => !this.StandsForParameter(member, y))).SelectMany(static x => x).ToHashSet<BoundOrigin>(ReferenceEqualityComparer.Instance);
+        for (var count = 0; count != tied.Count;)
+        {
+            count = tied.Count;
+            identities.FindAll(x => x.Exists(tied.Contains)).ForEach(tied.UnionWith);
+        }
+
+        return !tied.Contains(origin);
+    }
+
+    // The two sides of each identity that a requirement's own Constraints state (SPEC 8.2.3), as its instance states them: its signature names them too.
+    private List<(BoundType Left, BoundType Right)> Identities(Subst member)
+    {
+        var identities = new List<(BoundType Left, BoundType Right)>();
+        foreach (var fact in this.ConstraintScope(member.Target.Declaration).Constraints?.IdentityFacts ?? [])
+        {
+            if (this.types.Apply(fact.Subject!, member).Type is { } left && this.types.Apply(fact.RequiredType!, member).Type is { } right)
+            {
+                identities.Add((left, right));
+            }
+        }
+
+        return identities;
+    }
+
+    private bool StandsForParameter(Subst? member, BoundOrigin origin)
     {
         var own = false;
         for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
@@ -470,7 +504,7 @@ public sealed partial class Binding
             var places = own with { Nodes = flow.Givers(own.Nodes) };
             if (places.Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held && !this.FormsPlace(handed[i].Unformed!))
+                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held && !this.FormsPlace(handed[i], held))
                 {
                     places = places with { Nodes = Array.FindAll(places.Nodes, x => !held.Contains(flow.Origins[x])) };
                 }
@@ -525,11 +559,26 @@ public sealed partial class Binding
         }
     }
 
-    // Whether a premise gives a part of a handed signature, as its instance states it, a form with a place, `static` or an abstract part among them (SPEC 8.2.3). A
-    // signature past the position limit shows no part.
-    private bool FormsPlace(BoundType signature)
-        => Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1]], this.PastPositionLimit) || this.CallableOrigins(signature).Exists(x =>
-            x.OwnedType is { } part && this.GivenForm(part) is { } form && this.HasPosition(form));
+    // Whether a premise gives an associated Type that a requirement's signature or Constraints (Identities) name at one of the Origins `held` a form with a
+    // place, `static` or an abstract part among them (SPEC 8.2.3): there or at any other Origin, for a call's instance has numbers, which no premise names,
+    // and the call may choose what a premise does. What the family states is the same at each, and no premise. A Type past the position limit shows no part.
+    private bool FormsPlace(in HandedCallable requirement, HashSet<BoundOrigin> held)
+    {
+        var signature = requirement.Unformed!;
+        var named = this.Identities(requirement.Member!).SelectMany(static x => new[] { x.Left, x.Right }).ToArray();
+        var parts = this.CallableOrigins(signature).Concat(named.SelectMany(this.PlaceOrigins)).Select(static x => x.OwnedType!).Where(x => x is not null && this.NamedOrigins(x).ToArray().Any(held.Contains)).ToArray();
+        var erased = parts.Select(this.types.Erase).ToHashSet<BoundType>(ReferenceEqualityComparer.Instance);
+        var forms = Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1], .. named], this.PastPositionLimit) || Array.Exists(parts, x => this.GivenForm(x) is { } form && this.HasPosition(form));
+        for (var scope = this.retentionViews.Instantiated.Premises; !forms && scope is not null; scope = scope.Parent)
+        {
+            forms = scope.Constraints?.IdentityFacts.Exists(x => Gives(x.Subject!, x.RequiredType!) || Gives(x.RequiredType!, x.Subject!)) == true;
+        }
+
+        return forms;
+
+        bool Gives(BoundType one, BoundType other)
+            => this.PlaceOrigins(one).Exists(x => x.OwnedType is { } part && erased.Contains(this.types.Erase(part))) && this.HasPosition(this.GivenForm(other) ?? other);
+    }
 
     // The Contract references that the declaration of the family which an unresolved projection is of states of it, read at the projection.
     private HashSet<BoundType> StatedReferences(BoundType projection, BindingScope premises)
