@@ -373,6 +373,13 @@ public class NormalizedConstraintProofBindingTest
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {a}\n    Self is K\n    associate K.A is ref/i32 during a\n" +
             "func any(x: ref/i32) -> i32 => 0\nfunc need<X>(v: ref/X)\n    X is not (ref/i32) -> i32\n    ()\n" + use + "\n"));
 
+    // SPEC 23.1.2: `a` and `b` name no T, and two Types whose only inputs are Origins differ whatever these are, so the premises' own error
+    // hides no record of the call.
+    [Fact]
+    public void AFailedPremiseHidesNoDifferenceOfTwoTypesWithoutItsInput()
+        => Assert.Equal("1*InvalidConstraint_Kd 1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile("func same<X, Y>(a: ref/X, b: ref/Y)\n    X is Y\n    ()\n" +
+            "func f<T>(p: ref/i32 during x, a: ref/(ref/i32 during x), b: ref/(ref/string during x))\n    T is ref/i32 during x\n    T is ref/bool during x\n    same(a, b)\n"));
+
     // SPEC 10.1 (step 5): a candidate whose Constraint is refuted is not applicable, where an unproven one still takes part.
     [Theory]
     [InlineData("[2 of U]", "clean")]

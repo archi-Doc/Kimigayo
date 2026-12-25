@@ -266,14 +266,17 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
-                // SPEC 8.2.3, 8.3.2 ("Refuted ... also with unbound Type arguments"): each side normalized, a difference known at a
-                // corresponding position. An input that may still make the two one is none, and a part that rests on a recorded failure, as a
-                // projection whose binding failed, has no Type to differ in (IdentityPremiseErrorRead, once the judge has read the two).
+                // SPEC 8.2.3, 8.3.2 ("Refuted ... also with unbound Type arguments"): a difference known at a corresponding position, each side
+                // normalized. Two Types whose only inputs are Origins differ where they do without them (Erase), whatever these are and
+                // whatever failed elsewhere. Of two with another input, one that may still make them one is no difference, and a part that
+                // rests on a recorded failure, as a projection whose binding failed, has no Type to differ in (IdentityPremiseErrorRead).
                 // TEMPORARY, until PLAN G2974 (C) with G3422: a nested signature that omits an Origin in a projection's subject holds another
-                // declaration's Origin there and not its own, so a difference that is gone without the Origins (Erase) is left unproven,
-                // never read as one.
-                if (this.IdentityRefuted(subject, required, scope, out _) && this.IdentityPremiseErrorRead(scope, subject, required) is null &&
-                    this.IdentityRefuted(this.types.Erase(subject), this.types.Erase(required), scope, out _))
+                // declaration's Origin there and not its own, so a difference that is gone without the Origins is left unproven, never read
+                // as one.
+                var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
+                if (this.IdentityRefuted(left, right, scope, out _) && ((!this.DependentType(left) && !this.DependentType(right)) ||
+                    (this.IdentityRefuted(subject, required, scope, out _) &&
+                    this.IdentityPremiseErrorRead(scope, this.ContractType(subject, scope), this.ContractType(required, scope)) is null)))
                 {
                     return ConstraintProof.Refuted;
                 }
