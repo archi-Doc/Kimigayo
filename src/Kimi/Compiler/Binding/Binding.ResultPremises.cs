@@ -655,6 +655,12 @@ public sealed partial class Binding
     {
         var start = this.comparisonRows.Count;
         this.AddHanded(type, at);
+        this.RecordHanded(start);
+    }
+
+    // Records the relations added to `comparisonRows` from `start` on as what whoever is called may store by, and takes them from there.
+    private void RecordHanded(int start)
+    {
         for (var i = start; i < this.comparisonRows.Count; i++)
         {
             this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));
@@ -663,7 +669,7 @@ public sealed partial class Binding
         this.DropComparisonRows(start);
     }
 
-    // The relations of that supply, added to `comparisonRows`: also of a Type that a condition of the callee names (HandedBy).
+    // The relations of that supply, added to `comparisonRows`: also of a Type that a condition of the callee names (AddHandedBy).
     private void AddHanded(BoundType? type, Koto at)
     {
         if (type is not { CarriesOrigin: true } || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)

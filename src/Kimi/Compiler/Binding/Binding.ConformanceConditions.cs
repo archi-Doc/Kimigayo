@@ -18,8 +18,9 @@ namespace Kimi.Compiler;
 //   conformances that any other Type's formation uses as evidence are the last rows of the one list of its clauses (NextClause): what a
 //   well-formed Type gives (GivenEvidence) and what a use owes (OwedEvidence); a path's conditions at a Type (PathConditions) and the
 //   supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)); and whoever proves `T is C` in a body
-//   by a declared conformance owes its conditions, substituted, at that use (OweEvidence), as rows of the body, which A5 judges; and a Callable
-//   condition that the evidence of such a use rests on supplies there what its comparison relates (SupplyCallable; SPEC 15.8.2, PLAN G3093).
+//   by a declared conformance owes its conditions, substituted, at that use (OweEvidence), as rows of the body, which A5 judges; and
+//   each condition that hands a callable to a body behind such a use, whatever holds it (the member, a Container around it, a path, its Type, its
+//   Contract), supplies there what that callable may store by its contract (Supply, AddHandedBy; SPEC 15.6.4, 15.8.2, PLAN G3093, G3188).
 // - Inputs: the pass's paths with their bindings; the use's atom as its proof read it (ConformanceInput) and the proof's own answers, the
 //   selected conformance and each path's conditions, which are asked again and never carried.
 // - Outputs: the two columns and a signature's clauses, relations in their declaration's terms, and the rows (FormBodyRelation) with the
@@ -27,8 +28,8 @@ namespace Kimi.Compiler;
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
 //   supplies to the callee (ContractSupply: its ancestors, SPEC 8.8.3; `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an
-//   atom of its own. A pass that publishes no condition walks no conformance (publishesConditions), a callee's own Callable clause alone. A
-//   supply is no row: it owes nothing and is no premise. What is owed before the pass publishes is
+//   atom of its own. A pass that publishes no condition walks no conformance (publishesConditions): what a callee's own clauses hand on is
+//   read alone. A supply is no row: it owes nothing and is no premise; only what leads to a callable is followed for it (PublishLeading). What is owed before the pass publishes is
 //   held and owed at the publication, never dropped but by a selection query's rollback, as its rows would be (EndSelectionQuery); only
 //   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
@@ -82,6 +83,13 @@ public sealed partial class Binding
     // The uses whose open paths leave different conditions (AddEvidenceRows), which one a use owes is not known, and those that supply without end (Supply): each a limit (ProduceFailures).
     private readonly List<Koto> undecidedUses = new();
 
+    // SPEC 15.6.4 (PLAN G3188): the declared conformances whose evidence leads to a callable (PublishLeading), each by its Type's declaration and by none, for a subject that names
+    // no declaration, and its Contract's.
+    private readonly HashSet<(BindingSymbol? Type, BindingSymbol Contract)> leading = [];
+
+    // The conditions being read as they are written (WrittenConditions): reused.
+    private readonly List<BoundConstraint> writtenConditions = [];
+
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
@@ -96,13 +104,6 @@ public sealed partial class Binding
     // SPEC 15.6.4, 15.8.2 (PLAN G3093, G3151, G3188): the conditions that the evidence being read rests on and that a body which its use reaches may assume, each
     // one that leads to a callable (Leads), whose own evidence is read once for the use (Supply).
     private HashSet<Giver> evidenceSupplied = [];
-
-    // SPEC 15.6.4 (PLAN G3188): the declared conformances whose evidence leads to a callable (PublishLeading), each by its Type's declaration and by none, for a subject that names
-    // no declaration, and its Contract's.
-    private readonly HashSet<(BindingSymbol? Type, BindingSymbol Contract)> leading = [];
-
-    // The conditions being read as they are written (WrittenConditions): reused.
-    private readonly List<BoundConstraint> writtenConditions = [];
 
     // SPEC 8.3.3: what the rows being read rest on that is not known yet: atoms being walked, columns that do not stand, and that of the path being verified.
     private HashSet<EvidenceRest> evidenceAwaits = [];
@@ -1335,11 +1336,17 @@ public sealed partial class Binding
         this.earlyEvidence.Add((constraint, formed, at, this.formingBody));
     }
 
-    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use) => this.FormEvidence(this.UsedEvidence(constraint, scope, use), use, stated: false);
+    private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
+    {
+        if (this.UsedEvidence(constraint, scope, use) is { } owed)
+        {
+            this.FormEvidence(owed, use, stated: false);
+        }
+    }
 
     // What a use of `constraint` owes, once it has supplied what its evidence hands on. Before the publication it is held, but for what `constraint` itself hands on: that rests
     // on no column, and the publication may follow the reading of its regions.
-    private List<OriginRelation> UsedEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
+    private List<OriginRelation>? UsedEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
     {
         EvidenceUse at = new(scope, OutsideInputs(use), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody);
         if (this.publishesConditions == true)
@@ -1352,8 +1359,10 @@ public sealed partial class Binding
             this.HoldEvidence(constraint, null, new(scope, use));
         }
 
-        this.RecordSupplied(this.HandedBy(constraint, at), at.Use);
-        return [];
+        var start = this.comparisonRows.Count;
+        this.AddHandedBy(constraint, at);
+        this.RecordHanded(start);
+        return null;
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose open paths leave different ones is kept for
@@ -1434,15 +1443,15 @@ public sealed partial class Binding
     // alone, each relation as it is read at the use. Of a Callable one, all that the comparison of its subject with the required signature relates, since the body may call the subject: the
     // proof judged that comparison without a row sink, once for every use, so it is asked again with one, for its relations alone, each proven. Of any other, what each Function
     // Type that it names relates (Handed): the body has a value of it from whoever proves the condition.
-    private List<OriginRelation> HandedBy(BoundConstraint condition, in EvidenceUse at)
+    private void AddHandedBy(BoundConstraint condition, in EvidenceUse at)
     {
+        var (rows, use) = (this.comparisonRows, at.Use);
         if (condition is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
         {
-            return [.. this.HandedBy(left, at), .. this.HandedBy(right, at)];
+            this.AddHandedBy(left, at);
+            this.AddHandedBy(right, at);
         }
-
-        var (rows, use, start) = (this.comparisonRows, at.Use, this.comparisonRows.Count);
-        if (condition.Kind == ConstraintKind.Contract)
+        else if (condition.Kind == ConstraintKind.Contract)
         {
             this.AddHanded(condition.Contract!.Type, use);
         }
@@ -1463,18 +1472,6 @@ public sealed partial class Binding
             {
                 this.DefinitionContractFits(subject, required, use, rows);
             }
-        }
-
-        var handed = rows.GetRange(start, rows.Count - start);
-        this.DropComparisonRows(start);
-        return handed.ConvertAll(x => new OriginRelation(this.SuppliedAtUse(x.Longer!, x), this.SuppliedAtUse(x.Shorter!, x), x.Equality, use, x.Cases));
-    }
-
-    private void RecordSupplied(List<OriginRelation> supplied, Koto use)
-    {
-        foreach (var row in supplied)
-        {
-            this.RecordContractSupply(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality) { Cases = row.Cases, Compared = true, SupplyOnly = true }));
         }
     }
 
@@ -1632,7 +1629,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 15.6.4 (PLAN G3093, G3151, G3188): what the evidence of a body's use supplies there, all that a body which it reaches may store: what each condition that it rests on
-    // hands on (HandedBy), and of the paths that one member serves only what each gives (Common): a least fixed point over the conditions, each read once. A finite chain is read
+    // hands on (AddHandedBy), and of the paths that one member serves only what each gives (Common): a least fixed point over the conditions, each read once. A finite chain is read
     // to its end; one that grows for ever and leads to a callable ends in a located limit (SupplyLimit).
     private void Supply(in EvidenceUse at)
     {
@@ -1653,12 +1650,22 @@ public sealed partial class Binding
 
             (this.evidenceAwaits, this.evidenceSupplied) = ([], []);
             giver.Ways?.ForEach(this.evidenceSupplied.UnionWith);
+            List<OriginRelation> handed = [];
             if (giver.Atom is { } atom)
             {
                 this.EvidenceRows(atom, at);
+                var start = this.comparisonRows.Count;
+                this.AddHandedBy(atom, at);
+                for (var i = start; i < this.comparisonRows.Count; i++)
+                {
+                    var row = this.comparisonRows[i];
+                    handed.Add(new(this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row), row.Equality, use, row.Cases));
+                }
+
+                this.DropComparisonRows(start);
             }
 
-            read.Add(giver, (giver.Atom is { } condition ? this.HandedBy(condition, at) : [], this.evidenceSupplied));
+            read.Add(giver, (handed, this.evidenceSupplied));
             foreach (var next in this.evidenceSupplied)
             {
                 open.Enqueue(next);
@@ -1678,7 +1685,10 @@ public sealed partial class Binding
             }
         }
 
-        this.RecordSupplied(Given(supplied), use);
+        foreach (var row in Given(supplied))
+        {
+            this.RecordContractSupply(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality) { Cases = row.Cases, Compared = true, SupplyOnly = true }));
+        }
 
         List<OriginRelation> Every(List<List<OriginRelation>> ways) => ways.TrueForAll(static x => x.Count != 0) ? this.Common(ways, use) : [];
 
