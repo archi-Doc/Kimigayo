@@ -90,6 +90,17 @@ public class ValueCallBindingTest
         Assert.Empty(output.ToString());
     }
 
+    // SPEC 10.2.2, 10.8, 15.6.4 (PLAN G3285): a function value whose result is a bare Type parameter of the enclosing function has no slot of its
+    // own there, so its result reads as itself at an expected `ref/U`: valid where an identity makes the parameter that Type, a mismatch elsewhere.
+    [Theory]
+    [InlineData("handed-v", "func g<A>(f: (ref/i32) -> A, w: ref/i32 during c) -> i32\n    A is ref/i32 during c\n    let k: ref/i32 during c = f(w)\n    return k@follow\n", "")]
+    [InlineData("named-v", "func g<A>(f: (ref/i32) -> A, w: ref/i32 during c) -> i32\n    A is ref/i32 during c\n    let k: A = f(w)\n    return k@follow\n", "")]
+    [InlineData("literal-v", "func g<A>(v: A, w: ref/i32 during c) -> i32\n    A is ref/i32 during c\n    A is Copy\n    let f = func (x: ref/i32) -> A => v\n    let k: ref/i32 during c = f(w)\n    return k@follow\n", "")]
+    [InlineData("handed-i", "func g<A>(f: (ref/i32) -> A, w: ref/i32 during c) -> i32\n    let k: ref/i32 during c = f(w)\n    return k@follow\n", "TypeMismatch_Kd: let k: ref/i32 during c = f(w)")]
+    [InlineData("literal-i", "func g<A>(v: A, w: ref/i32 during c) -> i32\n    A is Copy\n    let f = func (x: ref/i32) -> A => v\n    let k: ref/i32 during c = f(w)\n    return k@follow\n", "TypeMismatch_Kd: let k: ref/i32 during c = f(w)")]
+    public void ABareParameterResultReadsAsItselfAtAnExpectedBorrow(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
     [Theory]
     [InlineData("var count: i32 = 0\nvar next = func [var count] (value: i32) -> i32\n    count = count + 1\n    return value + count\nlet r = next<i32>(1)")]
     [InlineData("let text = \"a\"\nlet once = func [text@move] (value: i32) -> i32 => value\nlet r = once<i32>(1)")]
