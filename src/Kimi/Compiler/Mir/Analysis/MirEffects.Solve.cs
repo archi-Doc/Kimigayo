@@ -50,7 +50,7 @@ internal sealed partial class MirEffects
     /// <summary>Solves the summaries of the nodes <see cref="Local"/> recorded (driver step 3, a round) and judges each obligation whose
     /// subject is in the root range (the library's are the library check's, PLAN G951 E3): per view of its target an effect that fails its
     /// rule (a <c>confined</c> bound's environment or unknown effect, a platform member's static access or unknown effect) is its code at
-    /// its subject, else the depth limit <c>OwnershipDepthLimit_Kd</c> where it is Deep; a failure the premises decide covers every view.
+    /// its subject, else the located <c>Unsupported_Kd</c> where it is Limit, or the depth limit <c>OwnershipDepthLimit_Kd</c> where it is Deep; a failure the premises decide covers every view.
     /// A round that read a body A2's table does not hold missed and adds no problem; the driver steps the bodies built since its last step
     /// and runs the next round.</summary>
     /// <param name="program">The program whose bodies were recorded.</param>
@@ -137,13 +137,17 @@ internal sealed partial class MirEffects
     }
 
     // An obligation row's verdict, at Binding's row, which no body describes (R4-M71), by its classes' one answer under its rule (Outcome):
-    // decided (a class that fails the rule) fails it; for every rule Deep is the depth limit (R4-M153).
+    // decided (a class that fails the rule) fails it; for every rule Limit is the located limit and Deep the depth limit (R4-M153).
     private void Verdict(in EffectObligation row, byte found)
     {
         var outcome = Outcome(found, row.Rule);
         if (outcome.IsDecided)
         {
             this.report.Add(MirProblem.WithoutBody(row.Code, row.Requirement, row.Subject));
+        }
+        else if (outcome.IsLimit)
+        {
+            this.report.Add(MirProblem.WithoutBody(DiagnosticCode.Unsupported_Kd, DiagnosticRequirement.Ownership(OwnershipRequirement.Unsupported), row.Subject));
         }
         else if (outcome.IsDeep)
         {
