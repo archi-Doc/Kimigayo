@@ -11,10 +11,6 @@ namespace XunitTest;
 
 public class VirtualEffectObligationTest(ITestOutputHelper output)
 {
-    // The unrelated mutable group storage is still outside generation (P42): the collector's StaticStorage record at check
-    // (DECISIONS R5-M82, R5-M156); P42 reverts it.
-    private const string Storage = "Unsupported_Kd public var count: i32 = 0";
-
     // SPEC 8.11.3 on MIR (H0b §5.4): A4 records the slot's bound at each implementation that breaks it, and Binding reports no effect issue.
     [Theory]
     [InlineData(false, "State.count", true)]
@@ -27,9 +23,9 @@ public class VirtualEffectObligationTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnsatisfiedEffectBound_Kd);
-        Assert.False(c.Generate(TextWriter.Null));
+        Assert.Equal(!fails, c.Generate(TextWriter.Null));
         var slot = derived ? "override func read(self: objref/Self) -> i32 => " + body : "public virtual func read(self: objref/Self) -> i32";
-        Assert.Equal((fails ? "UnsatisfiedEffectBound_Kd " + slot + " | " : string.Empty) + Storage, MinimalEmissionTest.Problems(c));
+        Assert.Equal(fails ? "UnsatisfiedEffectBound_Kd " + slot : string.Empty, MinimalEmissionTest.Problems(c));
     }
 
     // SPEC 8.11.3: an invalid item in the slot's leading region supplies no bound; the slot's guarantee is its valid clause
@@ -68,7 +64,7 @@ public class VirtualEffectObligationTest(ITestOutputHelper output)
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnsatisfiedEffectBound_Kd);
         Assert.Equal(
             "UnsatisfiedEffectBound_Kd public virtual func read(self: objref/Self) -> i32 | " +
-            "UnsatisfiedEffectBound_Kd override func read(self: objref/Self) -> i32 => State.count | " + Storage,
+            "UnsatisfiedEffectBound_Kd override func read(self: objref/Self) -> i32 => State.count",
             MinimalEmissionTest.Problems(c));
     }
 
@@ -104,7 +100,7 @@ public class VirtualEffectObligationTest(ITestOutputHelper output)
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code is DiagnosticCode.UnsatisfiedEffectBound_Kd or DiagnosticCode.IncompatibleContractImplementation_Kd);
 
         // A4 charges the default `State.count` to Probe's call, at its `Self is Reader`, and to neither implementation.
-        Assert.Equal("IncompatibleContractImplementation_Kd Self is Reader | " + Storage, MinimalEmissionTest.Problems(c));
+        Assert.Equal("IncompatibleContractImplementation_Kd Self is Reader", MinimalEmissionTest.Problems(c));
     }
 
     [Fact]
@@ -114,7 +110,7 @@ public class VirtualEffectObligationTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnsatisfiedEffectBound_Kd);
-        Assert.Equal("UnsatisfiedEffectBound_Kd override func read(self: objref/Self) -> i32 => State.count | " + Storage, MinimalEmissionTest.Problems(c));
+        Assert.Equal("UnsatisfiedEffectBound_Kd override func read(self: objref/Self) -> i32 => State.count", MinimalEmissionTest.Problems(c));
         var function = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsOverride);
         var donor = MinimalEmissionTest.Analyze(Source.Replace("=> State.count", "=> 2", StringComparison.Ordinal));
         var replacement = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsOverride);
@@ -124,7 +120,7 @@ public class VirtualEffectObligationTest(ITestOutputHelper output)
         c.Binding.CheckStartup(OutputKind.Application);
         c.Analyze();
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.UnsatisfiedEffectBound_Kd);
-        Assert.Equal(Storage, MinimalEmissionTest.Problems(c));
+        Assert.Equal(string.Empty, MinimalEmissionTest.Problems(c));
     }
 
     // A4's record at the override (H0b §5.4) has no label, Note or related location yet (H0a §4.1): Binding's transitive call location

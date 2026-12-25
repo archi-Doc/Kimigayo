@@ -2223,6 +2223,38 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.3.3, 8.6.1, 15.6.1 (PLAN G3186; `rp-g3186/rv9/{c1,c2,na,mu,st-none}*`): so do two circles, one of which asks for the other only by a comparison that a row of its own lets it make, whichever is
+    // declared first: `act` names what Late's conformance owes, in a projection or in a nested input, and D's evidence gives it. In the last, Late owes nothing where its way by Aux does, so its input gives nothing.
+    [Theory]
+    [InlineData("(self: ref/Self, k: G) -> i32", "(self: ref/Self, k: (Late during n).(Coded).Code) -> i32", "Aux during @", "i32", "(Option<Held<Name during p>>, need)", "(Option<Held<Name during p>>, Option<Held<Mate during p>>)", false)]
+    [InlineData("(self: ref/Self) -> G", "(self: ref/Self) -> ((Held<Late during n>) -> ref/i32 during n)", "Aux during @", "(Held<Late during @>) -> ref/i32 during static", "(Option<Held<Name during p>>, need)", "(Option<Held<Name during p>>, Option<Held<Mate during p>>)", true)]
+    [InlineData("(self: ref/Self, k: G) -> i32", "(self: ref/Self, k: (Late during n).(Coded).Code) -> i32", "Table<#, Aux during @>", "i32", "(Option<Held<Name during p>>, need)", "(Option<Held<Name during p>>, Option<Held<Mate during p>>)", false)]
+    [InlineData("(self: ref/Self, k: G) -> i32", "(self: ref/Self, k: (Late during n).(Coded).Code) -> i32", "Aux during @", "i32", "(Option<Held<Name during p>>, need)", "(Option<Held<Name during p>>, Option<Need<Cost during p, Late during p, i32>>)", false)]
+    [InlineData("(self: ref/Self) -> G", "(self: ref/Self) -> ((Held<Late during n>) -> ref/i32 during n)", "Name during @", "(Held<Late during @>) -> ref/i32 during static", "need", "(Option<Page<Both<Aux during p, Name during p>>>, Option<Held<Aux during p>>)", false)]
+    public void CirclesThatAskForEachOtherByAComparisonOweTheSameInEveryOrder(string requirement, string implementation, string d, string g, string aux, string late, bool proven)
+    {
+        string At(string type, string argument, string origin) => type.Replace("#", argument).Replace("@", origin);
+        string Linked(string name, string link) => $"struct {name} {{p}}\n    Self is Coded\n    associate Coded.Code is i32\n    associate Coded.Link is {link.Replace("need", $"Option<Need<Price<i64> during p, {At(d, "i64", "p")}, {At(g, "i64", "p")}>>")}\n    public let y: ref/i32 during p\n";
+        var listed = "contract Coded\n    associate Code\n    associate Link\nstruct Held<K>\n    K is Coded\n    public let x: Option<K>\ncontract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\nstruct Page<D>\n    D is Lister<i32>\n    public let x: Option<D>\n" +
+            "struct Table<I, K>\n    Self is ByRow<I>\n    Self is ByRank<i32> when K is Coded\n    public let x: Option<(I, K)>\nstruct Both<I, K>\n    Self is ByRow<i32> when I is Coded\n    Self is ByRank<i32> when K is Coded\n    public let x: Option<(I, K)>\n" +
+            $"contract Column<D, G>\n    func act{requirement}\n        D is {(d.StartsWith("Table", StringComparison.Ordinal) ? "Lister<i32>" : "Coded")}\nstruct Need<P, D, G>\n    P is Column<D, G>\n    public let x: Option<P>\nfunc uses<T, D, G>(t: ref/T, d: Option<D>, g: Option<G>) -> i32\n    T is Column<D, G>\n    return 0\n" + Linked("Name", "ref/(ref/i32 during p) during static");
+        string[] declared =
+        [
+            $"struct Price<I> {{n}}\n    Self is Column<{At(d, "I", "n")}, {At(g, "I", "n")}>\n    public let y: ref/i32 during n\n    public let k: Option<I>\n    public init(y: ref/i32 during n, k: Option<I>)\n        self.y = y\n        self.k = k@move\n    public func act{implementation} => $abort(\"none\")\n",
+            Linked("Aux", aux),
+            Linked("Late", late),
+            late.Contains("Cost", StringComparison.Ordinal) ? "struct Cost {n}\n    Self is Column<Late during n, i32>\n    public let y: ref/i32 during n\n    public func act(self: ref/Self, k: (Aux during n).(Coded).Code) -> i32 => 7\n" : Linked("Mate", "Option<Held<Late during p>>"),
+        ];
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+        {
+            var use = $"func go(x: ref/i32 during q) -> i32\n{given}    let k: Option<i32> = .None\n    let price = Price.init(x, k)\n    let d: Option<{At(d, "i32", "q")}> = .None\n    let g: Option<{At(g, "i32", "q")}> = .None\n    return uses(price@ref, d@move, g@move)\n";
+            for (var i = 0; i < declared.Length; i++)
+            {
+                OriginRelationDiagnosticTest.AssertRecords($"{implementation}; {late}; {i} first; {given}", listed + string.Concat(declared[i..]) + string.Concat(declared[..i]) + use, proven || given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd uses(price@ref, d@move, g@move)", null);
+            }
+        }
+    }
+
     // SPEC 8.3.3, 8.6.1 (PLAN G3186; `rp-g3186/rv5/pd{f,r}-*`): the same where one of the two is a premise-free conformance whose argument is the signature: a use of it owes the relation, not the declarations.
     [Theory]
     [InlineData(true)]

@@ -247,12 +247,11 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         AssertHeightRecord(record, source, "D12<(D12<i32>.Item, i32)>.Item", source.IndexOf("specialize", StringComparison.Ordinal));
     }
 
-    // PLAN G651 a3' (R7-C6 a; SPEC 8.3.3 Limits, 11.8, 23.1.2; IMPL 21.3.2): a group stored Property's borrow walk forms S's stored Field
-    // Type outside the Owned proof, in a site frame at the Property, so one layer past the limit is TypeHeightLimit_Kd there; at the limit
-    // nothing is the limit's (the instance collector's own GenerationResourceLimit_Kd stays, as above, and the static, not a Scalar, is
-    // the collection's static-storage gap: Unsupported_Kd at its declaration, IMPL 21.3.3, DECISIONS R5-M82, until PLAN P42). Past it the
-    // refused Property is no verified static, so the gap rests on its record. Fail-before: dev 25dd6cf2d recorded the site-less
-    // InternalInvariant_Kd at the project and the gap beside the collector's height record (gstat-13).
+    // PLAN G651 a3' (SPEC 8.3.3 Limits, 11.8, 23.1.2; IMPL 21.3.2): Binding forms no stored Field Type of a group stored Property (its Owned
+    // proof reads S's summary), so S's Field past a limit is the instance collector's record at the Property: at the height limit its layout's
+    // GenerationResourceLimit_Kd, as above, one layer past it TypeHeightLimit_Kd, never a site-less InternalInvariant_Kd (gstat-13). The
+    // static, not a Scalar, is the collection's static-storage gap beside either: Unsupported_Kd at its declaration (IMPL 21.3.3, DECISIONS
+    // R5-M82, until PLAN P42).
     [Fact]
     public void AGroupStoredPropertyPastTheLimitIsRecordedAtIt()
     {
@@ -261,8 +260,9 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.Equal([nameof(DiagnosticCode.GenerationResourceLimit_Kd), nameof(DiagnosticCode.Unsupported_Kd)], within.Select(static x => x.Code));
 
         var source = Doubling(12) + form.Replace("{0}", "(D12<i32>.Item, i32)", StringComparison.Ordinal) + Main;
-        var record = Assert.Single(this.Compile(source).Records);
-        AssertHeightRecord(record, source, "let g");
+        var past = this.Compile(source).Records;
+        Assert.Equal([nameof(DiagnosticCode.Unsupported_Kd), nameof(DiagnosticCode.TypeHeightLimit_Kd)], past.Select(static x => x.Code));
+        AssertHeightRecord(past[1], source, "let g");
     }
 
     // PLAN G651 U1 (SPEC 23.1.2, 8.3.3 Limits): a validation pass forms its Types in a frame at the node its record names: a judgment's use
