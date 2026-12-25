@@ -519,20 +519,14 @@ public sealed partial class Binding
     private sealed partial class HirPublisher
     {
         // SPEC 23.1.2 (DECISIONS R4-M109, R4-M88 Rule 2): an Error node has no Place and no value of its own to acquire or adapt, so wherever
-        // a consumer wrote an acquisition or adaptation for it, in the column or in its plan row (the earlier of two calls), it is that
-        // consumer's derived value, used as it is. An Error assignment target folds too; the builder derives the whole assignment and never
-        // reads it.
+        // a consumer wrote an acquisition or adaptation for it, it is that consumer's derived value, used as it is. It has no plan-row
+        // Adjust: a call with an input Binding failed is itself an Error, so no two calls take one. An Error assignment target folds too; the
+        // builder derives the whole assignment and never reads it.
         private void Derived(Koto node)
         {
-            var derived = new HirAdjust(HirAcquire.Temporary, HirAdaptation.None);
             if (HirTables.AdjustOf(node) != default)
             {
-                this.uses.FixAdjust(node, derived, default);
-            }
-
-            if (this.uses.Owns(node) && HirTables.PlanOf(node).Adjust != default)
-            {
-                HirTables.PlanFor(node, written: true).Adjust = derived;
+                this.uses.FixAdjust(node, new HirAdjust(HirAcquire.Temporary, HirAdaptation.None), default);
             }
         }
 

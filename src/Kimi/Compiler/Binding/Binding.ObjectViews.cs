@@ -241,7 +241,7 @@ public sealed partial class Binding
         {
             if (!this.AdaptObjectBorrow(conversion.Left, target, actual, scope, true, out var borrowed, out _, out _))
             {
-                return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, target.Semantics == SemanticsKind.ObjUniq), conversion.Left);
+                return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, target.Semantics == SemanticsKind.ObjUniq), conversion.Left);
             }
 
             result = this.types.Intern(BoundTypeKind.Semantics, null, target.Semantics, [target.Components[0]], origin: borrowed.Origin);

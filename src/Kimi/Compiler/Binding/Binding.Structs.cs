@@ -96,7 +96,7 @@ public sealed partial class Binding
     // Parts: the authority its path gives every part (PathAuthority). Whole: whether a use of the whole receiver is judged by the
     // general rules under Parts (BindReference; a method call's Receiver Expression, BindCall), a borrow of the whole receiver then
     // being the helper borrow (HelperOrigin), which no Closure captures (JudgeHelperCaptures). LendsFields: whether its writable Fields
-    // are lent exclusively (BorrowablePlace); where SPEC lends them but Binding does not, the exclusive borrow is a located
+    // are lent exclusively (LendsPlace); where SPEC lends them but Binding does not, the exclusive borrow is a located
     // Unsupported_Kd (AccessFailure).
     // - Construction (6.3.4): an owner's path; the whole receiver is never named or acquired by a method call. Its Fields are not
     //   lent exclusively until PLAN G166 models the Loans A5 lacks (6.3.4's "Field borrows end before completion"); LendsFields

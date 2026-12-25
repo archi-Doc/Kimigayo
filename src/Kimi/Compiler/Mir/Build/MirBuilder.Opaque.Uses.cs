@@ -22,8 +22,7 @@ namespace Kimi.Compiler.Mir;
 //   (SiteUses(MirPlace?)); Defaults names a default's earlier slots and Unlent an Opaque temp, neither kept; the kept operands' MIR with a
 //   read part's Copy (Secure) and a located read part's FakeRead, right before the site.
 // - Invariants: each Place once, a Place both enclosing and read named as read (the stronger check); the kept and enclosing counts are
-//   cleared with the list (ClearUses); a kept operand is evaluated once, before the site, and its syntax's bindings are not named again,
-//   also where several consumers take an Error node an expansion located (R4-M109).
+//   cleared with the list (ClearUses); a kept operand is evaluated once, before the site, and its syntax's bindings are not named again.
 // - Prohibitions: no record, no acquisition of a kept operand, no site formed here (the gate's, MirBuilder.Opaque.cs).
 internal sealed partial class MirBuilder
 {
@@ -41,10 +40,8 @@ internal sealed partial class MirBuilder
     // The uses of the Opaque site formed for a node (Opaque). SPEC 23.1.2 (DECISIONS R5-M63): an Error node's kept operands are evaluated
     // first, in syntax order, each as its Place (a value in a temp) and never acquired, and the site names their Places instead of their
     // syntax's bindings, so a moved operand is not used again there; so does a part built already where it is located (Located: an
-    // expansion's operand or a failed jump's operand, Transfer). An Error node located already had its kept operands evaluated there,
-    // once, so a consumer's own derived value of it takes only the located part (DECISIONS R4-M109), the Error's derived value, a
-    // Temporary, which is no use (Part, Z17). The site names each kept operand's Place first, its kept uses, which it activates as a Call
-    // does its inputs (DECISIONS Z17c, MirBorrows.Activations).
+    // expansion's operand or a failed jump's operand, Transfer). The site names each kept operand's Place first, its kept uses, which it
+    // activates as a Call does its inputs (DECISIONS Z17c, MirBorrows.Activations).
     private void SiteUses(Koto node)
     {
         var start = this.KeptParts(node, node);
@@ -93,17 +90,17 @@ internal sealed partial class MirBuilder
         static bool Takes(Koto part) => HirTables.KeptAdjust(part).Reads || HirTables.KeptInput(part);
     }
 
-    // The kept operands of an Error node not located already, evaluated before the site at a node, their Places in the kept list from the
-    // returned start (SPEC 23.1.2; DECISIONS R5-M63, R4-M109). DECISIONS Z17c (SPEC 12.2, 15.6.7): they are evaluated as the call builder
-    // evaluates its operands, the last that builds code as the Error's form takes it (Builds over KeptAdjust) found first; each is formed
-    // as an invocation's reserved input where the form takes it as one (Reserved over KeptInput: a written exclusive borrow is two-phase; a
-    // Case payload's, an aggregate element's or a built-in operator's operand stays a live Loan); each the form reads whole that is a
-    // Place, no temp, of a Copy Type is secured, its read, at its node where it or a later kept operand builds code, else at the site's
-    // node: the decided twin's location in both.
+    // The kept operands of an Error node, evaluated before the site at a node, their Places in the kept list from the returned start (SPEC
+    // 23.1.2; DECISIONS R5-M63). DECISIONS Z17c (SPEC 12.2, 15.6.7): they are evaluated as the call builder evaluates its operands, the
+    // last that builds code as the Error's form takes it (Builds over KeptAdjust) found first; each is formed as an invocation's reserved
+    // input where the form takes it as one (Reserved over KeptInput: a written exclusive borrow is two-phase; a Case payload's, an
+    // aggregate element's or a built-in operator's operand stays a live Loan); each the form reads whole that is a Place, no temp, of a
+    // Copy Type is secured, its read, at its node where it or a later kept operand builds code, else at the site's node: the decided
+    // twin's location in both.
     private int KeptParts(Koto site, Koto error)
     {
         var start = this.kept.Count;
-        if (HirTables.Op(error) == HirOp.Error && this.Located(error) is null)
+        if (HirTables.Op(error) == HirOp.Error)
         {
             error.VisitChildren(this.keptOperands ??= new(this));
         }

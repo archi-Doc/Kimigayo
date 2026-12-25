@@ -263,11 +263,10 @@ internal sealed partial class MirBuilder
     // A value held in a temp of its Type where its consumer needs a Place, or in the place given where that has its Type, unless an expansion
     // holds it already; a call's input as the call's (input). A node Binding gave no Type that is no Error (a join no source supplied a
     // candidate to, PLAN G103) is held at no Type, its value its failed sources' Opaques (DECISIONS R7-M140). An Error node's value is held
-    // at the Type its consumer expects, also where Binding gave the node a Type, and it is never taken from where an expansion located the
-    // node: each consumer receives its own derived value, whose site takes the located part (SiteUses; DECISIONS R4-M109, Z17).
+    // at the Type its consumer expects, also where Binding gave the node a Type (DECISIONS R4-M109).
     private MirPlace ValueAt(Koto node, MirPlace? into, bool input, BoundType? expected)
     {
-        if (HirTables.Op(node) != HirOp.Error && this.Located(node) is { } located)
+        if (this.Located(node) is { } located)
         {
             return located;
         }

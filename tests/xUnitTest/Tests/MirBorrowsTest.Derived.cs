@@ -43,10 +43,9 @@ public sealed partial class MirBorrowsTest
     // The codes PLAN G1022's write rows observe: A5's Loan conflicts and A1's MovedPlace_Kd and UninitializedPlace_Kd.
     private static DiagnosticCode[] WriteCodes => [.. LoanCodes, DiagnosticCode.MovedPlace_Kd, DiagnosticCode.UninitializedPlace_Kd];
 
-    // SPEC 23.1.2 (DECISIONS R4-M109; superseded for call positions only, ACallPositionsInputIsJudgedAsAValidOne): an argument Binding
-    // rejects after selection, here a static Place's Borrow (the located limit until P42, DECISIONS BU-25), is an Opaque of the reference
-    // the call takes, so a result kept past the statement carries no Loan on a temporary: no ComparisonLoanConflict_Kd beside Binding's
-    // record, also where the rejected argument keeps an index call that moves twice (A1's MovedPlace_Kd stays).
+    // SPEC 23.1.2 (DECISIONS R4-M109): an input Binding refuses, here an exclusive Borrow a declared Type would need written, is an Opaque of
+    // the Type its consumer takes, so its local carries no Loan on the Place: no ComparisonLoanConflict_Kd at the later write beside
+    // Binding's record, also where the refused input keeps an index call that moves twice (A1's MovedPlace_Kd stays).
     [Fact]
     public void ARejectedInputFormsNoLoan()
     {
@@ -54,14 +53,17 @@ public sealed partial class MirBorrowsTest
             struct Tally
                 public var n: i32 = 0
                 public init() => ()
-            group State
-                public var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
             func pick(a: string, b: string) -> isize => 0
             func kept(s: string)
-                let r = keep(State.tallies[pick(s@move, s@move)].n)
-                inspect(r)
+                var tallies: [2 of Tally] = [Tally.init(), Tally.init()]
+                let r: uniq/i32 = tallies[pick(s@move, s@move)].n
+                tallies[0].n = 1
+                r@follow = 2
             """);
-        var program = AnalyzeUnsupported(c, ["State.tallies[pick(s@move, s@move)].n"]);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Equal(["ExclusiveBorrowRequired_Kd tallies[pick(s@move, s@move)].n"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        new Stratum(c.Types).Run(program);
         Assert.Equal(["kept: s MovedPlace_Kd"], Problems(c, program, [.. LoanCodes, DiagnosticCode.MovedPlace_Kd]));
     }
 

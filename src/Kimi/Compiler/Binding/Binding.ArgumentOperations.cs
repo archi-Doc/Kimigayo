@@ -187,23 +187,15 @@ public sealed partial class Binding
 
     private readonly record struct AcquisitionFailure(Koto Place, BindingRequirement Kind, bool Object);
 
-    // SPEC 23.1.1, 23.1.2, 10.1 (PLAN P42, G254c): the located limits of a selected input, judged where its operation is final and nowhere
-    // else, so selection never depends on them; each limit is its owner's decision. An implicit Borrow of a static root (BorrowsStaticRoot)
-    // fails the input, before its Origin fit, whose relations then record nothing at the node, as a written Borrow's are never judged
-    // (BorrowFailure). Otherwise a Reborrow whose supplied Type `supplied` no one Type carries (BareReborrowLimit on `read`, the Type the
-    // operation adapted) is the bare Reborrow rule's limit, recorded beside its Resolved source (RecordBeside), so every other case's
-    // verdict stands (SPEC 8.15.2), and an implicit exclusive Borrow (a receiver's, SPEC 7.3) of an owning raw layer's Place is J4's
-    // record beside it (SPEC 5.7; RecordOwningLayerBorrow), its fit judged. A refused acquisition's operation is not final, so its limits
-    // are never judged: each reader of the channel takes the refusal first (ExpectedAdaptation, Enums, ValueCalls; R7-M95 E4a-4). True
-    // when the input fails.
-    private bool JudgeSelectedInput(Koto source, ArgumentOperationKind kind, SemanticsKind mode, BoundType? read, BoundType? supplied)
+    // SPEC 23.1.1, 23.1.2, 10.1 (PLAN G254c): the located limits of a selected input, judged where its operation is final and nowhere
+    // else, so selection never depends on them; each limit is its owner's decision, recorded beside the Resolved source (RecordBeside),
+    // whose fit the caller judges. A Reborrow whose supplied Type `supplied` no one Type carries (BareReborrowLimit on `read`, the Type
+    // the operation adapted) is the bare Reborrow rule's limit, so every other case's verdict stands (SPEC 8.15.2), and an implicit
+    // exclusive Borrow (a receiver's, SPEC 7.3) of an owning raw layer's Place is J4's record (SPEC 5.7; RecordOwningLayerBorrow). A
+    // refused acquisition's operation is not final, so its limits are never judged: each reader of the channel takes the refusal first
+    // (ExpectedAdaptation, Enums, ValueCalls; R7-M95 E4a-4).
+    private void JudgeSelectedInput(Koto source, ArgumentOperationKind kind, SemanticsKind mode, BoundType? read, BoundType? supplied)
     {
-        if (this.BorrowsStaticRoot(source, kind, mode))
-        {
-            this.Record(source, BindingRequirement.Unsupported, []);
-            return true;
-        }
-
         if (kind == ArgumentOperationKind.Reborrow && this.BareReborrowLimit(source, read, supplied))
         {
             this.RecordBeside(source, BindingRequirement.Unsupported, [LocatedFact(source, source.Span)]);
@@ -212,8 +204,6 @@ public sealed partial class Binding
         {
             this.RecordOwningLayerBorrow(source, source);
         }
-
-        return false;
     }
 
     // SPEC 10.2: fixed destinations and candidate result filtering use the argument adaptation rules. Returns the Type the node delivers
@@ -223,8 +213,7 @@ public sealed partial class Binding
     // SPEC 7.3.3, 15.1.5, 15.6.1, 23.1.2 (R7-M95 E4a-4): the selected destination defers its acquisition, on a channel of its own, so an
     // enclosing trial's (a closure body bound per candidate) is left as it was found. A refused one whose structure fits fails the Place,
     // which delivers no Type (null), as its written twin does: its lent Type is read for structure only, and its operation, never formed,
-    // has no row and no limit. So does an input its located limits fail (JudgeSelectedInput: a Borrow of a static root), its relations
-    // never formed. The node's readers rest on it by the prerequisite rule.
+    // has no row and no limit. The node's readers rest on it by the prerequisite rule.
     private BoundType? ExpectedAdaptation(Koto node, BoundType actual, BoundType expected, bool recordPair = true)
     {
         var enclosing = this.acquisitionFailure;
@@ -242,9 +231,9 @@ public sealed partial class Binding
                 return this.FailAcquisition(node, refused.Kind, refused.Place, refused.Object); // Null: the Place fails.
             }
 
-            if (recordPair && this.JudgeSelectedInput(node, operation, adapted.Semantics, actual, adapted))
+            if (recordPair)
             {
-                return null; // The selected destination's limits failed the input; a probe adapts a call result.
+                this.JudgeSelectedInput(node, operation, adapted.Semantics, actual, adapted); // The selected destination's; a probe adapts a call result.
             }
 
             ExpectedAdaptationKind? formed = operation switch
@@ -620,8 +609,7 @@ public sealed partial class Binding
         else if (actual.Semantics is SemanticsKind.Owner or SemanticsKind.Raw || (explicitBorrow && TryAdaptationSelector(actual, out _)))
         {
             // SPEC 13.5.6: an explicit borrow of a slot storing a pair layer, an application or an adaptation family (SPEC 13.5.5,
-            // TryAdaptationSelector), borrows that slot like a stored value, whatever each admitted case stores. A written
-            // Borrow is lent as Binding lends it, an implicit one (a receiver's too) as SPEC does (BorrowablePlace).
+            // TryAdaptationSelector), borrows that slot like a stored value, whatever each admitted case stores.
             // SPEC 15.1.5 lending rule (OwnedLending): an owned Place is lent exclusively by @uniq at every position other than a
             // Receiver Expression, whatever its access path; a receiver is acquired implicitly (SPEC 7.3), and a denied implicit
             // acquisition fails as written (SPEC 7.3.3).
