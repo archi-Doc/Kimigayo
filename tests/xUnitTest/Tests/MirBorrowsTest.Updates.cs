@@ -27,6 +27,40 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // SPEC 13.7.2, 11.3.1 (PLAN G295): an update of a static Property beside the standard `set` protects its slot, which its `get` may not write (i), by the
+    // bare name as by the qualified one. Another slot is free (o), and a custom `set`, which has no receiver, protects nothing (c).
+    [Theory]
+    [InlineData("n")]
+    [InlineData("G.n")]
+    public void AStaticPropertysUpdateProtectsItsSlotByEitherName(string name)
+        => Assert.Equal(
+            [$"i: {name} CallReservationConflict_Kd"],
+            Problems($$"""
+                group G
+                    public var m: i32 = 0
+                    public var n: i32 = 1
+                        get() -> i32
+                            storage = 5
+                            return 1
+                        set
+                    func i() => {{name}} += 1
+                group G2
+                    public var m: i32 = 0
+                    public var n: i32 = 1
+                        get() -> i32
+                            G2.m = 5
+                            return 1
+                        set
+                    func o() => {{name.Replace("G", "G2", StringComparison.Ordinal)}} += 1
+                group G3
+                    public var n: i32 = 1
+                        get() -> i32
+                            storage = 5
+                            return 1
+                        set(value: i32) -> () => storage = value
+                    func c() => {{name.Replace("G", "G3", StringComparison.Ordinal)}} += 1
+                """));
+
     // SPEC 13.7.2's writeback protection beside TheWritebackActivatesItsReservation and the setter rows
     // (ASettersReservationProtectsItsReceiverUntilTheWrite): a live exclusive Loan meets the update's read (c3i);
     // the right-hand side completes before the destination is located (c4v), but an index that takes the Array exclusively
