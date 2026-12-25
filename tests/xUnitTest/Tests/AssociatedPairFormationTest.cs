@@ -96,8 +96,8 @@ public class AssociatedPairFormationTest
         Assert.Equal(codes.Order(), c.Binding.Issues.Select(static x => x.Code.ToString()).Order());
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.2.1, 8.1.1, 8.5.2, 9.2: a pair target is a clause's subject and a projection's base; only a standalone value Type use is restricted, so a
     // premise on it proves its projection whatever `s` admits.
