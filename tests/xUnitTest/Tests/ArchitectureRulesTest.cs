@@ -440,6 +440,7 @@ public class ArchitectureRulesTest
         "Binding.OriginDeclarations.cs:JoinAt=1 key", // R7-M259: the same place key, joining a place's groups into its own position.
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
+        "Binding.OriginInference.cs:PlaceEvidenceVariables=2 key", // PLAN G3372: the evidence variables of one signature, whose Type (interned) one walk reads for all of them, no verdict.
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
