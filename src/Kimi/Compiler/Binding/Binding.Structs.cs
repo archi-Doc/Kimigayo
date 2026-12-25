@@ -418,9 +418,11 @@ public sealed partial class Binding
 
     // SPEC 6.3.6, 22.1: a Type without constructors is a located absence at its construction or base call. A derived structure whose
     // omitted base clause selects no base constructor has none either; an Unknown premise that can change that selection leaves it
-    // unproven, and a selection resting on another failure is derived from it. A Type parameter under an identity premise waits for
-    // its substitution and remains unsupported, as does a qualifier that did not bind. `recorded` is where the failure is recorded: the
-    // node, or the input that a derived one rests on, which a later check may fail (the base clause).
+    // unproven, and a selection resting on another failure is derived from it. `type` is what the caller's class reading leaves without a
+    // structure of this program (SPEC 8.2.3): what the premises do not say of it is absent (SPEC 6.3.2), but in contradictory ones it rests on
+    // their record, and in a Limited reading on the limit's refusal (SPEC 8.3.3). A qualifier that did not bind remains unsupported.
+    // `recorded` is where the failure is recorded: the node, or the input that a derived one rests on, which a later check may fail (the
+    // base clause).
     private BoundType? FailConstructorAbsence(Koto node, BoundType? type, out Koto? recorded, Koto? projection = null)
     {
         recorded = node;
@@ -437,10 +439,20 @@ public sealed partial class Binding
             };
         }
 
-        if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
-            (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
+        if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) })
         {
             return this.Record(node, BindingRequirement.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
+        }
+
+        var scope = this.ConstraintScope(node);
+        if (this.IdentityPremiseErrorRead(scope, type, null)?.Use is { } premise)
+        {
+            return this.CompleteDependent(node, recorded = premise);
+        }
+
+        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, [type], out _)))
+        {
+            return null;
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer

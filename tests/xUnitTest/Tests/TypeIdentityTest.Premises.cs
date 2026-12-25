@@ -156,6 +156,17 @@ public partial class TypeIdentityTest
     public void AProjectionsPremiseErrorIsOneRecordAtItsDeclaration(string source, string records)
         => Assert.Equal(records, PremiseRecords(source));
 
+    // SPEC 6.3.2, 8.2.3, 8.3.3, 23.1.2 (PLAN G3389): a construction whose qualifier the premises make no structure has no constructor only where
+    // they are read whole: over contradictory ones it rests on their record, and over a cut reading on the limit's refusal.
+    [Theory]
+    [InlineData("struct R\n    public let n: i32 = 1\nfunc f<T>(v: ref/T) -> i32\n    T is R\n    return T.init().n\n", "")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    let x = T.init()\n    return 1\n", "UnresolvedBinding_Kd@3")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    T is string\n    let x = T.init()\n    return 1\n", "InvalidConstraint_Kd@3")]
+    [InlineData(CE + "func f<T>(v: ref/T) -> i32\n    T is C\n    T.(C).E is i32\n    T.(C).E is string\n    let x = T.(C).E.init()\n    return 1\n", "InvalidConstraint_Kd@6")]
+    [InlineData(LimChain + "func f<T>(v: ref/T) -> i32\n    T is " + PastLimit + "\n    let x = T.init()\n    return 1\n", "AnalysisLimit_Kd@12")]
+    public void AConstructionReadsItsQualifiersClassWhole(string source, string records)
+        => Assert.Equal(records, PremiseRecords(source));
+
     // PLAN G925 (SPEC 8.1.1, 8.1.2, 8.2.3): the original `s/T` is the pair row's application of `s` to its target, read as every pair
     // layer is: it meets every form by the pair row, its target is a proper part (Cycles), and its conditional slot is an Origin only
     // in its admitted borrow cases. The coverage table's premise rows and the design review's twins, each at its SPEC label: valid
