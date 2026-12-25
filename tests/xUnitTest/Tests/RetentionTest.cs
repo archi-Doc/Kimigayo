@@ -103,6 +103,10 @@ public sealed partial class RetentionTest
         "struct C<X>\n    Self is I\n    associate Item is X\n    public init() => ()\nfunc go<X>(x: X, b: uniq/i32 during c)\n    X is Put<ref/i32 during c>\n" +
         "    let o = S<C<X>>.init()\n    o.bad(x@move, b)\nfunc m2(b: uniq/i32 during c, cell: uniq/(ref/i32 during c) during u) => go(W.init(cell), b)\n";
 
+    // PLAN G3285's keys: what `Fa<V>` and `Fb<V>` say of N is V, under associated Types that premises walk.
+    private const string TwoKeys = "contract H\n    associate N\n    associate I\n    associate J\n    associate L\ncontract Fa<V>: H\n    Self.(H).N is V\n" +
+        "contract Fb<V>: H\n    Self.(H).N is V\n";
+
     // G2618's holders: a member function calls what the holder's premise hands it, and their callers up to the call.
     private const string PutHolder = "contract Put<E>\n    func put(self: Self, v: E)\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n" +
         "    public func call(x: X, v: E) -> () => x@move.put(v@move)\n";
@@ -1901,6 +1905,43 @@ public sealed partial class RetentionTest
     {
         Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{stores}public func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{keeps}public func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4, 8.2.3, 8.3.2 (PLAN G3285, G3397; class 1): two Type parameters that a callee's premises make one "in one step or several" are one
+    // at its call, also where neither the signature nor the clauses name the projection that both are: h's result may hold what v lends. A program
+    // that reads it before the write is valid. Fail-before: every first program was accepted (native: `g3285/rv/p/a1-i`, `n8-i`).
+    [Theory]
+    [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I is Fb<B>\nstruct T1<V>\n    Self is Fa<V>\n    Self is Fb<V>\n    associate N is V\n    associate I is i32\n    associate J is i32\n    associate L is i32\nstruct T0<V>\n    Self is Pr<V, V>\n    associate N is V\n    associate I is T1<V>\n    associate J is i32\n    associate L is i32\n", "T.(H).I")] // step: one step, the shortest
+    [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fb<B>\nstruct T2<V>\n    Self is Fa<V>\n    Self is Fb<V>\n    associate N is V\n    associate I is i32\n    associate J is i32\n    associate L is i32\nstruct T1<V>\n    Self is Fa<V>\n    associate N is V\n    associate I is T2<V>\n    associate J is i32\n    associate L is i32\nstruct T0<V>\n    Self is Pr<V, V>\n    associate N is V\n    associate I is T1<V>\n    associate J is i32\n    associate L is i32\n", "T.(H).I.(H).I")] // again: past a link whose Contract the first link has
+    [InlineData("contract Pq<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<A>\n    Self.(H).L is Option<Self.(H).I.(H).I>\n    Self.(H).L is Option<Self.(H).J>\n    Self.(H).J is Fb<B>\ncontract Pr<A, B>: H\n    Self.(H).I is Pq<A, B>\nstruct T3<V>\n    Self is Fa<V>\n    Self is Fb<V>\n    associate N is V\n    associate I is i32\n    associate J is i32\n    associate L is i32\nstruct T2<V>\n    Self is Fa<V>\n    associate N is V\n    associate I is T3<V>\n    associate J is i32\n    associate L is i32\nstruct T1<V>\n    Self is Pq<V, V>\n    associate N is V\n    associate I is T2<V>\n    associate J is T3<V>\n    associate L is Option<T3<V>>\nstruct T0<V>\n    Self is Pr<V, V>\n    associate N is V\n    associate I is T1<V>\n    associate J is i32\n    associate L is i32\n", "T.(H).I.(H).I.(H).I")] // part: through a part of two like Types
+    public void APremisesSupplyJoinsACalleesParametersAtEveryDepth(string source, string shared)
+    {
+        string Records(string end) => MirBorrowsTest.Records($"{TwoKeys}{source}func same<Y, A, B>(v: B) -> A\n    Y is Fa<A>\n    Y is Fb<B>\n    return v@move\n" +
+            $"func h<T, A, B>(v: B) -> A\n    T is Pr<A, B>\n    return same<{shared}, A, B>(v@move)\nfunc run(y: uniq/i32 during c) -> i32\n" +
+            $"    let k = h<T0<ref/i32 during c>, ref/i32 during c, ref/i32 during c>(y@follow@ref)\n{end}public func main() => ()\n");
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records("    y@follow = 5\n    return k@follow\n"));
+        Assert.Equal(string.Empty, Records("    let n = k@follow\n    y@follow = 5\n    return n\n"));
+    }
+
+    // The same rule by the premises alone, whatever h's body says (its body is empty): v may be stored in k where they make Ka and Kb one, and only
+    // there (Binding.StatedClasses: a supply that recurs is left unread only where that is shown to lose and to join nothing).
+    [Theory]
+    [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "")] // two-v: two Types
+    [InlineData("contract Ma: H\n    Self.(H).J is i32\ncontract Pr<A, B>: H\n    Self.(H).I is Ma\n    Self.(H).I.(H).I is Ma\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<B>\n    Self.(H).L is Self.(H).I\n", "    T is Pr<Ka, Kb>\n", "")] // b2-v: a Contract that is said twice joins nothing
+    [InlineData("contract Ma: H\n    Self.(H).J is i32\ncontract Pr<A, B>: H\n    Self.(H).I is Ma\n    Self.(H).I.(H).I is Ma\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<B>\n    Self.(H).L is Self.(H).I\n    Self.(H).L is Self.(H).I.(H).I\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // b2-i: but the clause that names both does
+    [InlineData("contract Ro<A, B>: H\n    associate M is Ro<B, A>\n    Self.(H).N is A\n", "    T is Ro<Ka, Kb>\n", "")] // rot-v: a recursive supply
+    [InlineData("contract Ro<A, B>: H\n    associate M is Ro<B, A>\n    Self.(H).N is A\n", "    T is Ro<Ka, Kb>\n    T.(Ro<Ka, Kb>).M.(Ro<Kb, Ka>).M.(Ro<Ka, Kb>).M.(H).N is Ka\n", "ComparisonLoanConflict_Kd y@follow = 5")] // rot-i: and a clause that joins its levels (refused before, too)
+    [InlineData("contract Lo<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).I is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // loop-i: two recursions at one Type, which meet at the second level
+    [InlineData("contract Lo<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).J is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "")] // loop-v: the same at two Types
+    [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // wide-i: beside 2^12 premises
+    [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).L is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "")] // wide-v
+    [InlineData("contract Me: H\n    associate Q\n    associate O is H\n    Self.(Me).Q is Option<Self.(H).N>\ncontract Ro<A, B>\n    associate M is Me\n    Self.(Ro<A, B>).M.(Me).O is Fa<A>\n    Self.(Ro<A, B>).M.(H).I is Ro<B, A>\ncontract Pr<A, B>\n    associate X is Ro<A, B>\n    associate Y is Ro<B, A>\n", "    T is Pr<Ka, Kb>\n", "Unsupported_Kd h<T, ref/i32 during c, ref/i32 during c>(k@uniq, y@follow@ref)")] // cut-v: one Contract at two places of two rotations is never told apart; undecided, so the limit (accepted before)
+    public void APremisesSupplyJoinsNoMoreThanItSays(string contracts, string premises, string records)
+    {
+        const string Lent = "ref/i32 during c";
+        Assert.Equal(records, MirBorrowsTest.Records($"{TwoKeys}{contracts}func h<T, Ka, Kb>(k: uniq/Ka, v: Kb) -> ()\n{premises}    ()\n" +
+            $"func g<T>(y: uniq/i32 during c, w: {Lent}) -> i32\n{premises.Replace("Ka", Lent, StringComparison.Ordinal).Replace("Kb", Lent, StringComparison.Ordinal)}" +
+            $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n"));
     }
 
     // The same producer ends on a struct that grows in two ways (`gu-ref-v`): it reads no stored part of a Type past its storage's Limit, as the
