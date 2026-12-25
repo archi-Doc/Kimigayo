@@ -74,6 +74,7 @@ public sealed partial class Binding
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
+        private List<(BoundOrigin A, BoundOrigin B)>? leftPairs; // the running Same's `left`
         private IdentityClasses? aside; // OriginsAside's table, reused
         private bool setAside; // whether it is this closed table's (Open clears it)
 
@@ -528,11 +529,14 @@ public sealed partial class Binding
         // the Types' distinct parts, not in the paths to them). A head's match (Binding.MatchHead) asks an open table too, in its grounds'
         // rounds: a yes there grows with the table, and a class that ends in an error is its premises'. `provisional`: a no that rests on an
         // Origin's while a declaration it read is not complete.
-        internal bool Same(BoundType a, BoundType b) => this.Same(a, b, out _);
+        // `left`: where the reader leaves an agreement over a region or an anchor of a body, not proven, to the site that forms the two Types there (SPEC 15.6.1:
+        // a row of that body), the pairs it leaves; null: every pair is proven.
+        internal bool Same(BoundType a, BoundType b) => this.Same(a, b, null, out _);
 
-        internal bool Same(BoundType a, BoundType b, out bool provisional)
+        internal bool Same(BoundType a, BoundType b, List<(BoundOrigin A, BoundOrigin B)>? left, out bool provisional)
         {
-            var (start, same) = (this.parts.Count, true);
+            var (start, same, outer) = (this.parts.Count, true, this.leftPairs);
+            this.leftPairs = left;
             this.compared.Clear();
             this.meetProvisional = false;
             this.parts.Add((a, b));
@@ -542,6 +546,7 @@ public sealed partial class Binding
             }
 
             this.parts.RemoveRange(start, this.parts.Count - start);
+            this.leftPairs = outer;
             provisional = !same && this.meetProvisional;
             return same;
         }
@@ -1763,7 +1768,19 @@ public sealed partial class Binding
         // compares (Pair); outside it (a pair application's layer at a Function position) it is no form of that domain: Unsupported.
         private byte OriginMeet(BoundOrigin? a, BoundOrigin? b)
             => Quantifies(a) || Quantifies(b) ? Unsupported
-                : binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
+                : binding.OriginsAgree(a, b, this, ref this.meetProvisional) || this.Leaves(a, b) ? One : Unproven;
+
+        // Whether the running Same leaves the agreement of two slots to a body (its `left`).
+        private bool Leaves(BoundOrigin? a, BoundOrigin? b)
+        {
+            if (this.leftPairs is not { } left || a is null || b is null || !(NamesFollowed(a) || NamesFollowed(b)))
+            {
+                return false;
+            }
+
+            left.Add((a, b));
+            return true;
+        }
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract

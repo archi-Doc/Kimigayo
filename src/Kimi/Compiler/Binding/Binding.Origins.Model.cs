@@ -574,7 +574,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal bool Stated { get; init; }
 
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
-    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, SupplyCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, OweWholeTypes), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
 }
 

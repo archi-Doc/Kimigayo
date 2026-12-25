@@ -259,7 +259,7 @@ public sealed partial class Binding
         if (proposition.Kind == ConstraintKind.TypeIdentity)
         {
             var (subject, required) = (proposition.Subject!, proposition.RequiredType!);
-            if (this.IdentityProven(subject, required, scope, out var read))
+            if (this.IdentityProven(subject, required, scope, out var read) || this.LeftToBody(proposition, scope))
             {
                 return ConstraintProof.Proven;
             }
@@ -346,6 +346,11 @@ public sealed partial class Binding
             finally
             {
                 this.formingBody = saved;
+            }
+
+            if (this.LeftToBody(proposition, scope))
+            {
+                return ConstraintProof.Proven;
             }
 
             if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))

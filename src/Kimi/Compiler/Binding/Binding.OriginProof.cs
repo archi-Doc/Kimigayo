@@ -32,6 +32,13 @@ public sealed partial class Binding
     // 0 B), each reader's segment from the end it found when it built its query, formed or dropped and truncated when it returns.
     private readonly List<BindingObligation> comparisonRows = new();
 
+    // The pairs of Origins whose agreement a comparison of two whole Types leaves to a body (IdentityClasses.Same's `left`); each reader removes its own.
+    private readonly List<(BoundOrigin A, BoundOrigin B)> leftPairs = new();
+
+    // SPEC 15.6.1 ("one of that body's relations and is judged with them"): each relation over a region that a whole-Type clause of a use left as a row
+    // of its body (OweWholeTypes), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
+    private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> clauseRows = new();
+
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
     // local initializer inference (each bound it takes: RecordInitializerBound), inherited declarations, every new obligation (AddObligation; R5 and
     // J1 read their region bounds) and every new supply (RecordSupply).
@@ -269,7 +276,7 @@ public sealed partial class Binding
             return valued;
         }
 
-        if (bound is null || !(valued || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound)))
+        if (bound is null || !(valued || this.NamesCallRegion(bound, use) || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound)))
         {
             return false;
         }
@@ -299,11 +306,26 @@ public sealed partial class Binding
     private OriginJudgment JudgeCompared(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
         => this.JudgeOriginRelation(longer, shorter, use, this.formingBody, condition, comparison.LiteralAlone);
 
-    // An end of a Callable comparison's condition, as the comparison reads it: resolved at the use with a region that its declaration
+    // An end of a Callable comparison's condition, as its row names it: resolved at the use with a region that its declaration
     // published as an inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)); the implementation's per-call inputs are its
-    // image's already. The one reading of LeavesBodyRows and ComparedRegionLimit.
+    // image's already. A region that a call of the body fixed is kept too, though it equals its value: it is a local region of that body (SPEC 15.6.1), and
+    // an Origin of its own for Loans, however it is read (15.6). The one reading of LeavesBodyRows and ComparedRegionLimit.
     private BoundOrigin ComparedEnd(BoundOrigin end, Koto use, in CallableInstance comparison, BorrowPattern least)
-        => this.OriginAtUse(end, use, comparison, new(least));
+        => this.DeclaredAtUse(end, use) is var stated && this.NamesCallRegion(stated, use) ? this.ResolveReceiver(stated) : this.OriginAtUse(end, use, comparison, new(least));
+
+    // Whether `end` is, or has as a meet's operand, a region that a call of the use's body fixed (OwnCallRegion).
+    private bool NamesCallRegion(BoundOrigin end, Koto use)
+    {
+        for (var i = 0; i < AtomCount(end); i++)
+        {
+            if (this.OwnCallRegion(AtomAt(end, i), BodyOwner(use)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // SPEC 15.6.1: the judge reads premises alone, so a relation between two fixed Origins it does not prove is Unknown, a region at a fixed
     // end included, whose value is no premise: no reader takes it as holding; one the case bound leaves undecided is Undecided. A caller that
