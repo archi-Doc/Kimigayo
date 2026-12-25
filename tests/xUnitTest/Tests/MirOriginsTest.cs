@@ -460,14 +460,14 @@ public sealed partial class MirOriginsTest
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} {site}"], Origins(c));
     }
 
-    // Pinned (DECISIONS BU-25, PLAN P42): an explicit Borrow of static storage is Binding's located Unsupported_Kd until P42, so the MIR
-    // forms no Origin problem for it.
+    // Pinned (DECISIONS BU-25, PLAN P42): an explicit Borrow of mutable static storage is Binding's located Unsupported_Kd until P42, so the
+    // MIR forms no Origin problem for it; an immutable one's has Origin `static` (SPEC 11.8).
     [Fact]
-    public void AnExplicitStaticBorrowIsBindingsLimitUntilP42()
+    public void AnExplicitMutableStaticBorrowIsBindingsLimitUntilP42()
     {
         var c = MirBuildTest.Compile("group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n    func reads() -> i32\n" +
             "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n" + Main);
-        Assert.Equal([DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd], c.Binding.Issues.Select(static x => x.Code));
+        Assert.Equal(["Unsupported_Kd count@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(Origins(c));
     }
 
