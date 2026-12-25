@@ -15,7 +15,7 @@ namespace Kimi.Compiler.Mir;
 // per Run, each node's own facts (Seed: its local accesses (AddKey, as Local walks the view) and its classes) with the rows of every node it
 // reaches. A reader composes those rows (Join); a query that excludes slots (A5's second, MirBorrows.Effects) composes instead the own facts
 // of every node the same graph reaches without them (Without), so with none excluded it is Spread's row. Keys answers a site of one
-// view with its key row and classes; Summary gives a body view's row and classes; Items its classes and its atoms (what holds a published
+// view with its key row and classes, Initializer a slot; Items gives a body view's classes and atoms (what holds a published
 // operation's body within its row, SPEC 4.9.6); Field numbers a Field's bits and Initialization a slot's.
 // Invariants (SPEC 8.15.3, 15.6.4: a recursion that enlarges a key is valid and may reach a limit): a slot is at most
 // TyCtxt.KeyHeightLimit high, and one evaluation of a body, or of a slot with the slots that its chain of initializers adds, meets at most
@@ -74,22 +74,15 @@ internal sealed partial class MirEffects
         return this.keyScratch.AsSpan(0, this.keyWords);
     }
 
-    /// <summary>Gets the summary of a body view from the last <see cref="Run"/>: the key row of what the body may run (its local
-    /// keys joined with every body it composes, its initializations included) and its classes. An atom the summary keeps is
-    /// <see cref="Unknown"/> here, since a site that composes the body may resolve it so (R4-M92).</summary>
-    /// <param name="body">A body of the last <see cref="Run"/>'s program.</param>
-    /// <param name="view">The view.</param>
-    /// <param name="classes">The summary's classes among <see cref="Unknown"/>, <see cref="Deep"/> and <see cref="Derived"/>.</param>
+    /// <summary>Gets what a slot's first-access initialization runs, from the last <see cref="Run"/>: its node's key row and classes, those
+    /// of its initializer at the slot's key and of every body and slot that reaches.</summary>
+    /// <param name="slot">The slot's number (<see cref="Initialization"/>).</param>
+    /// <param name="classes">The classes among <see cref="Unknown"/>, <see cref="Deep"/> and <see cref="Derived"/>.</param>
     /// <returns>The row, A4's storage, valid until the next <see cref="Run"/>.</returns>
-    internal ReadOnlySpan<ulong> Summary(MirBody body, long view, out byte classes)
+    internal ReadOnlySpan<ulong> Initializer(int slot, out byte classes)
     {
-        var node = this.Base(body.Ordinal) + (int)view;
+        var node = this.NodeCount + slot;
         classes = (byte)(this.Classes(node) & (Unknown | Derived | Deep));
-        if (this.atomCounts[node] > 0)
-        {
-            classes |= Unknown;
-        }
-
         return this.keys.AsSpan(node * this.rowWords, this.keyWords);
     }
 

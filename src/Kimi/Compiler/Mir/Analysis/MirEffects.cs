@@ -103,7 +103,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
     /// <summary>Gets the one answer of classes under a rule (DECISIONS R4-M153): the Join of their outcomes, a class that fails the rule
     /// (<see cref="Failing"/>) decided and <see cref="Deep"/> Deep, for every rule. A4's obligations record
-    /// by it under their row's rule, and A5's unknown-effect Loan conflict (SPEC 15.6.4) under Confined, whose classes Keys and Summary
+    /// by it under their row's rule, and A5's unknown-effect Loan conflict (SPEC 15.6.4) under Confined, whose classes Keys and Initializer
     /// mask, so only Unknown decides there.</summary>
     /// <param name="classes">Classes of a summary or a site.</param>
     /// <param name="rule">The rule the classes are judged under.</param>

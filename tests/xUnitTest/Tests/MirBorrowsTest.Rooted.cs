@@ -1299,8 +1299,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // V16 (R4-M92, Z7b) on rooted bodies: A5 with the effect rule on a program version it checked before allocates nothing: the effect
-    // roots, the Field numbers, the activation stamps and A4's row keep their storage, each view's keys are A4's pooled row and an
-    // initializer's summary its stored one, and the passed fact's entries, arena and store and P and Q are pooled (the proofs of e10a, pA
+    // roots, the Field numbers, the activation stamps and A4's row keep their storage, each view's keys are A4's pooled row and a
+    // slot's its stored one, and the passed fact's entries, arena and store and P and Q are pooled (the proofs of e10a, pA
     // and loopA's loop); e8's R3 borrows no static.
     [Trait("Purpose", "Allocation")]
     [Fact]

@@ -17,8 +17,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private int[] passBit = []; // By A4's number of a slot: its bit + 1, 0 for none.
-    private int[] passSlots = []; // By bit: its slot's number,
-    private int[] passStatics = []; // and a static of the body that names it.
+    private int[] passSlots = []; // By bit: its slot's number.
     private int[] passStarts = []; // By block: its first entry in passBits, and the end after the last block's.
     private int[] passBits = []; // The bits each block's Borrows clear, block by block.
     private ulong[] passed = []; // By block: the state before its terminator, passWords words.
@@ -42,8 +41,7 @@ internal sealed partial class MirBorrows
         if (this.passBit[slot] == 0)
         {
             MirDataflow.Grow(ref this.passSlots, this.passCount + 1);
-            MirDataflow.Grow(ref this.passStatics, this.passCount + 1);
-            (this.passSlots[this.passCount], this.passStatics[this.passCount]) = (slot, d);
+            this.passSlots[this.passCount] = slot;
             this.passBit[slot] = ++this.passCount;
         }
 

@@ -1,7 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler.Mir;
 
@@ -22,8 +21,7 @@ namespace Kimi.Compiler.Mir;
 // - the initialization proof (SPEC 15.6.4, af6410d81: a slot a site may first-access is proved initialized there exactly when every path to
 //   the site passes a Borrow of it; 22.4.4: per slot): P, the slots that MirBorrows.Passes finds passed, are proved, and every decision on
 //   a root reads the row with P's initializations left out (MirEffects.Keys' excluded), from Spread's row where no initializer of P may
-//   make what the decision reads (Row). An initializer with a validator finding is A4's Derived (R5-M183): its keys never decide, and its
-//   summary is not read.
+//   make what the decision reads (Row). An initializer with a validator finding is A4's Derived (R5-M183), which decides nothing.
 // Invariants: a Derived class reports nothing by itself (R4-M10); the case view Keys selects is the run's again when the rule returns; a
 // row is read from A5's copy, never from A4's scratch after another query.
 // Must not decide whether an access meets a Loan (MirBorrows.Checks), record other than through Report and Limit, rank outcomes, or read keys
@@ -31,7 +29,7 @@ namespace Kimi.Compiler.Mir;
 // each staticEnsure's static has one (G191).
 internal sealed partial class MirBorrows
 {
-    private readonly List<int> proved = []; // P: a static of each slot every path to the location passes a Borrow of (Proof).
+    private readonly List<int> proved = []; // P: A4's number of each slot every path to the location passes a Borrow of (Proof).
     private int[] activated = []; // By Loan: the effect rule's run whose location activates it (W6).
     private int effecting; // The effect rule's runs, the stamp of activated, never reset.
     private ulong[] effectRow = []; // The effect rule's copy of A4's key row of the view it records,
@@ -175,13 +173,13 @@ internal sealed partial class MirBorrows
     }
 
     // The row a decision on the Field A4 numbers f reads at the location in the view (SPEC 15.6.4): the row with P's initializations left
-    // out, P formed first (Proof). It is Spread's row where no initializer of P may make, in a view, f's read or write key, Unknown
-    // or Deep (Rests), since a kind no such summary has is reached from the site along a path that enters no initializer of P; else
-    // A4's excluded query, once per location and view and copied (A4's scratch is the next query's).
+    // out, P formed first (Proof). It is Spread's row where no slot of P has in its own what the decision reads (Rests), since a kind
+    // no such row has is reached from the site along a path that enters no slot of P; else A4's excluded query, once per location and
+    // view and copied (A4's scratch is the next query's).
     private ReadOnlySpan<ulong> Row(MirLocation at, int field, ReadOnlySpan<ulong> row, scoped ref byte classes)
     {
         this.Proof(at);
-        if (!this.Rests(CollectionsMarshal.AsSpan(this.proved), field, 3, MirEffects.Unknown | MirEffects.Deep))
+        if (!this.Rests(field))
         {
             return row;
         }
@@ -198,23 +196,15 @@ internal sealed partial class MirBorrows
         return this.provenRow.AsSpan(0, row.Length);
     }
 
-    // Whether the initializer of a static among `statics` may make, in a view, a key of the Field A4 numbers f that `keys` names (1 its
-    // read, 2 its write) or a class among `classes`: its summary has it, an atom as Unknown. An initializer with a validator finding is
-    // skipped: it has no node, and what rests on it is A4's Derived (R5-M183), which decides nothing.
-    private bool Rests(ReadOnlySpan<int> statics, int field, int keys, byte classes)
+    // Whether the initialization of a slot of P may make what a decision on the Field A4 numbers f reads.
+    private bool Rests(int field)
     {
-        var mask = (ulong)keys << ((2 * field) & 63);
-        foreach (var d in statics)
+        foreach (var slot in this.proved)
         {
-            var initializer = this.program.StaticInit(this.body, d)!;
-            for (var view = 0L; !initializer.HasFinding && view < MirCases.Count(initializer); view++)
+            this.Work++;
+            if (Touches(effects.Initializer(slot, out var classes), classes, field))
             {
-                var summary = effects.Summary(initializer, view, out var made);
-                this.Work++;
-                if ((made & classes) != 0 || (summary[(2 * field) >> 6] & mask) != 0)
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
@@ -249,7 +239,7 @@ internal sealed partial class MirBorrows
             }
 
             this.proving[id >> 6] |= 1UL << id;
-            this.proved.Add(this.passStatics[bit]);
+            this.proved.Add(id);
         }
 
         this.Work += this.passCount;
