@@ -108,7 +108,7 @@ public sealed partial class Binding
             }
 
             this.callSolved = this.callNodes.Count;
-            foreach (var (region, entry, waits) in inference.Opened)
+            foreach (var (region, entry, waits, _) in inference.Opened)
             {
                 if (!this.callIndex.TryGetValue(region, out var node))
                 {
@@ -1410,6 +1410,7 @@ public sealed partial class Binding
 
             var solved = one;
             var kept = inference.Reopens && inference.Kept(region) >= 0;
+            var several = alike && !waits && one is not null && this.FixedBySeveral(inference, variable);
             for (var i = inference.Opened.Count - 1; !kept && i >= 0; i--)
             {
                 if (ReferenceEquals(inference.Opened[i].Region, region))
@@ -1422,12 +1423,12 @@ public sealed partial class Binding
             {
                 solved = this.Meet(inference.Open(region, one!), region);
             }
-            else if (!alike || waits || (one is not null && (this.callNamed.Contains(node) || this.FixedBySeveral(inference, variable))))
+            else if (!alike || waits || several || (one is not null && this.callNamed.Contains(node)))
             {
                 solved = region;
                 for (var i = start; i < entries.Count; i++)
                 {
-                    inference.Opened.Add((region, entries[i], waits || later));
+                    inference.Opened.Add((region, entries[i], waits || later, several));
                 }
             }
 

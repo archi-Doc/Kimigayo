@@ -213,7 +213,7 @@ public class DeclaredOriginSlotTest
     // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
     // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What no Field shows to be stored stands where the value
-    // stands (Bare, Marker), through a nested declaration too (Lean, Slack). What a stored callable's signature names is written past any layer
+    // stands (Bare, Marker), through a nested declaration too (Lean, Slack; Heir, Grand and Leaf by Origins). What a stored callable's signature names is written past any layer
     // where the signature gives a value at an Origin of the call (Give, Lend, Stock, Pick), and is no such place else (Reads, Cb, Bag, Raws, and Told,
     // whose callable inside the signature gives to the function called). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Give, Cb's T).
     [Theory]
@@ -282,6 +282,9 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref/Raws<ref/i32 during a> during b", "shared shared")]
     [InlineData("v: Lean<ref/i32 during a> during b", "shared shared!")]
     [InlineData("v: ref/(Slack<ref/i32 during a> during d) during b", "shared shared shared")]
+    [InlineData("v: Heir{x}", "uniq! uniq!")]
+    [InlineData("v: Grand{x}", "uniq! uniq!")]
+    [InlineData("v: Leaf{x}", "shared shared!")]
     [InlineData("v: ref/Shelf<Key during a> during b", "shared uniq")]
     [InlineData("v: ref/(Lent<Key during a> during b) during c", "shared uniq uniq")]
     [InlineData("v: ref/(Pr<ref/(ref/i32 during a) during d> during b) during c", "shared uniq shared shared")]
@@ -326,7 +329,9 @@ public class DeclaredOriginSlotTest
             "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
             "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
             "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +
-            "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
+            "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n" +
+            "open struct Idle<X>\n    public init() => ()\nopen struct Heir {w, k} : Idle<ref/(ref/i32 during k) during w>\n    public init() : base() => ()\n" +
+            "struct Grand {w, k} : Heir{h}\n    origin h.w == w\n    origin h.k == k\n    public init() : base() => ()\nstruct Leaf {w, k}\n    let r: ref/Bare<ref/i32 during k> during w\n";
         var c = CompilationTestHelper.BindSuccess($"{declarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
