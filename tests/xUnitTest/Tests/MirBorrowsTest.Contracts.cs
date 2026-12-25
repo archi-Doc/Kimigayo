@@ -469,6 +469,26 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // The other side of it: what such a clause relates two Origins by that the signature chooses both says nothing of the caller's: `r` has no Loan of `k`.
+    [Fact]
+    public void AClauseBetweenTwoOriginsThatItChoosesGivesNothing()
+        => Assert.Empty(Records("""
+            contract Later
+                func later(self: ref/Self, a: ref/i32 during g, b: ref/i32 during d) -> ref/i32 during d
+                    origin g outlives d
+            func pick<C>(c: ref/C, k: ref/i32, x: ref/i32 during q) -> ref/i32 during q
+                C is Later
+                return c.later(x, x)
+            func g<C>(c: ref/C, y: uniq/Array<i32>, x: ref/i32) -> i32
+                C is Later
+                let k = y@follow[0]@ref
+                let r = pick(c, k, x)
+                y@follow = []
+                return r@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6, 15.6.4: a requirement of an abstract Type may keep what it is given, but nothing past a shared layer, unless a part that stands there is in its result too.
     [Theory]
     [InlineData("uniq", "()", "ComparisonLoanConflict_Kd v@follow = 5")]
