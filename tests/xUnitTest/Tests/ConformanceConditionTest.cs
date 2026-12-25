@@ -1945,11 +1945,11 @@ public class ConformanceConditionTest
     // Where no definition over I stands between, the callback is made at the known Type and needs nothing.
     [Fact]
     public void ACallbackAtAKnownTypeTakesTheWayThatOwesNothing()
-        => ScalarEmissionTest.EmitFixture(
-            "ConformanceTwoWaysCallback",
-            Listed("    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n") + "func each(f: (Option<Page<Table<i32, Name during p>>>) -> i32, w: ref/i32 during p) -> i32 => f(.None)\n" +
-                "func go(x: ref/i32 during q) -> i32 => each(func [] (h: Option<Page<Table<i32, Name during q>>>) -> i32 => 7, x)\nlet n = [5]\nConsole.writeLine(\"\\(go(n[0]@ref))\")\n",
-            "7\n");
+    {
+        var source = Listed("    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n") + "func each(f: (Option<Page<Table<i32, Name during p>>>) -> i32, w: ref/i32 during p) -> i32 => f(.None)\n" +
+            "func go(x: ref/i32 during q) -> i32 => each(func [] (h: Option<Page<Table<i32, Name during q>>>) -> i32 => 7, x)\nlet n = [5]\nConsole.writeLine(\"\\(go(n[0]@ref))\")\n";
+        ScalarEmissionTest.EmitFixture("ConformanceTwoWaysCallback", source, "7\n");
+    }
 
     // SPEC 8.4.3, 8.9.2 (`joint3/stop/read/p/gsup-*`): three parents name Pr at X, i32 and string, and U is Kq<i32> by K0's clause for nothing. No clause that a way's own
     // premise leads back to takes it out, whichever parent stands first: accepted natively where the walk of one member cut it.

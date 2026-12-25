@@ -79,6 +79,9 @@ public sealed partial class Binding
     // The uses whose open paths leave different conditions (AddEvidenceRows): which one a use owes is not known (ProduceFailures).
     private readonly List<Koto> undecidedUses = new();
 
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
+    private readonly HashSet<BoundConformancePath> refusedWays = [];
+
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
@@ -105,9 +108,6 @@ public sealed partial class Binding
 
     // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
     private HashSet<EvidenceRest> evidenceHeld = [];
-
-    // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
-    private readonly HashSet<BoundConformancePath> refusedWays = [];
 
     // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
     // publishes (HoldConformanceConditions). The library's do neither (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
@@ -772,7 +772,7 @@ public sealed partial class Binding
     // key, reads all its parents by one list, whatever their order. A judged intrinsic has no column: each use reads its atom (SupplyPremises). A
     // path that its verification refuses rests on none.
     private List<BoundConformancePath> ParentPaths(BoundConformancePath path)
-        => path.Invalid || HeightRefused(path) || this.InvalidDeclarationContext(path.Type.Declaration!) ? [] : [.. path.Contract.Contract!.Ancestors
+        => path.Invalid || this.HeightRefused(path) || this.InvalidDeclarationContext(path.Type.Declaration!) ? [] : [.. path.Contract.Contract!.Ancestors
             .Where(static x => !IntrinsicContract.Of(x.Intrinsic).Judged).Select(x => this.impls.Path(path.Type, x, path.Declaration, path.RootContract))];
 
     // Publishes for `path`, or else `owner`, those of `found` (PartRows, or a parent's column) that it does not hold yet. Whether it added a row.

@@ -41,6 +41,14 @@ public sealed partial class Binding
         return family;
     }
 
+    // The implementation's substitution under the correspondence of `witness` with its requirement, whose Type parameters stand for its own.
+    private static CallSubstitution WitnessSubstitution(BoundWitness witness)
+    {
+        var (requirement, mapped) = (witness.Requirement.Declaration as FunctionKoto, witness.Function);
+        BoundType[] slots = [.. (requirement is null ? [] : HirTables.Symbol(requirement)!.Schema!.GenericSlots).Select(static x => x.Symbol.WholeType!)];
+        return SubstitutionOf(witness.Implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
+    }
+
     // The specification by which `path` binds the family `identity`; null for a family that its Contract or its base fixes and for any other associated Type.
     private IsKoto? SpecifiedFamily(BoundConformancePath path, BoundRequirement identity)
         => path.InheritedFrom is null && this.AssociatedParameters(identity.Symbol.Declaration).Length is > 0 and var count && this.SpecificationPart(path, identity) is { } clause &&
@@ -113,14 +121,6 @@ public sealed partial class Binding
                 }
             }
         }
-    }
-
-    // The implementation's substitution under the correspondence of `witness` with its requirement, whose Type parameters stand for its own.
-    private static CallSubstitution WitnessSubstitution(BoundWitness witness)
-    {
-        var (requirement, mapped) = (witness.Requirement.Declaration as FunctionKoto, witness.Function);
-        BoundType[] slots = [.. (requirement is null ? [] : HirTables.Symbol(requirement)!.Schema!.GenericSlots).Select(static x => x.Symbol.WholeType!)];
-        return SubstitutionOf(witness.Implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
     }
 
     // SPEC 8.6.1, 8.8.2 (PLAN G3186): what the evidence for the premises of the requirement at `at` gives by the paths available in the verification of its
