@@ -198,7 +198,6 @@ public sealed partial class Binding
                 }
             }
 
-            this.AddChoicePremises(environment);
             for (var node = 0; node < environment.Closure.NodeCount; node++)
             {
                 this.AddRegionMeet(environment, environment.Closure.Origin(node));
@@ -480,13 +479,14 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
-    // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
-    // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin does at some choice (ChoiceOf), unless the
-    // contract's own Types name that very part, one of its first `shown` nodes: it is the callable's. What the body gives the callable may have a part at a meet too.
-    // Takers: where a Loan may be left. SPEC 15.6: the environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
-    // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
-    // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
-    // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
+    // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters (Quantifies). An
+    // Origin of it that is no node becomes one; an abstract part that names a per-call Origin does at some choice (ChoiceOf), unless the contract's own
+    // Types name that very part, one of its first `shown` nodes: it is the callable's. What the body gives the callable may have a part at a meet too.
+    // Takers: where a Loan may be left. SPEC 15.6: the environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what
+    // it takes comes out again only by its result or by what it may write; what a callable inside the signature gives goes to the function called and is
+    // neither. Any other callable may keep what it is given, but nothing past a shared layer. At a meet that a Type stores a part at it takes where it does
+    // at a slot of the meet, for the part stands where the slots do; the slot may be such a meet itself, of the part around it. A signature past the
+    // position limit shows no place, so each node takes what any has.
     private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
@@ -610,27 +610,6 @@ public sealed partial class Binding
             ? this.types.Rebuild(part, [.. part.Components.Select(x => this.AtChoice(x, binder, inner))], At(part.Origin), [.. part.OriginArguments.Select(x => At(x)!)]) : part;
 
         BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? BoundOrigin.Choice : origin;
-    }
-
-    // SPEC 15.6.4: a projection at some choice of a callable (AtChoice) may be each one that differs from it there alone, so it outlives what any of them
-    // does, and nothing leads back: a Loan at one of them is none of a call that may have chosen another. After the edges of what a projection names
-    // (AddOwnedPart), which its own value has, not each that it may be. Two projections of one choice are judged each alone, wider than one choice for both.
-    private void AddChoicePremises(OriginPremiseEnvironment environment)
-    {
-        var closure = environment.Closure;
-        for (var some = 0; some < closure.NodeCount; some++)
-        {
-            if (closure.Origin(some)?.Projection is { } part && this.SummaryOf(part).Nodes.Contains(BoundOrigin.Choice))
-            {
-                for (var node = 0; node < closure.NodeCount; node++)
-                {
-                    if (node != some && closure.Origin(node)?.Projection is { } other && this.EqualOrigins(environment, part, other))
-                    {
-                        AddPremiseEdge(closure, some, node, OriginPremiseRule.Associated, RegionCases.Every);
-                    }
-                }
-            }
-        }
     }
 
     // SPEC 8.2.3, 15.2.3 (PLAN G2447): the stored parts of the contract's Types that the view gives a form, for AddFormPremises, with the node of

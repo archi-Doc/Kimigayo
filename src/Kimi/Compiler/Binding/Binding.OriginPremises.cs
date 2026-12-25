@@ -946,10 +946,12 @@ public sealed partial class Binding
     // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
-    // (PLAN G2414); each is compared with the atoms the graph named before it. It takes each node of the graph once, from the first one it was
-    // not applied to, the nodes it adds included, so a subject's own projection is read in turn and a chain of n adds n edges. Its callers:
-    // the extraction, R5's walks over the nodes that a request adds, a contract's graph (FormContract), and a body's oracle over the nodes its closures
-    // add (RelateAtoms).
+    // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
+    // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
+    // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
+    // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
+    // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
+    // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
     {
         var (closure, every) = (environment.Closure, RegionCases.Every);
@@ -964,11 +966,18 @@ public sealed partial class Binding
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
             for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
             {
-                if (closure.Origin(other)?.Projection is { } earlier && this.EqualOrigins(environment, projection, earlier) &&
-                    this.EqualOrigins(environment, earlier, projection))
+                if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)))
                 {
-                    AddPremiseEdge(environment.Closure, node, other, OriginPremiseRule.Associated, every);
-                    AddPremiseEdge(environment.Closure, other, node, OriginPremiseRule.Associated, every);
+                    var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
+                    if (forth)
+                    {
+                        AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
+                    }
+
+                    if (back)
+                    {
+                        AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
+                    }
                 }
             }
         }
@@ -980,9 +989,9 @@ public sealed partial class Binding
     // chooses in `a` (BoundOrigin.Choice) may be each Origin of `b`, and what it chooses in `b` is that alone.
     private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
     {
-        if (ReferenceEquals(a, b) || !ReferenceEquals(this.types.Erase(a), this.types.Erase(b)))
+        if (ReferenceEquals(a, b))
         {
-            return ReferenceEquals(a, b);
+            return true;
         }
 
         var (x, y) = (this.PartsOf(a), this.PartsOf(b));
