@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns A4 (plan 5.5; SPEC 8.11.2, 8.11.3, 8.11.4, 15.6.4; DECISIONS R4-M22): per body view the effect summary — the classes
-// Environment, Unknown, Derived, Deep (R4-M153) and Static, and atoms over the definition's abstract Types (Drop(T), a call through
+// Environment, Unknown, Limit, Derived, Deep (R4-M153) and Static, and atoms over the definition's abstract Types (Drop(T), a call through
 // a Callable input T with the signature the call selected) — and
 // the obligations Binding publishes, each judged under its rule (TyCtxt.EffectObligations; EffectRule: `confined`, SPEC 22.4.5's StaticFree).
 // Input: validated bodies per MirCases view, their uses (MirUses), the blocks the runtime edges reach (MirDataflow.Begin), A2's verdicts
@@ -14,7 +14,7 @@
 // for what a requirement on a Self that is not abstract runs (A-12, R7-P5a), TyCtxt.Transferable for an access to an immutable static, and
 // the root range.
 // Output: Run's result, whether its round was clean; IncompatibleContractImplementation_Kd,
-// UnsatisfiedEffectBound_Kd and OwnershipDepthLimit_Kd through MirReport for the obligations whose subject is in the root
+// UnsatisfiedEffectBound_Kd, Unsupported_Kd and OwnershipDepthLimit_Kd through MirReport for the obligations whose subject is in the root
 // range (the library's are the library check's, PLAN G951 E3), added by a clean round only; and for A5 the per-node summaries and a site's
 // key row and classes per view (Keys, Field). A broken contract has one form per place (Broken): one Local meets at a call (a function
 // without a body Binding gives no category, a comparison leaf with no answer) is InternalInvariant_Kd at the call through MirReport, its
@@ -59,15 +59,18 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     /// <summary>A class of a summary: an effect that cannot be classified, which may access any key (SPEC 15.6.4).</summary>
     internal const byte Unknown = 2;
 
+    /// <summary>A class of a summary: an access to an immutable static whose Type's Transferable proof met a component summary's limit, so
+    /// whether it is an environment effect is undecided (SPEC 8.11.2; the located <c>Unsupported_Kd</c>, DECISIONS R7-M642).</summary>
+    internal const byte Limit = 4;
+
     /// <summary>A class of a summary: an effect only an Opaque site, a callee whose definition rests on a recorded error (Binding rejected
     /// it or the parser recorded its Body missing: TyCtxt.Bodyless's Dependent), a body with a validator finding or a broken contract
     /// recorded at its call (Broken) causes, a dependent of that error (R4-M10, R5-M183).</summary>
     internal const byte Derived = 8;
 
     /// <summary>A class of a summary: a destroyed part past the destruction walk's bound, whose effects the walk does not follow, or an
-    /// instance past Binding's storage bound, which A4 cannot read (TyCtxt.ReadableInstance's null, as A5 reads retention's limit), or an
-    /// immutable static whose Transferable proof ends at a limit (ImmutableAccess) (the depth limit, <c>OwnershipDepthLimit_Kd</c>;
-    /// DECISIONS R4-M153).</summary>
+    /// instance past Binding's storage bound, which A4 cannot read (TyCtxt.ReadableInstance's null, as A5 reads retention's limit) (the
+    /// depth limit, <c>OwnershipDepthLimit_Kd</c>; DECISIONS R4-M153).</summary>
     internal const byte Deep = 16;
 
     /// <summary>A class of a summary: the body may access static storage, a static Field's read, borrow, write, replacement, destruction or
@@ -99,7 +102,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     private (MirReport Problems, SourceRef Subject, int Body, ulong Views) site; // The call Local reads (Terminator), where Broken records.
 
     /// <summary>Gets the one answer of classes under a rule (DECISIONS R4-M153): the Join of their outcomes, a class that fails the rule
-    /// (<see cref="Failing"/>) decided and <see cref="Deep"/> Deep, for every rule. A4's obligations record
+    /// (<see cref="Failing"/>) decided, <see cref="Limit"/> Limit and <see cref="Deep"/> Deep, for every rule. A4's obligations record
     /// by it under their row's rule, and A5's unknown-effect Loan conflict (SPEC 15.6.4) under Confined, whose classes Keys and Summary
     /// mask, so only Unknown decides there.</summary>
     /// <param name="classes">Classes of a summary or a site.</param>
@@ -108,7 +111,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     internal static MirOutcome Outcome(byte classes, EffectRule rule)
     {
         var decided = (classes & Failing[(int)rule]) != 0 ? MirOutcome.Decided : MirOutcome.None;
-        return decided.Join((classes & Deep) != 0 ? MirOutcome.Deep : MirOutcome.None);
+        return decided.Join((classes & Limit) != 0 ? MirOutcome.Limit : MirOutcome.None).Join((classes & Deep) != 0 ? MirOutcome.Deep : MirOutcome.None);
     }
 
     // The classes that fail an obligation, by its rule (the one table, EffectRule's order): Confined an Environment or Unknown effect (SPEC
@@ -249,14 +252,16 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         };
 
     // SPEC 8.11.2 (DECISIONS R7-M642): the class an access to an immutable static adds, through a layer of its value too: none where its Type
-    // is proven Transferable (its initializer's effects enter by its staticEnsure's edge), Environment where it is refuted. Any other answer
-    // is the proof's limit, Deep, but Derived where a record stands for it: Binding's, or until P42 a generic Container's static's own
-    // (InstanceCollector.CheckStatic).
-    private byte ImmutableAccess(BindingSymbol field) => types.Transferable(field) switch
+    // is proven Transferable (its initializer's effects enter by its staticEnsure's edge), Limit where the proof met a limit, Derived where
+    // Binding failed the Type, else Environment, a Type without the proof. In a generic container's group an open Type is Derived until PLAN
+    // P42 (S-5) asks it at the read's own instance: the declaration has its own record (InstanceCollector.CheckStatic).
+    private byte ImmutableAccess(BindingSymbol field) => types.Transferable(field, out var limited) switch
     {
         ConstraintProof.Proven => 0,
-        ConstraintProof.Refuted => Environment,
-        _ => types.BindingComplete && !types.Instantiates(field) ? Deep : Derived,
+        _ when limited => Limit,
+        ConstraintProof.Error => Derived,
+        ConstraintProof.Unknown when types.Instantiates(field) => Derived,
+        _ => Environment,
     };
 
     // SPEC 8.11.2, 8.11.3, 8.11.4: what a terminator adds. A published operation adds its row through the call's substitution, never
