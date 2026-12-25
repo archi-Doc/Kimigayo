@@ -82,8 +82,10 @@ public sealed partial class Binding
     private static bool Lending(int node, PositionReads reads, bool noAccess) => reads == PositionReads.Exclusive && !noAccess && node >= 0;
 
     // An owning raw layer whose pointee states no Origin and has no abstract part shows Places of Owned Types alone (SPEC 15.5): it lends no
-    // referent that a row could refuse, one not proven Owned (JudgeLending).
-    private static bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false };
+    // referent that a row could refuse, one not proven Owned (JudgeLending). One whose pointee holds a library Loan, at any depth, lends any
+    // Type (Holds, asked for a Loan's argument); a raw layer in the pointee is a lender of its own.
+    private bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false } pointee &&
+        !this.HoldsFrom(pointee, new(null, HoldStep.Loan, HoldContent.Owned, HoldFlags.None, null, null), this.retentionViews.Instantiated);
 
     // The fact's entry (the declaration's and the Closure literal's forms): Retains' entry, then the rows.
     private SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, BoundType? held, SemanticsKind? receiver)
@@ -360,7 +362,7 @@ public sealed partial class Binding
             var own = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
             var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || (own && this.LayerHolds(target, lender.Layer));
             (through, rawThrough) = (through || lends, rawThrough || (lends && lender.Raw));
-            var counts = lender.Kind == LenderKind.Shared && !LendsOwned(lender.Layer);
+            var counts = lender.Kind == LenderKind.Shared && !this.LendsOwned(lender.Layer);
             (shared, rawShared) = (shared || counts, rawShared || (counts && lender.Raw));
             layered |= own;
         }
