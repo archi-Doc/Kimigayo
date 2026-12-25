@@ -307,7 +307,8 @@ public partial class TypeDagScalingTest
     // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
     // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
     // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of
-    // a family pays nothing for that rule: n applications of one ("free") cost what n plain associated Types do ("plain").
+    // a family pays nothing for that rule: n applications of one ("free") cost what n plain associated Types do ("plain"). At 8, 16 and 32: 29, 53,
+    // 101 premises; 22, 38, 70 links; 217, 409, 793 applications; 24, 32, 48 free.
     [Theory]
     [InlineData("premises")]
     [InlineData("links")]
@@ -316,7 +317,7 @@ public partial class TypeDagScalingTest
     public void WhatACalleesPremisesSupplyIsReadInLinearWork(string grown)
     {
         var (w8, w16, w32) = (Work(grown, 8), Work(grown, 16), Work(grown, 32));
-        Assert.True(w16 <= 2 * w8 && w32 <= 2 * w16, $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
+        Assert.True(w8 != 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
         Assert.True(grown != "free" || w32 == Work("plain", 32), $"{w32} for a family, {Work("plain", 32)} for plain associated Types");
 
         // The nodes that the call of h adds to g's.

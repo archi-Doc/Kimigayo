@@ -112,7 +112,7 @@ public sealed partial class Binding
     private readonly WholePlaces takers = new(); // The whole that takes, or a stored part.
     private readonly HashSet<(int Given, AbovePart From, int Taken, AbovePart To)> metParts = []; // The parts a pairing has taken, by Id.
     private readonly List<PositionPair> partPairs = []; // StoredPositions' pairs.
-    private readonly List<int> formedFrom = []; // MapWritten: the positions of the whole that a part of its own form names.
+    private readonly List<int> formedFrom = []; // MapWritten, and PairParts' unlike parts: the positions of the whole that a part of its own form names.
     private readonly List<int> formedTo = []; // MapWritten: the part's.
     private readonly List<int> ordinals = []; // i at i, which the map of a part whose positions stand together reads.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
@@ -398,7 +398,14 @@ public sealed partial class Binding
             this.formedTo.Clear();
             this.Stands(this.givers, given, from, this.formedFrom);
             this.Stands(this.takers, taken, to, this.formedTo);
-            this.formedFrom.ForEach(one => this.formedTo.ForEach(other => pairs.Add(new(one, other))));
+            foreach (var one in this.formedFrom)
+            {
+                foreach (var other in this.formedTo)
+                {
+                    pairs.Add(new(one, other));
+                }
+            }
+
             return false;
         }
 
