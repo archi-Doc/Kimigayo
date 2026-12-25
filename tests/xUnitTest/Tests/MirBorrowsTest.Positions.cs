@@ -273,10 +273,10 @@ public sealed partial class MirBorrowsTest
     // (`associate G(a) is Owned`), or by its Contract's, whose subject shows `a`, for what a function or the member itself returns.
     [Theory]
     [InlineData("is Owned", "", "let x = m.lock()", "")]
-    [InlineData("is Rd", "", "let x = m.lock()", "ComparisonLoanConflict_Kd m.wipe()")]
-    [InlineData("is Ev", "Self.Nu is Owned", "let x = gnu(m.lock())", "")]
-    [InlineData("is Ev", "Self.Nu is Owned", "let x = m.lock().nu()", "")]
-    [InlineData("is Ev", "", "let x = gnu(m.lock())", "ComparisonLoanConflict_Kd m.wipe()")]
+    [InlineData("is Rd", "", "let x = m.lock()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("is Ev", "Self.Nu is Owned", "let x = gnu(lk(m))", "")]
+    [InlineData("is Ev", "Self.Nu is Owned", "let x = lk(m).nu()", "")]
+    [InlineData("is Ev", "", "let x = gnu(lk(m))", "ComparisonLoanConflict_Kd m")]
     public void AProjectionThatIsOwnedHoldsNoLoanAtWhatItShows(string family, string owned, string made, string records)
         => Assert.Equal(records, Records($$"""
             contract Rd
@@ -288,6 +288,9 @@ public sealed partial class MirBorrowsTest
                 associate G(a) {{family}} for uniq/Self during a
                 func lock(self: uniq/Self during a) -> Self.G(a)
                 func wipe(self: uniq/Self) -> ()
+            func lk<X>(x: uniq/X during a) -> X.G(a)
+                X is Gc
+                return x.lock()
             func gnu<T>(g: T) -> T.Nu
                 T is Ev
                 return g.nu()
