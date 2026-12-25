@@ -4235,12 +4235,11 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     activeRequirementContract and normalizingAssociated's set fixed. ContractTypeCore's component loop continues it (ContractPart), a
     component with components recorded (BU-55: a leaf is cheaper to rewrite again, a root is met once). The normalizations under a
     guard push (ProjectionSpecification, the specified Type's and a Type-identity fact's ContractType) enter afresh: nested queries.
-    The associated collection's batch keeps its place at every call (BatchedContractType).
   - BU-19's rejection re-examined. Its text: "a table for `ContractType` (its `normalizingAssociated` guard is path-dependent; the
     gate suffices on every shape)". Neither reason holds. (i) The guard's set changes only by a push after a part's component loop,
     popped before that part returns, and what runs under the push is a nested query; so within one query the set is the one the query
     began with, and an answer is a function of the part and the query's fixed inputs. The writers of activeRequirementContract and
-    collectingAssociated (call binding, associated inference) restore them and run inside no query's component walk. A memo across
+    of the open evaluation (`inferenceOpen`: call binding, associated inference) restore them and run inside no query's component walk. A memo across
     queries stays rejected. (ii) The gate passes every Origin-carrying part (the census above). This supersedes that clause of BU-19;
     the rest of BU-19 stands.
   - Exact as SubstituteType's table is: each answer is the one the recursion gives (the review's prototype compared them root by root),
@@ -18847,6 +18846,7 @@ Closure row of `MirCases.Branch`).
     (`limit:Number,bound:Text`, text "A judgment here is not decided within the implementation limit of {0} {1}", requirement
     `Binding.AnalysisLimit`; `BindingFailure.AnalysisLimit`, `AnalysisBound.PremiseClosure | InferenceStates` name the bound); every
     record of the old code renamed, site and count unchanged.
+  - Superseded in part by R7-M704 (Q-1611, W-682): what of the next line went only then, and what stays.
   - **Deleted:** the batches' availability state (`State`/`Active`), `collectingAssociated` and its readers, the nested batch,
     `ResolveAssociated`'s batch gate, `BatchedContractType`/`Batched`, the batch memo, VerifyConformance's collecting gate, the batch
     meaning of `InferenceProblem.Dependency`, the separate premise drop.
@@ -42517,6 +42517,11 @@ current plan's prefix (R7-M* during R7).
   - **Price:** none; no VALID name is lost in 7,911 programs.
   - **Not built.** One method for the three gates, which the design names (`OweOwned`): the three lines change in place.
   - **Guard:** `MirBorrowsTest`, the theory of an erased value whose captured callable names a region.
+- **R7-M704 What the associated inference's open run still decides** (Q-1611, W-682; 2026-12-26; Front; Binding, associated inference; PLAN G3393 closes; supersedes R7-M105's list of deletions) SPEC 8.5.5, 8.6.3, 23.1.2.
+  - **Deleted now:** `collectingAssociated` (the open evaluation holds its run, `inferenceOpen.Run`), `Batched`, `BatchedContractType` and the run's memo of images, `InferenceProblem.Dependency`'s batch meaning. A run's answers are Provisional by `AssociatedEvidencePending`, so the memo decided nothing, and no count or time of the area needed it.
+  - **Stays, by its present meaning.** `CheckConformance` answers Unknown to a run for a conformance whose definition has no values yet: without it a base whose written binding fails gives the reader of an heir a second record. `AssociatedEvidencePending`: the declaration evidence is incomplete in a run, and before the inference is ready (no program is known that needs this first half). The reset after the requests: a written binding that a run read is formed again from its candidates. `Active`: the definition has a hole in this pass.
+  - **An excluded value's record** names the value that its result reaches and each value on the way that has no Type there, at the declaration results that read them. A held state keeps the reads of its sources as its definition's run makes them, all its values held; the record's walk goes, at each value, by the read of that value's own sources that comes back to the failing definition, else by the first declared one, and never by the order of the Contract's requirements. Where the way ends at a value from which none leads on, the text says that this value has no Type there, no more: no analysis tells its causes apart. The way is kept whole (at most the held states' bound); the adapter's limit cuts and counts its locations.
+  - **Rejected.** Deriving the path when the text is formed: a second evaluation of the request. One read per run, the first missing value: it names a neighbour's cause where a result supplies two values, and changes with the order of the requirements. A limit of its own in Binding.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
