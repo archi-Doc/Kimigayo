@@ -280,6 +280,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("V is Copy\n    ", "let t = (id(a@uniq), 1)\n    t.0@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("V is Copy\n    ", "let u = id(b@uniq)\n    u@follow = k", "")]
     [InlineData("V is Copy\n    ", "let u = id(a@uniq)\n    if c\n        u@follow = k\n        return", "")]
+    [InlineData("", "let u = id(a@uniq)\n    if c\n        u@follow = k@move\n        see(a@ref)\n        return\n    do\n        let gone = k@move\n    u@follow = b@move", "")]
+    [InlineData("", "let u = id(a@uniq)\n    if c\n        u@follow = b@move\n        see(a@ref)\n        return\n    u@follow = k@move", "ComparisonLoanConflict_Kd y@follow = 5")]
     public void AStoreGoesToAllThatItsStorageLeadsToByThen(string premise, string store, string records)
         => Assert.Equal(records, Records($$"""
             func id<T>(x: uniq/T during s) -> uniq/T during s => x
@@ -302,6 +304,25 @@ public sealed partial class MirBorrowsTest
     [InlineData("id(b@uniq)@follow = k", "")]
     [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var r4 = s4@uniq\n    var u = id(r4@uniq)\n    if c\n        u = id(r2@uniq)\n    else\n        u@follow = r3@move\n    u@follow = s5@uniq\n    y@follow = 5\n    let d = r2@follow@follow", "")]
     [InlineData("let u = id(a@uniq)\n    if c\n        u@follow = k\n        return 0", "")]
+    // On one path a has what is stored there, on another k: the two are one Origin on neither (PLAN G3342).
+    [InlineData("let u = id(a@uniq)\n    if c\n        u@follow = k\n        return a@follow@follow@follow\n    u@follow = b@move", "")]
+    [InlineData("let u = id(a@uniq)\n    if c\n        u@follow = b@move\n        return a@follow@follow@follow\n    u@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let u = id(a@uniq)\n    var t = (b@move, 1)\n    if c\n        u@follow = t.0@move\n        return a@follow@follow@follow\n    t.0 = k", "")]
+    [InlineData("let u = id(a@uniq)\n    var t = (b@move, 1)\n    t.0 = k\n    if c\n        u@follow = t.0@move\n        return a@follow@follow@follow\n    u@follow = t.0@move", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let u = a@uniq\n    if c\n        u@follow = k\n        return a@follow@follow@follow\n    u@follow = b@move", "")]
+    [InlineData("let u = a@uniq\n    if c\n        u@follow = b@move\n        return a@follow@follow@follow\n    u@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("let u = a@uniq\n    var t = (b@move, 1)\n    if c\n        u@follow = t.0@move\n        return a@follow@follow@follow\n    t.0 = k", "")]
+    [InlineData("let u = a@uniq\n    var t = (b@move, 1)\n    t.0 = k\n    if c\n        u@follow = t.0@move\n        return a@follow@follow@follow\n    u@follow = t.0@move", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("var s4 = one@ref\n    var r4 = s4@uniq\n    var u = id(b@uniq)\n    if c\n        u = id(a@uniq)\n    else\n        u@follow = k\n    u@follow = r4@uniq", "")]
+    [InlineData("var s4 = one@ref\n    var r4 = s4@uniq\n    var u = id(b@uniq)\n    if c\n        u = id(a@uniq)\n    u@follow = k", "ComparisonLoanConflict_Kd y@follow = 5")]
+    // What the storage led to on another path, or a storage that the value's giver takes later, has nothing of k.
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var p = (s4@uniq, 1)\n    if c\n        p.0 = r3@move\n        if one == 1\n            y@follow = 5\n            return s5@follow\n    else\n        p = (s5@uniq, 2)\n    let d = p.0@follow@follow", "")]
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var p = (s4@uniq, 1)\n    if c\n        p.0 = r3@move\n        if one == 1\n            y@follow = 5\n            return s4@follow\n    else\n        p = (s5@uniq, 2)\n    let d = p.0@follow@follow", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var s6 = one@ref\n    var q = r3@move\n    var t = s5@uniq\n    if c\n        t = q@move\n        q = s4@uniq\n        if one == 1\n            y@follow = 5\n            return s4@follow\n    var p = (s6@uniq, 1)\n    p.0 = q@move\n    let d = t@follow@follow + p.0@follow@follow", "")]
+    [InlineData("var s4 = one@ref\n    var s5 = one@ref\n    var s6 = one@ref\n    var q = r3@move\n    var t = s5@uniq\n    if c\n        t = q@move\n        q = s4@uniq\n        if one == 1\n            y@follow = 5\n            return t@follow@follow\n    var p = (s6@uniq, 1)\n    p.0 = q@move\n    let d = t@follow@follow + p.0@follow@follow", "ComparisonLoanConflict_Kd y@follow = 5")]
+    // So do the elements of one Array literal: they have one Type.
+    [InlineData("var m = k\n    let l = [id(b@uniq), m@uniq]", "")]
+    [InlineData("var m = k\n    let l = [id(a@uniq), m@uniq]", "ComparisonLoanConflict_Kd y@follow = 5")]
     public void AStoreGoesToAllThatItsStorageLeadsToThroughWrittenLayers(string store, string records)
         => Assert.Equal(records, Records($$"""
             func id<T>(x: uniq/T during s) -> uniq/T during s => x
