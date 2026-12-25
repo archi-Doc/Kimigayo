@@ -80,7 +80,8 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.lawLower, nodes);
         for (var v = 0; v < nodes; v++)
         {
-            var (open, atom) = (this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed, this.slice.Atoms[v].Atom);
+            var open = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
+            var atom = this.slice.Atoms[v].Atom;
             this.lawShorter[v] = open && types.ReadsShorter(atom, borrows);
             lower |= this.lawLower[v] = open && types.ReadsLower(atom, borrows);
             any |= this.lawShorter[v] || this.lawLower[v] || this.IsMeet(v);
@@ -187,26 +188,30 @@ internal sealed partial class MirOrigins
             {
                 var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
                 var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
-                if (tail == k || head >= nodes || this.ledStamps[head] != stamp || !this.OutlivesValue(tail, value, nodes, borrows, site))
+                if (tail != k && tail != head && head < nodes && this.ledStamps[head] == stamp && this.OutlivesValue(tail, value, nodes, borrows, site))
                 {
-                    continue;
+                    this.Owe(k, tail, head, site);
                 }
+            }
+        }
+    }
 
-                var judge = new ChainJudge(this, site, -1, back: false);
-                for (var i = head == k ? this.lawOutStart[k] : -1; i < this.lawOutStart[k + 1]; i++)
-                {
-                    var edge = i < 0 ? default : this.classEdges[this.lawOut[i]];
-                    var to = i < 0 ? head : edge.Head;
-                    if (to != tail && (i < 0 || !this.OperandEdge(edge)))
-                    {
-                        this.chains.Relate(ref judge, tail, to);
-                    }
+    // The edge of one relation that the region `k` proves (Formed): to its head, or, where that is `k`, to each node that `k` leads to.
+    private void Owe(int k, int tail, int head, SourceRef site)
+    {
+        var judge = new ChainJudge(this, site, -1, back: false);
+        if (head != k)
+        {
+            this.chains.Relate(ref judge, tail, head);
+            return;
+        }
 
-                    if (i < 0)
-                    {
-                        break;
-                    }
-                }
+        for (var i = this.lawOutStart[k]; i < this.lawOutStart[k + 1]; i++)
+        {
+            var edge = this.classEdges[this.lawOut[i]];
+            if (edge.Head != tail && !this.OperandEdge(edge))
+            {
+                this.chains.Relate(ref judge, tail, edge.Head);
             }
         }
     }
@@ -230,7 +235,8 @@ internal sealed partial class MirOrigins
     {
         MirDataflow.Grow(ref stamps, this.slice.Atoms.Count);
         MirDataflow.Grow(ref this.reachQueue, nodes);
-        var (stamp, depth) = (++this.reachStamp, 0);
+        var stamp = ++this.reachStamp;
+        var depth = 0;
         (stamps[from], this.reachQueue[depth++]) = (stamp, from);
         while (depth > 0)
         {
