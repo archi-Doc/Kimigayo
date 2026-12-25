@@ -463,7 +463,7 @@ internal sealed partial class TyCtxt
                         this.AddRunning(types, view);
                     }
 
-                    var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: its own Type parameters are of its group.
+                    var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
                     own?.ForEach(this.AddBound);
                     var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
@@ -606,7 +606,8 @@ internal sealed partial class TyCtxt
     }
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a
-    // requirement's own, without those around it, which its Contract states of a Self that the call does not see.
+    // requirement's own, without those around it, which its Contract states of a Self that the call does not see. The walk begins with the Types that
+    // the clauses name, for all three: a Type may have a bound by an identity alone, of which no fact speaks (SPEC 8.2.3).
     private Binding.HandedCallable[]? Stated(Koto declaration, BindingScope scope)
     {
         if (declaration is FunctionKoto && !ReferenceEquals(scope.Owner, declaration))
@@ -618,7 +619,7 @@ internal sealed partial class TyCtxt
         {
             var found = new List<Binding.HandedCallable>();
             var premises = declaration is FunctionKoto ? new(scope.Owner, scope.Declaration) { Constraints = scope.Constraints } : scope;
-            stated = binding.HandedSignatures(declaration, premises, [], found, [], []) ? [.. found] : null;
+            stated = binding.HandedSignatures(declaration, premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }
 

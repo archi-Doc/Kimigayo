@@ -118,9 +118,10 @@ public sealed partial class Binding
         // clauses hand, which may be larger each time. Any other contract asks that of the requirement, so each Origin that its clauses name is a node there.
         var own = callee is { IsRequirement: true };
         var clauses = own ? Stated(this.ClauseTypes(types, view)) : [];
-        this.ClauseOrigins(clauses).ForEach(x => Node(x, adds: true));
+        var named = this.ClauseOrigins(clauses);
+        named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, own ? Stated(this.LinkedOrigins(callable, view)) : this.ClauseOrigins(Stated(this.ClauseTypes(callable.Member, view)))));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, own ? callable is { Member: null, Instance: null } ? named : Stated(this.LinkedOrigins(callable, view)) : this.ClauseOrigins(Stated(this.ClauseTypes(callable.Member, view)))));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -252,10 +253,11 @@ public sealed partial class Binding
     }
 
     // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type, the
-    // Contract reference or the Callable bound's signature of each that requires a Type; null where one does not substitute (FlowState.Limited).
+    // Contract reference or the Callable bound's signature of each that requires a Type; null where one does not substitute: the contract is then a located limit
+    // (ContractFlow.PastNodes). A clause whose subject did not bind has its record and states nothing.
     internal List<BoundType>? ClauseTypes(Subst? member, RetentionView view)
     {
-        if (!StatesClauses(member) || this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints is not { } clauses)
+        if (this.OwnClauses(member) is not { } clauses)
         {
             return [];
         }
@@ -263,13 +265,30 @@ public sealed partial class Binding
         var types = new List<BoundType>();
         foreach (var fact in clauses.DirectFacts)
         {
-            if ((fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact)) is { } required && !this.AddClause(clauses, fact.Subject!, required, member, view, types))
+            if (fact.Subject is { } subject && RequiredBy(fact) is { } required && !this.AddClause(clauses, subject, required, member!, view, types))
             {
                 return null;
             }
         }
 
         return types;
+    }
+
+    // SPEC 8.2.3, 8.3.2: the Types that the clauses of `scope` and of the scopes around it name, as each contract states them: every subject, each Type that a
+    // clause requires. A Type that an identity alone bounds is one of them (`Z.(C).A.(D).B is T`: T has what D gives B), where the walk of the bounds begins
+    // (HandedSignatures).
+    internal BoundType[] NamedTypes(BindingScope scope)
+    {
+        var named = new List<BoundType>();
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            foreach (var fact in current.Constraints?.DirectFacts ?? [])
+            {
+                named.AddRange(((BoundType?[])[fact.Subject, RequiredBy(fact)]).OfType<BoundType>().Select(current.Constraints!.Stated));
+            }
+        }
+
+        return [.. named];
     }
 
     // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
@@ -392,6 +411,9 @@ public sealed partial class Binding
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
+    // The Type that a clause requires: a Contract reference (WhereType), the other side of an identity, or a Callable bound's signature.
+    private static BoundType? RequiredBy(BoundConstraint fact) => fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
 
     // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
     private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow)
@@ -621,6 +643,9 @@ public sealed partial class Binding
             => node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
     }
 
+    // What a member's own clauses state; null where it has none, or none of them bound.
+    private ConstraintEnvironment? OwnClauses(Subst? member) => StatesClauses(member) ? this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints : null;
+
     // The two Types of a clause as `member` instantiates them, in `view`, into `types`; whether both substitute.
     private bool AddClause(ConstraintEnvironment clauses, BoundType subject, BoundType required, Subst member, RetentionView view, List<BoundType> types)
     {
@@ -656,15 +681,14 @@ public sealed partial class Binding
     // Origins that it names. Null where a Type of one does not substitute.
     private List<BoundOrigin>? LinkedOrigins(HandedCallable callable, RetentionView view)
     {
-        if (!StatesClauses(callable.Member))
+        if (callable.Member is not { } member || this.OwnClauses(member) is not { } clauses)
         {
             return [];
         }
 
         var (steps, pairs) = (new List<List<BoundOrigin>>(), new List<FlowPair>());
         var types = new List<BoundType>();
-        var clauses = this.ConstraintScope(callable.Member!.Target.Declaration).Constraints!;
-        if (this.types.StatedBy(callable.Member, view) is not { } stated || clauses.IdentityFacts.Exists(x => !this.AddClause(clauses, x.Subject!, x.RequiredType!, callable.Member, view, types)))
+        if (this.types.StatedBy(member, view) is not { } stated || clauses.IdentityFacts.Exists(x => !this.AddClause(clauses, x.Subject!, x.RequiredType!, member, view, types)))
         {
             return null;
         }

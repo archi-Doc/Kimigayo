@@ -616,6 +616,63 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(source.Replace("@K", key, StringComparison.Ordinal)));
     }
 
+    // SPEC 8.3.2, 8.2.3, 15.6.4 (PLAN G3440; native, `f-repairs/percall/p/{f2,b2,lm,sk2,fp2}-d-i`): `Z is H2<..>` bounds `Z.B.A` two steps on. T has that bound by an identity alone, of
+    // which no fact of T speaks; and a requirement without `self` needs no value, so neither a clause nor a signature need name the Type that has it. `C` is a second way to the
+    // same reference H1<..>. A last member that keeps nothing relates nothing.
+    [Theory]
+    [InlineData("Of<X>", "Z.(@H2).B.(@H1).A is T", true)]
+    [InlineData("Of<X>", "T is Z.(@H2).B.(@H1).A", true)]
+    [InlineData("Of<X>", "Z.(@H2).C.(@H1).A is T", true)]
+    [InlineData("Rule<X>", "Z.(@H2).B.(@H1).A is T", false)]
+    [InlineData("Mv<X, Y>", "", true)]
+    [InlineData("Mr<X, Y>", "", false)]
+    public void ABoundIsReadThroughAssociatedTypesAtEveryDepth(string last, string identity, bool owed)
+    {
+        var see = identity.Length == 0 ? string.Empty : $"        {At(identity, "ref/i32 during u", "T")}\n";
+        var mid = identity.Length == 0 ? string.Empty : $"    D is {last.Replace("X", "ref/i32 during c", StringComparison.Ordinal)}\n    {At(identity.Replace("Z.", "E.", StringComparison.Ordinal).Replace("T is", "D is", StringComparison.Ordinal).Replace("is T", "is D", StringComparison.Ordinal), "ref/i32 during c", "D")}\n";
+        var source = Associates(last) + $"contract Vs<Z, T>\n    func see(self: uniq/Self, v: ref/i32 during u)\n        Z is H2<ref/i32 during u, T>\n{see}" +
+            $"func mid<S, E, D>(m: uniq/Array<i32> during a, s: uniq/S, t: ref/i32 during c)\n    origin a outlives c\n    S is Vs<E, D>\n    E is H2<ref/i32 during c, D>\n{mid}" +
+            "    let e: ref/i32 during c = m@follow[0]@ref\n    s.see(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(source));
+
+        static string At(string clause, string x, string y) => clause.Replace("@H2", $"H2<{x}, {y}>", StringComparison.Ordinal).Replace("@H1", $"H1<{x}, {y}>", StringComparison.Ordinal);
+    }
+
+    // The same for a function whose body names no such Type and hands its arguments on to one that does (`f-repairs/percall/p/fp2-d-i`).
+    [Theory]
+    [InlineData("Mv<X, Y>", "mv(s, v)", true)]
+    [InlineData("Mr<X, Y>", "mr(s@follow@ref, v)", false)]
+    public void AFunctionThatHandsOnReadsABoundAtEveryDepth(string last, string call, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            Associates(last) + $"func see<Z, T>(s: uniq/T, v: ref/i32 during u)\n    Z is H2<ref/i32 during u, T>\n    Z.(H2<ref/i32 during u, T>).B.(H1<ref/i32 during u, T>).A.{call}\n" +
+            "func pass<Z, T>(s: uniq/T, v: ref/i32 during u)\n    Z is H2<ref/i32 during u, T>\n    see<Z, T>(s, v)\n" +
+            "func mid<E, D>(m: uniq/Array<i32> during a, s: uniq/D, t: ref/i32 during c)\n    origin a outlives c\n    E is H2<ref/i32 during c, D>\n    let e: ref/i32 during c = m@follow[0]@ref\n    pass<E, D>(s, e)\n" +
+            "    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+
+    // What `K is Gn` hands has a Type parameter of its own, so it is not known what this clause relates; the Origin that the clause beside it names counts all the same, and the call is no
+    // limit (`f-repairs/percall/p/gi-d-i`; `f-repairs/ownreq/rv3/p/k-see-v-v`).
+    [Theory]
+    [InlineData("        T is ref/i32 during u\n", "    D is ref/i32 during c\n", true)]
+    [InlineData("", "", false)]
+    public void AClauseThatHandsAGenericMemberHidesNoOther(string clause, string given, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            $"contract Gn\n    func gn<V>(self: ref/Self, v: ref/V)\ncontract Vs<K, T>\n    func see(self: uniq/Self, v: ref/i32 during u)\n        K is Gn\n{clause}" +
+            $"func mid<S, G, D>(m: uniq/Array<i32> during a, s: uniq/S, t: ref/i32 during c)\n    origin a outlives c\n    S is Vs<G, D>\n    G is Gn\n{given}" +
+            "    let e: ref/i32 during c = m@follow[0]@ref\n    s.see(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+
+    // SPEC 23.1.2: a clause whose subject does not bind has its own record, and the contract that is asked for with it states nothing by it (`f-repairs/percall/atk2/p/x-{ref,opt,tup}-e`, an
+    // internal error before).
+    [Theory]
+    [InlineData("ref/K")]
+    [InlineData("Option<K>")]
+    [InlineData("(K, V)")]
+    public void AClauseWithoutASubjectAddsNothingToTheContract(string subject)
+        => Assert.Equal($"ExpectedSyntax_Kd {subject}; InvalidConstraint_Kd m.get(o)", Records(
+            $"contract Map<K, V>\n    func get(self: ref/Self, other: V) -> ref/V during self\n        {subject} is Copy\n" +
+            "func feed<M>(m: ref/M, q: uniq/(ref/i32 during c), o: ref/i32 during b)\n    M is Map<ref/i32 during c, ref/i32 during b>\n    let r = m.get(o)\n" +
+            "func mid<M>(m: ref/M, rows: uniq/Array<i32> during a, w: ref/i32 during c, k: ref/i32 during b)\n    origin a outlives b\n    M is Map<ref/i32 during c, ref/i32 during b>\n    var h: ref/i32 during c = w\n" +
+            "    let e: ref/i32 during b = rows@follow[0]@ref\n    feed<M>(m, h@uniq, e)\n    rows@follow = [1, 2, 3, 4]\n    let n = h@follow\npublic func main() => ()\n"));
+
     // The same for what a requirement gives (`f-repairs/percall/p/{g-arg,g-ref}-i`): the result of `take` has what s holds at a.
     [Theory]
     [InlineData("T is ref/i32 during u", "@R", "@E", true)]
@@ -1270,6 +1327,11 @@ public sealed partial class MirBorrowsTest
             "func put(h: uniq/(ref/i32 during a), v: ref/i32 during a) -> i32 => 0\n" +
             $"func g<s2/U, V, W, F>(x: uniq/(ref/i32 during w), d: s2/U, v: V, h: W, f: F) -> i32\n    origin c.r == w\n    s2 is {cases}\n" +
             $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
+
+    // Contracts that give an associated Type of `last` two steps on, by B and by C.
+    private static string Associates(string last)
+        => "contract Of<X>\n    func put(self: uniq/Self, x: X)\ncontract Rule<X>\n    func ok(self: ref/Self, x: ref/X) -> bool\ncontract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" +
+            $"contract H1<X, Y>\n    associate A is {last}\ncontract H2<X, Y>\n    associate B is H1<X, Y>\n    associate C is H1<X, Y>\n";
 
     private static string OpaqueLender(string declarations, string arguments, string use)
         => $"func see<T>(t: ref/T) -> i32 => 1\nfunc idt<T>(x: ref/T during p) -> ref/T during p => x\n{declarations}" +

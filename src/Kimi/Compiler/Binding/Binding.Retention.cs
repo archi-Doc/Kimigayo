@@ -87,6 +87,9 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionWalk = new();
     private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
 
+    // The associated declarations at a Contract reference whose bounds that walk reads by one subject for all (HandedAssociated).
+    private readonly HashSet<(BindingSymbol Associated, BoundType Reference)> retentionAssociated = new();
+
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
     private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredLayers' visits, once per Type and position.
@@ -309,7 +312,9 @@ public sealed partial class Binding
     // order, through identities, a cycle through a projection included: the rows' contract, ContractSolver's row (5) and its least
     // fixpoint, PLAN G881, G881b; a row of a written
     // fact is the fact's, listed above). The contract reaches its own Types (`signature`, its declared inputs and result) and those of each signature it hands, each
-    // component at any depth (Reach): a body holds a value of a Type only from them. A Type reached only through a handed signature
+    // component at any depth (Reach): a body holds a value of a Type only from them. A requirement without `self` needs no value: it is called by the
+    // Type alone, so the contract reaches the associated Types of each Contract that bounds a reached Type too (HandedAssociated; PLAN G3440), and the
+    // Types that the clauses of a contract without a body name (`named`). A Type reached only through a handed signature
     // whose projection chain repeats an associated declaration (Recurs: `associate Next is Mk`) is not walked, a subject just below an
     // own recursing Type included (an own `T.(Mk).Next.(Mk).Next` skips `T.(Mk).Next.(Mk).Next.(Mk).F`): its rows are those of its
     // first occurrence, Self one link deeper, so the walk is finite (probed for raw writers; an Origin writer at such a level is
@@ -337,13 +342,15 @@ public sealed partial class Binding
         List<HandedCallable> handed,
         List<(BoundType? Type, PairCase[] Cases)> subjects,
         PairCase[] cases)
-        => this.HandedSignatures(use, this.ConstraintScope(use), signature, handed, subjects, cases);
+        => this.HandedSignatures(use, this.ConstraintScope(use), signature, [], handed, subjects, cases);
 
-    // HandedSignatures under the premises of `scope`: those at `use`, or a conformance path's scope, which adds its conditions to its Type's.
+    // HandedSignatures under the premises of `scope`: those at `use`, or a conformance path's scope, which adds its conditions to its Type's. The walk
+    // begins with `named` too, Types of which the callee is given no value (NamedTypes): their bounds count, a Function part of theirs is no callable of it.
     internal bool HandedSignatures(
         Koto use,
         BindingScope scope,
         ReadOnlySpan<BoundType> signature,
+        ReadOnlySpan<BoundType> named,
         List<HandedCallable> handed,
         List<(BoundType? Type, PairCase[] Cases)> subjects,
         PairCase[] cases)
@@ -354,7 +361,8 @@ public sealed partial class Binding
         this.retentionReached.Clear();
         this.retentionWalk.Clear();
         this.retentionForms.Clear();
-        foreach (var type in signature)
+        this.retentionAssociated.Clear();
+        foreach (var type in (BoundType[])[.. signature, .. named])
         {
             this.Reach(type);
         }
@@ -622,6 +630,31 @@ public sealed partial class Binding
         for (var i = start; i < handed.Count; i++)
         {
             this.Reach(handed[i].Signature!);
+        }
+
+        return this.HandedAssociated(subject, contract);
+    }
+
+    // SPEC 8.3.2 (Contract refinement), 15.6.4: `T is C` supplies `T.(C).X is R` for every `associate X is R` of C, at any depth. A requirement without
+    // `self` is called by the Type alone, so a body needs no value of `T.(C).X` to call one of R's: the walk goes on to it. One subject answers for all
+    // at one reference: no signature and no clause names the projection of another, which is walked where one does, and its bounds differ by the
+    // subject alone. False where the chain repeats a declaration (Recurs) at a reference that is new: what it hands is not known.
+    private bool HandedAssociated(BoundType subject, BindingSymbol contract)
+    {
+        var declared = contract.Contract!;
+        for (var i = 0; i < declared.AssociatedTypes.Count; i++)
+        {
+            var associated = declared.AssociatedTypes[i];
+            if (declared.Declares(associated) && this.retentionAssociated.Add((associated.Symbol, contract.Type!)))
+            {
+                var projection = this.types.Intern(BoundTypeKind.AssociatedProjection, associated.Symbol, SemanticsKind.Owner, [subject, contract.Type!], originArguments: this.AssociatedParameters(associated.Symbol.Declaration));
+                if (Recurs(projection))
+                {
+                    return false;
+                }
+
+                this.Reach(projection);
+            }
         }
 
         return true;
