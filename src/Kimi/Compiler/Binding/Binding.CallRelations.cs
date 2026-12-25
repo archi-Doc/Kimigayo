@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -100,6 +101,7 @@ public sealed partial class Binding
         var receiver = operations[argumentCount];
         if (receiver.Source is not null)
         {
+            Debug.Assert(receiver.AdaptedType is null || !this.HasOpenOriginOf(receiver.AdaptedType, call), "A receiver presents its own Type, whose fit bounds the regions that the call opened (OpenOccurrence).");
             this.JudgeCallFit(call, selected, solution.Signature, operations, argumentCount, argumentCount);
         }
 

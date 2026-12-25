@@ -1,0 +1,154 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// The occurrence of a receiver's Type that a call opens (Binding.OpenOccurrence) and an argument that is bound before its call (PLAN G3250, G834, G2252).
+public partial class CallOriginRelationTest
+{
+    // SPEC 15.6.4 steps 1 and 3, 15.6.1, 10.8, 13.3.4 (the owner's O-1201): one contract as a method, as a function that writes the receiver's Type out, and as an
+    // operator, whose literal is bound before its call, has one verdict. Each Origin of the receiver's Type is a region of the call, which the receiver
+    // and the argument bound: -v uses the result at a shorter end than both, -i at the receiver's own. clause: the Type's own clause relates two of its
+    // Origins. condition: a condition of its conformance does, and bounds its own Origin (own, argument); inside a Type argument it bounds none (the
+    // owner's O-983; held-i). abstract: the provider holds a Type parameter. result: the Origin stands in the result of a Function Type. layers: the
+    // receiver is a borrow of a borrow, which presents the Type it reaches; its Loan holds n while the result is used.
+    [Theory]
+    [InlineData("clause-v", "clause", "(v: ref/PP{k}, n: ref/i32 during c) -> ref/i32 during (k.a and k.b and c)\n    return CALL\n", "(n, 2)", "")]
+    [InlineData("clause-i", "clause", "(v: ref/PP{k}, n: ref/i32 during c) -> ref/i32 during k.b\n    return CALL\n", "(n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
+    [InlineData("own-v", "own", "(v: ref/CF{k}, n: ref/i32 during c) -> ()\n    origin k.a outlives k.b\n    let r = CALL\n", "(n, 2)", "")]
+    [InlineData("own-i", "own", "(v: ref/CF{k}, n: ref/i32 during c) -> Option<ref/(ref/i32 during k.a) during k.b>\n    origin k.a outlives k.b\n    return CALL\n", "(n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
+    [InlineData("argument-v", "argument", "(v: ref/CG<ref/i32 during t>{k}, n: ref/i32 during c) -> ()\n    origin t outlives k.b\n    let r = CALL\n", "(n, 2)", "")]
+    [InlineData("argument-i", "argument", "(v: ref/CG<ref/i32 during t>{k}, n: ref/i32 during c) -> Option<ref/(ref/i32 during t) during k.b>\n    origin t outlives k.b\n    return CALL\n", "(n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
+    [InlineData("held-v", "held", "(v: ref/Sh<Pr{h}>, x: Pr{k}, na: ref/i32 during a, nb: ref/i32 during b) -> ()\n    origin h.a == a\n    origin h.b == b\n    origin k.a == a\n    origin k.b == b\n    origin a outlives b\n    let r = CALL\n", "(x, 2)", "")]
+    [InlineData("held-i", "held", "(v: ref/Sh<Pr{h}>, x: Pr{k}, na: ref/i32 during a, nb: ref/i32 during b, nc: ref/i32 during c) -> ()\n    origin h.a == a\n    origin h.b == b\n    origin k.a == c\n    origin k.b == b\n    origin a outlives b\n    let r = CALL\n", "(x, 2)", "UnprovenOriginRelation_Kd: let r = CALL")]
+    [InlineData("abstract-v", "abstract", "<T>(v: ref/(GK<T> during p), t: T) -> i32\n    let a = 1\n    let r = CALL\n    return r@follow\n", "(a@ref, t@move)", "")]
+    [InlineData("abstract-i", "abstract", "<T>(v: ref/(GK<T> during p), t: T) -> ref/i32 during p\n    let a = 1\n    return CALL\n", "(a@ref, t@move)", "UnsatisfiedOriginRelation_Kd: return CALL")]
+    [InlineData("result-v", "result", "(v: ref/BK<() -> ref/i32 during a>, h: () -> ref/i32 during c, oa: ref/i32 during a, oc: ref/i32 during c) -> Option<() -> ref/i32 during (a and c)>\n    return CALL\n", "(h@move, 2)", "")]
+    [InlineData("result-i", "result", "(v: ref/BK<() -> ref/i32 during a>, h: () -> ref/i32 during c, oa: ref/i32 during a, oc: ref/i32 during c) -> Option<() -> ref/i32 during a>\n    return CALL\n", "(h@move, 2)", "UnprovenOriginContract_Kd: return CALL")]
+    [InlineData("layers-v", "layers", "() -> i32\n    var n = 1\n    var a = 2\n    let k = CC.init(n@ref)\n    let u = k@ref\n    let v = u@ref\n    let r = CALL\n    let q = r@follow\n    n = 5\n    return q + n\n", "(a@ref, 2)", "")]
+    [InlineData("layers-i", "layers", "() -> i32\n    var n = 1\n    var a = 2\n    let k = CC.init(n@ref)\n    let u = k@ref\n    let v = u@ref\n    let r = CALL\n    n = 5\n    return r@follow\n", "(a@ref, 2)", "ComparisonLoanConflict_Kd: n = 5")]
+    public void AMethodAFunctionAndAnOperatorOpenTheReceiversTypeAlike(string form, string types, string body, string literal, string records)
+    {
+        foreach (var call in new[] { $"v.see({literal})", $"seeF(v, {literal})", $"v + {literal}" })
+        {
+            var text = body.Replace("CALL", call, StringComparison.Ordinal);
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}", Provider(types) + "func f" + text + Main, records.Replace("CALL", call, StringComparison.Ordinal));
+        }
+    }
+
+    // SPEC 15.6.4 step 1, 15.2.1 (PLAN G2252): a slot of a method's own Type is a fresh region of the call, not the receiver's Origin.
+    [Theory]
+    [InlineData("method-v", true, "r0.pick(o, p)", "")]
+    [InlineData("function-v", true, "pick(r0, o, p)", "")]
+    [InlineData("method-i", false, "r0.pick(o, p)", "UnprovenOriginRelation_Kd: return r0.pick(o, p)")]
+    [InlineData("function-i", false, "pick(r0, o, p)", "UnprovenOriginRelation_Kd: return pick(r0, o, p)")]
+    public void ASlotOfAMethodsTypeIsARegionOfTheCall(string form, bool held, string call, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            "struct Rc {a}\n    public let q9: ref/i32 during a\n    public init(q9: ref/i32 during a) => self.q9 = q9\n" +
+            "    public func pick(self: ref/Self during z, v: ref/i32 during a, p: ref/i32 during z) -> ref/i32 during z\n        return v\n" +
+            "func pick(self0: ref/(Rc during a) during z, v: ref/i32 during a, p: ref/i32 during z) -> ref/i32 during z\n    return v\n" +
+            $"func carry(o: ref/i32 during b, p: ref/i32 during e, r0: ref/(Rc during m) during e) -> ref/i32 during e\n{(held ? "    origin b outlives e\n" : string.Empty)}    return {call}\n" + Main,
+            records);
+
+    // SPEC 13.3.4, 15.6.4: a condition of a provider's conformance over the Origins of a construction's own regions, of a value in a body (let) and
+    // of Borrows of its locals (local). Fail first: the let was TypeMismatch_Kd and the local InternalInvariant_Kd.
+    [Theory]
+    [InlineData("let", "func f(x: ref/i32 during a, y: ref/i32 during b, n: ref/i32 during a) -> ref/i32 during b\n    origin a outlives b\n    let v = PP.init(x, y)\n    let t = (n, 2)\n    return v + t\n" + Main)]
+    [InlineData("local", "public func main()\n    let x = 1\n    let y = 2\n    let v = PP.init(x@ref, y@ref)\n    let t = (x@ref, 2)\n    let r = v + t\n")]
+    public void AProviderThatABodyConstructsMeetsItsConditions(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Provider("clause") + program, string.Empty);
+
+    // SPEC 10.7, 15.6.4 step 3, 15.3.6: a function value whose signature lends its input into its result bounds the Origin that the callee's result names by
+    // the argument that stands at that input: -v returns the caller's own p, -i a Borrow of a local.
+    [Theory]
+    [InlineData("held-res-v", "    return take(h@move, p)\n", "")]
+    [InlineData("held-res-i", "    let n: i32 = 4\n    return take(h@move, n@ref)\n", "UnsatisfiedOriginRelation_Kd: return take(h@move, n@ref)")]
+    public void AFunctionArgumentsResultIsBoundedByItsInput(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            "func take(h: (ref/i32 during d) -> ref/i32 during c, x: ref/i32 during d) -> ref/i32 during c => h(x)\n" +
+            "func go(p: ref/i32, h: (ref/i32) -> ref/i32) -> ref/i32 during p\n" + body + Main,
+            records);
+
+    // SPEC 15.6.1, 15.6.5: a literal that is bound before its call is judged by its own Type as any other argument is. Each row returned the Borrow of `u` at
+    // the provider's Origin and, with `a` assigned while `r` is used, read 9 for 5 natively at O0 and O2.
+    [Theory]
+    [InlineData("slot", "slot", "ref/(Keep during z)", "(u, 1)", "Keep.init(one@ref)")]
+    [InlineData("clause", "clause", "ref/PP{k}", "(u, 1)", "PP.init(one@ref, one@ref)", "k.b")]
+    [InlineData("array", "array", "ref/(KeepA during z)", "[u]", "KeepA.init(one@ref)")]
+    [InlineData("generic", "generic", "ref/Box<ref/i32 during z>", "(u, 1)", "Box<ref/i32>.init(one@ref)")]
+    [InlineData("base", "slot", "ref/(D during z)", "(u, 1)", "D.init(one@ref)")]
+    public void ALiteralBoundBeforeItsCallCannotOutliveItsParts(string form, string types, string type, string literal, string value, string end = "z")
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            Provider(types) + $"func pick(u: ref/i32 during y, v: {type}) -> ref/i32 during {end}\n    return v + {literal}\n" +
+            $"public func main()\n    let one = 1\n    let keep = {value}\n    var a = 5\n    let r = pick(a@ref, keep@ref)\n    a = 9\n    require r == 5 else => $abort(\"the borrowed value changed\")\n",
+            "UnprovenOriginRelation_Kd: return v + " + literal);
+
+    [Fact]
+    public void ALiteralBoundBeforeItsCallKeepsItsOwnOrigin()
+        => ScalarEmissionTest.EmitFixture(
+            "CallOriginRelationLiteralOperand",
+            Provider("slot") + "func pick(u: ref/i32 during y, k: i32, v: ref/(Keep during z), n: ref/i32 during z) -> ref/i32 during (y and z)\n    return v + (u, k)\n" +
+            "public func main() -> ()\n    let one = 1\n    let keep = Keep.init(one@ref)\n    var a = 5\n    let r = pick(a@ref, 1, keep@ref, one@ref)\n    require r == 5 else => $abort(\"the borrowed value changed\")\n",
+            string.Empty);
+
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData("clause", "v.see((n, 1))")]
+    [InlineData("clause", "seeF(v, (n, 1))")]
+    public void AWarmBindOfAnOpenedOccurrenceReusesItsStorage(string types, string call)
+    {
+        var c = MinimalEmissionTest.Analyze(
+            Provider(types) + (types == "clause"
+                ? "func f(v: ref/PP{k}, n: ref/i32 during c) -> ref/i32 during (k.a and k.b and c)\n"
+                : "func f(v: ref/Sh<Pr{h}>, x: Pr{k}, na: ref/i32 during a, nb: ref/i32 during b) -> i32\n    origin h.a == a\n    origin h.b == b\n    origin k.a == a\n    origin k.b == b\n    origin a outlives b\n") +
+            $"    return {call}\n" + Main);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var valid = true;
+        var first = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
+        var second = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
+        Assert.Equal((0L, 0L), ((long)first, (long)second));
+        Assert.True(valid);
+    }
+
+    // One provider with its requirement, the same contract as a method (see) and as a function (seeF).
+    private static string Provider(string types) => types switch
+    {
+        "clause" => "struct PP {a, b}\n    origin a outlives b\n    Self is Addable<(ref/i32 during a, i32)>\n    associate Output is ref/i32 during b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+            "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+            "    public func added(self: ref/Self, right: ref/(ref/i32 during a, i32)) -> ref/i32 during b => right.0\n    public func see(self: ref/Self, right: ref/(ref/i32 during a, i32)) -> ref/i32 during b => right.0\n" +
+            "func seeF(v: ref/PP{m}, right: ref/(ref/i32 during m.a, i32)) -> ref/i32 during m.b => right.0\n",
+        "own" => "struct CF {a, b}\n    Self is Copy\n    Self is Addable<(ref/i32 during a, i32)>\n    associate Output is Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+            "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+            "    public func added(self: ref/Self, right: ref/(ref/i32 during a, i32)) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func see(self: ref/Self, right: ref/(ref/i32 during a, i32)) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+            "func seeF(v: ref/CF{m}, right: ref/(ref/i32 during m.a, i32)) -> Option<ref/(ref/i32 during m.a) during m.b> => .None\n",
+        "argument" => "struct CG<T> {b}\n    T is Copy\n    Self is Copy\n    Self is Addable<(T, i32)>\n    associate Output is Option<ref/T during b>\n    public let x: T\n    public let y: ref/i32 during b\n" +
+            "    public init(x: T, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+            "    public func added(self: ref/Self, right: ref/(T, i32)) -> Option<ref/T during b> => .None\n    public func see(self: ref/Self, right: ref/(T, i32)) -> Option<ref/T during b> => .None\n" +
+            "func seeF<T>(v: ref/CG<T>{m}, right: ref/(T, i32)) -> Option<ref/T during m.b>\n    T is Copy\n    return .None\n",
+        "held" => "contract Keeper\n    associate Kept\n    func kept(self: ref/Self) -> Self.Kept\n" +
+            "struct Pr {a, b}\n    Self is Copy\n    Self is Keeper\n    associate Kept is Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+            "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n    public func kept(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+            "struct Sh<T>\n    T is Copy\n    T is Keeper\n    Self is Copy\n    Self is Addable<(T, i32)>\n    associate Output is i32\n    public let item: T\n    public init(item: T) => self.item = item\n" +
+            "    public func added(self: ref/Self, right: ref/(T, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/(T, i32)) -> i32 => right.1\n" +
+            "func seeF<T>(v: ref/Sh<T>, right: ref/(T, i32)) -> i32\n    T is Copy\n    T is Keeper\n    return right.1\n",
+        "abstract" => "struct GK<T> {z}\n    Self is Addable<(ref/i32 during z, T)>\n    associate Output is ref/i32 during z\n    public let n: ref/i32 during z\n    public let t: Option<T>\n    public init(n: ref/i32 during z)\n        self.n = n\n        self.t = .None\n" +
+            "    public func added(self: ref/Self, right: ref/(ref/i32 during z, T)) -> ref/i32 during z => right.0\n    public func see(self: ref/Self, right: ref/(ref/i32 during z, T)) -> ref/i32 during z => right.0\n" +
+            "func seeF<T>(v: ref/(GK<T> during z), right: ref/(ref/i32 during z, T)) -> ref/i32 during z => right.0\n",
+        "result" => "struct BK<T>\n    Self is Addable<(T, i32)>\n    associate Output is Option<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n" +
+            "    public func added(self: ref/Self, right: ref/(T, i32)) -> Option<T> => .None\n    public func see(self: ref/Self, right: ref/(T, i32)) -> Option<T> => .None\n" +
+            "func seeF<T>(v: ref/BK<T>, right: ref/(T, i32)) -> Option<T> => .None\n",
+        "layers" => "struct CC {s}\n    Self is Copy\n    Self is Addable<(ref/i32 during s, i32)>\n    associate Output is ref/i32 during s\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "    public func added(self: ref/Self, right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n    public func see(self: ref/Self, right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n" +
+            "func seeF(v: ref/(CC during s), right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n",
+        "slot" => "open struct Keep {z}\n    Self is Addable<(ref/i32 during z, i32)>\n    associate Output is ref/i32 during z\n    let n: ref/i32 during z\n    public init(n: ref/i32 during z) => self.n = n\n" +
+            "    public func added(self: ref/Self, right: ref/(ref/i32 during z, i32)) -> ref/i32 during z => right.0\n" +
+            "struct D {w}: Keep during w\n    public init(n: ref/i32 during w): base(n) => ()\n",
+        "array" => "struct KeepA {z}\n    Self is Addable<Array<ref/i32 during z>>\n    associate Output is ref/i32 during z\n    let n: ref/i32 during z\n    public init(n: ref/i32 during z) => self.n = n\n" +
+            "    public func added(self: ref/Self, right: ref/Array<ref/i32 during z>) -> ref/i32 during z => right[0]\n",
+        _ => "struct Box<T>\n    T is Copy\n    Self is Addable<(T, i32)>\n    associate Output is T\n    let t: T\n    public init(t: T) => self.t = t\n    public func added(self: ref/Self, right: ref/(T, i32)) -> T => right.0\n",
+    };
+}

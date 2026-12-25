@@ -305,7 +305,11 @@ public sealed partial class Binding
         var query = this.partForms.Begin(this.storageVersion);
         try
         {
-            return new OccurrenceOpening(this, call, query).Part(type, receiver);
+            var opened = new OccurrenceOpening(this, call, query).Part(type, receiver);
+            Debug.Assert(
+                opened.OriginArguments.Count is var own && (own == 0 || ReferenceEquals(opened.OriginArguments[own - 1], type.OriginArguments[own - 1]) || ReferenceEquals(opened.OriginArguments[own - 1], this.DeclaringSlotRegion(call, own - 1))),
+                "An own slot's region is the one that CalleeRegion reads.");
+            return opened;
         }
         finally
         {
