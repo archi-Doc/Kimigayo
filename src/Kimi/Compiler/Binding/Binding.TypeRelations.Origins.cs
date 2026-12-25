@@ -406,13 +406,22 @@ public sealed partial class Binding
             => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, supposed);
 
         // What the Constraints read at a position, whose column is columnWork from `start` in ColumnOrder: the Origin of the first row that gives something
-        // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. A position with an entry that has no answer yet
-        // reads the first row's names. None() where its entries do not agree.
+        // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. Of several equalities a `var` local's region
+        // gives nothing (OnlyVarRegions): it is read, and waited for, where no other gives. A position with an entry that has no answer yet reads the first row's
+        // names. None() where its entries do not agree.
         internal BoundOrigin Read(int start)
         {
             var (column, end, at, met) = (binding.columnWork, binding.columnWork.Count, binding.columnWork[start].At, this.Open);
             this.Open = false;
-            for (var i = start; i < end && (column.Count == end || column[i].At == at); i++)
+            for (var i = start; at == OriginVariance.Invariant && end - start > 1 && column[start + 1].At == at && i < end && column[i].At == at; i++)
+            {
+                if (!this.OnlyVarRegions(column[i].Origin))
+                {
+                    this.Give(column[i].Origin, at);
+                }
+            }
+
+            for (var i = this.Open || column.Count > end ? end : start; i < end && (column.Count == end || column[i].At == at); i++)
             {
                 at = column[i].At;
                 this.Give(column[i].Origin, at);
@@ -474,6 +483,24 @@ public sealed partial class Binding
 
             names.Add(origin);
             return origin;
+        }
+
+        // SPEC 15.3.6, 15.6.5: whether an Origin is a `var` local's region that its declaration does not fix, or a meet of such regions alone, itself or as the value of
+        // a `let` local's or a call's.
+        private readonly bool OnlyVarRegions(BoundOrigin origin)
+        {
+            origin = IsLocalRegion(origin) ? binding.ReadTarget(origin, binding.RegionBody(origin), BorrowPattern.None) : origin;
+            foreach (var operand in origin.Operands)
+            {
+                if (!Var(operand))
+                {
+                    return false;
+                }
+            }
+
+            return origin.Operands.Count != 0 || Var(origin);
+
+            static bool Var(BoundOrigin atom) => IsLocalRegion(atom) && IsMutableDeclaration(atom.Binder);
         }
 
         // SPEC 15.3.6: what one entry gives its row: its value (BoundValue), an upper bound's meet each operand's.
