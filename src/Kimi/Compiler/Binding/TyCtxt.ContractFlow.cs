@@ -442,7 +442,7 @@ internal sealed partial class TyCtxt
 
     // A declared callee's graph under its Subst numbered (NumberedInstance), `held` the Type instance that holds an Item. The key's Signature is
     // that instance, which a direct call's lacks. What a requirement at an abstract Self runs, its call does not see: it hands its body what
-    // its Types show and what its own Constraints state, which alone relate its own Type parameters to the rest, and is itself a group; every
+    // its Types show and what the Constraints in its scope state, which alone relate its own Type parameters to the rest, and is itself a group; every
     // other callee, a virtual and an open key's among them, is read as its declaration.
     private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases)
     {
@@ -512,8 +512,8 @@ internal sealed partial class TyCtxt
 
     // The list of what a contract hands its body, each with the reading that its row takes: what Binding.HandedSignatures found, instantiated
     // (retentionBounds), the Function parts of the instance's Types (InstanceParts), what the declared Types among them state of their own
-    // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, its own
-    // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them.
+    // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, the
+    // Constraints in its scope, is read by the signatures they state, since its body alone sees what the call gives for them.
     private Binding.HandedCallable[] HandedBy(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view)
     {
         var handed = this.retentionBounds;
@@ -594,20 +594,14 @@ internal sealed partial class TyCtxt
         return Array.Exists(handed, static x => x is null) ? null : [.. handed.Select(static x => x!.Value with { Declared = null })];
     }
 
-    // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a
-    // requirement's own, without those around it, which its Contract states of a Self that the call does not see.
+    // The callables that the premises of `scope` state (HandedSignatures), those around it among them, once per scope: a declared Type's, a path's of its
+    // conformance, or that of a callee whose body its call does not see.
     private Binding.HandedCallable[]? Stated(Koto declaration, BindingScope scope)
     {
-        if (declaration is FunctionKoto && !ReferenceEquals(scope.Owner, declaration))
-        {
-            return []; // The scope is that of a declaration around it: it states nothing itself.
-        }
-
         if (!this.statedCallables.TryGetValue(scope, out var stated))
         {
             var found = new List<Binding.HandedCallable>();
-            var premises = declaration is FunctionKoto ? new(scope.Owner, scope.Declaration) { Constraints = scope.Constraints } : scope;
-            stated = binding.HandedSignatures(declaration, premises, [], found, [], []) ? [.. found] : null;
+            stated = binding.HandedSignatures(declaration, scope, [], found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }
 

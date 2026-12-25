@@ -532,6 +532,43 @@ public sealed partial class MirBorrowsTest
             """;
     }
 
+    // SPEC 15.6.4 (PLAN G3410): the premises of a callee's body are those of the declarations around it too, whoever runs: `lock` is the struct's or the Contract's
+    // (`M is Gp`), and a virtual, on whichever handle, and a requirement hand it on as a function that is seen does. The same without the write is accepted.
+    [Theory]
+    [InlineData("virtual", "objref", "")]
+    [InlineData("virtual", "rc", "")]
+    [InlineData("virtual", "objref", "contract Gq: Gp\n    func nil(self: ref/Self) -> ()\n")]
+    [InlineData("self: ref/Self, ", "ref", "")]
+    [InlineData("self: ref/Self, ", "ref", "contract Hb<M>\n    M is Gp\n    func nix(self: ref/Self, m: ref/M) -> ()\n")]
+    [InlineData("", "ref", "")]
+    public void AnUnseenCalleeIsReadWithTheConstraintsAroundIt(string receiver, string handle, string parent)
+    {
+        var (bound, made) = (parent.StartsWith("contract Gq", StringComparison.Ordinal) ? "Gq" : "Gp", parent.StartsWith("contract Hb", StringComparison.Ordinal) ? ": Hb<M>" : string.Empty);
+        var declared = receiver == "virtual"
+            ? $"open struct Vb<M>\n    M is {bound}\n    public init() => ()\n    public virtual func go(self: objref/Self, m: uniq/M during a, y: ref/i32 during b) -> ()\n" +
+                "        M.G(a) is Put<ref/i32 during b>\n        var g = m.lock()\n        g.put(y)\n"
+            : $"contract Hd<M>{made}\n    M is {bound}\n    func go({receiver}m: uniq/M during a, y: ref/i32 during b) -> ()\n        M.G(a) is Put<ref/i32 during b>\n";
+        var (given, stated, called) = receiver == "virtual" ? ("Vb<M>", string.Empty, "d.go") : ("X", "    X is Hd<M>\n", receiver.Length == 0 ? "X.go" : "d.go");
+        Assert.Equal("ComparisonLoanConflict_Kd h@follow = []", Records(Source("    h@follow = []\n")));
+        Assert.Empty(Records(Source(string.Empty)));
+
+        string Source(string end)
+            => "contract Put<E>\n    func put(self: uniq/Self, x: E) -> ()\n" +
+                "contract Gp\n    associate G(a) for uniq/Self during a\n    func lock(self: uniq/Self during a) -> Self.G(a)\n" + parent + declared +
+                $"func run<M{(given == "X" ? ", X" : string.Empty)}>(m: uniq/M during o, h: uniq/Array<i32> during q, d: {handle}/{given}) -> ()\n    M is {bound}\n    M.G(o) is Put<ref/i32 during q>\n{stated}" +
+                $"    {called}(m, h@follow[0]@ref)\n{end}public func main() => ()\n";
+    }
+
+    // The same callables bring nothing together that no premise relates: `go` uses the guard, or gives it out, and `y` goes into none.
+    [Theory]
+    [InlineData("open struct Vb<M>\n    M is Gp\n    public init() => ()\n    public virtual func go(self: objref/Self, m: uniq/M during a, y: ref/i32 during b) -> ()\n        m.lock().ev()\n", "objref/Vb<M>", "")]
+    [InlineData("contract Hd<M>\n    M is Gp\n    func go(self: ref/Self, m: uniq/M during a, y: ref/i32 during b) -> M.G(a)\n", "ref/X", "    X is Hd<M>\n")]
+    public void AnUnseenCalleeRelatesNothingThatNoPremiseDoes(string declared, string receiver, string stated)
+        => Assert.Empty(Records(
+            "contract Ev\n    func ev(self: ref/Self) -> ()\ncontract Gp\n    associate G(a) is Ev for uniq/Self during a\n    func lock(self: uniq/Self during a) -> Self.G(a)\n" +
+            $"{declared}func run<M, X>(m: uniq/M during o, h: uniq/Array<i32> during q, d: {receiver}) -> ()\n    M is Gp\n{stated}" +
+            $"    let g = d.go(m, h@follow[0]@ref)\n{(stated.Length == 0 ? string.Empty : "    g.ev()\n")}    h@follow = []\npublic func main() => ()\n"));
+
     // SPEC 15.6.4: two parts that two callables choose may be one where one choice for each makes them one Type: `mk` gives what `tk` is given, whichever of the
     // Origins the one or the other has twice.
     [Theory]

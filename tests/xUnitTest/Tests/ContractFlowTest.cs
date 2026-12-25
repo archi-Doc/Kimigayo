@@ -878,6 +878,24 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.6.4 (PLAN G3410): a callee whose body its call does not see is given what the declarations around it state too: `lock`, by `M is Gp` of the Contract
+    // or the struct, which takes from the guard what `put` leaves there, and leaves it in M.
+    [Theory]
+    [InlineData("contract Hd<M>\n    M is Gp\n    func g(self: ref/Self, ", "ref/X", "    X is Hd<M>\n")]
+    [InlineData("open struct Vb<M>\n    M is Gp\n    public init() => ()\n    public virtual func g(self: objref/Self, ", "objref/Vb<M>", "")]
+    public void AnUnseenCalleeHasTheCallablesOfTheDeclarationsAroundIt(string declared, string receiver, string stated)
+    {
+        var (c, body) = Built($"{Guarded}{declared}m: uniq/M during p, y: ref/i32 during q) -> ()\n        M.G(p) is Put<ref/i32 during q>\n{(stated.Length == 0 ? "        ()\n" : string.Empty)}" +
+            $"func f<M, X>(m: uniq/M during o, y: ref/i32 during r, d: {receiver})\n    M is Gp\n    M.G(o) is Put<ref/i32 during r>\n{stated}    d.g(m, y)\n");
+        var flow = Called(c, body);
+        var groups = flow.StatedUnseen.ToArray().Chunk(flow.GroupWords).ToArray();
+        Assert.True(Brings("q", "M.G(p)") && Brings("M.G(p)", "M"), Groups(flow, flow.StatedUnseen));
+
+        bool Brings(string from, string to) => Array.Exists(groups, x => Has(x, Node(from)) && Has(x[(2 * flow.Words)..], Node(to)));
+
+        int Node(string name) => Enumerable.Range(0, flow.Origins.Length).Single(x => Name(flow, x) == name);
+    }
+
     // n parts that an identity gives a form are nodes of no contract: each is closed once, however many parts at a choice may be one of them (lock's and look's).
     [Theory]
     [InlineData(16)]
