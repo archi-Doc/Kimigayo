@@ -437,15 +437,15 @@ public class ConformanceConditionTest
     public void AUseThatIsRefusedOwesNothingOfAnOpenPath(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Late + body, records, null);
 
-    // Of several open paths the use owes what they leave where they leave the same; where they leave different conditions the use is a limit. A path that is
-    // proven where the use stands is taken before an open one. Op<T, X, Y> is PA by CA and by CB, and `X is K` needs `a outlives b`, `Y is K` `c outlives d`.
+    // SPEC 8.9.2 (PLAN G2658): the open paths with one open condition are available together, and with them each that is proven where the use stands: nothing is owed where one is
+    // free, else the union. Op<T, X, Y> is PA by CA and by CB, and `X is K` needs `a outlives b`, `Y is K` `c outlives d`.
     [Theory]
     [InlineData("T is Owned, X is K", "T is Owned, Y is K", "a, b", "", "UnprovenOriginRelation_Kd need(z@ref)")]
     [InlineData("T is Owned, X is K", "T is Owned, Y is K", "a, b", "a outlives b", "")]
-    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "", "Unsupported_Kd need(z@ref)")]
-    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "a outlives b", "Unsupported_Kd need(z@ref)")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "", "UnprovenOriginRelation_Kd need(z@ref); UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "a outlives b", "")]
     [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "a outlives b; c outlives d", "")]
-    [InlineData("X is K", "T is Owned, Y is K", "c, d", "", "UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("X is K", "T is Owned, Y is K", "c, d", "", "UnprovenOriginRelation_Kd need(z@ref); UnprovenOriginRelation_Kd need(z@ref)")]
     [InlineData("X is K", "T is Owned, Y is K", "c, d", "a outlives b", "")]
     public void OpenPathsAreOwedWhereTheyLeaveTheSame(string first, string second, string origins, string given, string records)
     {
@@ -457,6 +457,30 @@ public class ConformanceConditionTest
                 "func go(xa: ref/i32 during a, xb: ref/i32 during b, xc: ref/i32 during c, xd: ref/i32 during d) -> i32\n" + string.Concat(given.Split("; ", StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    origin {x}\n")) +
                 $"{Open}    let z = Op.init(p, S.init(xa, xb), S.init(x{y[0]}, x{y[1]}))\n    return need(z@ref)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{ca} / {cb} at {origins}, {given}", source, records, null);
+        }
+    }
+
+    // The same over two conformances that name P<i32> (`joint3/stop/read/p/lim0-*`, `rp-inst/lt/*`). Which of the paths are available is judged with the regions of the body closed (SPEC 8.9.2,
+    // 15.2.3): `T is Owned` holds there where p's Origin is static, `U is Owned` where w's is, so a free one that holds then frees the use, and one that does not takes nothing off.
+    [Theory]
+    [InlineData("T is Owned", "T is Owned, Y is K", "static", "static", "")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "static", "static", "UnprovenOriginRelation_Kd need(z@ref); UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("T is Owned", "U is Owned, Y is K", "static", "static", "")]
+    [InlineData("T is Owned", "U is Owned, Y is K", "a", "static", "UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("T is Owned", "U is Owned, Y is K", "static", "a", "")]
+    [InlineData("T is Owned", "U is Owned, Y is K", "a", "a", "UnprovenConstraint_Kd need(z@ref)")]
+    [InlineData("T is Owned", "X is K", "static", "static", "")]
+    [InlineData("T is Owned", "X is K", "a", "static", "UnprovenOriginRelation_Kd need(z@ref)")]
+    public void AFreePathThatHoldsWhereTheRegionsCloseFreesTheUse(string first, string second, string t, string u, string records)
+    {
+        string[] clauses = [$"    Self is A<V> when {first}\n", $"    Self is B<W> when {second}\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = "contract K\n    associate Item\nstruct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n" + Fields + $"contract P<E>\ncontract A<E>: P<E>\ncontract B<E>: P<E>\nstruct Op<T, U, X, Y, V, W>\n{paths}" +
+                "    public let t: Option<T>\n    public let u: Option<U>\n    public let x: X\n    public let y: Y\n    public let v: Option<V>\n    public let w: Option<W>\n    public init(t: Option<T>, u: Option<U>, x: X, y: Y, v: Option<V>, w: Option<W>)\n        self.t = t@move\n        self.u = u@move\n        self.x = x@move\n        self.y = y@move\n        self.v = v@move\n        self.w = w@move\n" +
+                "func need<D>(d: ref/D) -> i32\n    D is P<i32>\n    return 0\nfunc go(xa: ref/i32 during a, xb: ref/i32 during b, xc: ref/i32 during c, xd: ref/i32 during d) -> i32\n" +
+                $"    let o: Option<ref/i32 during {t}> = .None\n    var p = o\n    let q: Option<ref/i32 during {u}> = .None\n    var r = q\n    let v: Option<i32> = .None\n    let z = Op.init(p, r, S.init(xa, xb), S.init(xc, xd), v, v)\n    return need(z@ref)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{first} / {second} at {t}, {u}", source, records, null);
         }
     }
 

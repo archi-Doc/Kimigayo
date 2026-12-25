@@ -170,15 +170,15 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2, 15.2.3 (PLAN G2658, G2794): what the uses of undecidedUses owe, with every bound of the pass recorded, so that which paths are available is known. A row over
-    // a region of the body would bound it now: a limit. A use that the Final check refused owes nothing.
+    // a region of the body is owed since the use (AddEvidenceRows); one that is not would bound it now: a limit. A use that the Final check refused owes nothing.
     private void JudgeOpenUses()
     {
-        foreach (var (formed, constraint, at, body) in this.undecidedUses)
+        foreach (var (formed, constraint, at, body, owed) in this.undecidedUses)
         {
             if (this.VerdictUse(at.Use) is var use && !this.Refused(use))
             {
                 var saved = this.EnterBody(body);
-                var rows = this.OwingRows(formed, constraint, at);
+                var rows = this.OwingRows(formed, constraint, at).FindAll(x => !owed.Exists(y => y == x with { Syntax = y.Syntax, OnOpenPath = y.OnOpenPath }));
                 if (rows.Exists(x => this.IsBodyChain(x.Longer, x.Shorter, OutsideInputs(at.Use), new(x.Cases.Fixed))))
                 {
                     this.RecordPending(use, BindingRequirement.Unsupported, []);

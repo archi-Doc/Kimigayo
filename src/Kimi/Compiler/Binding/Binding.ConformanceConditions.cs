@@ -77,7 +77,7 @@ public sealed partial class Binding
     private readonly List<(BoundConformancePath Path, BoundType Projection, BoundType? Inputs)> restingSubjects = new();
 
     // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows): what each owes is judged once they are known (JudgeOpenUses).
-    private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, ExecutableBody Body)> undecidedUses = new();
+    private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, ExecutableBody Body, List<OriginRelation> Owed)> undecidedUses = new();
 
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
@@ -1348,7 +1348,7 @@ public sealed partial class Binding
         var rows = formed is null ? this.EvidenceOf([constraint!], at) : this.FormationEvidence(formed, at);
         if (this.evidenceAwaits.Remove(new(Undecided: true)) && this.RecordsFacts)
         {
-            this.undecidedUses.Add((formed, constraint, at with { Late = false, Supplies = false }, this.formingBody));
+            this.undecidedUses.Add((formed, constraint, at with { Late = false, Supplies = false }, this.formingBody, rows));
         }
 
         enclosing.UnionWith(this.evidenceAwaits);
@@ -1493,7 +1493,7 @@ public sealed partial class Binding
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open. Those that hold wherever one
     // does, by their open conditions, are the available ones there (8.9.2): the Proven ones, and with an open one each that needs no more. The use owes what each such set leaves, if they
-    // leave the same, and else that is judged at the Final check (JudgeOpenUses). Where the Final check refuses the use, it owes nothing of an open path
+    // leave the same; else that is judged at the Final check (JudgeOpenUses), and each way's relations over a region of the body are owed here. Where the Final check refuses the use, it owes nothing of an open path
     // (BindingObligation.OnOpenPath).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
@@ -1588,7 +1588,11 @@ public sealed partial class Binding
 
         if (owed.Exists(x => !x.Awaits.SetEquals(owed[0].Awaits) || !Relations(x.Rows).SetEquals(Relations(owed[0].Rows))))
         {
+            // Those over a region of the body bound it here, or never.
+            var use = OutsideInputs(at.Use);
+            ways.ForEach(way => Join(rows, way.Rows.FindAll(x => this.IsBodyChain(x.Longer, x.Shorter, use, new(x.Cases.Fixed)))));
             awaits.Add(new(Undecided: true));
+            open = true;
         }
         else if (owed.Count != 0)
         {
