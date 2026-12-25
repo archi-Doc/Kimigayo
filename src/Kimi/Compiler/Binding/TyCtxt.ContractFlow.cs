@@ -346,7 +346,7 @@ internal sealed partial class TyCtxt
             var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder);
             if (!own && asked.Proven(x, at))
             {
-                above.AddRange((parameters?.Of(binding, asked.Origins[x]) ?? [asked.Origins[x]]).Select(y => (short)flow.Node(y)));
+                above.AddRange((parameters?.Of(asked.Origins[x]) ?? [asked.Origins[x]]).Select(y => (short)flow.Node(y)));
             }
         }
 
@@ -559,25 +559,23 @@ internal sealed partial class TyCtxt
         var scope = binding.ConstraintScope(declaration);
         var declared = this.Stated(declaration, scope) ?? [];
         var forms = binding.CalleeFormsOf(declaration, [.. this.Declared(requirement.Target), .. declared.Select(static x => x.Signature)], requirement, around.Premises!);
-        if (this.StatedIn(declaration, scope, requirement, new(around.Premises, around.Cases, around.Whose, forms, around.Solved)) is not { } supplied)
-        {
-            return null;
-        }
-
-        var own = new OwnParameters(requirement, supplied);
-        var pairs = new List<FlowPair>();
+        var view = new Binding.RetentionView(around.Premises, around.Cases, around.Whose, forms, around.Solved);
+        var identities = new List<FlowPair>();
         foreach (var (type, form) in forms?.Identities ?? [])
         {
-            if (this.Instance(type, requirement, null) is not { } left || this.Instance(form, requirement, null) is not { } right)
+            // As substituted, where a parameter stands for itself, and as the view reads them, where a projection is what its evidence binds.
+            foreach (var read in new Binding.RetentionView?[] { null, view })
             {
-                return null;
-            }
+                if (this.Instance(type, requirement, read) is not { } left || this.Instance(form, requirement, read) is not { } right)
+                {
+                    return null;
+                }
 
-            binding.Pair(left, right, OriginVariance.Invariant, pairs);
+                binding.Pair(left, right, OriginVariance.Invariant, identities);
+            }
         }
 
-        pairs.ForEach(x => own.Identify(x.Left, x.Right));
-        return own;
+        return this.StatedIn(declaration, scope, requirement, view) is { } supplied ? new(binding, requirement, supplied, identities) : null;
     }
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a
