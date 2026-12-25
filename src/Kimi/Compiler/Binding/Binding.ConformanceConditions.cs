@@ -1152,6 +1152,30 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4, 8.9.2 (the owner's O-1214 (A); PLAN G2658): those of the conformance that proves a callee's Constraint `self is asked`, as its call instantiates it:
+    // by the paths that hold at `scope`, which the use that proved it chose from, or, where only its body knows them, by each that it may have chosen. It is
+    // asked at the reference that the conformance states, so nothing that only a Type argument of the call joins is among them: `T is Pair<A, B>` at a `Same<V>` that is
+    // `Pair<V, V>` relates neither A nor B.
+    private List<OriginRelation>? GivenEvidence(BoundType self, BoundType asked, BindingScope scope, Koto use, in CallableInstance comparison)
+    {
+        if (this.publishesConditions != true || this.readsGiven)
+        {
+            return null;
+        }
+
+        this.readsGiven = true;
+        try
+        {
+            var atom = this.Proposition(self, this.BoundContractReference(this.ConformanceReference(self, asked) ?? asked));
+            var holds = this.ProveConstraint(atom, scope, QuerySite.AfterPass) == ConstraintProof.Proven;
+            return this.EvidenceOf([atom], new(scope, use, comparison, Given: true, Available: holds));
+        }
+        finally
+        {
+            this.readsGiven = false;
+        }
+    }
+
     // SPEC 15.6.4 step 3, 15.3.6, 10.8 (M's ruling of 12-19; O-831 (B)): those that bound a solve at `use`, in the terms of `pattern`, a part that
     // `definition` writes: what that definition states of it (StateEvidence), else what a well-formed Type gives (GivenEvidence); a condition on
     // a Type argument's Origins bounds none. Each holds in the Semantics cases that the call's binding `pairs` selects (BoundingCase).

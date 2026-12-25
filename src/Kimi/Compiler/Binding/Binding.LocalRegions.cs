@@ -2582,6 +2582,9 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6, 15.6.5: whether `origin`, a region or a meet with one, is `static` as the body that binds it reads it once it is bound.
+    internal bool ReadsStatic(BoundOrigin origin) => RegionOperand(origin) is not null && this.BoundValue(origin, default) is ({ Kind: OriginKind.Static }, true, false);
+
     // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives: the meet of all fixed Origins that it leads to, null
     // where it leads to none; a fixed one outlives a Borrow of `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read
     // once, so regions that name each other end. One without an answer yet makes it `Open`, and so does, until the bodies are bound, any other Origin that neither the

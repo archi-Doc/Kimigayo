@@ -14,7 +14,8 @@ namespace Kimi.Compiler;
 // state (RetentionKey), so a Loan's Origin is in no key; a proof's answer.
 // Invariants: Numbered(type, first) has type's positions, in their order; position i has, at each place where it stands, the placeholder `first + i`,
 // one atom per number in this compilation, or `static` where type has it, or the hidden part itself. A placeholder is an Origin of the kind Input
-// without a binder: no region, not rigid, not at the top, fixed in every body, of no declaration. A Closure's captures are places of its Type like any
+// without a binder: no region, not rigid, not at the top, fixed in every body, of no declaration. One for a region that its body reads as `static`
+// (Binding.ReadsStatic) is of the kind Static, an atom of its own as every other: which path of a conformance a call has may rest on that alone (8.9.2; PLAN G2658). A Closure's captures are places of its Type like any
 // other (Binding.Positions). Its own graph reads them as its definition states them (ClosureEnvironment), in the Origins that its signature names,
 // where only the Type arguments of the instance that closed it are numbered.
 // A handed callable's graph is asked for by its reader alone, one level at a time (Handed): a requirement's scope hands the requirement itself,
@@ -26,7 +27,7 @@ internal sealed partial class TyCtxt
     internal const int FlowBound = 1024;
 
     private readonly Dictionary<(BoundType Type, int First), BoundType> numbered = new();
-    private readonly List<BoundOrigin> placeholders = new();
+    private readonly List<(BoundOrigin Any, BoundOrigin Static)> placeholders = new();
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
@@ -237,7 +238,7 @@ internal sealed partial class TyCtxt
             return null;
         }
 
-        if (origin.Slot >= this.placeholders.Count || origin.Slot < 0 || !ReferenceEquals(this.placeholders[origin.Slot], origin))
+        if (origin.Slot >= this.placeholders.Count || origin.Slot < 0 || !ReferenceEquals(this.Placeholder(origin.Slot, origin.Kind == OriginKind.Static), origin))
         {
             return behind.Subst is { } subst ? binding.InstanceOrigin(origin, subst) : origin;
         }
@@ -727,16 +728,17 @@ internal sealed partial class TyCtxt
         return -1;
     }
 
-    private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number);
+    private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number, origin is not null && binding.ReadsStatic(origin));
 
-    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
-    private BoundOrigin Placeholder(int number)
+    // The atom of a number, `atStatic` or not: one per compilation, so two Types numbered alike are one Type.
+    private BoundOrigin Placeholder(int number, bool atStatic)
     {
         while (this.placeholders.Count <= number)
         {
-            this.placeholders.Add(new(OriginKind.Input, slot: this.placeholders.Count, name: $"#{this.placeholders.Count}"));
+            var (slot, name) = (this.placeholders.Count, $"#{this.placeholders.Count}");
+            this.placeholders.Add((new(OriginKind.Input, slot: slot, name: name), new(OriginKind.Static, slot: slot, name: name)));
         }
 
-        return this.placeholders[number];
+        return atStatic ? this.placeholders[number].Static : this.placeholders[number].Any;
     }
 }

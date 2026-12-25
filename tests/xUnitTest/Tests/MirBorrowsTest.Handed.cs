@@ -245,6 +245,50 @@ public sealed partial class MirBorrowsTest
     public void ARequirementAtAKnownSelfRelatesOnlyWhatItsConformanceRelates(string g, string expected)
         => Assert.Equal(expected, Records($"{KnownSelfGive}{g}    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
+    // SPEC 15.6.4, 8.6.1, 8.9.2 (the owner's O-1214 (A); PLAN G2658; `rp-inst/cl/*`): a conformance that the call knows by a Constraint of its callee alone relates what its
+    // conditions relate, `a outlives b` by W, and by it an argument taken exclusively may keep n's borrow at s.w, whether or not the Contract has a requirement to call.
+    [Theory]
+    [InlineData("", "P", "uniq", true)] // cl-req-none-i
+    [InlineData("func id(self: ref/Self) -> ()", "P", "uniq", true)] // cl-req-ref-i
+    [InlineData("", "Child", "uniq", true)] // cl-via-child-i
+    [InlineData("", "P", "ref", false)]
+    [InlineData("", "Child", "ref", false)]
+    public void AConstraintOfACalleeRelatesWhatItsConformancesConditionsDo(string requirement, string asked, string borrow, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n = [1, 2]" : string.Empty, Records(
+            $"contract P\n    associate W\n    {requirement}\ncontract Child: P\nstruct S {{a, b}}\n    Self is Child\n    associate P.W is Option<ref/(ref/i32 during a) during b>\n" +
+            (requirement.Length == 0 ? string.Empty : $"    public {requirement} => ()\n") +
+            "    public var v: ref/i32 during a\n    public var w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n" +
+            $"func run<E>(e: {borrow}/E) -> ()\n    E is {asked}\n    return\n" +
+            $"func go() -> i32\n    let m: i32 = 5\n    var n: Array<i32> = [7, 8]\n    var s = S.init(n[0]@ref, m@ref)\n    run(s@{borrow})\n    let w = s.w\n    n = [1, 2]\n    return w@follow\npublic func main() => ()\n"));
+
+    // As above (`rp-inst/lu/*`): of the paths that the use has, whatever their order, what each needs is related; one that needs nothing leaves nothing. q's region is one that the
+    // body reads as `static`, p's outlives nothing but a, which the call's contract, whose Origins are numbered, knows from each other (Binding.ReadsStatic).
+    [Theory]
+    [InlineData("T is Owned", "K is Owned, Y is Mix", "a", true)] // lu-ns-fo-ab-i
+    [InlineData("K is Owned, Y is Mix", "T is Owned", "a", true)] // lu-ns-fo-ba-i
+    [InlineData("T is Owned, Y is Mix", "K is Owned", "a", false)] // lu-ns-of-ab-v
+    [InlineData("K is Owned", "T is Owned, Y is Mix", "a", false)] // lu-ns-of-ba-v
+    [InlineData("T is Owned, Y is Mix", "K is Owned, Y is Mix", "static", true)] // lu-ss-oo-ab-i
+    [InlineData("T is Owned, Y is Mix", "K is Owned", "static", false)] // lu-ss-of-ab-v
+    public void AConstraintOfACalleeRelatesWhatEachPathOfItsUseNeeds(string one, string other, string end, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n = 7" : string.Empty, Records(
+            "contract Mix\n    associate W\nstruct S {a, b}\n    Self is Mix\n    associate Mix.W is Option<ref/(ref/i32 during a) during b>\n" +
+            "    public var v: ref/i32 during a\n    public var w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n" +
+            $"contract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, K, Y, X, Z>\n    Self is A<X> when {one}\n    Self is B<Z> when {other}\n" +
+            "    public var t: Option<T>\n    public var k: Option<K>\n    public var y: Y\n    public var x: X\n    public var z: Z\n    public init(t: Option<T>, k: Option<K>, y: Y, x: X, z: Z)\n" +
+            "        self.t = t@move\n        self.k = k@move\n        self.y = y@move\n        self.x = x@move\n        self.z = z@move\nfunc need<E>(d: uniq/E) -> ()\n    E is P<i32>\n    return\n" +
+            $"func go(xa: ref/i32 during a) -> i32\n    let p0: Option<ref/i32 during {end}> = .None\n    var p = p0\n    let q0: Option<ref/i32 during static> = .None\n    var q = q0\n    var n = 5\n    let m = 6\n" +
+            "    let y = S.init(n@ref, m@ref)\n    var z = D.init(p@move, q@move, y@move, 1, 2)\n    need(z@uniq)\n    let w = z.y.w\n    n = 7\n    return w@follow\npublic func main() => ()\n"));
+
+    // The owner's O-1214 (A), its second program (`rp-inst/cl/cl-join-none-v`): Pair<A, B> is Pair<V, V> at the call, by a Type argument of the call alone, and no condition of Same relates
+    // the two, so x keeps no Loan of n.
+    [Fact]
+    public void AConstraintOfACalleeRelatesNothingThatItsArgumentsAloneJoin()
+        => Assert.Equal(string.Empty, Records(
+            "contract Pair<A, B>\nstruct Same<V>\n    Self is Pair<V, V>\nfunc offer<T, A, B>(best: uniq/A, x: B) -> ()\n    T is Pair<A, B>\n    return\n" +
+            "func go(m: ref/i32 during v, n: uniq/Array<i32> during v) -> i32\n    var x: ref/i32 during v = m\n    offer<Same<ref/i32 during v>, ref/i32 during v, ref/i32 during v>(x@uniq, n@follow[0]@ref)\n" +
+            "    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n"));
+
     // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
     // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan, however many paths S has to Mix.
     [Theory]
