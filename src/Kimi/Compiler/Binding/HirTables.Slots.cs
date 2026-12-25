@@ -16,8 +16,9 @@
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
 //   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement); an `=`: Flag, its HolderWrite.
-// - MemberAccessKoto: Mode, whether it is a direct storage access. IndexKoto: Mode, its selection (Selection: 0 index, 1 indexUniq, 2 by
-//   case), whose decider Type is Plan in Mode 2 (CaseDecider).
+// - IdentifierNameKoto and MemberAccessKoto, a name of a static with a slot per occurrence of its container: Plan, that occurrence
+//   (StaticOwner). MemberAccessKoto: Mode, whether it is a direct storage access.
+// - IndexKoto: Mode, its selection (Selection: 0 index, 1 indexUniq, 2 by case), whose decider Type is Plan in Mode 2 (CaseDecider).
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
 // - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test; a conformance clause: Flag, its own verdict failed
 //   (ClauseFailed), read by Binding.CheckConformance's guard.
@@ -244,6 +245,15 @@ internal partial struct HirTables
     internal static bool DestroysInPlace(DiscardKoto discard) => PlanOf(discard).Flag;
 
     internal static void WriteDestroysInPlace(DiscardKoto discard, bool inPlace) => PlanFor(discard, inPlace).Flag = inPlace;
+
+    /// <summary>Gets the occurrence of the container that a static's name selects its slot in (SPEC 22.4.4), with its Origins, at a name of
+    /// the static or an accessor's storage of it: the group at its enclosing Type arguments.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The occurrence; null for a static with one slot (<see cref="TyCtxt.Instantiates"/>), another name and one Binding gave no
+    /// container.</returns>
+    internal static BoundType? StaticOwner(Koto name) => name is IdentifierNameKoto or MemberAccessKoto ? PlanOf(name).Plan as BoundType : null;
+
+    internal static void WriteStaticOwner(Koto name, BoundType? owner) => PlanFor(name, owner is not null).Plan = owner;
 
     internal static BoundMemberPath? BasePath(BaseReferenceKoto reference) => PlanOf(reference).Plan as BoundMemberPath;
 
