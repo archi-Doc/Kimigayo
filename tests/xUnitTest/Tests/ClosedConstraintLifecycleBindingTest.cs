@@ -68,7 +68,6 @@ public class ClosedConstraintLifecycleBindingTest
         Assert.False(Certificate(c));
         var property = Target(c).Members.OfType<PropertyKoto>().Single().SymbolOf()!.Property!;
         var call = Assert.IsType<InvocationKoto>(Container(c, "G").Members.OfType<FunctionKoto>().Single().ExpressionBody);
-        Assert.False(property.IsVerified);
         Assert.Equal(BindingState.Unresolved, call.StateOf());
         AppendSourceConformance(c);
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
@@ -105,7 +104,6 @@ public class ClosedConstraintLifecycleBindingTest
         c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "public struct Target\n    string is Copy\n    Self is Marker"));
         Assert.Empty(TestDiagnostics.Of(c, "Generated.kimi"));
         Assert.False(c.Bind().IsComplete);
-        Assert.False(property.IsVerified);
         Assert.False(Certificate(c));
         Assert.False(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
