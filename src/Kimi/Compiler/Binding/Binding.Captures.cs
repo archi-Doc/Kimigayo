@@ -278,6 +278,11 @@ public sealed partial class Binding
         {
             this.RecordCarriedWithin(entry.Origin, literal);
         }
+
+        if (plan.Carried.Count != 0 && ClosurePlan(literal) == plan && this.symbols[literal].DeclaringBody is var body)
+        {
+            (this.carriers.TryGetValue(body, out var literals) ? literals : this.carriers[body] = []).Add(literal);
+        }
     }
 
     // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and

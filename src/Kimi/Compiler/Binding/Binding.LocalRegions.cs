@@ -284,6 +284,10 @@ public sealed partial class Binding
     // The published inferred result of the body being resolved, until ArgumentOrigin has collected its regions; null where it has none yet.
     private BoundType? publishedType;
 
+    // The Closures formed in a body that carry a region (CarryRegions), and what BindCarried gave their regions, each row with its own bounds (UnbindCarried).
+    private readonly Dictionary<ExecutableBody, HashSet<FunctionKoto>> carriers = [];
+    private readonly List<(BoundOrigin Region, LocalRegion Row, RegionEntry Value, RegionEntry[] Own)> carriedBounds = [];
+
     // Whether ArgumentOrigin's collection is open: a published position's read made meanwhile is not stored (DECISIONS R7-M524).
     private bool collectingArguments;
 
@@ -689,7 +693,9 @@ public sealed partial class Binding
                     var value = ValueIn(new(reads[k].Case));
                     if (value is null && this.limitedRead is null && !Valued(start))
                     {
-                        return (null, false, count == 1 && position.At == OriginVariance.Invariant && this.LowerWithoutCandidate(origin, reads[k].Case, body));
+                        // SPEC 15.8.2: at an input too, where no place is invariant, the region is published as a fixed Origin of its own (FixedResultOrigin).
+                        var own = position.Types.Has(OriginVariance.Contravariant) && !position.Types.Has(OriginVariance.Invariant);
+                        return (null, false, count == 1 && position.At == OriginVariance.Invariant && !own && this.LowerWithoutCandidate(origin, reads[k].Case, body));
                     }
 
                     if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value) || !this.OutlivesOpenMeets(origin, reads[k].Case, body))
@@ -5888,6 +5894,7 @@ public sealed partial class Binding
 
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.suppliedBodies.Clear();
+        this.carriers.Clear();
         this.pathSlots?.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
         this.taken.Clear();

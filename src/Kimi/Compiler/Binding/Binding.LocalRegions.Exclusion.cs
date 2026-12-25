@@ -77,6 +77,59 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.5 ("A region outlives its candidate .. in its own body where a Closure captures a value whose Type carries the region, whatever its body does with
+    // the value", and each region that this names in turn; the owner's O-1215 (A)), 15.8.2: gives each region of `body` that a Closure formed in it carries and
+    // that is read by its upper bounds its value as a lower bound, so that what the inferred result publishes at an input is read with every end that the region
+    // leads to. The body's own relations never read it: a value that A5 judges with it (Taken) keeps its candidate, one that a finite end of the body left without
+    // one included. So it stands while a root of the result is resolved alone (ResolveLocalResultOrigins), and UnbindCarried takes it back.
+    private void BindCarried(ExecutableBody body)
+    {
+        var start = this.carriedBounds.Count;
+        foreach (var literal in this.carriers.TryGetValue(body, out var literals) ? literals : [])
+        {
+            var varying = this.VaryingBinders(literal) ?? BorrowPattern.None;
+            foreach (var (region, patterns) in this.CarriedRegions(ClosurePlan(literal)!, literal))
+            {
+                if (region.Body != body || this.Region(region) is not { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending } row)
+                {
+                    continue;
+                }
+
+                var (borrows, binders) = (BorrowPattern.None, this.Table.Binders(region)); // the cases that its value reads
+                do
+                {
+                    var cases = RegionCases.Exact(borrows, binders);
+                    if ((patterns & PatternsIn(varying, cases)) != 0 && this.Table.Request(region, cases) is ({ } value, _, false))
+                    {
+                        this.carriedBounds.Add((region, row, new(value, cases), []));
+                    }
+                }
+                while (!(borrows = borrows.Next(binders)).IsNone);
+            }
+        }
+
+        // Every value is read before the first is written: none is formed of another's lower bound.
+        for (var i = start; i < this.carriedBounds.Count; i++)
+        {
+            var (region, row, value, _) = this.carriedBounds[i];
+            this.carriedBounds[i] = (region, row, value, [.. row.Targets]);
+            this.RecordTarget(region, row, value);
+        }
+    }
+
+    // Takes back what BindCarried wrote behind the first `count`, the last first.
+    private void UnbindCarried(int count)
+    {
+        for (var i = this.carriedBounds.Count - 1; i >= count; i--)
+        {
+            var (_, row, _, own) = this.carriedBounds[i];
+            row.Targets.Clear();
+            row.Targets.AddRange(own);
+            this.regionVersion++;
+            this.carriedBounds.RemoveAt(i);
+        }
+    }
+
     // SPEC 15.6.5: marks every region that Final's bodies take as its value (LocalRegion.Taken), after the last proof has named its own (Take): those that a
     // Closure carries, and those that are read with a proof's (ReadWith), in turn.
     private void MarkTaken()
