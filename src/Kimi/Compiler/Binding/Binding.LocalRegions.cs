@@ -587,6 +587,10 @@ public sealed partial class Binding
         return this.TableHolds() ? this.ValueInRow(origin, function, request) : this.ReadValueIn(origin, function, request);
     }
 
+    // SPEC 15.3.6, 15.6.5: whether `origin`, a region or a meet with one, is `static` as the body that binds it reads it once it is bound.
+    internal bool ReadsStatic(BoundOrigin origin)
+        => RegionOperand(origin) is { Binder: { } use } region && this.BoundValue(origin, use, region.Body) is ({ Kind: OriginKind.Static }, true, false);
+
     // SPEC 15.3.6, 15.8.2, 8.15.2, 23.1 (PLAN G2601, G1801; DECISIONS R7-M527, R7-M249, R7-M251, R7-M265; the owner's O-653 (A), O-656 (A)): the
     // Origin that a Closure's published position (`position`, PositionOf) reads for `origin`, a region of `body` or a meet that a published slot
     // names regions inside. A published Origin is one for all admitted cases (15.8.2) and cases are never merged (8.15.2), so at a contravariant
@@ -2581,10 +2585,6 @@ public sealed partial class Binding
 
         return true;
     }
-
-    // SPEC 15.3.6, 15.6.5: whether `origin`, a region or a meet with one, is `static` as the body that binds it reads it once it is bound.
-    internal bool ReadsStatic(BoundOrigin origin)
-        => RegionOperand(origin) is { Binder: { } use } region && this.BoundValue(origin, use, region.Body) is ({ Kind: OriginKind.Static }, true, false);
 
     // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives a use in `body` at `use`: its value in each Semantics
     // case (CaseValue), null where it leads to no fixed Origin in any. A meet asked itself keeps its own name where an operand gives nothing in any case; one that gives
