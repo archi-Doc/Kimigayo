@@ -88,7 +88,8 @@ internal sealed class MirCases(TyCtxt types)
     internal static ConversionBinding Operation(TyCtxt types, BoundType source, BoundType target, in MirRvalue adapt)
         => types.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
 
-    /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks.</summary>
+    /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks, over its target as the
+    /// body's premises make it (<see cref="PairCase"/>), so the view's case Types and the Types of the body's Places are one Type.</summary>
     /// <param name="body">A validated body (<see cref="Count"/>).</param>
     /// <param name="index">The view, below <see cref="Count"/>.</param>
     /// <returns>The view: the case of each binder, by the binder's index.</returns>
@@ -101,7 +102,18 @@ internal sealed class MirCases(TyCtxt types)
         }
 
         (this.Body, this.width) = (body, binders.Count);
-        PairBinder.Case(binders, index, this.view.AsSpan(0, binders.Count)); // A validated body's every binder is resolved (Count).
+        var cases = this.view.AsSpan(0, binders.Count);
+        PairBinder.Case(binders, index, cases); // A validated body's every binder is resolved (Count).
+        foreach (ref var at in cases)
+        {
+            at = at with { Stored = MirTypes.Premised(types, body, at.Target.Type) };
+        }
+
+        foreach (ref var at in cases)
+        {
+            at = at with { Stored = types.CaseType(at.Stored!, cases) }; // `T is t/U`: its own layer in its binder's case, so a list of cases says all that it reads.
+        }
+
         return this.View;
     }
 
@@ -161,7 +173,7 @@ internal sealed class MirCases(TyCtxt types)
     /// <param name="position">A position of a Type of the selected body.</param>
     /// <returns>Whether the view has it; every case of a binder the view does not give one.</returns>
     internal bool Has(in OriginPlace position)
-        => position.Pair is not { } pair || PairCase.Of(this.View, pair) is not { } semantics || Binding.IsBorrow(semantics);
+        => position.Pair is not { } pair || PairCase.Of(this.View, pair) is not { } at || Binding.IsBorrow(at.Semantics);
 
     /// <summary>Gets the case Type (<see cref="Type"/>) of a Type that may be unknown: none for none, a local or static of no Type (a slot
     /// Binding failed, <see cref="MirLocal"/>; PLAN G1073) and a temp of no Type derived from one, accessed only as MirValidator's Bounded

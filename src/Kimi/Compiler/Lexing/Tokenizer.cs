@@ -581,11 +581,12 @@ Loop:
 
                 case Constants.GreaterThanChar:
                     {// > >= >> >>=
-                        // The longest spelling is kept; '>' and '>>' close one or two recognized Type argument lists, and the parser
-                        // splits '>>' and '>>=' where it reads Types (SPEC 2.4). '>=' closes none.
+                        // The longest spelling is kept; each '>' of it closes one recognized Type argument list, and the parser splits the
+                        // token where it reads Types (SPEC F.2.1).
                         var next = this.NextChar;
                         if (next == Constants.EqualsChar)
                         {
+                            this.CloseTypeArguments(1);
                             this.AddTokenAndSlice(TokenKind.GreaterThanEquals, 2);
                         }
                         else if (next == Constants.GreaterThanChar)
@@ -1173,10 +1174,10 @@ EndOfFile:
                     continue;
 
                 case Constants.GreaterThanChar when nesting == 0:
-                    if (i + 1 < this.span.Length && this.span[i + 1] == Constants.EqualsChar && this.span[i - 1] != Constants.GreaterThanChar)
+                    if (i + 1 < this.span.Length && this.span[i + 1] == Constants.EqualsChar && this.span[i - 1] != Constants.GreaterThanChar &&
+                        (i + 2 == this.span.Length || this.span[i + 2] is not (Constants.EqualsChar or Constants.GreaterThanChar)))
                     {
-                        i++; // '>=' is one token and closes nothing.
-                        continue;
+                        return false; // `c>=d` compares: no expression goes on with a lone '=' after Type arguments, as with `==` or `=>`.
                     }
 
                     if (--depth == 0)

@@ -595,8 +595,8 @@ public partial class AssociatedInferenceTest
         }));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.5.5, 8.3.3 Finality: a value inferred for another definition is usable as soon as it is determined, so PA and PB complete each other in
     // every declaration and requirement order.

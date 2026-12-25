@@ -572,8 +572,8 @@ public class IntrinsicCapabilityTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.3.3 Limits: a proof growing without end is a resource failure, never Unknown or Refuted, reported once at the declaration that reaches the
     // limit, at its first read (DECISIONS BU-134's site); a second function reaches it by its own judgment, never by the order of checks

@@ -219,7 +219,7 @@ public sealed partial class Binding
         var admitted = this.AdmittedSemantics(whole, scope);
         foreach (var mode in SemanticsOrder)
         {
-            if (admitted.Contains(mode) && this.CaseType(operand, [new(whole.Symbol!, mode)]) is var complete && this.SameStructuralPart(complete, target, scope))
+            if (admitted.Contains(mode) && this.CaseType(operand, [new(operand.Symbol!, mode)]) is var complete && this.SameStructuralPart(complete, target, scope))
             {
                 return complete;
             }

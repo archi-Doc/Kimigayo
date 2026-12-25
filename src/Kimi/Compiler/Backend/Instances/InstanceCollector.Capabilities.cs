@@ -49,7 +49,7 @@ internal sealed partial class InstanceCollector
     {
         if (statement is { Kind: MirStatementKind.Assign, Rvalue: { Kind: MirRvalueKind.BinaryOp or MirRvalueKind.Cast } rvalue } &&
             OperandType(body, body.Operands[rvalue.Start]) is { ContainsParameter: false } operand && rvalue.Type is not { ContainsParameter: true } &&
-            Capability.Of(rvalue, operand) is { } gap)
+            Capability.Of(rvalue with { Type = rvalue.Type is { } result ? this.types.Settled(result) : null }, this.types.Settled(operand)) is { } gap)
         {
             this.Report(Capability.Code(gap), this.Located(body, statement.Source));
         }
@@ -76,7 +76,7 @@ internal sealed partial class InstanceCollector
     {
         if (body.Source.Module < this.rootModules &&
             body.Key is { Kind: MirBodyKind.StaticInit, Decl: { Property: { IsVerified: true } property } definition } &&
-            (property.Setter.IsPresent || definition.Type is not { IsScalar: true } || this.types.Instantiates(definition)))
+            (property.Setter.IsPresent || definition.Type is not { } type || !this.types.Settled(type).IsScalar || this.types.Instantiates(definition)))
         {
             this.Report(Capability.Code(CapabilityGap.StaticStorage), body.Source);
         }

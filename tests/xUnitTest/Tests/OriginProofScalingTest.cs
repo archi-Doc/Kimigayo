@@ -216,6 +216,24 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.4, 15.6.5 (PLAN G2918): n nested signatures, each with a result over a `var` region that its input proves at the region's value, z:
+    // each region's own (own), or one of a chain (chain). Their rows wait for the body's end, where one round asks each (SettleSignatureRows). Each size
+    // is valid. The premise requests, the region reads and the candidate steps grow linearly (n = 16 to 128, asserted; every counter and the time are
+    // printed).
+    [Theory]
+    [InlineData("own")]
+    [InlineData("chain")]
+    public void NestedSignaturesRowsAreSettledLinearly(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n => Measured("func f<T>(z: ref/i32) -> ref/i32 during z\n    var r0 = z\n" + string.Concat(Enumerable.Range(1, n).Select(i =>
+            $"    var r{i} = {(form == "own" ? "z" : $"r{i - 1}")}\n    let d{i} = func [] (w: ref/T during z) -> Option<ref/T during r{i}> => .None\n" +
+            (form == "own" ? $"    let e{i}: Option<ref/(ref/i32 during r{i}) during z> = .None\n" : string.Empty))) +
+            $"    return r{n}\npublic func main() => ()\n")).ToArray();
+        output.WriteLine($"{form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.Requests, static x => x.RegionReads, static x => x.CandidateSteps);
+    }
+
     // RS-0b3 (RegionSolution's baseline: the `var` ring at b = 1; DECISIONS R7-M222, PLAN G1584; SPEC 15.2.3, 15.3.6, 8.15.2): the ring
     // above under b = 0 or 1 `owner or ref` binders, Owned judged over z1 alone or over every slot z1 .. z{n-1}. Each size is valid: in
     // each borrow pattern the ring is one outlives variable whose candidate is `static`. A slot's read reads the slots after it in turn.
@@ -302,6 +320,36 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 $"func take({inputs}) => ()\n{app}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n    origin b outlives o\n    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
                 "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
                 $"        let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n{locals}            {call}\n            return y0\n        return w(b)\n    return f@move()\npublic func main() => ()\n";
+        }
+    }
+
+    // SPEC 15.3.6, 15.4.4 (PLAN G3166): a bound of a meet is read again when a region that the meet names is published (Binding.HandMeets), once per publication: n meets that name one region of
+    // their declaration, each with a bound of its own (`meets`); one meet over n regions of it (`regions`); a chain of n calls, each with a meet of its own two regions (`calls`). The walks grow
+    // linearly (n = 16 to 128, asserted; every counter and the time are printed). Each program is valid as n outlives e.
+    [Theory]
+    [InlineData("meets")]
+    [InlineData("regions")]
+    [InlineData("calls")]
+    public void ABoundOfAMeetIsReadAgainOncePerPublication(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n => Measured(MeetsReadAgain(form, n))).ToArray();
+        output.WriteLine($"meets read again, {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
+
+        static string MeetsReadAgain(string form, int n)
+        {
+            string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, n).Select(text));
+            var body = form switch
+            {
+                "meets" => $"    let x: (Option<D{{m}}>, Option<ref/i32 during m.s>, {Each(", ", static _ => "Option<ref/i32 during (d and m.s)>")}) = (.None, a0, {Each(", ", static _ => ".Some(n)")})\n",
+                "regions" => $"    let x: ({Each(", ", static i => $"Option<D{{m{i}}}>, Option<ref/i32 during m{i}.s>")}, Option<ref/i32 during (d and {Each(" and ", static i => $"m{i}.s")})>) = ({Each(", ", static _ => ".None, a0")}, .Some(n))\n",
+                _ => Each(string.Empty, static i => $"    let r{i} = tri(a0, a0, {(i == 0 ? ".Some(n)" : $"r{i - 1}")})\n"),
+            };
+            return "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+                "func tri(x: Option<ref/i32 during a>, y: Option<ref/i32 during b>, z: Option<ref/i32 during (a and b)>) -> Option<ref/i32 during (a and b)> => z\n" +
+                "func k(p: ref/i32, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    origin p outlives e\n    origin n outlives e\n    var d = p\n    let a0: Option<ref/i32 during d> = .None\n" + body +
+                "    let q: Option<ref/i32 during d> = .None\n    let c = func [q] (z: ref/i32 during d) -> ref/i32 during e => z\n    return c(d)\npublic func main() => ()\n";
         }
     }
 
@@ -2446,10 +2494,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var binders = Enumerable.Range(0, u);
         return new StringBuilder("public func main() => ()\nstruct C {r}\n    public let keep: (ref/i32 during r) -> i32\n")
             .Append("    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\nfunc f<").AppendJoin(", ", binders.Select(static i => $"s{i}/T{i}"))
-            .Append(">(t0: ref/i32, h1: C{e}").AppendJoin(string.Empty, binders.Select(static i => $", q{i}: ref/i32, g{i}: Option<s{i}/T{i} during q{i}>")).Append(") -> i32\n")
+            .Append(">(t0: ref/i32, h1: C{e}").AppendJoin(string.Empty, binders.Select(static i => $", q{i}: ref/i32, g{i}: Option<s{i}/i32 during q{i}>")).Append(") -> i32\n")
             .AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n")).Append("    origin e.r outlives t0\n")
             .AppendJoin(string.Empty, binders.Select(static i => $"    origin q{i} outlives e.r\n"))
-            .Append("    var x1: (C{x}").AppendJoin(string.Empty, binders.Select(static i => $", Option<s{i}/T{i} during x.r>")).Append(") = (h1@move")
+            .Append("    var x1: (C{x}").AppendJoin(string.Empty, binders.Select(static i => $", Option<s{i}/i32 during x.r>")).Append(") = (h1@move")
             .AppendJoin(string.Empty, binders.Select(static i => $", g{i}@move")).Append(")\n")
             .Append("    let d = func [x1@move] (z: ref/i32 during x.r) -> ref/i32 during t0 => z\n    return 0\n").ToString();
     }

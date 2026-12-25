@@ -31,6 +31,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // are LibraryLayer.Types, found first (Intern).
     private readonly Dictionary<int, List<BoundType>> types = new();
 
+    // The compilation's level of the layer selectors (Selector), by the abstract Type that each stands for.
+    private readonly Dictionary<BoundType, BindingSymbol> selectors = new();
+
     // CasesOf's interned lists by content: one array per distinct restricted list for this TyCtxt's lifetime.
     private readonly Dictionary<PairCase[], PairCase[]> caseLists = new(CaseListComparer.Instance);
 
@@ -270,7 +273,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         => cases.IsEmpty ? [] : this.InternCases(this.Restrict(key.Holder, cases, this.Restrict(key.Written, cases, this.Restrict(key.Type, cases, 0))));
 
     // A Type parameter's own Type, which no interning shares: a generic parameter's whole Type and a pair parameter's target
-    // projection (Binding.Indexing), a Contract's Self (Binding.ContractSelfType); each is made once and kept on its symbol.
+    // projection (Binding.Indexing), a Contract's Self (Binding.ContractSelfType), a made selector's target projection (Selector); each is
+    // made once and kept on its symbol.
     internal BoundType Parameter(string name, BoundTypeKind kind, BindingSymbol symbol) => new(++this.typeCount, name, kind, symbol);
 
     // A Type by its parts, one instance per parts. `origin` is the layer's stated Origin, whose role the Semantics decides: a raw layer's raw
@@ -438,6 +442,29 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal BoundType PairBinding(BoundType whole)
         => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
 
+    // SPEC 8.1.2, 8.2.3 (PLAN G886): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
+    // layer's own Symbol (its pair, or the selector that it names already); a Type parameter's is made here, one per Type over both levels.
+    // It has a pair binder's shape: WholeType is the Type, Type its direct target; it has no slot, since what binds the Type binds it.
+    internal BindingSymbol Selector(BoundType whole)
+    {
+        if (whole.IsPairLayer)
+        {
+            return whole.Symbol!;
+        }
+
+        var root = whole.Symbol!;
+        var selected = root.WholeType!; // An occurrence's annotation is its own slot's (AnnotatedOriginal).
+        var levels = Binding.PassPart.Interned(library, library.Layer.Selectors, this.selectors);
+        if (Binding.PassPart.Find(levels, selected, out var selector) is null)
+        {
+            selector = new(root.Name, BindingSymbolKind.TypeParameter, root.Declaration, root.Scope) { Selected = selected, SelfOf = root.SelfOf, Slot = -1, WholeType = selected };
+            selector.Type = this.Parameter(root.Name, BoundTypeKind.TargetProjection, selector);
+            levels.Open.Add(selected, selector);
+        }
+
+        return selector!;
+    }
+
     // The same Type with these components, Origin and Origin arguments, every other part kept, a raw layer's Origin included: the one form
     // of a rebuild that keeps a Type's shape (DECISIONS BU-24). A raw layer takes no `origin` (its role's getter gives none).
     internal BoundType Rebuild(BoundType type, ReadOnlySpan<BoundType> components, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> originArguments)
@@ -568,14 +595,14 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         for (var i = 0; i < (nested ? cases.Length : mentioned.Length); i++)
         {
             var binder = nested ? cases[i].Target : mentioned[i];
-            if (PairCase.Of(cases, binder) is { } semantics && PairCase.Of(this.caseScratch.AsSpan(0, count), binder) is null)
+            if (PairCase.Of(cases, binder) is { } at && PairCase.Of(this.caseScratch.AsSpan(0, count), binder) is null)
             {
                 if (count == this.caseScratch.Length)
                 {
                     Array.Resize(ref this.caseScratch, Math.Max(4, count * 2));
                 }
 
-                this.caseScratch[count++] = new(binder, semantics);
+                this.caseScratch[count++] = at;
             }
         }
 
@@ -601,7 +628,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         return list;
     }
 
-    // CasesOf's content comparer: the same binders, by reference, with the same Semantics, in order; a span looks up without a copy.
+    // CasesOf's content comparer: the same binders, by reference, with the same Semantics and target, in order; a span looks up without a copy.
     private sealed class CaseListComparer : IEqualityComparer<PairCase[]>, IAlternateEqualityComparer<ReadOnlySpan<PairCase>, PairCase[]>
     {
         internal static readonly CaseListComparer Instance = new();
@@ -616,23 +643,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
         public PairCase[] Create(ReadOnlySpan<PairCase> alternate) => alternate.ToArray();
 
-        private static bool Same(ReadOnlySpan<PairCase> x, ReadOnlySpan<PairCase> y)
-        {
-            if (x.Length != y.Length)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < x.Length; i++)
-            {
-                if (!ReferenceEquals(x[i].Target, y[i].Target) || x[i].Semantics != y[i].Semantics)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        private static bool Same(ReadOnlySpan<PairCase> x, ReadOnlySpan<PairCase> y) => x.SequenceEqual(y);
 
         private static int Hash(ReadOnlySpan<PairCase> list)
         {

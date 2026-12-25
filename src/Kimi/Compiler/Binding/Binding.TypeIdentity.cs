@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   of the chain's written projection facts and a head scope's Types (ConstraintEnvironment.HeadTypes; O-639 (e) A1a r1.5) seeded as
 //   nodes (chain roots that join nothing, AddViewSeeds; R7-M248), closed
 //   under decomposition and congruence (a node keyed by its head, compared attributes and components' class ids); a class's state One,
-//   Unsupported, Unproven, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
+//   Unsupported, Unproven, Structure, Cyclic or Conflict from its constructed members' meets, each compared attribute decided by its domain's own
 //   rule (Origins: OriginDeclaration's `==`, then the outlives judgment both ways, SPEC 15.6.5; lengths: the normalized expression;
 //   Function Types: quantified Origins paired by position within the pair; pair heads: the admitted set, SPEC 8.3.4, an application
 //   admitting exactly `owner` being its target from its addition); cycles: the class graph's strongly connected components, its
@@ -847,8 +847,10 @@ public sealed partial class Binding
         => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
-    // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading (ClassesOf over a and b)
-    // make them one (Verdict's Proven); an erroneous or provisional class proves nothing. `read` is the answer's reading for the limit
+    // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading make them one (Verdict's
+    // Proven); an erroneous or provisional class proves nothing. The reading is RequestClasses': over a and b where the view's chain can
+    // hold an identity; elsewhere no premise joins two Types, so only two that differ in Origins alone (one erased Type) can be one, each
+    // pair of Origins proven equal (15.6.5, OriginsAgree), and the base table answers. `read` is the answer's reading for the limit
     // (IdentityRead): a judge that leaves the judgment unproven passes it to ReadIdentityLimit (G1406-11 C-a). It never refuses, so a
     // branch that reads it records nothing of its own (C3). Each region of the scope's body with a value is read as it, as OriginsAgree reads one.
     private bool IdentityProven(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
@@ -856,7 +858,9 @@ public sealed partial class Binding
         read = null;
         (a, b) = (this.RegionValuesAt(a, JudgedAt(scope)), this.RegionValuesAt(b, JudgedAt(scope)));
         (a, b) = this.InOneForm(a, b, scope); // 8.2.3 Structure, as IdentityRefuted reads the two.
-        return this.SameCompleteType(a, b) || (HasTypeIdentity(scope) && this.ClassesOf(scope, [a, b], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
+        return this.SameCompleteType(a, b) ||
+            (HasTypeIdentity(scope) is var premised && (premised || ReferenceEquals(this.types.Erase(a), this.types.Erase(b))) &&
+            this.ClassesOf(scope, premised ? [a, b] : [], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
     }
 
     // SPEC 15.6.4 ("Storage of an abstract Type can hold such a value only where the premises make it one"; DECISIONS R7-M306): whether

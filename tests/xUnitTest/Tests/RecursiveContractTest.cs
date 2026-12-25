@@ -282,8 +282,8 @@ public sealed partial class RecursiveContractTest
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
-    // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
-    // until that unit lands and removes the marker. `dotnet xUnitTest.dll -class <class> -explicit on` runs all of them.
+    // guard: the row runs today and must keep passing. Any other marker names the unit or PLAN row that the row came with; an Explicit row
+    // is Explicit until its PLAN row closes and its unit removes the marker. `dotnet xUnitTest.dll -class <class> -explicit on` runs all of them.
     [Theory]
     // SPEC 8.3.2, 8.5.3: `T is CopyTree` supplies Copy to every projection a query needs, however deep and whatever its spelling, in a non-recursive
     // Contract too; `T is Tree` supplies none, and a read that leaves its source initialized needs Copy (SPEC 8.15.1).
@@ -506,8 +506,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "d09y-ok", Marks + "contract Holder\n    associate Item\nstruct Leaf2\n    Self is Mark\n    public var v: i32\nfunc f<T>(x: ref/Leaf2)\n    T is Holder\n    T.(Holder).Item is Leaf2\n    T.(Holder).Item is Mark\n    needMark<Leaf2>(x)\n", "")]
 
     // SPEC 8.8, 8.3.2: `Self.(K).Y is M` supplies D to Box's condition whatever M's own state; its check ends today (ACheckOverAConditionalClauseEnds).
-    [InlineData("C2e", "p27c-condrec", Conditions + "contract M: K, D\n" + Clauses + "func probe<T>(value: ref/T.(K).Y)\n    T is M\n    needs<T.(K).Y>(value)\n", "", Explicit = true)]
-    [InlineData("C2e", "p31-prepdemand", Conditions + "contract M: K, D\n" + Clauses + "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n    needs<T.(K).Y>(value)\n", "", Explicit = true)]
+    [InlineData("guard", "p27c-condrec", Conditions + "contract M: K, D\n" + Clauses + "func probe<T>(value: ref/T.(K).Y)\n    T is M\n    needs<T.(K).Y>(value)\n", "")]
+    [InlineData("guard", "p31-prepdemand", Conditions + "contract M: K, D\n" + Clauses + "func probe<T, W>(value: ref/T.(K).Y)\n    T is M\n    W is T\n    needs<T.(K).Y>(value)\n", "")]
     // SPEC 8.4.3, 8.7.1 (DECISIONS BU-152): a judged intrinsic parent is a requirement; IntTree's clause supplies PrimitiveInteger to a
     // projection two links up under `T is U` (the structural supply at depth and the boundary's reading); without the parent, unproven.
     [InlineData("C2a1", "tP1-intparent", "contract Tree\n    associate Child is Tree\ncontract IntTree: Tree, PrimitiveInteger\n    Self.(Tree).Child is IntTree\ncontract Tag\nfunc needs<V>(v: ref/V)\n    V is Tag\n    ()\nfunc needsPI<V>(v: ref/V)\n    V is PrimitiveInteger\n    ()\nfunc probe<T, U>(value: ref/U.(Tree).Child.(Tree).Child)\n    T is IntTree\n    T is U\n    needsPI<U.(Tree).Child.(Tree).Child>(value)\n", "")]
@@ -888,11 +888,11 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "both-u", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
     [InlineData("G1418", "both-u-i", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is D<S>")]
     [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: contract D<U> <- Q is F2<Self, U>")]
-    [InlineData("G1418", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
+    [InlineData("G1671", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
     [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "AnalysisLimit_Kd: contract D<U>")]
     [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "AnalysisLimit_Kd: contract D<U>")]
-    [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
-    [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
+    [InlineData("G1671", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
+    [InlineData("G1671", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
 
     // G1418 r7 (SPEC 23.1.2, 8.7): a Contract's failed clause keeps dev's records where its Error premise is read, at the Contract, its
     // conformer and its use (failc-n, r7-cn, r7-cu). Through refinements one interned Error is the condition of each parent's failed
@@ -925,9 +925,11 @@ public sealed partial class RecursiveContractTest
     // G1418's selection (SPEC 6.1.4, 8.2.3): a projection whose subject or Contract reference names an input, an Origin included, waits
     // for its substitution, so a stored Field is selected once the instance closes it: at `User during static` (org-v) or under a declared
     // `origin q == static` (orgeq-v) it is D's binding, as at `User<i32>` (ts-v). A use whose condition D does not declare is the use's
-    // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i).
+    // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i). In a body without Type parameters too an instance's
+    // Types are erased (InstanceCollector.TypeOf), so User's constructor, whose own `a` stays open, lays out the Field as D's binding (orgctor-v).
     [InlineData("G1418", "org-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during static) => ()\n", "")]
     [InlineData("G1418", "orgeq-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q)\n    origin q == static\n    ()\n", "")]
+    [InlineData("G1418", "orgctor-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: Option<D.(Sel<ref/i32 during a>).Item>\n    public init() => self.p = .None\nfunc hold(x: User during q) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
     [InlineData("G1418", "ts-v", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i32>) => ()\n", "")]
     [InlineData("G1418", "ts-i", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i64>) => ()\n", "UnsatisfiedConstraint_Kd: func hold(x: User<i64>) => ()")]
     [InlineData("G1418", "orgnp-i", SelStatic + "struct User {a}\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during static) => ()\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<ref/i32 during a>).Item>")]
@@ -954,14 +956,16 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "ctortr-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32> during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "Unsupported_Kd: let u = UserT<i32>.init(1)")]
     [InlineData("G1418", "ctor2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User during static\n    return User.init(1)\n", "Unsupported_Kd: return User.init(1)")]
     [InlineData("G1418", "ctorr-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "Unsupported_Kd: let u = User.init(1)")]
-    [InlineData("G1418", "ctor2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User during static\n    return User.init(1)\n", "", Explicit = true)]
-    [InlineData("G1418", "ctort2-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc make() -> UserT<i32> during static\n    return UserT<i32>.init(1)\n", "", Explicit = true)]
-    [InlineData("G1418", "ctorr-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
-    [InlineData("G1418", "ctortr-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32> during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
+    [InlineData("G1418-B1", "ctor2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User during static\n    return User.init(1)\n", "", Explicit = true)]
+    [InlineData("G1418-B1", "ctort2-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc make() -> UserT<i32> during static\n    return UserT<i32>.init(1)\n", "", Explicit = true)]
+    [InlineData("G1418-B1", "ctorr-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
+    [InlineData("G1418-B1", "ctortr-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32> during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
 
-    // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `origin q outlives static` proves q == static, yet the identity of the two Contract references
-    // is Unknown, so the valid program keeps a Proof record at the use; the Explicit row waits for that row.
-    [InlineData("G1418", "orgout-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q)\n    origin q outlives static\n    ()\n", "", Explicit = true)]
+    // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `origin q outlives static` proves q == static, so the condition's reference is D's declared one
+    // at the use (orgout-v) and in a generic body that a caller's own Origin reaches (orggen-v); one direction alone proves nothing (orgone-i).
+    [InlineData("G1418", "orgout-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q)\n    origin q outlives static\n    ()\n", "")]
+    [InlineData("G1418", "orggen-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold<Q>(x: User during q, z: Q)\n    origin q outlives static\n    ()\nfunc call(x: User during r)\n    origin r outlives static\n    hold<i32>(x@move, 1)\n", "")]
+    [InlineData("G1418", "orgone-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q, y: ref/i32 during r)\n    origin q outlives r\n    ()\n", "UnprovenConstraint_Kd: func hold(x: User during q, y: ref/i32 during r)")]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

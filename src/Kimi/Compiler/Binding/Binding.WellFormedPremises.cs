@@ -177,7 +177,7 @@ public sealed partial class Binding
         private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, BindingSymbol? Pair, uint Query) layer;
 
         internal WellFormedPremises(
-            Binding binding, BoundType pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
+            Binding binding, BoundType? pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
         {
             this.binding = binding;
             this.subject = subject;
@@ -212,7 +212,8 @@ public sealed partial class Binding
             while (this.depth > 0)
             {
                 ref var frame = ref this.frames[this.depth - 1];
-                if (frame.Stored ? this.NextStored(ref frame) : this.NextPart(ref frame))
+                if ((frame.Stored ? this.NextStored(ref frame) : this.NextPart(ref frame)) &&
+                    (this.subject != WellFormedSubject.Bounds || !HoldsAsDeclared(this.Current.Longer, this.Current.Outer, this.Current.Equality)))
                 {
                     return true;
                 }
@@ -307,7 +308,7 @@ public sealed partial class Binding
         private readonly BoundType? PatternPart(BoundType? pattern, BoundType type, ref BoundType? projection, out bool slot)
         {
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
-                this.pairs.Slot(pattern!.Symbol, out var column) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
+                this.pairs.Slot(pattern!.Symbol?.Root, out var column) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
                 pattern = this.binding.ApplySemantics(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)) ?? pattern;
                 if (!ReferenceEquals(pattern, target))

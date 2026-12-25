@@ -21,7 +21,7 @@ public sealed partial class Binding
 
     /// <summary>Decomposes a pair layer (SPEC 13.5.5): the original <c>s/T</c>, stored as the pair's whole Type, an annotated
     /// occurrence of it (<c>s/T during a</c>, SPEC 8.1.2), or an application <c>s/U</c> to another Type. The pair target <c>T</c>
-    /// alone is not a pair layer.</summary>
+    /// alone is not a pair layer. The layer's own Symbol is its binder, the key of a Semantics case and the scope of its premises.</summary>
     /// <param name="type">The normalized Type.</param>
     /// <param name="whole">The pair's whole Type, which carries the Semantics premises.</param>
     /// <param name="target">The direct target.</param>

@@ -157,8 +157,7 @@ public sealed partial class Binding
 
         if (whole.Kind == BoundTypeKind.Parameter)
         {
-            return whole.Symbol!.Kind == BindingSymbolKind.SemanticsTarget ? whole.Symbol.Type!
-                : this.IsAbstractBinding(whole) ? this.types.Intern(BoundTypeKind.TargetProjection, whole.Symbol, SemanticsKind.Owner, []) : whole;
+            return this.IsAbstractBinding(whole) ? this.types.Selector(whole).Type! : whole;
         }
 
         return this.FormsUnder(whole) ? whole : this.Unformed();
@@ -242,6 +241,16 @@ public sealed partial class Binding
         return image;
     }
 
+    // SPEC 8.1.2 (PLAN G886): whether the substitution binds `symbol`, the parameter or the selector that a parameter, a target, a layer or a
+    // family names, and its binding: a declared symbol's is its slot's argument (null: not solved), a made selector's (TyCtxt.Selector) the
+    // image of the abstract Type that it stands for, in the same one pass.
+    private bool SelectorBinding(BindingSymbol symbol, in CallSubstitution substitution, uint query, out BoundType? binding)
+    {
+        var slot = substitution.Slot(symbol.Root, out var column);
+        binding = symbol.Selected is { } selected ? this.SubstitutePart(selected, substitution, query) : (uint)slot < (uint)column.Length ? column[slot] : null;
+        return slot >= 0 || !ReferenceEquals(binding, symbol.Selected);
+    }
+
     private BoundType? SubstituteTypeCore(BoundType type, in CallSubstitution substitution, uint query)
     {
         this.substitutedPartVisits++;
@@ -250,12 +259,14 @@ public sealed partial class Binding
             return self;
         }
 
-        var slot = substitution.Slot(type.Symbol, out var slotArguments);
-        if (type.Kind == BoundTypeKind.SemanticsAdaptation && slot >= 0 && slot < slotArguments.Length && slotArguments[slot] is { } selection)
+        BoundType? whole = null;
+        var bound = type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation &&
+            this.SelectorBinding(type.Symbol!, substitution, query, out whole);
+        if (bound && type.Kind == BoundTypeKind.SemanticsAdaptation && whole is { } selection)
         {
             if (selection.Kind == BoundTypeKind.SemanticsAdaptation)
             {
-                return this.SubstituteFamilyArgument(type, substitution, slot, selection);
+                return this.SubstituteFamilyArgument(type, substitution, selection);
             }
 
             if (!this.IsAbstractBinding(selection))
@@ -264,14 +275,8 @@ public sealed partial class Binding
             }
         }
 
-        if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection && slot >= 0)
+        if (bound && type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            if ((uint)slot >= (uint)slotArguments.Length)
-            {
-                return null;
-            }
-
-            var whole = slotArguments[slot];
             if (whole is null)
             {
                 return null;
@@ -338,14 +343,8 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(substituted, parts.Types[i]);
             }
 
-            if (type.Kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation && slot >= 0)
+            if (bound)
             {
-                if ((uint)slot >= (uint)slotArguments.Length)
-                {
-                    return null;
-                }
-
-                var whole = slotArguments[slot];
                 if (whole is null)
                 {
                     return null;

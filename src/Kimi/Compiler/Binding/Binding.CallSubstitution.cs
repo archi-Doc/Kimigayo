@@ -101,6 +101,10 @@ public sealed partial class Binding
         };
     }
 
+    // SPEC 7.3, 10.5: the binding of the Function Item that `callee`, a callable value's Type, designates (TyCtxt.SubstOfItem); none for any other callable.
+    private CallSubstitution ItemSubstitution(BoundType? callee)
+        => CallableCore(callee) is { } item && this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default;
+
     // The image of a declared Type, its one maker (a call's part, CallType and SlotSolution.FrameType; a Type that a where clause names,
     // RequireWhereTypes; a handed requirement's part, CallerType; a conformance's requirement, RequirementPart; an instance's Type,
     // StorageInstance; an Item's signature, ItemType; an accessor's, BindPropertyCall): `declared` under its substitution, in one pass,

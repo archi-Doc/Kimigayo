@@ -46,9 +46,14 @@ public sealed partial class Binding
 
     // SPEC 15.4.4, 15.3.6: `bound`, formed at `use`, as a bound of `variable`, an Origin a local's initializer infers: recorded on its record,
     // never met, with `condition` clipped to the case of its binders (PairMask); HandOmittedBounds hands it to the Origin's region once both
-    // of the local's declarations are resolved, where the declaration's one solver reads it by its row.
+    // of the local's declarations are resolved, where the declaration's one solver reads it by its row. A bound that the graph takes moves the Origin
+    // state too: its row may be one that stands already, which moves nothing (PLAN G3371).
     private void RecordInitializerBound(BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
-        => this.RecordBound(bound, variable, use, condition & this.PairMask(variable), variable.Body, false);
+    {
+        var version = this.regionVersion;
+        this.RecordBound(bound, variable, use, condition & this.PairMask(variable), variable.Body, false);
+        this.originStateVersion += this.regionVersion - version;
+    }
 
     // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): an Origin that a local's initializer
     // omits, named after the declaration, is what the declaration resolved it to.

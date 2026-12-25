@@ -585,7 +585,7 @@ public sealed partial class Binding
             // hold these Types until substitution commits the one selected call's contract.
             // R7-M354 (SPEC 15.6.4 step 3, 10.5.3): its result premises are read under the Function Item's binding of the callee's slots, as
             // a named call's are under its own; a Closure or a Function Type value binds none.
-            var pairs = CallableCore(HirTables.TypeOf(call.Method!)) is { } item && this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default;
+            var pairs = this.ItemSubstitution(HirTables.TypeOf(call.Method!));
             if (ownBinder is not null && this.HasUnsubstitutedInput(signature, ownBinder))
             {
                 this.SolveValueCallOrigins(
@@ -658,19 +658,20 @@ public sealed partial class Binding
             var stores = this.MayStore(signature, receiver);
             for (var i = 0; i < count; i++)
             {
+                var written = this.WrittenItemPart(ownBinder, pairs, i);
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
                 if (childStart != childEnd && operations[i] is { Source: { } whole, ParameterType: { } type })
                 {
-                    this.JudgePositionRows(whole, rows[i] with { Type = type }, solution, solved); // R4: by its rows.
+                    this.JudgePositionRows(whole, rows[i] with { Pattern = written ?? type, Type = type }, solution, pairs, solved); // R4: by its rows.
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
+                    this.RequireInputPremises(at, written ?? parameter, pairs, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
                 }
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
                 {
-                    this.SupplyInput(input, default, input, source, ownBinder as FunctionKoto, solved); // The whole input's, however its argument is judged.
+                    this.SupplyInput(written ?? input, pairs, input, source, ownBinder as FunctionKoto, solved); // The whole input's, however its argument is judged.
                 }
             }
 

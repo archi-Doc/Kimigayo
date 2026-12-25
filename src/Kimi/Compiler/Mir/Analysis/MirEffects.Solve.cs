@@ -482,7 +482,7 @@ internal sealed partial class MirEffects
                 }
 
                 break;
-            case RequirementTargetKind.Refused:
+            case RequirementTargetKind.Refused or RequirementTargetKind.Joined:
                 this.found |= Derived;
                 break;
             case RequirementTargetKind.None when runs.Cause == TyCtxt.Formation.Formed && type.HasAbstractPart:

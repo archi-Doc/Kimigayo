@@ -198,7 +198,7 @@ public sealed partial class Binding
         ref BoundType? creationSource,
         ref BoundType? creationTarget)
     {
-        if (TryAdaptationSelector(source, out var whole) || TryAdaptationSelector(target, out whole))
+        if ((TryAdaptationSelector(source, out var whole) ? source : TryAdaptationSelector(target, out whole) ? target : null) is { } layer)
         {
             var admitted = this.AdmittedSemantics(whole, scope);
             if (admitted == SemanticsMask.None || caseCount == cases.Length)
@@ -212,7 +212,7 @@ public sealed partial class Binding
             {
                 if (admitted.Contains(mode))
                 {
-                    cases[caseCount] = new(whole.Symbol!, mode);
+                    cases[caseCount] = new(layer.Symbol!, mode);
                     var selected = cases.Slice(caseCount, 1);
                     var actual = this.CaseType(source, selected);
                     var expected = this.CaseType(target, selected);
