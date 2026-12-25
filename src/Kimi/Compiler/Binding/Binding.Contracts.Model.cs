@@ -357,6 +357,10 @@ public sealed class BoundConformancePath : ICheckCause
     // the clause that publishes it (Binding.ConformanceConditions).
     internal List<Binding.OriginRelation> OriginConditions { get; } = new();
 
+    // SPEC 15.6.4, 15.8.2 (PLAN G3188): beside them, what the evidence of its verification lets the bodies of its conformances assume, in terms of its own Type's inputs:
+    // each Callable condition, and each clause of a conforming Type there, whose own evidence a use reads (Binding.Supply).
+    internal List<BoundConstraint> Supplied { get; } = new();
+
     // SPEC 8.5.4, 8.6.1 (PLAN G3021): those that name another Origin than its Type's, each with the place that proves it: the requirement, in its
     // comparison with the implementation (Binding.Owe), or a family's (Binding.ProvePlaced); null until its column is read (PublishColumns, the one writer).
     internal List<(Koto At, Binding.OriginRelation Row)>? PlacedConditions { get; set; }
@@ -489,6 +493,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
         this.OriginConditions.Clear();
+        this.Supplied.Clear();
         this.PlacedConditions?.Clear();
         this.RequirementMatches?.Clear();
         this.InferencePublished = false;

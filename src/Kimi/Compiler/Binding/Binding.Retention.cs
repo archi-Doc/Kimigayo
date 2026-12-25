@@ -2112,7 +2112,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3: a declared conformance whose supply a node is read in, the height of its Type there and the supplies around it. As in the
-    // use's walk (evidenceVerified), one met again within its supply at a Type that is no smaller was verified without itself, and a reading
+    // use's walk once did, one met again within its supply at a Type that is no smaller was verified without itself, and a reading
     // that followed it need not end.
     private sealed record EvidenceSupply(BoundConformance Identity, int Height, EvidenceSupply? Outer);
 
