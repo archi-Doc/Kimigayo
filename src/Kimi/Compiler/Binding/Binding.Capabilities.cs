@@ -845,7 +845,7 @@ public sealed partial class Binding
             return ConstraintProof.Proven; // The signature is, whatever the arguments.
         }
 
-        if (this.JudgedForm(work.Type, work.Row, work.Scope.ReadsNoOrigin) is not { } form)
+        if (this.JudgedForm(work.Type, work.Row, work.Scope.ReadsNoOrigin ? BoundOrigin.Closed : BoundOrigin.Static) is not { } form)
         {
             var limit = this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = work.Type.Symbol!.Declaration }, null);
             this.ScopeReads.Origin = work.Part(work.Type.Components.Count, limit, null, this.ScopeReads.Origin, null);
@@ -997,13 +997,8 @@ public sealed partial class Binding
             negative |= cases == ConstraintProof.Refuted;
         }
 
-        if (positive && negative && work.Scope.ReadsNoOrigin)
-        {
-            // SPEC 10.1: in a selection's view the two contradict only where they do in the view's own scope (ProveProposition).
-            var own = this.RequestCapability(subject, work.Intrinsic, work.Scope.Parent!, QuerySite.Nested, slot: work.Slot, signature: work.Signature);
-            return own == ConstraintProof.Error ? own : ConstraintProof.Unknown;
-        }
-
-        return positive && negative ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        // SPEC 10.1: evidence for and against in a selection's view may be of two Types, so it leaves the answer Unknown; what one Type's premises contradict, the
+        // proposition's own proof reads (ProveProposition) and the selected candidate owes.
+        return positive && negative ? work.Scope.ReadsNoOrigin ? ConstraintProof.Unknown : ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 }

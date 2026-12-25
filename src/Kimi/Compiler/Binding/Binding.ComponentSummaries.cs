@@ -569,7 +569,7 @@ public sealed partial class Binding
 
         // A callable is the form that the question reads (JudgedForm); one whose signature is not readable is the located limit at the stored
         // Type. An Origin part is judged by the capability proof (StaticOrigin), not summarized.
-        if (this.JudgedForm(type, IntrinsicContract.Of(intrinsic)) is not { } form)
+        if (this.JudgedForm(type, IntrinsicContract.Of(intrinsic), BoundOrigin.Static) is not { } form)
         {
             this.AddSite(summary, stored);
             return;
