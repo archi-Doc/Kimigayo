@@ -547,7 +547,7 @@ public sealed partial class Binding
                             frame.Types[ContainerSlot(solution.SlotOwner, slotType.Symbol!)] is null)
                         {
                             BoundType? signature = null;
-                            if (this.TryCallable(slotType, this.ConstraintScope(function), out var required, out _))
+                            if (this.TryCallableRows(slotType, this.ConstraintScope(function), out var required))
                             {
                                 signature = solution.Type(required);
                                 if (signature is null)

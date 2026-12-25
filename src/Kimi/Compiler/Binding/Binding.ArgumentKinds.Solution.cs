@@ -787,7 +787,7 @@ public sealed partial class Binding
                 var source = PartAt(this.Call, i);
                 if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     BoundTypeOf(source) is null ||
-                    !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
+                    !binding.TryCallableRows(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature) ||
                     this.Type(binding.CallMemberPattern(requiredSignature, this.DeclaringType)) is not { } required ||
                     binding.PerCallStandIn(required, source.Node!, required) is null)
                 {

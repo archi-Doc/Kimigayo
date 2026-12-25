@@ -265,7 +265,7 @@ public sealed partial class Binding
     {
         if (CallableSlotType(pattern, CallSlotOwner(function)) is { } slotType)
         {
-            return this.TryCallable(slotType, this.ConstraintScope(function), out var required, out _) ? required : null;
+            return this.TryCallableRows(slotType, this.ConstraintScope(function), out var required) ? required : null;
         }
 
         return pattern.Kind == BoundTypeKind.Function ? pattern : null;

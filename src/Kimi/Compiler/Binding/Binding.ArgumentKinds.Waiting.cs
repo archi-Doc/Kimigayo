@@ -148,7 +148,7 @@ public sealed partial class Binding
     // 10.5.2). Otherwise the outer expectation is what can fix F, so a nested callee whose result holds it waits for that expectation.
     private bool FixesWithoutExpectation(Koto callable, BoundType slot, Koto binder)
     {
-        if (this.TryCallable(slot, this.ConstraintScope(binder), out _, out _))
+        if (this.TryCallableRows(slot, this.ConstraintScope(binder), out _))
         {
             return true;
         }
@@ -237,7 +237,7 @@ public sealed partial class Binding
                 return binding.BindNode(part, this.Scope, this.Type(position)) is not null;
             }
 
-            var signature = binding.TryCallable(slot, binding.ConstraintScope(this.Binder), out var required, out _) ? this.Type(required) : null;
+            var signature = binding.TryCallableRows(slot, binding.ConstraintScope(this.Binder), out var required) ? this.Type(required) : null;
             return binding.CompleteWaitingPart(part, position, this.SlotOwner, signature, this.Scope) is not null;
         }
 

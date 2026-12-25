@@ -262,6 +262,8 @@ public sealed partial class Binding
 
     private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _, out _);
 
+    private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature) => this.TryCallableRows(owner, scope, out signature, out _, out _, out _);
+
     // SPEC 7.3.3, 3.4.3: a callee is called below its acquisition layers (CallableCore) and an object layer in every case (ObjectCases).
     private BoundType CalledThrough(BoundType type, BindingScope scope)
     {
@@ -309,8 +311,15 @@ public sealed partial class Binding
             return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read, out instance);
         }
 
-        // SPEC 8.10, 8.3.2: the Callable Constraints on the callee are the available Callable rows its premises supply, at every
-        // depth and whatever its spelling (ContractSolver's FirstRows).
+        return this.TryCallableRows(owner, scope, out signature, out receiver, out several, out read);
+    }
+
+    // SPEC 10.5.2, 8.10, 8.3.2: the one signature that the Callable Constraints on `owner` give, the available Callable rows its premises
+    // supply, at every depth and whatever its spelling (ContractSolver's FirstRows). It is S for a slot F of a callee: an identity premise
+    // on F gives none, also where it names a Function Type; it is judged on the solution (SPEC 10.1 step 5; PLAN G3481).
+    private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
+    {
+        several = false;
         signature = null!;
         receiver = SemanticsKind.Owner;
         var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);

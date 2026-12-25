@@ -180,15 +180,18 @@ public sealed partial class Binding
         internal bool InferInput(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
             => this.Pattern(pattern) is { } member && this.InferAdapted(member, actual, source, path, receiver);
 
-        // SPEC 10.5.4: the parameter and result Types an anonymous function's header writes are evidence for the slots of the call signature
-        // of its position's pattern, where it has one. SPEC 10.8, 15.3.5 (G147 ruling 52): each is a binding at its position's polarity in
-        // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
-        // lower bound), the result at 1. The parts of S the solve closes are judged after the last source (WrittenHeaders), those of a
-        // common Function Type by the erasure's own fit (ClosureSignatureFits, FitArgumentPart).
+        // SPEC 10.5.4, 10.5.2: the parameter and result Types an anonymous function's header writes are evidence for the slots of the call
+        // signature of its position's pattern, where it has one: a common Function Type, or a slot's Callable Constraints. SPEC
+        // 10.8, 15.3.5 (G147 ruling 52): each is a binding at its position's polarity in the signature, as matching the signature whole
+        // composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a lower bound), the result at 1. The parts of S
+        // the solve closes are judged after the last source (WrittenHeaders), those of a common Function Type by the erasure's own fit
+        // (ClosureSignatureFits, FitArgumentPart).
         internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
         {
             var binding = this.Binding;
-            if (!binding.TryCallable(pattern, binding.ConstraintScope(this.Binder), out var signature, out _))
+            var signature = CallableCore(pattern)!;
+            if (signature.Kind != BoundTypeKind.Function &&
+                (signature.Kind != BoundTypeKind.Parameter || !binding.TryCallableRows(signature, binding.ConstraintScope(this.Binder), out signature)))
             {
                 return true;
             }
@@ -244,7 +247,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
+            if (!binding.TryCallableRows(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss))
             {
                 this.Row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                 return true;
@@ -335,7 +338,7 @@ public sealed partial class Binding
 
         // S, the call signature of a slot F, in the solution's terms; null where F has none.
         internal readonly BoundType? CallSignature(BoundType slot)
-            => this.Binding.TryCallable(slot, this.Binding.ConstraintScope(this.Binder), out var stated, out _) ? this.Pattern(stated) : null;
+            => this.Binding.TryCallableRows(slot, this.Binding.ConstraintScope(this.Binder), out var stated) ? this.Pattern(stated) : null;
 
         // The refutation of a known call signature at S (SPEC 10.8, 10.7, 8.2.3), an argument's own or the parts `literal`'s header writes,
         // read after the last source, so that no argument's place decides it: whether its arity, or its parts, each beside the part of S the
