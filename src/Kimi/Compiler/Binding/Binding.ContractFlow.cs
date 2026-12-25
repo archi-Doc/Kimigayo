@@ -383,8 +383,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 15.6, 8.2.3: for each part at some choice of a callable, a node of the graph, the places of each other Type that the premises make one with a
     // part which it may be (AddProjectionPremises): its form, and each projection of that form. Such a part counts as that Type written out, so what the
-    // callable leaves at it, it leaves at each place of them. The identity is no edge: it relates none of their Origins, and none of a part that no callable
-    // gives.
+    // callable leaves at it, it leaves at each place of them, but none at `static`, where the choice is `static` too and nobody writes over what was lent (SPEC
+    // 15.2.3). The identity is no edge: it relates none of their Origins, and none of a part that no callable gives.
     private (ChosenPart Part, int Place)[] FormPlaces(OriginPremiseEnvironment environment, Dictionary<int, ChosenPart> parts)
     {
         if (parts.Count == 0)
@@ -526,10 +526,10 @@ public sealed partial class Binding
     }
 
     // Whether a premise gives a part of a handed signature, as its instance states it, a form with a place, `static` or an abstract part among them (SPEC 8.2.3). A
-    // Type past the position limit shows neither its parts nor its places.
+    // signature past the position limit shows no part.
     private bool FormsPlace(BoundType signature)
         => Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1]], this.PastPositionLimit) || this.CallableOrigins(signature).Exists(x =>
-            x.OwnedType is { } part && this.GivenForm(part) is { } form && (this.PastPositionLimit(form) || this.PlaceOrigins(form).Count > 0));
+            x.OwnedType is { } part && this.GivenForm(part) is { } form && this.HasPosition(form));
 
     // The Contract references that the declaration of the family which an unresolved projection is of states of it, read at the projection.
     private HashSet<BoundType> StatedReferences(BoundType projection, BindingScope premises)
@@ -635,20 +635,16 @@ public sealed partial class Binding
     // Every Origin of a Type and of the signatures of its Function parts.
     private List<BoundOrigin> CallableOrigins(BoundType type)
     {
-        var origins = new List<BoundOrigin>();
-        Add(type);
+        var origins = this.PlaceOrigins(type);
         foreach (var callable in this.types.HandedCallables(type, out _))
         {
             if (callable.Kind == BoundTypeKind.Function)
             {
-                Array.ForEach(TyCtxt.Inputs(callable), Add);
-                Add(callable.Components[1]);
+                origins.AddRange([.. TyCtxt.Inputs(callable).SelectMany(this.PlaceOrigins), .. this.PlaceOrigins(callable.Components[1])]);
             }
         }
 
         return origins;
-
-        void Add(BoundType part) => origins.AddRange(this.PlaceOrigins(part));
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
