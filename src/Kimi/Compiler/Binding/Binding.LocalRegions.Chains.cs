@@ -1007,10 +1007,67 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("A fixed Origin contains every point of the body"): whether end `a` outlives end `b` in `cases`, each with its read (ReadEnd
     // at the least case): `a` is fixed in the region's body and `b` is finite there or a meet with
-    // a finite operand, or the premises there or the body's relations prove it (OrderedInBody). The one comparison of two ends.
+    // a finite operand, or the premises there or the body's relations prove it (OrderedInBody), or it outlives what leads to `b`, a region of a body around that
+    // is still being bound (LedBelow). The one comparison of two ends.
     private bool EndOutlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BoundOrigin region, RegionCases cases)
         => (BodyLocalIn(b.End!, region.Body) && FixedIn(a.End!, region.Body)) ||
-            this.OrderedInBody(a.Read!, b.Read!, region, cases);
+            this.OrderedInBody(a.Read!, b.Read!, region, cases) || this.LedBelow(a.Read!, b.End!, region, cases);
+
+    // SPEC 15.6.5, 15.3.6: whether `longer` outlives `end`, a region of a body around `region`'s that has no answer yet (NoAnswerYet), in `cases`: it is a fixed Origin
+    // equal to its candidate here, which is not known, but each Origin that is recorded there as one that outlives it, or that outlives such a region without an
+    // answer in turn, does so whatever is recorded later. It reads the recorded bounds alone, never what a nested body supplies there, `region` itself perhaps.
+    private bool LedBelow(BoundOrigin longer, BoundOrigin end, BoundOrigin region, RegionCases cases)
+    {
+        var (entries, start, led) = (this.valueAtoms, this.valueAtoms.Count, false);
+        entries.Add(new(end));
+        for (var i = start; !led && i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (entry.Origin.Kind != OriginKind.Intersection && this.OpenAround(entry.Origin, region.Body))
+            {
+                if (entries.IndexOf(entry, start) == i)
+                {
+                    this.RecordedBounds(entry.Origin, entry.Cases, entries);
+                }
+            }
+            else
+            {
+                led = i != start && cases.Within(entry.Cases) && this.OrderedInBody(longer, entry.Origin, region, cases);
+            }
+        }
+
+        entries.RemoveRange(start, entries.Count - start);
+        return led;
+    }
+
+    // Whether `end` is, or a meet names, a region of a body around `body` that has no answer yet.
+    private bool OpenAround(BoundOrigin end, ExecutableBody body)
+    {
+        for (var i = 0; i < end.Operands.Count; i++)
+        {
+            if (this.OpenAround(end.Operands[i], body))
+            {
+                return true;
+            }
+        }
+
+        return IsLocalRegion(end) && end.Body != body && this.NoAnswerYet(end);
+    }
+
+    // SPEC 15.8.2, 15.6.5: whether an end of `region`, or of the region that is its whole value in turn, in the case is open around the body: whether that end is
+    // the one that outlives each other is not known yet, so that `region` without a candidate is no "region without a candidate" (PositionValue).
+    private bool EndsOpenAround(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    {
+        var (entries, start, open) = (this.valueAtoms, this.valueAtoms.Count, false);
+        this.RegionEnds(this.LastInTurn(region, borrows, body).Region ?? region, borrows, entries);
+        for (var i = start; !open && i < entries.Count; i++)
+        {
+            open = this.OpenAround(entries[i].Origin, body);
+        }
+
+        entries.RemoveRange(start, entries.Count - start);
+        return open;
+    }
 
     // `end`, an end of `region`, with its read in the case (LongerRead).
     private (BoundOrigin? End, BoundOrigin? Read) ReadEnd(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows)

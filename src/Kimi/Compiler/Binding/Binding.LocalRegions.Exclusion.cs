@@ -81,8 +81,8 @@ public sealed partial class Binding
     // the value", and each region that this names in turn; the owner's O-1215 (A)), 15.8.2: gives each region of `body`, the body of `function`, that a Closure
     // formed in it carries and that is read by its upper bounds its value as a lower bound, in exactly the cases where it is carried with that value, so that what
     // the inferred result publishes at an input is read with every end that the region leads to. The body's own relations never read it: a value that A5 judges with
-    // it (Taken) keeps its candidate, one that a finite end of the body left without one included. So it stands while the result is published or the returned
-    // values are read with it (PublishedResult, FitResultSources), and the scope takes it back. Every value is read before the first is written, so none is formed
+    // it (Taken) keeps its candidate, one that a finite end of the body left without one included. So it stands while the result is published and the returned
+    // values are read with it (PublishedResult), and the scope takes it back. Every value is read before the first is written, so none is formed
     // of another's lower bound.
     private CarriedScope BindCarried(FunctionKoto function, ExecutableBody body)
     {
@@ -1000,8 +1000,7 @@ public sealed partial class Binding
         return has;
     }
 
-    // KeepGiving's question: whether an operand that gives a variable of `body` nothing in one case gives it something in a larger one (Gives).
-    // BindCarried's scope: its end takes back what the regions were given.
+    // BindCarried's scope: its end takes back what the regions were given, a row whole, as an entry may have joined the cases of one that stood (MergeEntry).
     private readonly struct CarriedScope(Binding binding) : IDisposable
     {
         public void Dispose()
@@ -1023,6 +1022,7 @@ public sealed partial class Binding
         }
     }
 
+    // KeepGiving's question: whether an operand that gives a variable of `body` nothing in one case gives it something in a larger one (Gives).
     private readonly struct GivesIn(BoundOrigin atom, ExecutableBody body) : ICaseAnswer
     {
         public bool Has(Binding binding, BorrowPattern borrows) => binding.Gives(atom, body, borrows);

@@ -165,6 +165,9 @@ public sealed partial class Binding
         // Each source's node beside its Type: the body or transfer operand that supplies it, or null for a structural Unit.
         internal List<Koto?> SourceNodes { get; } = new();
 
+        // Each source's Type as its fit to the published result reads it (FittedSource), null where it carries no Origin: formed with that result (PublishedResult).
+        internal List<BoundType?> Fitted { get; } = new();
+
         internal bool Pending { get; set; }
 
         // Whether the target collects its sources as they are bound, so that a literal source waits for its Type (SPEC 14.9.2 step 3).

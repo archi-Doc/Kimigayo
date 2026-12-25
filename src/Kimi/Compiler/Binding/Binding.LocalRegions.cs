@@ -697,9 +697,11 @@ public sealed partial class Binding
                     var value = ValueIn(new(reads[k].Case));
                     if (value is null && this.limitedRead is null && !Valued(start))
                     {
-                        // SPEC 15.8.2: published as a fixed Origin of its own (FixedResultOrigin); at an invariant position alone, one with a source is the
-                        // located limit where lower bounds stand beside it (LowerWithoutCandidate), as a supplied one is (HeldValue).
-                        return (null, false, count == 1 && holds && this.SourcesInCase(origin, reads[k].Case, body) is not null && this.LowerWithoutCandidate(origin, reads[k].Case, body));
+                        // SPEC 15.8.2: published as a fixed Origin of its own (FixedResultOrigin). The located limit where a lower bound is a region that has no answer
+                        // yet (EndsOpenAround) and, at an invariant position alone, where lower bounds stand (LowerWithoutCandidate) beside a source, in whatever
+                        // case it stands, as for a supplied one (HeldValue).
+                        return (null, false, count == 1 && this.LowerWithoutCandidate(origin, reads[k].Case, body) &&
+                            (this.EndsOpenAround(origin, reads[k].Case, body) || (holds && this.SourcesInCase(origin, null, body) is not null)));
                     }
 
                     if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value) || !this.OutlivesOpenMeets(origin, reads[k].Case, body))
