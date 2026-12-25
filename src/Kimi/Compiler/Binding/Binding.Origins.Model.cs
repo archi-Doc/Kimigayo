@@ -314,7 +314,8 @@ public enum PositionLayers : byte
     /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
     Signature = 8,
 
-    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
+    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it that the declaration shows (then with Written), or, beside
+    /// Signature, anywhere else.</summary>
     Named = 16,
 
     /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
@@ -324,6 +325,11 @@ public enum PositionLayers : byte
     /// <summary>Beside Signature: such a signature gives a value at an Origin that each call of it chooses, so a call that is given the callable may put a
     /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
     Gives = 64,
+
+    /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
+    /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
+    /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    Written = 128,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
@@ -471,6 +477,12 @@ public sealed class BoundOrigin
     // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
+    // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
+    // holds in the place of an Origin that a call of it chooses, by the number of that Origin in the part (TyCtxt.Choice), its slot. It is `static` to every
+    // relation and every meet, like Closed, but may be any Origin, the same one at each place in the part, so no part that names it is proven equal to one
+    // that does not: none of them, one at `static` included, outlives what it does (Binding.EqualOrigins).
+    internal bool IsChoice => this.Kind == OriginKind.Static && this.Slot > 0;
 
     internal Koto? Occurrence { get; init; }
 
