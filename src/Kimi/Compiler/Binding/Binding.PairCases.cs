@@ -359,7 +359,8 @@ public sealed partial class Binding
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
     /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
-    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is.</summary>
+    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is. The target of an
+    /// original <c>s/T</c>, which the declared Type does not show, is the case's own (<see cref="PairCase"/>).</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -372,13 +373,13 @@ public sealed partial class Binding
 
         if (type.Kind == BoundTypeKind.Parameter)
         {
-            return type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget, Type: { } projection } target && PairCase.Of(cases, target) is { } semantics
-                ? this.Form(semantics, projection, this.OuterOrigin(type)) : type;
+            return type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget, Type: { } projection } target && PairCase.Of(cases, target) is { } at
+                ? this.Form(at.Semantics, this.CaseType(at.Stored ?? projection, cases), this.OuterOrigin(type)) : type;
         }
 
         if (type.Kind == BoundTypeKind.SemanticsAdaptation && PairCase.Of(cases, type.Symbol!) is { } selected)
         {
-            return FamilyCase(type, selected) is { } child ? this.CaseType(child, cases) : type;
+            return FamilyCase(type, selected.Semantics) is { } child ? this.CaseType(child, cases) : type;
         }
 
         // DECISIONS BU-60: the Type instance a closure's context holds takes the cases with the Closure Type.
@@ -404,7 +405,7 @@ public sealed partial class Binding
 
             if (type.Kind == BoundTypeKind.SemanticsApplication && type.Symbol is { } selector && PairCase.Of(cases, selector) is { } applied)
             {
-                return this.Form(applied, scratch[0], type.Origin);
+                return this.Form(applied.Semantics, scratch[0], type.Origin);
             }
 
             return this.WithContext(

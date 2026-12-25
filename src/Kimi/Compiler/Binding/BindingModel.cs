@@ -459,22 +459,25 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     }
 }
 
-/// <summary>One Semantics case of a pair binder (SPEC 8.15): the Semantics its whole Type takes.</summary>
+/// <summary>One Semantics case of a pair binder (SPEC 8.15): the Semantics its whole Type takes, and over which target.</summary>
 /// <param name="Target">The pair's SemanticsTarget symbol.</param>
 /// <param name="Semantics">The admitted Semantics of this case.</param>
-internal readonly record struct PairCase(BindingSymbol Target, SemanticsKind Semantics)
+/// <param name="Stored">The binder's direct target as the viewed body's premises make it (SPEC 8.2.3: <c>i32</c> under <c>T is i32</c>), so a case Type is
+/// in the body's terms, as the Type of each Place, local and flow end is; written by <c>MirCases.Select</c>. Null in a case that views no body, whose target
+/// is the declared one.</param>
+internal readonly record struct PairCase(BindingSymbol Target, SemanticsKind Semantics, BoundType? Stored = null)
 {
-    /// <summary>Gets the Semantics a case assignment gives a binder (SPEC 8.15), or null where it assigns none.</summary>
+    /// <summary>Gets the case an assignment gives a binder (SPEC 8.15), or null where it assigns none.</summary>
     /// <param name="assignment">The case assignment, at most one case per binder.</param>
     /// <param name="target">The binder's SemanticsTarget symbol.</param>
-    /// <returns>The binder's assigned Semantics, or null.</returns>
-    internal static SemanticsKind? Of(ReadOnlySpan<PairCase> assignment, BindingSymbol target)
+    /// <returns>The binder's assigned case, or null.</returns>
+    internal static PairCase? Of(ReadOnlySpan<PairCase> assignment, BindingSymbol target)
     {
         for (var i = 0; i < assignment.Length; i++)
         {
             if (ReferenceEquals(assignment[i].Target, target))
             {
-                return assignment[i].Semantics;
+                return assignment[i];
             }
         }
 
@@ -488,7 +491,7 @@ internal readonly record struct PairCase(BindingSymbol Target, SemanticsKind Sem
     /// <param name="admitted">The binder's admitted set, read where the assignment assigns it none.</param>
     /// <returns>The assigned case's mask, else <paramref name="admitted"/>.</returns>
     internal static SemanticsMask Cases(ReadOnlySpan<PairCase> assignment, BindingSymbol target, SemanticsMask admitted)
-        => Of(assignment, target) is { } assigned ? assigned.ToMask() : admitted;
+        => Of(assignment, target) is { } assigned ? assigned.Semantics.ToMask() : admitted;
 }
 
 // The analysis limits under BindingRequirement.AnalysisLimit (OQ1's one shared record AnalysisLimit_Kd; the owner's O-484 (3 ii); SPEC 8.3.3
