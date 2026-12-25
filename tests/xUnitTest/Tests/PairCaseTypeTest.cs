@@ -21,6 +21,10 @@ public class PairCaseTypeTest
 
     private const string Main = "public func main() => ()\n";
 
+    // A conformance whose associated Type is formed under a condition (a outlives b), and a call that rests on it.
+    private const string Keeps =
+        "contract Keeper<O>\n    associate Kept\n    func none(self: ref/Self) -> Self.Kept\n    func give(self: ref/Self, w: Self.Kept) -> O\nstruct Pr {a, b}\n    Self is Keeper<ref/i32 during b>\n    associate Kept is Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n    public func none(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func give(self: ref/Self, w: Option<ref/(ref/i32 during a) during b>) -> ref/i32 during b => self.x\nfunc go<T, O>(x: ref/T, y: O) -> O\n    T is Keeper<O>\n    return x.give(x.none())\n";
+
     private const string Need = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
 
     private const string Call = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
@@ -445,13 +449,17 @@ public class PairCaseTypeTest
     [InlineData("func f<t/Y>(x: t/(ref/i32 during c)@, w: ref/i32 during b, k: t/Y, e: bool) -> (ref/i32 during c)\n    t is owner\n    origin b outlives c\n    return if e => x else => w\n", true)]
     [InlineData("func put(p: uniq/i32) -> i32 => 1\nfunc f<t/Y>(x: uniq/(t/(i32)), k: t/Y) -> i32\n    t is owner\n    return put(x)\n", true)] // an argument below a reference
     [InlineData("func f<t/Y>(k: t/Y) -> i32\n    t is owner\n    let n: i32 = 1\n    let o: Option<t/(i32)> = .Some(n)\n    return 1\n", true)] // a plain slot binds the layer, and its part meets V
+    [InlineData(Keeps + "func steal<t/Z>(k: t/Z, p: ref/(t/(Pr{h})), y: ref/i32 during h.b) -> ref/i32 during h.b\n    t is owner\n    return go(p, y)\n", false)] // what the evidence of a conformance owes the caller: a Type below the layer owes its own conditions
+    [InlineData(Keeps + "func steal<t/Z>(k: t/Z, p: ref/(t/(Pr{h})), y: ref/i32 during h.b) -> ref/i32 during h.b\n    t is owner\n    origin h.a outlives h.b\n    return go(p, y)\n", true)]
+    [InlineData(Keeps + "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var n: i32 = 1\n    var a: i32 = 2\n    let m = n@ref\n    let p: t/(Pr) = Pr.init(a@ref, m)\n    let r = go(p@ref, m)\n    a = 5\n    return r@follow\n", false)] // and the Loans that a result keeps by it
+    [InlineData(Keeps + "func body<t/Z>(k: t/Z) -> i32\n    t is owner\n    var n: i32 = 1\n    var a: i32 = 2\n    let m = n@ref\n    let p: t/(Pr) = Pr.init(a@ref, m)\n    let r = go(p@ref, m)\n    a = 5\n    return 1\n", true)]
     public void AnOwnerLayerMeetsTypesAsItsTarget(string source, bool valid)
     {
-        var target = source.Replace("@", string.Empty, StringComparison.Ordinal).Replace("t/(", "(", StringComparison.Ordinal).Replace("u/(", "(", StringComparison.Ordinal).Replace("-> u/i32\n", "-> i32\n", StringComparison.Ordinal);
+        var target = source.Replace(")@", ")", StringComparison.Ordinal).Replace("t/(", "(", StringComparison.Ordinal).Replace("u/(", "(", StringComparison.Ordinal).Replace("-> u/i32\n", "-> i32\n", StringComparison.Ordinal);
         Assert.NotEqual(source, target);
         var records = DiagnosticCorpus.RecordProfile(target + Main, "Application");
         Assert.Equal(valid, records == "clean");
-        Assert.Equal(records, DiagnosticCorpus.RecordProfile(source.Replace("@", " during b", StringComparison.Ordinal) + Main, "Application"));
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(source.Replace(")@", ") during b", StringComparison.Ordinal) + Main, "Application"));
     }
 
     // SPEC 9.1: a Signature keeps every Semantics layer as written, and no Constraint or instantiation simplifies one: an owner layer

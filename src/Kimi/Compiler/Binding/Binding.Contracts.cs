@@ -609,7 +609,7 @@ public sealed partial class Binding
     // Type of a Contract proof); the Completion unthreaded (ClassForm's contract).
     private void ConformanceInput(ref BoundType type, ref BindingSymbol contract, BindingScope scope)
     {
-        type = this.ClassForm(this.MemberOf(type, scope, out _, out _), scope, out _);
+        type = this.ClassForm(this.ReadLayers(this.MemberOf(type, scope, out _, out _), scope), scope, out _); // SPEC 8.2.3 Structure: as NormalizedForm reads it.
         contract = HasArguments(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
     }
 

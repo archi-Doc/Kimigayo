@@ -1330,7 +1330,7 @@ public sealed partial class Binding
             this.SupplyCallable(right, at);
         }
         else if (constraint is { Kind: ConstraintKind.Callable, RequiredType: { } required } &&
-            this.MemberOf(constraint.Subject!, at.Scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
+            this.ReadLayers(this.MemberOf(constraint.Subject!, at.Scope, out _, out _), at.Scope) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
             this.Supplies(required, this.comparisonRows, subject))
         {
             var start = this.comparisonRows.Count;
