@@ -563,7 +563,7 @@ internal sealed partial class TyCtxt
             var (member, called) = members[i];
             if (i == FlowBound || this.OwnConstraintsOf(member, around, identities) is not { } supplied)
             {
-                this.retentionSubjects.Add((null, around.Cases));
+                this.LeaveOpen(around.Cases);
                 return null;
             }
 
@@ -573,6 +573,11 @@ internal sealed partial class TyCtxt
 
         return new(binding, [.. members.Select(static x => x.Member)], callables, identities);
     }
+
+    /// <summary>Puts the graph being formed at the depth limit, where a call of its contract may leave a Loan at all: not everything is read that a callable
+    /// in it can name (<see cref="FlowState.Deep"/>).</summary>
+    /// <param name="cases">The Semantics case that it is read in.</param>
+    internal void LeaveOpen(PairCase[] cases) => this.retentionSubjects.Add((null, cases));
 
     // OwnParametersOf's step for one requirement: the callables that its Constraints supply; its identities are added to `identities`.
     private List<Binding.HandedCallable>? OwnConstraintsOf(Subst requirement, Binding.RetentionView around, List<FlowPair> identities)

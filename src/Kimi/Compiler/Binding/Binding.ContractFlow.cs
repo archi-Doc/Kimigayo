@@ -74,27 +74,39 @@ internal sealed class OwnParameters(Binding binding, List<Subst> members, List<(
 
     internal List<(Binding.HandedCallable Callable, bool Called)> Callables { get; } = callables;
 
+    /// <summary>Gets a value indicating whether the identities leave open what an Origin is that was asked for (<see cref="Of"/>).</summary>
+    internal bool Open { get; private set; }
+
     /// <summary>Gets what an Origin of such a signature is where a requirement quantifies its own parameters: itself, or, for one that stands for these
-    /// alone, each name that the Constraints give it; none for one that they do not name. One name may have both roles, and then has both answers.</summary>
+    /// alone, each name that the Constraints give it. One name may have both roles, and then has both answers. One without a name is none: only the body
+    /// that is handed the requirement chooses what stands there, so whatever relates it, that body's own contract has. A projection of a part that has a
+    /// name is another thing: it has one too, which no identity here says (<see cref="Open"/>).</summary>
     /// <param name="origin">The Origin.</param>
     /// <returns>The Origins.</returns>
     internal List<BoundOrigin> Of(BoundOrigin origin)
     {
-        var (met, names) = (new List<BoundOrigin> { origin }, new List<BoundOrigin>());
+        var (met, names, open) = (new List<(BoundOrigin At, bool Whole)> { (origin, false) }, new List<BoundOrigin>(), false); // Whole: a projection of it is asked for.
         for (var i = 0; i < met.Count; i++)
         {
-            var own = members.Exists(member => binding.StandsForOwn(member, met[i]));
+            var (at, whole) = met[i];
+            var own = members.Exists(member => binding.StandsForOwn(member, at));
             if (own)
             {
-                met.AddRange(this.same[met[i]].Except(met).ToArray());
+                met.AddRange(this.same[at].Select(x => (x, whole)).Except(met).ToArray());
+                foreach (ref readonly var place in binding.Positions(at.OwnedType is { Kind: BoundTypeKind.AssociatedProjection, Components: [var of, ..] } ? of : null))
+                {
+                    met.AddRange(binding.PlaceOrigin(place) is { } part && !met.Contains((part, true)) ? [(part, true)] : []);
+                }
             }
 
-            if (!own || binding.StandsOutside(members[0], met[i]))
+            if (!own || binding.StandsOutside(members[0], at))
             {
-                names.Add(met[i]);
+                names.AddRange(whole ? [] : [at]);
+                open |= whole;
             }
         }
 
+        this.Open |= open && names.Count == 0;
         return names;
     }
 }
@@ -502,6 +514,11 @@ public sealed partial class Binding
         var own = callable.Member is { Types.Length: > 0 } member ? this.types.OwnParametersOf(member, view) : null;
         Show(callable, supplied: false, called: false);
         own?.Callables.ForEach(x => Show(x.Callable, supplied: true, x.Called));
+        if (own is { Open: true })
+        {
+            this.types.LeaveOpen(view.Cases);
+        }
+
         takers.AddRange(past ? [([], [.. nodes])] : []);
         return new([.. nodes], takers, chosen, own);
 
@@ -621,12 +638,7 @@ public sealed partial class Binding
     // Whether a Type names an Origin at a place; for that of a projection, whether it names the projection or what it is of.
     private bool StandsIn(BoundType? type, BoundOrigin origin)
     {
-        var root = origin.OwnedType;
-        while (root is { Kind: BoundTypeKind.AssociatedProjection })
-        {
-            root = root.Components[0];
-        }
-
+        var root = origin.OwnedType?.AtomRoot;
         foreach (ref readonly var place in this.Positions(type))
         {
             if (this.PlaceOrigin(place) is { } named && (ReferenceEquals(named, origin) || (root is not null && ReferenceEquals(named.OwnedType, root))))
