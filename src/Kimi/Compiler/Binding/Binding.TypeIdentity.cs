@@ -879,10 +879,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure are shown to be one whatever their free Origins, those that no
     // Function Type in them quantifies: their quantification structures agree (8.2.3's Function row). Where neither has a per-call Origin there is
-    // nothing to compare, and no table is asked; one with a table being built, or without a scope, is not shown. Its one reader is the Type
-    // relation (RelationWalk).
-    private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope? scope)
-        => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || (scope is not null && this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true);
+    // nothing to compare, and no table is asked; one with a table being built is not shown. Its one reader is the Type relation (RelationWalk).
+    private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
+        => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
 
     private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false } && IdentityClasses.Quantifies(x));
 

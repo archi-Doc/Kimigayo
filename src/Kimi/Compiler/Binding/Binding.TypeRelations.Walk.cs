@@ -651,10 +651,11 @@ public sealed partial class Binding
                 // (m), (z15)).
                 var position = ComposeVariance(variance, this.owner.PartVariance(sub, i, this.binding, this.use, instance));
                 if (position != OriginVariance.Invariant && this.part != OriginPart.Everywhere && KeepsQuantification(sub, i) &&
-                    !this.owner.OneButForFreeOrigins(subParts.Types[i], supParts.Types[i], this.owner.RelationScope(this.use, instance)))
+                    !this.owner.OneButForFreeOrigins(subParts.Types[i], supParts.Types[i], this.owner.RelationScope(this.use, instance) ?? this.owner.ModuleScope(sub.Symbol!.Declaration)))
                 {
                     // SPEC 15.3.5, Virtual slots: an argument that has to keep its per-call Origins is compared as an invariant one where it is not
-                    // shown to, so its Function Types' two comparisons name what differs.
+                    // shown to, so its Function Types' two comparisons name what differs. A reader without a use (a join's sources, an equality's
+                    // operands) asks where no premise stands, the module's scope: the two Types' own parts show it.
                     position = OriginVariance.Invariant;
                 }
 

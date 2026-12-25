@@ -205,6 +205,10 @@ public sealed class PairVarianceTest
 
     private const string Short = "(ref/i32) -> ref/i32 during w";
 
+    // The same beside a free Origin, W's, in an open struct that has an `==`.
+    private const string VJoined = VHas + "struct W {s}\n    public let p: Option<ref/i32 during s>\nstruct Pr<A, B>\n    public let a: A\n    public let b: B\n" +
+        "open struct Base<T, V>\n    Self is Equatable\n    public let g: Option<T>\n    public init() => self.g = .None\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public func size(self: objref/Self) -> i32 => 5\n" + VKeepV + "        V is Has<T>\n        return 0\n";
+
     private const string VObject = "    let o = (D.init())@obj\n";
 
     // The target of an exclusive-admitting layer is invariant: the result fit requires a == b, as the concrete uniq form does.
@@ -694,6 +698,24 @@ public sealed class PairVarianceTest
     [InlineData("input", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "(objref/Base<" + Fixed + ", i32>) -> i32", "(objref/Base<" + Call + ", i32>) -> i32", "(objref/Base<" + Fixed + ", i32>) -> i32")]
     public void AVirtualsConstraintKeepsPerCallOrigins(string row, string declarations, string given, string? refused, string kept)
         => AssertView(row, declarations, given, refused, kept, "UnprovenOriginContract_Kd");
+
+    // SPEC 15.3.5, Virtual slots, 14.9.2, 4.3.1, 13.4 (PLAN G3474; `g3443/rb/p` usrifx-v, usrarrx-v, joinmeet-v, `g3443/m/p` nj-eq-v): two views, `static`
+    // and `w` in a free Origin of their arguments, have a common Type where the Function Type beside it keeps its per-call Origins, also for a reader
+    // without a use: the arms of an `if`, an array's elements, a result's meet, an equality's operands. Two that leave other Origins to
+    // each call have none (other).
+    [Theory]
+    [InlineData("if", "objref", Call, Call, "let b = if c => o else => q\n    return b.size()", "")]
+    [InlineData("array", "objref", Call, Call, "let l = [o, q]\n    return l[0].size() + l[1].size()", "")]
+    [InlineData("meet", "objref", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", "let b = if c => o else => q\n    return b.size()", "")]
+    [InlineData("equality", "ref", Call, Call, "return if q == o => 1 else => 0", "")]
+    [InlineData("if, other", "objref", Call, Fixed, "let b = if c => o else => q\n    return b.size()", "Unsupported_Kd 22:13")]
+    [InlineData("equality, other", "ref", Call, Fixed, "return if q == o => 1 else => 0", "Unsupported_Kd 22:15")]
+    public void ViewsJoinWhereTheirPerCallOriginsAgree(string row, string layer, string first, string second, string body, string records)
+    {
+        Assert.NotEmpty(row);
+        var source = $"{VJoined}func f(o: {layer}/Base<Pr<{first}, W during static>, i32> during w, q: {layer}/Base<Pr<{second}, W during w>, i32> during w, c: bool) -> i32\n    {body}\npublic func main() => ()\n";
+        Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+    }
 
     // SPEC 15.3.5, Virtual slots, 6.4.1 (PLAN G2278; `g2278/b2/r/p`): a view shortened where an override written for `static` may keep its
     // argument is an Error at the conversion, an Origin slot in either argument order, a clause's equality and the first or second Type slot
