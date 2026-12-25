@@ -1348,3 +1348,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G889** (Front) by Q-1598 (W-668): `for (only,) in xs` binds a one-element Tuple; `for (x) in xs` is refused
   - **G2513** (Middle) by Q-1591 (W-668, DECISIONS R7-M674): a relation of a callee's contract that holds for every value as declared bounds no region of the call; two rests, an enum's own clause at a Case construction (PLAN G3413) and a clause on a local, on which SPEC 15.3.6 says nothing (`artifacts/units/repairs/g2905/rv/loc-cl-v`)
   - **G2483** (Middle) by Q-1591 (W-668): `artifacts/units/repairs/m/p/g2483-default-i` is refused at `need(e)`, its twin accepted
+  - **G3416** (Back; never a row) by Q-1623 (W-669): the waits of 5 s in `LspProtocolTest` take the client's bound of 120 s, so a loaded machine no longer fails `ExternalCancellationCancelsTheRunningCheck`
