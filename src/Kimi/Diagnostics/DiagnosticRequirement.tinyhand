@@ -773,7 +773,7 @@
     Description="Every virtual implementation's cleanup satisfies the original public bounds"
 
   + Name="Ownership.StaticMovePathRequired"
-    Description="a moved element has a static Move Path"
+    Description="a moved Place has a Move Path: static storage and an element at anything but an integer-literal index of an owned fixed array are never moved out"
 
   + Name="Ownership.StorageLimit"
     Description="ownership analysis storage stays within its resource limit"

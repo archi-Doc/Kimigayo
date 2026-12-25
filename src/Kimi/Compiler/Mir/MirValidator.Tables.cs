@@ -3,8 +3,9 @@
 namespace Kimi.Compiler.Mir;
 
 // A body's tables and the Places that index them (plan 5.4).
-// - Responsibility: the locals (local 0 the Return local, the Arg locals directly after it, each of a known kind and typed, a Result
-//   local a Temp of local 0's Type; of no Type only Binding's failed slot: _0 and an Arg exactly where the signature's slot is, a Var or
+// - Responsibility: each static's slot (its container's occurrence held exactly where the static has a slot per occurrence, and naming
+//   the container that declares it: TyCtxt.StaticSlot); the locals (local 0 the Return local, the Arg locals directly after it, each of a
+//   known kind and typed, a Result local a Temp of local 0's Type; of no Type only Binding's failed slot: _0 and an Arg exactly where the signature's slot is, a Var or
 //   Temp by the builder's contract, each accessed only whole as Bounded allows, PLAN G1073; a Field step of no Type, a stored Field whose
 //   slot failed, only written, PLAN G1184), the MustNotComplete rows, the scopes, the Opaque sites and the projection table, each in
 //   range and each projection step admitted by the Type of the step it extends (MirBody.Selects), a constant index only on an Index of a
@@ -12,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 //   (IsValid) and its first step admitted by its root's Type, each Place MirUses reports (Place) and a diverging Call's destination,
 //   which it does not (MirValidator.Calls); and a Result local read only by the whole Move that delivers it into _0 (DECISIONS R4-M132).
 // - Inputs: the body's tables; each location's Places with their access, and a diverging Call's destination without one. Outputs:
-//   Local, TargetRange, Scope, Opaque, Projection, UnknownKind and Place findings; a written root's write bits for G131 and G136
+//   StaticSlot, Local, TargetRange, Scope, Opaque, Projection, UnknownKind and Place findings; a written root's write bits for G131 and G136
 //   (MirValidator.Diverged, MirValidator.Inputs); a valid Place for G191's rule of its static root (MirValidator.Statics) and for the
 //   shared layers it passes (MirValidator.SharedPaths).
 // - Invariants: Tables returns false exactly when a projection chain or an Opaque site cannot be walked, and Validate then stops; a
@@ -103,6 +104,14 @@ internal sealed partial class MirValidator
             if (locals.Length == 0)
             {
                 this.Report(MirViolation.Local);
+            }
+
+            foreach (ref readonly var entry in body.Statics)
+            {
+                if (!ReferenceEquals(entry.Slot.Declaring?.Symbol, types.Instantiates(entry.Symbol) ? HirTables.Symbol(entry.Symbol.Scope.Owner) : null))
+                {
+                    this.Report(MirViolation.StaticSlot);
+                }
             }
 
             var scopes = body.Scopes;
