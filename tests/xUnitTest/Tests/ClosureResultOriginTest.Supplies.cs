@@ -224,12 +224,15 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t.s, whether it is called,
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
-    // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A named nested function's signature alone names b and t.s as they
+    // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A literal's layer has the meet of
+    // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A named nested function's signature alone names b and t.s as they
     // are (15.3.4), so its call needs the same question (nested-function).
     [Theory]
     [InlineData("handed", "let h5 = none\n            _ = test(h5@ref, g@ref)")]
     [InlineData("converted", "let h5: (ref/Option<ref/(ref/i32 during b) during t.s>) -> bool = none\n            _ = h5(g@ref)\n            _ = test(h5@ref, g@ref)")]
     [InlineData("literal", "_ = test(func (x) => true, g@ref)")]
+    [InlineData("literal-capture", "let n = 3\n            _ = test(func [n] (x) => n == 3, g@ref)")]
+    [InlineData("literal-alone", "_ = len(func (x: ref/Option<ref/(ref/i32 during b) during t.s>) -> bool => true)")]
     [InlineData("parts", "let h5 = [(g, 1), (g, 2)]\n            _ = test(func (x) => true, h5@ref)")]
     [InlineData("called-tuple", "let h5: ((Option<ref/(ref/i32 during b) during t.s>, i32)) -> bool = none2\n            _ = h5((g, 1))")]
     [InlineData("called-array", "let h5: ([2 of Option<ref/(ref/i32 during b) during t.s>]) -> bool = none3\n            _ = h5([g, g])")]
