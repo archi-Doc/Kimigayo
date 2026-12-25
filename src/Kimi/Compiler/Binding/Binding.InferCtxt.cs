@@ -127,6 +127,9 @@ public sealed partial class Binding
 
         internal ReadOnlySpan<BoundLength?> FixedLengths => this.store.FixedLengths(this.id);
 
+        // Whether the seeding fixed the slot (FixedSlots.Fixes over the frame's columns, a selected call's solve included).
+        internal bool Fixes(int slot) => new FixedSlots(null, this.FixedTypes, this.FixedLengths) { Open = this.OpenMarks }.Fixes(slot);
+
         // SPEC 10.1 step 4, 10.8 (PLAN G2225): the Type the expected result gave a slot that no source had bound (InferExpectedResult), kept
         // across the solve's re-trials and its fixed reseeding, where a completed part binds the slot again (StatesSolution). A refused
         // candidate's trial fills it too (TryCandidate); CO reads it after the selection's trials and before any re-trial (SPEC 7.4.4).
@@ -151,6 +154,23 @@ public sealed partial class Binding
         internal SlotBinding? Bindings(int slot) => this.store.Bindings(this.id, slot);
 
         internal void AddBinding(int slot, BoundType type, int polarity) => this.store.AddBinding(this.id, slot, type, polarity);
+
+        // Records the slot's bindings again, oldest first, each with its owner layers read (Binding.ReadLayers) in the solve's view.
+        internal void ReadBindings(Binding binding, int slot)
+        {
+            var head = this.Bindings(slot);
+            this.store.ClearBindings(this.id, slot);
+            Add(this, head);
+
+            void Add(SlotFrame frame, SlotBinding? node)
+            {
+                if (node is not null)
+                {
+                    Add(frame, node.Next);
+                    frame.AddBinding(slot, binding.ReadLayers(node.Type, frame.View), node.Polarity);
+                }
+            }
+        }
 
         internal void SetEnvironmentJudgment(int slot, PendingJudgment value) => this.store.SetEnvironmentJudgment(this.id, slot, value);
 
@@ -317,6 +337,12 @@ public sealed partial class Binding
             (node.Type, node.Polarity, node.Frame, node.Next) = (type, polarity, id, frame[slot] as SlotBinding);
             this.Push(frame, slot);
             frame[slot] = node;
+        }
+
+        internal void ClearBindings(int id, int slot)
+        {
+            this.Push(this.marks[id], slot);
+            this.marks[id][slot] = null;
         }
 
         internal ReadOnlySpan<BoundType?> Types(int id) => this.types[id];

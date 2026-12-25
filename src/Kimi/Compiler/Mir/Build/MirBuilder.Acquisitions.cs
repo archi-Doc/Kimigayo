@@ -76,6 +76,13 @@ internal sealed partial class MirBuilder
     {
         var adaptation = adjust.Adaptation;
         var type = this.body.TypeOf(place);
+
+        // SPEC 8.2.3 Structure: the value meets its consumer's Type, so an owner layer the consumer writes is its target, the reference formed.
+        if (expected is { Kind: BoundTypeKind.SemanticsApplication } && MirTypes.Premised(compilation.Types, this.body, expected) is { Kind: not BoundTypeKind.SemanticsApplication } read)
+        {
+            expected = read;
+        }
+
         var target = expected?.Components is [var referent] ? referent : null;
         switch (adaptation)
         {

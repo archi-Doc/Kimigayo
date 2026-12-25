@@ -299,7 +299,7 @@ public sealed partial class Binding
     // run's head, InferredEvidence's Read in the source's), so an inferred binding's image follows the walk that found it, and SameEvidence
     // reads it for the stored representative.
     private BoundType HeadForm(BindingScope head, BoundType part)
-        => part.Kind == BoundTypeKind.AssociatedProjection ? this.ClassForm(part, head, out _) : part;
+        => this.BelowOwnerLayers(part.Kind == BoundTypeKind.AssociatedProjection ? this.ClassForm(part, head, out _) : part, head);
 
     // SPEC 8.5.5, 8.6.3, 8.3.3 (PLAN G1001): an inferred binding read by a requirement's evidence is the same contract as the equal explicit
     // specification: every extraction position of every source (EvidenceSources) gives the binding's part as that source wrote it, formed in

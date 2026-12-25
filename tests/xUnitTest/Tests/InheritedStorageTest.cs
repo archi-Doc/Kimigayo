@@ -266,6 +266,16 @@ public class InheritedStorageTest
         ScalarEmissionTest.EmitFixture("InheritedStoragePadding", Source, "leaf\nmiddle\nbase\n");
     }
 
+    // SPEC 8.1.1, 8.1.2, 9.5 (PLAN G2467): a Base clause's argument `t/(ref/i32 during c) during b` is read where the inherited member is
+    // used: under `t is owner` the Base's Field `v: s/T` is `ref/i32 during c` there, never `during b`.
+    [Theory]
+    [InlineData("bh-get-v", "open struct K<s/T>\n    s is owner or ref\n    public var v: s/T\n    public init(v: s/T) => self.v = v@move\nstruct D<t/Y> {b, c} : K<t/(ref/i32 during c) during b>\n    t is owner or ref\n    public let y: t/Y\n    public init(w: t/(ref/i32 during c) during b, y: t/Y) : base(w@move) => self.y = y@move\nfunc get<t/Y>(p: ref/D<t/Y>{x}, k: t/Y) -> ref/i32 during x.c\n    t is owner\n    return p.v\n", "clean")] // V
+    [InlineData("bh-get-i", "open struct K<s/T>\n    s is owner or ref\n    public var v: s/T\n    public init(v: s/T) => self.v = v@move\nstruct D<t/Y> {b, c} : K<t/(ref/i32 during c) during b>\n    t is owner or ref\n    public let y: t/Y\n    public init(w: t/(ref/i32 during c) during b, y: t/Y) : base(w@move) => self.y = y@move\nfunc get<t/Y>(p: ref/D<t/Y>{x}, k: t/Y) -> ref/i32 during x.b\n    t is owner\n    return p.v\n", "1*UnprovenOriginRelation_Kd")] // I: `x.b` is the layer's slot, which `t is owner` has not
+    [InlineData("bh-set-v", "open struct K<s/T>\n    s is owner or ref\n    public var v: s/T\n    public init(v: s/T) => self.v = v@move\nstruct D<t/Y> {b, c} : K<t/(ref/i32 during c) during b>\n    t is owner or ref\n    public let y: t/Y\n    public init(w: t/(ref/i32 during c) during b, y: t/Y) : base(w@move) => self.y = y@move\nfunc put<t/Y>(d: uniq/D<t/Y>{x}, k: t/Y, s: ref/i32 during x.c)\n    t is owner\n    d.v = s\n", "clean")] // V, fail-first
+    [InlineData("bh-set-i", "open struct K<s/T>\n    s is owner or ref\n    public var v: s/T\n    public init(v: s/T) => self.v = v@move\nstruct D<t/Y> {b, c} : K<t/(ref/i32 during c) during b>\n    t is owner or ref\n    public let y: t/Y\n    public init(w: t/(ref/i32 during c) during b, y: t/Y) : base(w@move) => self.y = y@move\nfunc put<t/Y>(d: uniq/D<t/Y>{x}, k: t/Y, s: ref/i32 during x.b)\n    t is owner\n    d.v = s\n", "1*UnprovenOriginRelation_Kd")] // I: the stored value must outlive `x.c`
+    public void AnInheritedPairLayerIsReadWhereItIsUsed(string id, string program, string records)
+        => Assert.Equal((id, records), (id, DiagnosticCorpus.RecordProfile(program)));
+
     [Fact]
     public void ZeroSizedBaseStillRunsItsDestructor()
     {

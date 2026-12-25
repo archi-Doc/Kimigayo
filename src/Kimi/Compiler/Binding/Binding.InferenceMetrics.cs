@@ -15,8 +15,13 @@ public sealed partial class Binding
     private long inferenceFixedChecks;
     private long inferenceFixedReuses;
     private long inferenceQueries;
+    private long layerReads;
 
     internal bool MeasureCallInference { get; set; }
+
+    /// <summary>Gets the parts whose pair layers comparisons and pair slots' arguments read so far, each once a read (ReadLayers, SameLayers), which a
+    /// scaling check reads.</summary>
+    internal long LayerReadWork => this.layerReads;
 
     /// <summary>Gets the runs of checks judged in combinations of split cases so far (RestsOnSplitCases), which a scaling check reads.</summary>
     internal long SplitCaseRuns => this.splitCaseRuns;

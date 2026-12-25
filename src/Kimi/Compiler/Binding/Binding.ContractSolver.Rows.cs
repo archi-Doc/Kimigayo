@@ -1052,7 +1052,7 @@ public sealed partial class Binding
         var start = this.enumerateNormalized.Count;
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
-            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasAssociatedProjection, typeIdentity))
+            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
             {
                 continue;
             }
@@ -1061,7 +1061,7 @@ public sealed partial class Binding
             {
                 // R7-M25 (D), R7-C3 C6: a reading whose subject has no abstract part is not filed; a concrete constructed member's
                 // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.
-                if (fact is { Kind: ConstraintKind.Contract, Subject: not null, Contract: not null } && ReadingCanDiffer(fact.HasAssociatedProjection, typeIdentity) &&
+                if (fact is { Kind: ConstraintKind.Contract, Subject: not null, Contract: not null } && ReadingCanDiffer(fact.HasInterpretedPart, typeIdentity) &&
                     this.Reading(fact, view.Premises, ref after) is { Subject.HasAbstractPart: true } normalized && !ReferenceEquals(normalized, fact))
                 {
                     this.enumerateNormalized.Add((scope, fact, normalized));

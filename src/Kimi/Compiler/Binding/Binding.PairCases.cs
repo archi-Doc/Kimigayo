@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Text;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -39,7 +40,7 @@ public sealed partial class Binding
     private int binderDepth;
 
     // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
-    // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
+    // cleared by ResetPass, read by PairSlotCases, with whose Unsettled answer it goes (PairSlotCases' contract), and by ReadsAsTarget.
     private bool semanticsBound;
 
     private SlotSplitHeader? slotSplitHeader; // ReadsSlotSplit's walk, made once.
@@ -358,9 +359,9 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
-    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is. The target of an
-    /// original <c>s/T</c>, which the declared Type does not show, is the case's own (<see cref="PairCase"/>).</summary>
+    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (the
+    /// outermost layer that a Struct's or Enum's pair slot holds stays, SlotCase), and a Type that mentions no such layer is returned as is.
+    /// The target of an original <c>s/T</c>, which the declared Type does not show, is the case's own (<see cref="PairCase"/>).</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -390,7 +391,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
-        // Type (R4-M246), holds its component as formed (HeldCase); Component i holds the schema's slot i.
+        // Type (R4-M246), keeps that Type's own layer (SlotCase); Component i holds the schema's slot i.
         var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
         var scratch = this.RentTypes(type.Components.Count);
         try
@@ -399,7 +400,7 @@ public sealed partial class Binding
             for (var i = 0; i < type.Components.Count; i++)
             {
                 scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
-                    ? this.HeldCase(type.Components[i], cases) : this.CaseType(type.Components[i], cases);
+                    ? this.SlotCase(type.Components[i], cases) : this.CaseType(type.Components[i], cases);
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 
@@ -417,9 +418,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.15.2: a Type that a pair slot or a call's substitution holds, in the cases: as formed (R4-M246), since a pair layer there says which
-    // case its slot's binder has and its case form does not; but an adaptation family `x@s` is no layer, it is one complete Type per case,
-    // whose Semantics says the binder's case, and nothing reads its parts before the case is known. So a Type with one is read in its case.
+    // SPEC 8.15.2: a Type that a call's substitution holds, in the cases: as formed (R4-M246), since a pair layer there says which case its
+    // slot's binder has and its case form does not; but an adaptation family `x@s` is no layer, it is one complete Type per case, whose
+    // Semantics says the binder's case, and nothing reads its parts before the case is known. So a Type with one is read in its case.
     internal BoundType HeldCase(BoundType type, ReadOnlySpan<PairCase> cases) => type.ContainsFamily ? this.CaseType(type, cases) : type;
 
     // SPEC 3.5, 3.5.1, 8.14, 15.1.5: the bare acquisition of a Place storing the Type, taken by value without an operator: a Copy-proven
@@ -599,6 +600,13 @@ public sealed partial class Binding
     // The slot whole: its Parameter without an Origin of its own, the one Type its argument is in every case.
     private static bool IsWhole(BoundType type, BindingSymbol slot) => type is { Kind: BoundTypeKind.Parameter, Origin: null } && ReferenceEquals(type.Symbol, slot);
 
+    // The Type that a pair slot holds, in the cases: its own layer alone says which case the slot's binder has, so that layer stays as formed
+    // (HeldCase), and what stands below it, or a Type that is no layer, takes its case as any part does (PLAN G2467: a Place that keeps an
+    // owner layer there and a signature's end that is read, MirFlows.End, are one form).
+    private BoundType SlotCase(BoundType held, ReadOnlySpan<PairCase> cases)
+        => held.ContainsFamily || !held.IsPairLayer ? this.CaseType(held, cases)
+            : held.Components is [{ ContainsPairLayer: true } target] ? this.types.Rebuild(held, [this.CaseType(target, cases)], held.Origin, (BoundOrigin[])held.OriginArguments) : held;
+
     // SPEC 8.15.2: the cases in which a Type, a layer or an argument of a pair slot, is `owner`, as the numbers absent there (PairBinder.NotOwner): None for
     // every case, null for none, All where no number names them (a family, SPEC 13.5.5, or a binder without one), which a use owes in every
     // case and nothing gives. PairSlotCondition's counterpart, by the same scopes. Of `s/V` it reads s alone: where s is mixed and V always a borrow, the pair
@@ -777,11 +785,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.1.1, 8.15.2 (PLAN G2904): the one reading of how a pair t/X splits at its argument: the cases in which t borrows there, null for none.
-    // owner/V splits as V does: where s is owner alone `argument` becomes V, whose target X is, but for an abstract V, which has none to name.
-    // Where s admits owner beside another Semantics but no borrow and V may borrow, or the argument is abstract, no binder numbers the cases:
+    // owner/V splits as V does; a pair slot binds no argument whose outermost layer owns alone (SlotArgument), so that one lies below another
+    // layer. Where s admits owner beside another Semantics but no borrow and V may borrow, or the argument is abstract, no binder numbers the cases:
     // All, which keeps the row for G2158's limit. Any other pair layer borrows as its binder does (PairSlotCondition), any other Type in every
     // case or none.
-    private BorrowPattern? SplitCase(ref BoundType argument, ref UseScope at, in CallableInstance comparison)
+    private BorrowPattern? SplitCase(BoundType argument, ref UseScope at, in CallableInstance comparison)
     {
         if (!TryPairLayer(argument, out var whole, out var target))
         {
@@ -789,20 +797,19 @@ public sealed partial class Binding
         }
 
         var admitted = argument.Kind == BoundTypeKind.SemanticsApplication ? this.AdmittedSemantics(whole, AdmittedScope(argument.Symbol!, this.RelationScope(ref at, comparison))) : SemanticsMask.None;
-        var owned = admitted.Contains(SemanticsKind.Owner) ? this.SplitCase(ref target, ref at, comparison) : null;
-        argument = admitted == SemanticsMask.Owner && !target.IsAbstractType ? target : argument;
+        var owned = admitted.Contains(SemanticsKind.Owner) ? this.SplitCase(target, ref at, comparison) : null;
         return admitted == SemanticsMask.Owner ? owned : this.PairSlotCondition(argument, ref at, comparison) ?? (owned | BorrowPattern.All);
     }
 
     // SPEC 15.6.5, 8.15.2 (O-757 (A)): a formation row's Semantics cases at an occurrence of its declaration, in the use's binders. What it needs (RegionCases.Fixed)
     // names pair binders of its declaration (their Bits there: a holder's row has the Syntax of what it stores); the Type argument each binder has
-    // at the occurrence (CallSubstitution.Slot) selects them (SplitCase; a premise never uses All and a bound never reads it), and `occurrence`
-    // becomes the one with each argument that the row's cases or its own layer read split. A binder the occurrence does not bind keeps no bit.
+    // at the occurrence (CallSubstitution.Slot) selects them (SplitCase; a premise never uses All and a bound never reads it). A binder the
+    // occurrence does not bind keeps no bit.
     // Null where an argument selects no borrow case, so the row never applies. A declared clause holds in every case (Every). What it excludes (Absent) is read
     // from the other side: an argument that is always a borrow selects none of the row's cases, an `owner` one all of them, and a pair layer those
-    // where its own binder is `owner` (OwnerCase, of what the split leaves; All where the split has no number); one that the occurrence does not bind is
+    // where its own binder is `owner` (OwnerCase; All where the split has no number); one that the occurrence does not bind is
     // itself there. A row that is given in no case (All) stays so at every occurrence.
-    private RegionCases? FormationCase(ref CallSubstitution occurrence, in OriginRelation row, Koto use, in CallableInstance comparison)
+    private RegionCases? FormationCase(in CallSubstitution occurrence, in OriginRelation row, Koto use, in CallableInstance comparison)
     {
         if (row.Cases.IsEvery && row.Layer is null)
         {
@@ -833,16 +840,16 @@ public sealed partial class Binding
                     continue;
                 }
 
+                Debug.Assert(
+                    bound is not { Kind: BoundTypeKind.SemanticsApplication, Components: [var below] } ||
+                    (!this.TakesBorrow(below) && this.OwnerCase(below, ref at, comparison) is { IsNone: true }) ||
+                    this.AdmittedSemantics(bound.Symbol!.WholeType!, AdmittedScope(bound.Symbol, this.RelationScope(ref at, comparison))) != SemanticsMask.Owner,
+                    "A pair slot binds no owner layer over a borrow, a handle or a raw pointer: SlotArgument takes its target (InternalInvariant; PLAN G2467).");
                 var argument = bound ?? target.WholeType!;
-                var selected = this.SplitCase(ref argument, ref at, comparison);
+                var selected = this.SplitCase(argument, ref at, comparison);
                 if ((borrows || (owner && selected == BorrowPattern.All) ? selected : owner ? this.OwnerCase(argument, ref at, comparison) : BorrowPattern.None) is not { } bit)
                 {
                     return null; // The argument selects none of the row's cases.
-                }
-
-                if (bound is { Kind: BoundTypeKind.SemanticsApplication })
-                {
-                    occurrence = this.WithArgument(occurrence, column, slot, argument);
                 }
 
                 // All: a binder the use does not number, whose row is given in no case (PairSlotCondition's contract), whichever side it names.
@@ -855,15 +862,6 @@ public sealed partial class Binding
         {
             this.ReturnBinders(binders);
         }
-    }
-
-    // `occurrence` with `argument` at `slot` of `column`, its own or its declaring Type's (CallSubstitution.Slot).
-    private CallSubstitution WithArgument(CallSubstitution occurrence, scoped ReadOnlySpan<BoundType?> column, int slot, BoundType argument)
-    {
-        BoundType[] arguments = [.. column!];
-        arguments[slot] = argument;
-        return column == occurrence.Types ? occurrence with { Types = arguments }
-            : occurrence with { Declaring = this.types.Rebuild(occurrence.Declaring!, arguments, occurrence.Declaring!.Origin, (BoundOrigin[])occurrence.Declaring.OriginArguments) };
     }
 
     // W (PairSlotCases; DECISIONS R7-M372; kept with clausesBindable: R7-M640, Q39): a mixing admitted set read during clause binding

@@ -20,7 +20,7 @@ internal sealed class ExplicitAdaptationPlan
     internal bool Creates => (this.Operations & (1U << (int)ConversionBinding.ObjectCreation)) != 0;
 
     // SPEC 13.5.2: the operation is selected by the written target and the operand's Type structure, every Origin set aside
-    // (SameStructuralPart); the result's Origins are fitted after selection (Binding.FitsResult). A raw pointer conversion keeps SPEC 5.4's
+    // (SameStructuralPart), both read (InOneForm) or case Types; the result's Origins are fitted after selection (Binding.FitsResult). A raw pointer conversion keeps SPEC 5.4's
     // exact reading (PointerOperation). `failure` is the failure of the identity walk that left no operation (OE-417; none where it held a
     // rested side and failed nowhere else), a Shape where no walk decided it, for the record a None takes (FailMismatch).
     internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, out Binding.ComparisonFailure failure, bool shorthand = false)

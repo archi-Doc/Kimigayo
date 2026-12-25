@@ -5,8 +5,9 @@
 // Input: a validated body (no HasFinding) in the view MirCases has selected; Positions and part maps (TyCtxt).
 // Output: At, the location's flows in evaluation order, in storage reused by the next call; Shape and Component, an aggregate's operands' Types;
 // Signature, a callee's; PartPositions, a projection step's map of positions; Pairs, which positions of a flow's two ends stand at one place.
-// Invariants: every form has its row, a form without one an InternalInvariant; both ends of a flow, as the body's premises make them
-// (MirTypes.Premised), have one Type modulo Origins, a borrow's the referent, so each position of either is at a place with one of the other
+// Invariants: every form has its row, a form without one an InternalInvariant; both ends of a flow, as the body's premises make them (a
+// Place's with its layers, MirTypes.ValueForm, any other read, Premised) and the view's case both (Binding.CaseType), have one Type modulo
+// Origins, a borrow's the referent, so each position of either is at a place with one of the other
 // (Binding.Positions.cs), but where the value is Never, which arrives nowhere, and a Fit's, which have one signature. MirValidator proves that but
 // for the inputs of a Closure's, a function item's and an intrinsic's call (their arity alone) and an upcast's base (BaseDepth does); MirOrigins'
 // Debug check asks it of every value and borrow. A warm body allocates nothing.
@@ -367,7 +368,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
         return depth;
     }
 
-    // An end's Type as the body's premises make it (SPEC 8.2.3), as a Place's is, in the view.
+    // An end's Type, no Place's, as the body's premises read it (SPEC 8.2.3), in the view.
     private BoundType? End(MirBody body, BoundType? type) => cases.KnownType(MirTypes.Premised(types, body, type));
 
     private void Operand(MirBody body, int index, BoundType? to, MirPlace target)

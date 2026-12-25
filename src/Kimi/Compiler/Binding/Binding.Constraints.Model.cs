@@ -65,8 +65,8 @@ public sealed class BoundConstraint
 {
     // `projection`: whether a part of the subject, the required Type or the Contract reference's Type (its arguments) is an associated
     // projection, which Binding's walk decides (Binding.ContainsAssociatedProjection, DECISIONS BU-19): what the proof's intake
-    // interprets (NormalizeProofConstraint, SPEC 8.2.3). `dependence`: the inputs those Types name (Binding.TypeInputs), joined with the
-    // operands' here.
+    // interprets (NormalizeProofConstraint, SPEC 8.2.3), a pair application beside it (BoundType.ContainsApplication). `dependence`: the
+    // inputs those Types name (Binding.TypeInputs), joined with the operands' here.
     internal BoundConstraint(ConstraintKey key, bool projection, ConstraintDependence dependence)
     {
         this.Kind = key.Kind;
@@ -78,6 +78,8 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
         this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
+        this.HasInterpretedPart = projection || key.Subject is { ContainsApplication: true } || key.RequiredType is { ContainsApplication: true } || key.Contract?.Type is { ContainsApplication: true } ||
+            left?.HasInterpretedPart == true || right?.HasInterpretedPart == true;
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key is { Kind: ConstraintKind.Callable, RequiredType: null } || left?.HasUnresolved == true || right?.HasUnresolved == true;
         this.HasError = key.Kind == ConstraintKind.Error || left?.HasError == true || right?.HasError == true;
         this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
@@ -102,6 +104,9 @@ public sealed class BoundConstraint
     internal BoundConstraint? Negation { get; set; }
 
     internal bool HasAssociatedProjection { get; }
+
+    // SPEC 8.2.3 Structure and Projections: whether a part can read otherwise in a scope than as written: a projection or a pair application.
+    internal bool HasInterpretedPart { get; }
 
     // SPEC 10.8: whether a part needs a slot that the use leaves unbound: an Unresolved one, or a Callable atom without its required Type, since
     // S holds such a slot. SubstituteConstraint alone forms that atom, for a clause judged at a trial: its receiver mode is judged, S is not
@@ -244,6 +249,8 @@ internal sealed class ConstraintEnvironment
 
     internal bool HasAssociatedProjection { get; private set; }
 
+    internal bool HasInterpretedPart { get; private set; }
+
     // SPEC 8.2.3 as revised (4) ("its bindings are Types of it"), 8.9.2 (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M272): a head scope's
     // Types that its premises need not name, seeded as nodes of every reading of its view (Binding.AddViewSeeds; R7-M248's seeds), so a
     // projection among them grounds through SelectedBindings. Written only by the head builders (AddHeadType: JointHeadScope, SeedBindings,
@@ -289,6 +296,7 @@ internal sealed class ConstraintEnvironment
         if (added)
         {
             this.HasAssociatedProjection |= fact.HasAssociatedProjection;
+            this.HasInterpretedPart |= fact.HasInterpretedPart;
             this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
                 (fact is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
             if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
@@ -459,6 +467,7 @@ internal sealed class ConstraintEnvironment
         this.origins?.Clear();
         this.stated?.Clear();
         this.HasAssociatedProjection = false;
+        this.HasInterpretedPart = false;
         this.HasTypeIdentity = false;
     }
 

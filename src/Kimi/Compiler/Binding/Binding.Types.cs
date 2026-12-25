@@ -665,7 +665,7 @@ public sealed partial class Binding
             {
                 var type = this.BindType(elements[i], scope, context);
                 complete &= type is not null;
-                buffer[i] = type!;
+                buffer[i] = type is not null && symbol?.Schema is { } schema ? this.SlotArgument(schema.GenericSlots[i].Symbol, type, scope) : type!;
             }
 
             return complete ? this.types.Intern(kind, symbol, SemanticsKind.Owner, buffer.AsSpan(0, elements.Count)) : null;

@@ -16,7 +16,8 @@ namespace Kimi.Compiler;
 // - Prohibitions: no new judgment of the conversion; a record reads the judgment's own outcome.
 public sealed partial class Binding
 {
-    // SPEC 7.7.4: a failed erasure's own outcome (ErasesToFunction), keyed by its two Types (a join records from Types), for its record;
+    // SPEC 7.7.4: a failed erasure's own outcome (ErasesToFunction), keyed by its two Types as they are read at the use
+    // (ErasureKey; a join records from Types), for its record;
     // the last erasure of a pair in the pass wins (DECISIONS R4-M161).
     private Dictionary<(BoundType Actual, BoundType Expected), ErasureOutcome>? erasureOutcomes;
 
@@ -48,9 +49,18 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => atom.Kind == OriginKind.Unbound ? BoundOrigin.Static : atom;
     }
 
-    // A failed erasure's outcome for its two Types (ErasesToFunction), if one was published in this pass.
-    private ErasureOutcome? ErasureOf(BoundType actual, BoundType expected)
-        => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
+    // A failed erasure's outcome for its two Types at `use` (ErasesToFunction), if one was published in this pass.
+    private ErasureOutcome? ErasureOf(BoundType actual, BoundType expected, Koto use)
+        => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue(this.ErasureKey(actual, expected, use), out var outcome) ? outcome : null;
+
+    private void PublishErasure(BoundType actual, BoundType expected, Koto use, ErasureOutcome outcome) => (this.erasureOutcomes ??= new())[this.ErasureKey(actual, expected, use)] = outcome;
+
+    // SPEC 8.2.3 Structure: one erasure's two Types, whichever spelling its publisher and its reader hold.
+    private (BoundType Actual, BoundType Expected) ErasureKey(BoundType actual, BoundType expected, Koto use)
+    {
+        var scope = this.ConstraintScope(use);
+        return (this.ReadLayers(actual, scope), this.ReadLayers(expected, scope));
+    }
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
     // the member from the nearest comparison (ContractMember; a clause's or a premise's has no path), with both ends as the compared image

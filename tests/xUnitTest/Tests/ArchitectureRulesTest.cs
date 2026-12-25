@@ -230,7 +230,15 @@ public class ArchitectureRulesTest
     // associated bindings, an overlap's two paths, a layout's parts: no form crosses views); representation: TyCtxt's interning and a
     // Type's own equality, below every view; record: a record's or note's selection, no verdict; finding: an operand that is not what its
     // owner publishes (a defect found, not fixed here), kept until its PLAN open issue's fix lands; the row's comment names that row.
-    private static readonly string[] TypeComparisonReasons = ["kind", "unchanged", "key", "sufficient", "formed", "declared", "representation", "record", "finding"];
+    // read (PLAN G2467): both sides are in one form in the scope in force, where `s/X` is X under an owner-only binder: read by ReadLayers or
+    // InOneForm at the member's head or by the walk's root (RelationWalk.Form), case Types, or a static Type beside a node bound at it.
+    private static readonly string[] TypeComparisonReasons = ["kind", "unchanged", "key", "sufficient", "formed", "declared", "representation", "record", "finding", "read"];
+
+    // PLAN G2467: the relations of two Types that read no scope, counted beside the equalities as written; with a scope, SameStructuralPart and
+    // SameType are the one comparison of two Types that a program writes, and an `At` relation's walk reads its pair. A relation's own members
+    // (an overload, its recursion, one relation defined by another) are the relation, not a site: their callers are counted.
+    private static readonly string[] UnscopedTypeRelations =
+        ["SameStructuralPart", "FitsStructuralPart", "IsSubtype", "FitsType", "SameExceptOrigins", "SameExceptOmittedOrigins", "StorageMatches", "SignatureEquals", "SameCallableSignature"];
 
     // R7-C3 C3c: one row per site and reason, `File:Member=count reason`.
     private static readonly string[] TypeComparisonSites =
@@ -238,26 +246,30 @@ public class ArchitectureRulesTest
         "Binding.Access.cs:IsReceiverType=1 declared",
         "Binding.Aliases.cs:PrepareAliases=1 declared",
         "Binding.ArgumentKinds.Checked.cs:CheckedClass=1 unchanged",
+        "Binding.ArgumentKinds.Evidence.cs:ClosedPartsRefuted=2 sufficient", // PLAN G2467: StorageMatches as written, else 10.7's refutation, which reads (CallableSignatureRefuted)
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
         "Binding.ArgumentKinds.Evidence.cs:InferPosition=1 kind",
-        "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 formed",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 kind",
         "Binding.ArgumentKinds.Positions.cs:LiteralInputType=1 unchanged",
+        "Binding.ArgumentKinds.Solution.cs:AskAlone=1 key", // PLAN G2467: a pattern of the callee asked before, no verdict
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
         "Binding.ArgumentKinds.Wholes.cs:BindWholes=1 key",
         "Binding.ArgumentKinds.Wholes.cs:HoldsNeverPart=1 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 declared",
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
+        "Binding.ArgumentOperations.cs:AdaptInput=1 read", // PLAN G2467: StorageMatches of the pattern and the part, both read at the head
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
         "Binding.ArgumentOperations.cs:ReachesReferent=1 sufficient",
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
+        "Binding.ArithmeticOperators.cs:FitsArithmeticCounterpart=1 read", // PLAN G2467: the compared counterpart beside a row's (the site list of r6)
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
         "Binding.AsWritten.cs:Composed=3 unchanged",
         "Binding.AsWritten.cs:Through=1 unchanged",
+        "Binding.AsWritten.cs:WithOwnerLayers=2 unchanged",
         "Binding.AsWritten.cs:Written=1 unchanged",
         "Binding.AsWritten.cs:WrittenEnvironment=1 unchanged",
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
@@ -270,12 +282,12 @@ public class ArchitectureRulesTest
         "Binding.AssociatedOrigins.cs:CanonicalAssociatedOrigins=1 unchanged",
         "Binding.AssociatedOrigins.cs:FactStates=1 key",
         "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
+        "Binding.AssociatedTypes.Specification.cs:HeldPair=1 sufficient", // PLAN G2467: SignatureEquals as written, else the held pair's relation
         "Binding.AssociatedTypes.Specification.cs:InWalk=1 key", // O-639 (e) A2: a walk's read record found by its projection
         "Binding.AssociatedTypes.Specification.cs:ReadMember=1 key", // O-639 (e) A4-2: a read's instances, a repeated one once (interned)
         "Binding.AssociatedTypes.Specification.cs:ReadParts=1 unchanged", // O-639 (e) A4-2 (b): a head term rebuilt only where a part's read form changed
         "Binding.AssociatedTypes.Specification.cs:Reads=1 key", // O-639 (e) A2: a read record found by its projection (re-entry, read once)
         "Binding.AssociatedTypes.Specification.cs:TypeHeadScope=2 key", // O-639 (e) A1b: a pair's Type head found by its two references
-        "Binding.AssociatedTypes.cs:InheritedBindingSource=1 declared",
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
         "Binding.AssociatedTypes.cs:SpecifiedForm=1 declared", // PLAN G2863: a conformance binding's one candidate as its clause wrote it (interned) against that clause's Type; no verdict: on a miss, a part of the Type included, OwedType forms it (StatedType), the same Type.
         "Binding.AssociatedTypes.cs:TakeHeldClause=1 key", // O-639 (e) A1b: a held clause's references kept distinct (interned)
@@ -291,19 +303,25 @@ public class ArchitectureRulesTest
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
         "Binding.CallSlots.cs:Infer=3 formed",
         "Binding.CallSlots.cs:Infer=2 sufficient",
-        "Binding.CallSlots.cs:Infer=1 unchanged",
-        "Binding.CallSlots.cs:IsFormedLayer=1 finding", // PLAN G898 (D-next): a layer of a pair admitting only owner is its target by the pair row, read as written
+        "Binding.CallSlots.cs:Infer=3 unchanged",
+        "Binding.CallSlots.cs:Infer=10 read", // PLAN G2467, G379 (b): a slot's two bindings, a projection's target and an array's hole after InOneForm
         "Binding.CallSlots.cs:IsSource=1 finding", // PLAN G898 (D-next): two formed layers whose pairs admit one Semantics have one head, compared as written
         "Binding.CallSlots.cs:IsSource=1 formed",
         "Binding.CallSlots.cs:IsSource=1 kind",
         "Binding.CallSlots.cs:LayerTarget=1 finding", // PLAN G898 (D-next): two pairs' wholes compared as written where one single-Semantics head is one layer
+        "Binding.CallSlots.cs:MetBelow=1 unchanged",
         "Binding.CallableContracts.cs:CompareCallableContracts=1 declared",
+        "Binding.CallableEffects.cs:AvailableCallableEffects=1 read", // PLAN G2467: two CallableContractType images
         "Binding.CallableEffects.cs:CheckCallableEffectUses=2 key",
         "Binding.CallableEffects.cs:CollectCallableEffectUses=2 key",
+        "Binding.CallableEffects.cs:StatesCallableBound=1 read", // PLAN G2467: compared only where neither image has an abstract part, so neither holds a pair layer
         "Binding.CallableSelection.cs:SameCallableSignature=1 sufficient",
         "Binding.CallableSelection.cs:SameProofPremise=1 key",
+        "Binding.CallableSelection.cs:SameProofPremise=1 read", // PLAN G2467: two propositions that NormalizeProofType has read
+        "Binding.CallableSelection.cs:SameRowSignature=1 read", // PLAN G2467: InOneForm
         "Binding.CallableSelection.cs:SelectValueCall=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 declared",
+        "Binding.CandidateEvaluation.cs:BetterCandidate=1 read", // PLAN G2467: InOneForm in the call's view
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
         "Binding.ClosureResults.cs:FittedPart=1 unchanged",
@@ -311,6 +329,7 @@ public class ArchitectureRulesTest
         "Binding.Closures.cs:ClosureSignatureFits=1 kind",
         "Binding.Closures.cs:FailClosureHeader=1 kind",
         "Binding.Comparisons.cs:CompleteComparison=9 kind",
+        "Binding.Comparisons.cs:CompleteComparison=2 read", // PLAN G2467: the operands' terminals (OperandTerminal: CallableContractType)
         "Binding.ComponentSummaries.cs:AddInstance=1 key",
         // R7-C6 c (DECISIONS R7-M233): WalkProjection's part-set member moved to AddPart (key); its resolved-equals-written test went with
         // the expansion. Antisubstitute (N1'): a Subject's arguments against the subterms of the Type their substitution formed, interned,
@@ -355,35 +374,51 @@ public class ArchitectureRulesTest
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
         "Binding.Contracts.Expansion.cs:PathLength=1 declared",
+        "Binding.Contracts.cs:ValidateContractDeclarations=1 declared", // PLAN G2467: two requirements' parameters, each in its own scope, as on dev
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
-        "Binding.Conversions.cs:BindConversion=6 formed",
+        "Binding.ControlFlow.cs:SelectCommonType=2 read", // PLAN G2467: the sources in one form at the head
+        "Binding.Conversions.cs:AgreeingCase=1 sufficient", // PLAN G2467: else the agreeing case, by SameStructuralPart in the scope
+        "Binding.Conversions.cs:BindConversion=3 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
         "Binding.Conversions.cs:IsNeverValue=1 kind",
         "Binding.Conversions.cs:IsRuntimeRecordType=3 kind",
+        "Binding.Conversions.cs:NamesOperand=1 read", // PLAN G2467: InOneForm at the head
+        "Binding.Conversions.cs:TakeOmissions=1 read", // PLAN G2467: the operand in the target's form; a target that alone writes a layer keeps its omission (the guard's located Unsupported_Kd, as on dev)
         "Binding.Diagnostics.Operators.cs:ReportOperatorOperand=1 kind",
         "Binding.Diagnostics.cs:FailedCallableClause=1 record",
+        "Binding.Diagnostics.cs:RecordMismatch=1 record", // PLAN G2467: StorageMatches selects the record
         "Binding.Diagnostics.cs:SharedObjectAuthorityMismatch=1 record",
         "Binding.Dictionaries.cs:BindDictionaryLiteral=2 kind",
         "Binding.Dictionaries.cs:TryDictionaryLiteralKey=1 kind",
         "Binding.ElementAccess.cs:IsSynthesizedAccess=2 unchanged",
         "Binding.Elements.cs:BindElement=3 kind",
         "Binding.Elements.cs:BindElement=1 unchanged",
+        "Binding.Elements.cs:BindElement=1 kind", // PLAN G2467: an offset at isize
+        "Binding.Elements.cs:KeyBelowLayers=2 read", // PLAN G2467: ReadLayers at the head
         "Binding.Enums.cs:BindEnumConstruction=1 declared",
         "Binding.Enums.cs:BindEnumConstruction=1 kind",
+        "Binding.Enums.cs:BindEnumConstruction=1 sufficient", // PLAN G2467: FitsType, else the structural fit at the use
+        "Binding.Enums.cs:FitsConstructionAt=1 sufficient", // PLAN G2467: FitsType, else FitsStructurallyAt
         "Binding.Enums.cs:FixConstructionSlots=1 kind",
         "Binding.Enums.cs:QualifiedEnumAt=1 declared",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=1 kind",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=2 unchanged",
         "Binding.ExplicitAdaptations.cs:CheckAdaptationRows=2 unchanged",
         "Binding.Expressions.cs:BindAndAdaptNode=2 unchanged",
+        "Binding.Expressions.cs:BindAndAdaptNode=1 sufficient", // PLAN G2467: FitsType, else ExpectedAdaptation (AdaptInput reads)
         "Binding.Expressions.cs:BindNodeCore=1 kind",
         "Binding.Expressions.cs:IsIntegerLiteralOnly=1 kind",
         "Binding.Expressions.cs:NumericLiteralDefault=2 kind",
+        "Binding.FunctionReferences.cs:BindFunctionReference=1 read", // PLAN G2467: InOneForm
+        "Binding.FunctionReferences.cs:ExplicitReferenceAgrees=1 read", // PLAN G2467: InOneForm
+        "Binding.FunctionReferences.cs:PerCallReferenceSlot=1 read", // PLAN G2467: InOneForm
+        "Binding.FunctionReferences.cs:ReferenceSignatureFits=1 read", // PLAN G2467: at a use, whose walk reads its pair (RelationWalk.Form)
         "Binding.FunctionReferences.cs:SolveOmittedOrigins=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient",
+        "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient", // PLAN G2467: StorageMatches forms the conversion, else the fit decides, which reads
         "Binding.FunctionTypes.cs:SameExceptOmittedOrigins=1 sufficient",
         "Binding.FunctionWitnesses.cs:ProjectRequirementReceiver=1 declared",
         "Binding.Hir.Adjust.cs:DecidesAlike=2 key",
@@ -417,7 +452,6 @@ public class ArchitectureRulesTest
         "Binding.NumericConversions.cs:BitWidth=2 kind",
         "Binding.NumericConversions.cs:TryFloatLiteral=1 kind",
         "Binding.ObjectViews.cs:FindObjectErasure=1 declared",
-        "Binding.ObjectViews.cs:FindObjectErasure=2 key",
         "Binding.OpenOrigins.cs:OpenKnownOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenSlotOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:PerCallStandIn=1 unchanged",
@@ -432,7 +466,10 @@ public class ArchitectureRulesTest
         "Binding.OperatorApplicability.cs:RightOperatorApplicability=1 kind",
         "Binding.OperatorApplicability.cs:ShiftCountApplicability=1 kind",
         "Binding.Operators.cs:BindBinary=1 kind",
+        "Binding.Operators.cs:BindUnary=1 kind", // PLAN G2467: an operand at bool
         "Binding.Operators.cs:CompleteBinary=2 kind",
+        "Binding.Operators.cs:CompleteBinary=2 kind", // PLAN G2467: operands at bool
+        "Binding.Operators.cs:CompleteBinary=1 sufficient", // PLAN G2467: FitsType, else FitsValueAt or a comparison's terminals, which read
         "Binding.Operators.cs:NonNumericOperand=2 kind",
         "Binding.OriginClauses.cs:AddDeclaredTypeObligations=1 unchanged", // PLAN G2863: a declared Type as its declaration owes it (OwedType) against the Type as written; the same Type states its clauses once.
         "Binding.OriginDeclarations.cs:Find=1 key", // R7-M259 (PLAN G1801 (14)): OriginPosition's place key, a part (an interned Type) by reference with its argument index, no verdict.
@@ -440,10 +477,19 @@ public class ArchitectureRulesTest
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:RestatesType=1 formed",
+        "Binding.OriginInheritance.cs:RestatesType=1 read", // PLAN G2467: SameExceptOrigins of the pair that RestatesContract has read; as written for the record alone
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
+        "Binding.PairLayers.cs:ReceiverTarget=1 sufficient", // PLAN G2467: IsSubtype, else IdentityProven
+        "Binding.Patterns.cs:BindMatch=1 kind", // PLAN G2467: a guard at bool
+        "Binding.ResultPropagation.cs:LateAdaptation=1 sufficient", // PLAN G2467: FitsType, else the adaptation
+        "Binding.ResultPropagation.cs:ThroughSources=1 read", // PLAN G2467: InOneForm
+        "Binding.SemanticsAdaptations.cs:StorageMeets=2 read", // PLAN G2467: InOneForm; a null side has nothing to read
+        "Binding.Signatures.cs:SignatureRelation=1 read", // PLAN G2467: InOneForm at the head
+        "Binding.Signatures.cs:SignatureSlotEquals=1 declared", // PLAN G2467: two made selectors by their Type parameters (TyCtxt.Selector), each a slot under its own binder: no layer to read
+        "Binding.Signatures.cs:ValidateSignatures=1 declared", // PLAN G2467: two declarations, each in its own scope, as on dev
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
@@ -453,16 +499,15 @@ public class ArchitectureRulesTest
         "Binding.PairCases.cs:OwnedImage=1 unchanged", // O-757 C1 (o757 ruling 15.4): a formation row's end keeps its owned atom where the occurrence's substitution leaves its Type as it is (the identity occurrence).
         "Binding.PairCases.cs:OwnedOrigin=2 key", // O-757 C1 (o757 ruling 15.4; PLAN G2134): the owned atom's key, slot 0 for the root parameter itself, and its interned entry's Type.
         "Binding.ParameterShapes.cs:SameBinding=1 sufficient",
+        "Binding.ParameterShapes.cs:SameBinding=1 declared", // PLAN G2467: two declarations' parameters
         "Binding.Patterns.cs:BindPattern=1 kind",
         "Binding.Patterns.cs:BorrowsInPlace=1 kind",
         "Binding.Patterns.cs:CalculateMatchCoverage=1 kind",
-        "Binding.Patterns.cs:ResolvePatternCase=1 declared",
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
         "Binding.Payloads.cs:TryPayloadProjection=1 sufficient",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
         "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
-        "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
         "Binding.Properties.cs:ValidateAccessor=1 declared",
         "Binding.PropertyMatching.cs:MatchPropertyOperation=2 declared",
@@ -501,17 +546,23 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
+        "Binding.SemanticsAdaptations.cs:AdaptedLayers=3 unchanged",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
+        "Binding.SemanticsAdaptations.cs:LayersRead=1 unchanged",
         "Binding.SemanticsAdaptations.cs:PairApplication=1 unchanged",
+        "Binding.SemanticsAdaptations.cs:SameLayers=2 sufficient", // PLAN G2467: an identical pair, at the head and at each position; else its positions are compared
         "Binding.SemanticsAdaptations.cs:SplitIndex=1 key",
         "Binding.Sequences.cs:BeginIterationStep=1 formed",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=1 kind",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=2 unchanged",
+        "Binding.Signatures.cs:FormedRelation=1 read", // PLAN G2467: SignatureEquals of a requirement's part and its implementation's, both read at SignatureRelation's head
         "Binding.Signatures.cs:SignatureEquals=1 sufficient",
         "Binding.SlotVariables.cs:SkeletonOf=1 unchanged",
         "Binding.SlotVariables.cs:SlotValuesOf=1 unchanged",
         "Binding.Specializations.cs:MayMatch=1 sufficient",
+        "Binding.Specializations.cs:PrepareSpecializations=1 declared", // PLAN G2467: a restated signature beside its target's
+        "Binding.Specializations.cs:SameSpecializationArguments=1 declared", // PLAN G2467: two specializations' written arguments
         "Binding.Startup.cs:ValidMain=1 kind",
         "Binding.Storage.cs:CompletedParts=1 unchanged",
         "Binding.Storage.cs:StoredOriginParts=1 unchanged",
@@ -519,6 +570,7 @@ public class ArchitectureRulesTest
         "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeArities.cs:AddTypeCandidates=1 declared",
         "Binding.TypeHeight.cs:Mark=1 key",
+        "Binding.TypeRelations.Origins.cs:CommonOriginType=2 read", // PLAN G2467: each caller's pair is in one form (the operands' terminals, a slot's bindings)
         "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Walk.cs:Discharged=1 formed",
@@ -540,8 +592,11 @@ public class ArchitectureRulesTest
         "Binding.ValueContext.cs:DiscardsFunctionBody=1 kind",
         "Binding.ValueContext.cs:IsUnitType=1 kind",
         "Binding.ValueFits.cs:NeverFits=1 kind",
+        "Binding.ValueFits.cs:SameType=1 read", // PLAN G2467: the member: ReadLayers on both sides
+        "Binding.VirtualOverrides.cs:SameOverrideType=1 read", // PLAN G2467: two CallableContractType images
         "Binding.VirtualOverrides.cs:SelectVirtualCall=2 declared",
         "Binding.WellFormedPremises.cs:FirstMet=1 key",
+        "Binding.WellFormedPremises.cs:PatternPart=1 unchanged",
         "Binding.WellFormedPremises.cs:TypeClauses=1 sufficient", // O-866 (A): the argument part's own Type covers its formation rows; any other states them
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",
@@ -549,6 +604,7 @@ public class ArchitectureRulesTest
         "ExplicitAdaptationPlan.cs:PointerOperation=1 formed",
         "ExplicitAdaptationPlan.cs:PointerOperation=2 kind",
         "ExplicitAdaptationPlan.cs:Select=1 formed",
+        "ExplicitAdaptationPlan.cs:Select=6 read", // PLAN G2467: its callers pass InOneForm's pair or case Types
         "StructuralCompletion.cs:Evaluate=1 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
@@ -782,7 +838,7 @@ public class ArchitectureRulesTest
     // 315), J4 a slot's bindings agree (CallSlots.cs: the evidence at Infer's head and the kept binding in its
     // bound-slot branch; J4's parameter side, a pattern's Type parameter that is no slot of the solve, a nested callee's enclosing
     // parameter: R7-C3, F's C2 rulings 276 (1), 278), and (ii) a use's binding
-    // input (Expressions.cs: the expected and the bound Type; Variables.cs; Conversions.cs: a conversion's written target,
+    // input (Expressions.cs: the expected Type, read for the fit and with its parts' owner layers for the binders, SPEC 13.5.5, PLAN G2467, and the bound Type; Variables.cs; Conversions.cs: a conversion's written target,
     // BindConversionTarget, PLAN G1240; ControlFlow.cs: a join's common-Type sources, SelectCommonType's intake, PLAN G1226), and
     // (iii) a member step's receiver (R7-N1 c-b: MemberLookup.cs, QualifierSelection's
     // receiver Type; ResolvePath.cs, EvaluateProjection's normal form), and (iv) SPEC 8.3.3's expanding recursion (G563-C, F's
@@ -793,15 +849,18 @@ public class ArchitectureRulesTest
     // per form in the callee's view; the form is the walk's set key only (the walk skips same-form duplicates and the signatures Recurs
     // leaves out for an identical Type), and (vii) SPEC 8.5.5's evidence in a path's head (O-639 (e) AD, OE-27 item 4:
     // AssociatedInference.cs, HeadForm): the extraction walk, InferredEvidence's pairing and an inferred binding's stored representative,
-    // each in the head its evidence is formed in, and (ix) SPEC 8.6.3's identification (PLAN G2607: Signatures.cs, SignatureRelation: a
-    // requirement's part and an implementation's in the conformance scope; CallableContracts.cs: the pair the comparison's solve aligns there); Keys.cs
+    // each in the head its evidence is formed in, (ix) SPEC 8.6.3's identification (PLAN G2607: Signatures.cs, SignatureRelation: a
+    // requirement's part and an implementation's in the conformance scope; CallableContracts.cs: the pair the comparison's solve aligns there), (x) SPEC 15.6.1's
+    // formation of a Type (PLAN G2467: OriginProof.cs, NextClause): the arguments its pairs split at, in the relation scope of the use that forms it, and (xi) SPEC
+    // 13.5.5's value Type (PLAN G2467: SemanticsAdaptations.cs, ValueForm): what a body's value has, its pair layers as written, beside CallableContractType, a
+    // comparison's form (Keys.cs has the whole list); Keys.cs
     // is ClassForm's own recursion. J2 reads the classes, no form. NormalizedForm, J1's reading through ClassForm, is counted with it, so its callers
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference), Contracts.Expansion.cs 2 ((iv): the parameters and each supplied reference).
     // And (x) SPEC 15.6.4's Types that a contract states (PLAN G3285: Retention.Storage.cs, CalleeFormsOf): the form of each abstract one in the
     // classes that the callee's own premises give at any depth (StatedClasses).
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.OriginProof.cs=1;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.SemanticsAdaptations.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -1269,7 +1328,8 @@ public class ArchitectureRulesTest
     // identical Types). Types are interned, so every other comparison of two Types is an equality as written, which answers SPEC's
     // question only where its reason holds. Each comparison outside the judge's files stays at its site under one reason
     // (TypeComparisonReasons); a further site fails here until its row is reviewed. Read by the semantic model: `==`, `!=`,
-    // ReferenceEquals and Equals whose two operands are Types (a null literal is none), SameCompleteType, and a library search of Types
+    // ReferenceEquals and Equals whose two operands are Types (a null literal is none), SameCompleteType, a relation of two Types called
+    // without a scope (UnscopedTypeRelations), and a library search of Types
     // for a Type (Contains, IndexOf, LastIndexOf, SequenceEqual, Remove), each counted at its file and member (a lambda's or local
     // function's in its declaring member), a conditional access's too (`a?.Equals(b)`, `xs?.Contains(t)`). A candidate the model does
     // not resolve (an error-typed operand, or an Equals, ReferenceEquals or search call without its method) fails here, naming its site.
@@ -1329,6 +1389,8 @@ public class ArchitectureRulesTest
                     InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax or MemberBindingExpressionSyntax, ArgumentList.Arguments: [var a] } x when Name(x.Expression) is "Equals" =>
                         Resolved(x, Types(Receiver(x.Expression), a.Expression)),
                     InvocationExpressionSyntax x when Name(x.Expression) is "SameCompleteType" => true,
+                    InvocationExpressionSyntax x when Name(x.Expression) is { } relation && UnscopedTypeRelations.Contains(relation) && !UnscopedTypeRelations.Contains(Member(x)) =>
+                        model.GetSymbolInfo(x, TestContext.Current.CancellationToken).Symbol is IMethodSymbol called ? !called.Parameters.Any(static p => p.Type.Name == "BindingScope") : null,
                     InvocationExpressionSyntax x when Name(x.Expression) is "Contains" or "IndexOf" or "LastIndexOf" or "SequenceEqual" or "Remove" =>
                         model.GetSymbolInfo(x, TestContext.Current.CancellationToken).Symbol is IMethodSymbol method
                             ? !SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, compilation.Assembly) && (method.TypeArguments.Any(Is) || method.ContainingType.TypeArguments.Any(Is) || method.Parameters.Any(p => Is(p.Type)))

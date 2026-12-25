@@ -863,13 +863,13 @@ public sealed partial class Binding
                         var differentLabels = false;
                         for (var p = 0; p < sa.InputCount; p++)
                         {
-                            if (sa.Input(p) is not { } ta || sb.Input(p) is not { } tb)
+                            if (this.RequirementInput(sa, p, members[i].Contract, scope) is not { } ta || this.RequirementInput(sb, p, members[j].Contract, scope) is not { } tb)
                             {
                                 sameSignature = false;
                                 break;
                             }
 
-                            sameSignature &= SignatureEquals(this.ContractType(this.SubstituteContractReference(ta, members[i].Contract, out _), scope), this.ContractType(this.SubstituteContractReference(tb, members[j].Contract, out _), scope), sa.Binder, sb.Binder);
+                            sameSignature &= SignatureEquals(ta, tb, sa.Binder, sb.Binder);
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
@@ -894,6 +894,14 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
         }
     }
+
+    // SPEC 9.1, 8.4.3: input `position` of a requirement as its Signature holds it in the Contract whose scope is `scope`: the input under
+    // the declaring reference `contract`, interpreted there (ContractType), with every layer it writes there: no Constraint simplifies one.
+    // Null where the input has no Type.
+    private BoundType? RequirementInput(FnSig signature, int position, BindingSymbol contract, BindingScope scope)
+        => signature.Input(position) is { } bound ? this.WithOwnerLayers(
+            this.ContractType(this.SubstituteContractReference(bound, contract, out _), scope),
+            this.SubstituteContractReference(this.WrittenSignaturePart(signature, position)!, contract, out _)) : null;
 
     // SPEC 8.9.1 step 1 (PLAN G2646): the conformances of `receiver`'s declaration to one Contract `declaration`, whatever their
     // arguments, in declaration order (ConformancesOf). It judges nothing. A question by a written Contract names a reference and is
