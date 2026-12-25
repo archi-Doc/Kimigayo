@@ -750,7 +750,7 @@ public sealed partial class Binding
     // The key of the table's rows (Validity, above): the region graph's version, the published values and the completed defaults; while a
     // body is being bound also that body, the Origin state's version and the steps that change what a row reads and move none of these:
     // the row steps (Steps, regionSteps: a node bound, BindAndAdaptNode; a region's positions, JoinRow; a region fixed, PublishRegionValue,
-    // FixAtCall, HoldWaiting; a close's start and end, ClosePending; a round's of a settling, SettleSignatureRows) and the waiting steps (Waits, waitingSteps: a change of a variable's visit
+    // FixAtCall, HoldWaiting; a close's start and end, ClosePending; a round's of a settling, SettleSignatureRows; SolveWaitedCalls') and the waiting steps (Waits, waitingSteps: a change of a variable's visit
     // in a close, WaitsAt; a pending member, AddPendingMember; a closing region, ClosePending).
     private readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps, int Waits);
 

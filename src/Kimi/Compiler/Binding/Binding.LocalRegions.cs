@@ -4976,7 +4976,7 @@ public sealed partial class Binding
             }
         }
 
-        var above = (record.AtCall ?? record).Parents;
+        var above = record.ForCandidate.Parents;
         for (var i = 0; i < above.Count; i++)
         {
             this.HandBound(region, values, above[i], this.formingBody);
@@ -6956,6 +6956,9 @@ public sealed partial class Binding
         // that the call itself recorded and, as its Row, the place that the call's Types give it (AsRecorded, SolveCallRegions; RegionScratch.Placed), over which it is solved there
         // (SolveWaitedCalls); null for any other, and after that solve.
         internal LocalRegion? AtCall { get; set; }
+
+        // The row that a candidate reads the region by: while it waits, what its call recorded (AtCall), as what a later use gives a `let` slot that holds it takes no part there.
+        internal LocalRegion ForCandidate => this.AtCall ?? this;
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
         // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which a body carries the region
