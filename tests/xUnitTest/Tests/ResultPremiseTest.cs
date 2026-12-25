@@ -486,13 +486,13 @@ public partial class ResultPremiseTest
 
     // SPEC 10.7, 8.6.3 (owner O-885; F1 of F's (C) check): a reference's comparison (ContractFits) reads each input's well-formedness over
     // its member, already the image under the reference's Type arguments, with no second application: `f<U, T>` within `f<T, U>` is never
-    // substituted back. fs-swaprn-i keeps 7.7.4's Owned record (one more application gave UnprovenOriginContract_Kd in its place); with
-    // `T is Owned` and `U is Owned` fs-swap-v and fs-swapr-v fit, and fs-swapr-i's result is not proven (no premise gives b outlives a).
+    // substituted back. fs-swap-v and fs-swapr-v fit, with `T is Owned` and `U is Owned` or without (fs-swaprn-v: an Item holds none of its
+    // arguments, SPEC 7.7.4, DECISIONS R7-M595; invalid before), and fs-swapr-i's result is not proven (no premise gives b outlives a).
     [Theory]
     [InlineData("fs-swap-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> i32\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> i32 = f<U, T>\n    return 0\n", "")]
     [InlineData("fs-swapr-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "")]
     [InlineData("fs-swapr-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>\n    return x\n", "UnprovenOriginContract_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>")]
-    [InlineData("fs-swaprn-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "UnprovenConstraint_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>")]
+    [InlineData("fs-swaprn-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "")]
     public void AReferenceReadsItsInputsUnderItsTypeArgumentsOnce(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
@@ -863,10 +863,9 @@ public partial class ResultPremiseTest
     // another Origin (slot-i: r2's), nor of the body's return (pair-target-i: `b outlives a`). A call's retention environment reads it by
     // the same walk (RetentionPremises): owner, ref and a caller's pair binder are accepted, and a write under the retained shared Loan
     // (keep-owner-i) and a finite Origin at `static` (keep-ref-i) keep their records. A comparison assumes its required result alike
-    // (AddRequiredPremises): required's Origin contract is proven, leaving its conversion's own failure (SPEC 7.7.4: the inherited `s2/i32`
-    // is not Owned) and its annotation's (15.6.1), and required-i's is not (its required result gives `p outlives p`). A plain layer
-    // (plain) and a Closure literal's written result (closure-i, judged where it occurs, SPEC 15.3.4) are unchanged. Labels from SPEC
-    // before the runs: `artifacts/units/rs-6h/labels.md`, `x5-n3/probes.txt`. Fail first: every row but plain and closure-i had a record at
+    // (AddRequiredPremises): required's Origin contract is proven, leaving its annotation's own failure (15.6.1), and required-i's is not (its
+    // required result gives `p outlives p`). A plain layer (plain) and a Closure literal's written result (closure-i, judged where it occurs,
+    // SPEC 15.3.4) are unchanged. Labels from SPEC before the runs: `artifacts/units/rs-6h/labels.md`, `x5-n3/probes.txt`. Fail first: every row but plain and closure-i had a record at
     // the result Type (UnprovenOriginRelation_Kd), a removed false record on slot-i, every-i, pair-target-i, keep-owner-i, keep-ref-i and
     // required-i.
     public static TheoryData<string, string, string> PairLayerRows => new()
@@ -885,8 +884,8 @@ public partial class ResultPremiseTest
         { "keep-ref", Keeps + "func k(g: ref/i32 during static) -> i32\n    let r = f<ref/i32>(g)\n    use1(r)\n    return 0\n", string.Empty },
         { "keep-ref-i", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<ref/i32>(x@ref)\n    use1(r)\n    return 0\n", "UnsatisfiedOriginRelation_Kd: let r = f<ref/i32>(x@ref)" },
         { "keep-pair", Keeps + "func k<s2/U>(z: s2/U, g: ref/i32 during static) -> i32\n    s2 is owner or ref\n    let r = f<s2/i32>(g)\n    use1(r)\n    return 0\n", string.Empty },
-        { "required", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>\n    return 0\n", "UnprovenOriginRelation_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32> | UnprovenConstraint_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>" },
-        { "required-i", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>\n    return 0\n", "UnprovenConstraint_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32> | UnprovenOriginContract_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>" },
+        { "required", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>\n    return 0\n", "UnprovenOriginRelation_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>" },
+        { "required-i", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>\n    return 0\n", "UnprovenOriginContract_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>" },
         { "plain", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(q: ref/i32) -> Option<ref/(ref/i32 during q) during static>\n    need(q)\n    return .None\n", string.Empty },
         { "closure-i", "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    let k = func [] () -> Option<s/(ref/i32 during q) during static> => .None\n    return 0\n", "UnprovenOriginRelation_Kd: let k = func [] () -> Option<s/(ref/i32 during q) during static> => .None" },
     };
