@@ -297,8 +297,7 @@ public sealed partial class Binding
     // root and Function Type (FormationEnd: a Type a Constraint names at a Contract's declaration or in a `when` condition, which the
     // declaration assumes and its users prove, SPEC 8.4.3, 8.5.3, 8.5.4, 8.6.1, 8.8.1, 6.1.4), where an abstract Type's owned atom forms no
     // declaration row (CollectDeclarationRows). A nested signature's result counts so in a Contract's own Type, whose conditions each conformance
-    // publishes (SPEC 8.6.1; PublishedTypes), and is else judged where it is written (SPEC 15.3.4). Temporary: its
-    // removal condition is a publisher of the Types a Constraint names (Contract declarations, `when` conditions; PLAN G2134's rest).
+    // publishes (SPEC 8.6.1; PublishedTypes), and is else judged where it is written (SPEC 15.3.4).
     private bool StoredTypeSite(Koto syntax)
     {
         var (scope, end) = (this.ConstraintScope(syntax), FormationEnd(syntax));

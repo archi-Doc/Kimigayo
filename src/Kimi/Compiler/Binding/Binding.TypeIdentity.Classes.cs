@@ -27,7 +27,8 @@ public sealed partial class Binding
         private readonly List<(int A, int B)> pending = new();
         private readonly List<bool> incompleteClass = new(); // a meet resting on an Origin "no" while a declaration it read is not complete
         private readonly List<bool> transparent = new(); // a pair application admitting exactly `owner`: its target (SPEC 8.2.3)
-        private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // one Function pair's quantified Origins, by position
+        private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // the walked Function pairs' quantified Origins, by position
+        private readonly List<Koto> inside = new(); // the binders of the Function Types that a part's walk is inside (Carries)
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
         private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same judged by Meet
         private readonly List<(BoundType A, BoundType B)> decomposition = new(); // the last round's agreeing meets' parts (Decomposition)
@@ -69,6 +70,7 @@ public sealed partial class Binding
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
+        private (BoundType X, BoundType Y, int First) innermost; // the innermost walked Function pair and the start of its own entries in `correspondence`
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
@@ -958,32 +960,44 @@ public sealed partial class Binding
         private int ComponentClass(BoundType component)
             => this.node.TryGetValue(component, out var n) ? this.Find(n) : this.ClassOf(component);
 
-        // Whether a Type holds an Origin quantified in a Function Type, in any Origin slot.
+        // Whether a part of a Function Type holds an Origin that a Function Type around the part quantifies, in any Origin slot. One that a
+        // Function Type in the part quantifies (BoundType.Binder) is that one's own, whatever its depth: `(U) -> i32` and
+        // `((ref/i32) -> i32) -> i32` may be one Type (SPEC 8.2.3, 15.3.4).
         private bool Carries(BoundType type)
         {
-            if (Quantifies(this.Slot(type).Slot))
+            var enclosing = this.inside.Count;
+            if (type is { Kind: BoundTypeKind.Function, Binder: { } binder })
             {
-                return true;
+                this.inside.Add(binder);
             }
 
+            var carries = this.Carried(this.Slot(type).Slot);
             var origins = binding.PartsOf(type).Origins;
-            for (var i = 0; i < origins.Count; i++)
+            for (var i = 0; !carries && i < origins.Count; i++)
             {
-                if (Quantifies(origins[i]))
+                carries = this.Carried(origins[i]);
+            }
+
+            for (var i = 0; !carries && i < Arity(type); i++)
+            {
+                carries = this.Carries(Component(type, i));
+            }
+
+            this.inside.RemoveRange(enclosing, this.inside.Count - enclosing);
+            return carries;
+        }
+
+        private bool Carried(BoundOrigin? origin)
+        {
+            for (var i = 0; origin is { Kind: OriginKind.Intersection } && i < origin.Operands.Count; i++)
+            {
+                if (this.Carried(origin.Operands[i]))
                 {
                     return true;
                 }
             }
 
-            for (var i = 0; i < Arity(type); i++)
-            {
-                if (this.Carries(Component(type, i)))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return origin is not { Kind: OriginKind.Intersection } && Quantifies(origin) && !this.inside.Contains(origin!.Binder!);
         }
 
         // A round's joins (Close, OriginsAside): every pending pair, then the congruent nodes; then each class's members.
@@ -1590,10 +1604,7 @@ public sealed partial class Binding
             if (x.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure)
             {
                 // SPEC 8.2.3's Function row: quantified Origins correspond by position within the pair (renaming changes nothing).
-                this.correspondence.Clear();
-                var meet = this.Correspond(x, y);
-                this.correspondence.Clear();
-                return meet;
+                return this.Correspond(x, y);
             }
 
             return this.Decompose(x, y);
@@ -1778,6 +1789,12 @@ public sealed partial class Binding
                 return Conflict;
             }
 
+            var outer = this.innermost;
+            if (x.Kind == BoundTypeKind.Function)
+            {
+                this.innermost = (x, y, this.correspondence.Count);
+            }
+
             var meet = LengthsAgree(x, y) != ConstraintProof.Proven ? Unproven : this.SlotMeet(x, y);
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count && meet != Conflict; i++)
@@ -1788,6 +1805,12 @@ public sealed partial class Binding
             for (var i = 0; i < x.Components.Count && meet != Conflict; i++)
             {
                 meet = Math.Max(meet, this.Correspond(x.Components[i], y.Components[i]));
+            }
+
+            if (x.Kind == BoundTypeKind.Function)
+            {
+                this.correspondence.RemoveRange(this.innermost.First, this.correspondence.Count - this.innermost.First);
+                this.innermost = outer;
             }
 
             return meet;
@@ -1887,11 +1910,11 @@ public sealed partial class Binding
 
         private BoundOrigin? Partner(BoundOrigin x)
         {
-            foreach (var (p, q) in this.correspondence)
+            for (var i = this.correspondence.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(p, x))
+                if (ReferenceEquals(this.correspondence[i].A, x))
                 {
-                    return q;
+                    return this.correspondence[i].B;
                 }
             }
 
@@ -1925,18 +1948,33 @@ public sealed partial class Binding
             return false;
         }
 
-        // One quantified Origin paired with one other only (else the structures differ).
+        // One quantified Origin paired with one other only (else the structures differ), each of the innermost pair's own or each of one
+        // around it, which is paired there already (a signature's inputs are walked before its result). One declaration can form several
+        // levels of a Type, so the level is the pair's, never the Origin's alone.
         private byte PairOne(BoundOrigin a, BoundOrigin b)
         {
-            foreach (var (p, q) in this.correspondence)
+            var (x, y, first) = this.innermost;
+            var own = first == 0 || ReferenceEquals(a.Binder, x.Binder);
+            if (first != 0 && own != ReferenceEquals(b.Binder, y.Binder))
             {
+                return Structure;
+            }
+
+            for (var i = own ? first : 0; i < (own ? this.correspondence.Count : first); i++)
+            {
+                var (p, q) = this.correspondence[i];
                 if (ReferenceEquals(p, a) || ReferenceEquals(q, b))
                 {
                     return ReferenceEquals(p, a) && ReferenceEquals(q, b) ? One : Structure; // One Origin paired with two: the structures differ.
                 }
             }
 
-            this.correspondence.Add((a!, b!));
+            if (!own)
+            {
+                return Unproven;
+            }
+
+            this.correspondence.Add((a, b));
             return One;
         }
 

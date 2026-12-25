@@ -289,6 +289,7 @@ public sealed partial class Binding
         }
 
         this.BindBodies();
+        this.EndUnboundBodies();
         this.ValidateBoundDeclarations(mode);
         this.Check(mode);
         this.retentionComplete = true; // RetentionState's complete value from here: the pass's bodies are bound and checked (Binding.Retention.cs).

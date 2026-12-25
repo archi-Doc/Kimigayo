@@ -52,4 +52,32 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(value, program + "    let z = read(r@ref)\n    m = 5\n    return z\n" + Main, string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(value + "-i", program + "    m = 5\n    return read(r@ref)\n" + Main, "ComparisonLoanConflict_Kd: m = 5");
     }
+
+    // SPEC 8.2.3, 8.6.1, 10.3, 15.3.6 (PLAN G3388): a projection by a reference that names an Origin of the call is the Item of the conformance that the call's
+    // solution selects, so an expected Type, an argument, a waiting Closure, an overload and a member of the result meet the Item. The clause puts b above q,
+    // which the Function Type's `.None` leaves waiting, so b is solved as its region with one value: only the trial has it until the candidate is selected.
+    // Fail-before, dev: each valid row NoApplicableOverload_Kd, `member` InternalInvariant_Kd. An `-i` row's Item, reference or Borrow is another one's.
+    [Theory]
+    [InlineData("expected", "", "C.Item", "let r: i32 = put(o, .None, M<ref/i32 during b>.init()@ref, n)", "")]
+    [InlineData("expected-i", "", "C.Item", "let r: bool = put(o, .None, M<ref/i32 during b>.init()@ref, n)", "NoApplicableOverload_Kd: *")]
+    [InlineData("reference-i", "", "C.Item", "let r: i32 = put(o, .None, M<ref/i32 during c>.init()@ref, n)", "NoApplicableOverload_Kd: *")]
+    [InlineData("argument", ", x: C.Item", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, 3)", "")]
+    [InlineData("argument-i", ", x: C.Item", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, true)", "NoApplicableOverload_Kd: *")]
+    [InlineData("closure", ", f: (C.Item) -> i32", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, (func (x) => x + 1))", "")]
+    [InlineData("borrow", "", "C.Item", "let r: ref/i32 during b = put(o, .None, L<ref/i32 during b>.init()@ref, n)", "")]
+    [InlineData("borrow-i", "", "C.Item", "let r: ref/i32 during c = put(o, .None, L<ref/i32 during b>.init()@ref, n)", "UnprovenOriginRelation_Kd: *")]
+    [InlineData("beside", "", "(C.Item, ref/i32 during b)", "let r: (i32, ref/i32 during b) = put(o, .None, M<ref/i32 during b>.init()@ref, n)", "")]
+    [InlineData("beside-i", "", "(C.Item, ref/i32 during b)", "let r: (i32, ref/i32 during c) = put(o, .None, M<ref/i32 during b>.init()@ref, n)", "UnprovenOriginRelation_Kd: *")]
+    [InlineData("overload", ", x: ref/C.Item", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, true@ref)", "")]
+    [InlineData("member", "", "C.Item", "let r = put(o, .None, F<ref/i32 during b>.init()@ref, n).v", "")]
+    public void AProjectionInATrialIsReadAtTheSolvedOrigin(string form, string input, string result, string use, string records)
+    {
+        const string Head = "contract K<T>\n    associate Item\nstruct M<T>\n    Self is K<T>\n    associate Item is i32\n    public init() => ()\nstruct L<T>\n    Self is K<T>\n    associate Item is T\n    public init() => ()\n" +
+            "struct V\n    public let v: i32\n    public init() => self.v = 1\nstruct F<T>\n    Self is K<T>\n    associate Item is V\n    public init() => ()\n";
+        const string Clauses = "    C is K<ref/i32 during b>\n    origin b outlives q\n    return $abort(\"no\")\n";
+        const string Inputs = "func put<C>(o: uniq/(ref/i32 during b), w: Option<(ref/i32 during q) -> i32>, t: ref/C, n: ref/i32 during q";
+        var program = Head + $"{Inputs}{input}) -> {result}\n{Clauses}" + (form == "overload" ? $"{Inputs}, x: ref/bool) -> i32\n{Clauses}" : string.Empty) +
+            $"func at(o: uniq/(ref/i32 during b), d: ref/i32 during c) -> i32\n    let n = o@follow\n    {use}\n    return 0\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+    }
 }

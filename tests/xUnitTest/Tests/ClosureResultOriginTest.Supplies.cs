@@ -153,6 +153,30 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
     }
 
+    // The same where the input that relates the two is a pair's layer over an abstract P, `s/P during t.s` (SPEC 8.1.2, 15.6.1; PLAN G2134): the callable may store v, P's Origins, in y,
+    // so P's Origins are a source of t.s, as by its twin `ref/P during t.s`: where a Closure is handed to a callee that may call it (handed; Binding.Owe), and where a made Function
+    // value is (handed-uncalled; SupplyHanded). Fail-before: both `s/P` rows were accepted without the clause.
+    [Theory]
+    [InlineData("handed", "let h = func [] (x: ref/P, a: uniq/(ref/i32 during t.s), w: Option<LAYER during t.s>) -> () => $abort(\"no\")\n            let y2 = y@uniq\n            _ = hold(h@ref, v@ref, y2@ref, g@ref)")]
+    [InlineData("handed-uncalled", "_ = len(made<BINDERS>(.None, y)@ref)")]
+    public void WhatACalleeMayStoreByAPairLayerIsSupplied(string form, string call)
+    {
+        foreach (var (layer, binders, clause) in new[] { ("s/P", "s/P", "    s is ref\n"), ("ref/P", "P", string.Empty) })
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}-v", Program("    origin b outlives o\n"), string.Empty);
+
+            string Program(string premise)
+                => (SupplyTypes + "func hold<F, A, B, W>(f: ref/F, x: ref/A, s: ref/B, w: ref/W) -> i32\n    F is Callable<(A, B, W) -> ()>\n    return 0\nfunc len<F>(f: ref/F) -> i32 => 0\n" +
+                "func made<BINDERS>(a: Option<LAYER during p>, c: ref/i32 during q) -> ((ref/P, uniq/(ref/i32 during q), Option<LAYER during q>) -> ())\nCLAUSE    $abort(\"no\")\n" +
+                "func k<BINDERS>(v: ref/P during b, b: ref/i32, o: ref/i32) -> ref/i32 during o\nCLAUSE" + premise + "    let f = func [o, b, v] ()\n        var hh: Option<C{h}> = .None\n" +
+                "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
+                "        let w = func [e, o, v] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n            var tt: Option<C{t}> = .None\n            var y: ref/i32 during t.s = o\n" +
+                "            let g: Option<LAYER during t.s> = .None\n            " + call + "\n            return y\n        return w(b)\n    return f@move()\npublic func main() => ()\n")
+                    .Replace("LAYER", layer, StringComparison.Ordinal).Replace("BINDERS", binders, StringComparison.Ordinal).Replace("CLAUSE", clause, StringComparison.Ordinal);
+        }
+    }
+
     // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). The -v forms are
     // VALID (PLAN G3229), refused since landing II; the record owed for -i is the relation at the return.
     [Theory]
@@ -199,16 +223,18 @@ public partial class ClosureResultOriginTest
     // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. Where s and a t{i} are borrows m.s is o, as h.s gives nothing (15.3.6), so
     // c.s has the lower bounds b and o, in no order, and no candidate: w's own `b outlives m.s` fails there too, a failure of its own (23.1.2), which `part` mends
     // where t0 is the one other binder. A definition beyond the case bound has its one record.
+    // `stated`: `U{i} outlives o` at the return, one for each t{i}, which SPEC does not give: `Option<t{i}/U{i} during m.s>` only states U{i} outlives m.s, and the result takes that bound as a
+    // source (PLAN G2769, which takes these records back). With the premise the program is VALID (blind .80, .75) and has these records alone: the owner's O-1210 (A).
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
     [InlineData(15)]
     public void WhatIsSuppliedAtASlotWithAValueInSomeCasesIsReadInEach(int others)
     {
-        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result];
-        Assert.Equal(others > 5 ? limit : both, Records(string.Empty, string.Empty));
-        Assert.Equal(others > 5 ? limit : others > 1 ? both : result, Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
-        Assert.Equal(others > 5 ? limit : [], Records(string.Empty, "    origin b outlives o\n"));
+        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result], stated = [.. Enumerable.Repeat(result[0], others)];
+        Assert.Equal(others > 5 ? limit : [.. both, .. stated], Records(string.Empty, string.Empty));
+        Assert.Equal(others > 5 ? limit : [.. others > 1 ? both : result, .. stated], Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
+        Assert.Equal(others > 5 ? limit : stated, Records(string.Empty, "    origin b outlives o\n"));
 
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, others).Select(text));
         IEnumerable<string> Records(string part, string premise)
