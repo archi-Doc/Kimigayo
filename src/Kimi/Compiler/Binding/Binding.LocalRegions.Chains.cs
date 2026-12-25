@@ -1020,30 +1020,33 @@ public sealed partial class Binding
             this.OrderedInBody(a.Read!, b.Read!, region, cases) || this.LedBelow(a.Read!, b.End!, region, cases);
 
     // SPEC 15.6.5, 15.3.6: whether `longer` outlives `end`, a region of a body around `region`'s that has no answer yet (NoAnswerYet), in `cases`: it is a fixed Origin
-    // equal to its candidate here, which is not known, but each Origin that is recorded there as one that outlives it, or that outlives such a region without an
-    // answer in turn, does so whatever is recorded later. It reads the recorded bounds alone, never what a nested body supplies there, `region` itself perhaps.
+    // equal to its candidate here, which is not known, but each Origin that is recorded there as one that outlives it, such a region too, or that outlives such a region
+    // in turn, does so whatever is recorded later. Each is read once, from the recorded bounds alone, never what a nested body supplies there, `region` itself perhaps.
     private bool LedBelow(BoundOrigin longer, BoundOrigin end, BoundOrigin region, RegionCases cases)
     {
-        var (entries, start, led) = (this.valueAtoms, this.valueAtoms.Count, false);
-        entries.Add(new(end));
-        for (var i = start; !led && i < entries.Count; i++)
+        var (entries, start, led, scratch) = (this.valueAtoms, this.valueAtoms.Count, false, this.RentRegionScratch());
+        try
         {
-            var entry = entries[i];
-            if (entry.Origin.Kind != OriginKind.Intersection && this.OpenAround(entry.Origin, region.Body))
+            entries.Add(new(end));
+            for (var i = start; !led && i < entries.Count; i++)
             {
-                if (entries.IndexOf(entry, start) == i)
+                this.OriginProofMetrics?.CandidateStep();
+                var entry = entries[i];
+                var open = entry.Origin.Kind != OriginKind.Intersection && this.OpenAround(entry.Origin, region.Body);
+                led = i != start && cases.Within(entry.Cases) && (open ? ReferenceEquals(longer, entry.Origin) : this.OrderedInBody(longer, entry.Origin, region, cases));
+                if (open && !led && scratch.Reads.Add(entry))
                 {
                     this.RecordedBounds(entry.Origin, entry.Cases, entries);
                 }
             }
-            else
-            {
-                led = i != start && cases.Within(entry.Cases) && this.OrderedInBody(longer, entry.Origin, region, cases);
-            }
-        }
 
-        entries.RemoveRange(start, entries.Count - start);
-        return led;
+            return led;
+        }
+        finally
+        {
+            entries.RemoveRange(start, entries.Count - start);
+            this.ReturnRegionScratch(scratch);
+        }
     }
 
     // Whether `end` is, or a meet names, a region of a body around `body` that has no answer yet.

@@ -60,7 +60,7 @@ public partial class ClosureResultOriginTest
 
     // q.s, a region of f's body, has no answer yet where the nested body's result is published: it is a fixed Origin equal to its candidate there (15.6.5), which each Origin that is
     // recorded as outliving it outlives, whatever f's body adds later. So c.s, with the bounds X and q.s, is X where X outlives o (ordered, in-turn, one-end); where no bound says so, or q.s
-    // reads its lower bounds (lower), it is the located limit, never an Origin of its own. A later line that shortens q.s is asked of what comes out (shortened-later, in-a-loop).
+    // reads its lower bounds (lower) or is bounded behind the nested body alone (bound-afterwards; valid where ordered, 15.6.5, blind .88), it is the located limit, never an Origin of its own. A later line that shortens q.s is asked of what comes out (shortened-later, in-a-loop).
     // Labels: blind, set 1226-m-uz, for ordered, one-end, one-region and lower; the author's for the others.
     [Theory]
     [InlineData("ordered", "var q = o", OpenEnds + "b> = .None|" + OpenCarried + "o => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{c}> = .None", "")]
@@ -70,6 +70,7 @@ public partial class ClosureResultOriginTest
     [InlineData("shortened-later", "var q = o", OpenEnds + "o> = .None|" + OpenCarried + "q => z", "q = b", "return g(o)", "UnprovenOriginRelation_Kd: return g(o)", "")]
     [InlineData("in-a-loop", "var q = o|var n = 0|while n < 2|    n = n + 1|    let g2 = func [q, b, o] ()|        return func [q] (z: ref/i32 during o) -> ref/i32 during q => z|    let y0 = g2()|    q = y0(o)|    q = b", OpenEnds + "o> = .None|" + OpenCarried + "q => z", "", "return g(o)", "UnprovenOriginRelation_Kd: return g(o)", "")]
     [InlineData("lower", "var hh: Option<C{h}> = .None|var rr: Option<D{r}> = .Some(D.init(o))|let q: Option<ref/(ref/i32 during h.s) during r.s> = .None", "var cc: Option<C{c}> = .None|let e0: Option<ref/(ref/i32 during c.s) during b> = .None|let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None|return func [e4, q] (z: ref/i32 during c.s) -> ref/i32 during o => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{c}> = .None", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
+    [InlineData("bound-afterwards", "var dd: Option<D{p}> = .None|let q: Option<ref/i32 during p.s> = .None", OpenEnds + "b> = .None|var rr: Option<D{r}> = .None|let y: Option<ref/i32 during r.s> = q|let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None|return func [e4, e7] (z: ref/i32 during c.s) -> ref/i32 during o => z", "dd = .Some(D.init(o))", "return g(b)", "Unsupported_Kd: var cc: Option<C{c}> = .None", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
     public void ARegionOfAnOuterBodyWithoutAnAnswerIsReadByItsBounds(string form, string outer, string inner, string later, string use, string records, string ordered)
     {
         foreach (var (premise, expected) in new[] { (string.Empty, records), ("    origin b outlives o\n", ordered) })
@@ -77,6 +78,24 @@ public partial class ClosureResultOriginTest
             var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        {outer.Replace("|", "\n        ")}\n        let g1 = func [q, b, o] ()\n" +
                 $"            {inner.Replace("|", "\n            ")}\n        {later}\n        return g1@move\n    let m = f@move()\n    let g = m()\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
             CompilationTestHelper.AssertRecordsAtLines($"{form}{premise}", program, expected);
+        }
+    }
+
+    // q.s lies within p.s, a second region of f's body without an answer, so h.s, which leads to both, is p.s in the nested body, whatever a later line adds; that line is asked of what comes
+    // out. Labels: blind, set 1225-m-vi, for the first; the author's for the others.
+    [Theory]
+    [InlineData("", "o", "")]
+    [InlineData("q = b", "o", "")]
+    [InlineData("q = b", "b", "UnprovenOriginRelation_Kd: return g(b)")]
+    [InlineData("p = b", "b", "UnprovenOriginRelation_Kd: return func [e7] (z: ref/i32 during h.s) -> ref/i32 during o => z")]
+    public void AnOpenOuterRegionOutlivesOneThatItBounds(string later, string argument, string records)
+    {
+        foreach (var (premise, expected) in new[] { (string.Empty, records), ("    origin b outlives o\n", string.Empty) })
+        {
+            var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var p = o\n        var q = p\n        let g1 = func [p, q, o] ()\n" +
+                "            var hh: Option<C{h}> = .None\n            let e0: Option<ref/(ref/i32 during h.s) during p> = .None\n            let e7: Option<ref/(ref/i32 during h.s) during q> = .None\n" +
+                $"            return func [e7] (z: ref/i32 during h.s) -> ref/i32 during o => z\n        {later}\n        return g1@move\n    let m = f@move()\n    let g = m()\n    return g({argument})\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{later}, {argument}, {premise}", program, expected);
         }
     }
 
@@ -110,14 +129,17 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines(premise, program, records);
     }
 
-    // What a nested body supplies at a slot that waits for its value reaches an input's meet with no clause between b and o (nr-slot). Label: blind VALID, set 1225-m-uo.
-    [Fact]
-    public void AStoreOfASuppliedValueAtAMeetOfAnExclusiveInputIsValid()
+    // What a nested body supplies at a slot that waits for its value reaches an input's meet with no clause between b and o (nr-slot; blind VALID, set 1225-m-uo). The input is published at the
+    // supplied region as an Origin of its own, not as the region's source, so the store is refused: the price of the slot's leak that the owner accepted (O-1239 (A)), with the clause as the way out.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2")]
+    [InlineData("            origin h.s == b\n", "")]
+    public void AStoreOfASuppliedValueAtAMeetOfAnExclusiveInputNeedsItsClause(string clause, string records)
     {
-        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref/i32 during o\n    let f = func [o, b, p] ()\n        var hh: Option<C{{h}}> = .None\n        let tt: Option<C{{t}}> = .None\n            origin t.s outlives h.s\n" +
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref/i32 during o\n    let f = func [o, b, p] ()\n        var hh: Option<C{{h}}> = .None\n{clause}        let tt: Option<C{{t}}> = .None\n            origin t.s outlives h.s\n" +
             "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during t.s> = .None\n        let w = func [e4] (z: ref/i32 during b) -> ref/i32 during t.s => z\n" +
             "        let r = w(b)\n        let r2: ref/i32 during (h.s and o) = r\n        return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2\n    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return o\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines("nr-slot", program, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"nr-slot {clause}", program, records);
     }
 
     // k returns at o; f's body has the regions h.s and c.s of two `.None` locals, c.s above b and h.s, and `lines`; m is f's result.
