@@ -339,7 +339,7 @@ internal ref struct Tokenizer
                         literals -= word is "of" ? 1 : 0;
                         state = Start;
                     }
-                    else if (state == Start && word.IndexOfAnyExcept("0123456789_") < 0 && word is not ("" or "_"))
+                    else if (state == Start && !word.IsEmpty && char.IsAsciiDigit(word[0]) && word.IndexOfAnyExcept("0123456789_") < 0)
                     {
                         state = Number;
                     }
