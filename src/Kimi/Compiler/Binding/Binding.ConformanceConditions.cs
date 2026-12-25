@@ -43,6 +43,10 @@ namespace Kimi.Compiler;
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
+    // How often one conformance is read at growing Types behind one use (Supply): only by a second path that no proof follows, no body of which that use reaches
+    // (SPEC 8.9.2), and no more often than the instance collector admits one body on a chain of calls (InstanceCollector.GrowthLimit).
+    private const int GrowthLimit = 16;
+
     // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
     // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: the constant initializer of a
     // static that a header's length names binds with that header (MayBeConstant), and a qualifier written in it forms a Type
@@ -109,9 +113,6 @@ public sealed partial class Binding
     // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
     // publishes (HoldConformanceConditions). The library's do neither (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
-
-    // The instances of one body along a chain of calls whose Types grow, which the instance collector admits (InstanceCollector.GrowthLimit).
-    private const int GrowthLimit = 16;
 
     // Whether BindDeclarations runs, from its start (HoldConformanceConditions) to its end (EndConformanceConditions): the only time an owe
     // may be held (publishesConditions null).
@@ -1518,7 +1519,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 15.6.4 (PLAN G3093, G3151, G3188): what the evidence of a body's use supplies there, all that a body which it reaches may assume: a least fixed point
-    // over the atoms, each read once. A clause of a Type may ask its own conformance at a Type that grows without end; no body runs past GrowthLimit of them.
+    // over the atoms, each read once. Growth that a use asks for itself ends in its proof, by TypeHeightLimit; what only columns ask ends by GrowthLimit.
     private void Supply(in EvidenceUse at)
     {
         List<(BoundConstraint Atom, int From)> atoms = [.. this.evidenceSupplied.Select(static x => (x, -1))];
