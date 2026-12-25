@@ -492,7 +492,7 @@ public sealed partial class Binding
             var operands = at == OriginVariance.Covariant ? origin.Operands.Count : 0;
             for (var i = 0; i == 0 || i < operands; i++)
             {
-                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], this.Body);
+                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], use, this.Body);
                 this.Open |= open;
                 if (value is not null)
                 {

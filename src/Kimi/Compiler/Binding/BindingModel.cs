@@ -779,7 +779,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var written = found || original;
         var stores = written || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var layer = (origin is not null && !raw) || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
-        var relation = originArguments is { Length: > 0 };
+        var relation = originArguments is { Length: > 0 } || (original && origin is not null); // `s/T during b`: T is its symbol, no component.
         var abstractPart = this.IsAbstract;
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
@@ -1019,10 +1019,12 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether the well-formedness of this Type or a nested component may relate two Origins (SPEC
     /// 15.6.1): it has an Origin argument, which its declaration's clauses may relate (15.3.3), or a layer with an outer Origin over a
-    /// component that stores one (<see cref="StoresOrigin"/>, an abstract Type's owned atom included; SPEC 15.2.3). The formation of a Type
+    /// component that stores one (<see cref="StoresOrigin"/>, an abstract Type's owned atom included; SPEC 15.2.3), the target of an annotated
+    /// original pair layer included (<c>s/T during b</c>; SPEC 8.1.2). The formation of a Type
     /// without Origin arguments (<c>Z&lt;T&gt;</c>; O-757 (A)) alone gives none: the forming expression proves it.</summary>
     /// <remarks>Gates the walk of the Types a body infers: a binding's, one that a Closure carries, and the solution of a call's own Type slot
-    /// (Binding.RequireSlotSolutions). <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
+    /// (Binding.RequireSlotSolutions), and of the inputs whose premises a callable that the body hands on may store by (Binding.SupplyHanded, Owe).
+    /// <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
 
     /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores a written one or a pair's
