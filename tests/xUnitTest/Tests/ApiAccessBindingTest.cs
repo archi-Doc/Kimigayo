@@ -26,6 +26,7 @@ public class ApiAccessBindingTest
     [InlineData("struct Hidden\npublic func main(value: Hidden) => ()")] // The one root function that is public (SPEC 6.1.1).
     [InlineData("struct Hidden\npublic func main() -> Hidden => loop => ()")]
     [InlineData("contract Hidden\npublic func main<T>(value: T)\n    T is Hidden\n    ()")]
+    [InlineData("public contract C\n    associate Item\nstruct Hidden\n    Self is C\n    associate C.Item is i32\npublic func main(value: Hidden.(C).Item) => ()")] // Its qualifier, though the Type is i32.
     public void PublicFunctionApisCannotExposeRestrictedTypes(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

@@ -38,8 +38,9 @@ public sealed partial class Binding
 
     private static bool IsOpenStruct(Koto owner) => owner is StructKoto { Modifier: var modifier } && (modifier & ModifierKind.Open) != 0;
 
-    // SPEC 9.4.4: whether a function's declaration is an API: a Container's, or a root's `public main`, which its document's scope holds (SPEC 6.1.1).
-    private static bool DeclaresApi(FunctionKoto function)
+    // SPEC 9.4.4: whether a function's API signature is judged: a Container's function, or `public main`, the one public function of a
+    // document's scope (SPEC 6.1.1); no other function of a scope or body is seen outside its document.
+    private static bool HasApiSignature(FunctionKoto function)
         => !function.IsGenerated && !function.IsAnonymous && (HirTables.Symbol(function)?.Scope.Owner is DeclarationContainerKoto || IsRootMain(function));
 
     private static FunctionKoto? FunctionSignatureOwner(Koto use)
@@ -51,7 +52,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!DeclaresApi(function))
+            if (!HasApiSignature(function))
             {
                 return null;
             }
@@ -363,7 +364,7 @@ public sealed partial class Binding
             BindingSymbol domain;
             switch (owner)
             {
-                case FunctionKoto function when DeclaresApi(function) && HirTables.Symbol(function) is { } symbol:
+                case FunctionKoto function when HasApiSignature(function) && HirTables.Symbol(function) is { } symbol:
                     clauses = function.TypeConstraints;
                     domain = function.IsRequirement ? HirTables.Symbol(symbol.Scope.Owner)! : symbol;
                     break;
@@ -479,7 +480,7 @@ public sealed partial class Binding
                 this.ValidateClauseExposure(container, domain);
             }
 
-            if (this.nodes[i] is not FunctionKoto function || !DeclaresApi(function) || HirTables.Symbol(function) is not { } symbol)
+            if (this.nodes[i] is not FunctionKoto function || !HasApiSignature(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }
