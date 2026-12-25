@@ -512,11 +512,12 @@ public sealed partial class Binding
         return true;
     }
 
-    private BoundType? CompleteFunctionItem(Koto use, BindingSymbol symbol, ReadOnlySpan<BoundType?> typeArguments = default, BoundType? declaringType = null, ReadOnlySpan<BoundLength?> lengthArguments = default)
-        => this.CompleteFunctionItem(use, this.FunctionItemType(symbol, typeArguments, declaringType, lengthArguments));
+    private BoundType? CompleteFunctionItem(Koto use, BindingSymbol symbol, ReadOnlySpan<BoundType?> typeArguments = default, BoundType? declaringType = null, ReadOnlySpan<BoundLength?> lengthArguments = default, BoundType? required = null)
+        => this.CompleteFunctionItem(use, this.FunctionItemType(symbol, typeArguments, declaringType, lengthArguments), required);
 
     // A function item completed on its use, or null with the use failed when the selected function is `#Unsupported` (SPEC 7.3, 22.1).
-    private BoundType? CompleteFunctionItem(Koto use, BoundType type)
+    // `required`: the S at which its Constraints are asked once every body is bound, by its slots' values, not its arguments (BindingObligation.Required).
+    private BoundType? CompleteFunctionItem(Koto use, BoundType type, BoundType? required = null)
     {
         var symbol = type.Symbol!;
         if (!this.SupportedFunction(use, symbol))
@@ -548,7 +549,7 @@ public sealed partial class Binding
         Complete(use, type);
         if (this.formingBody.IsBody && type.CarriesAnyOrigin)
         {
-            this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, type));
+            this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, type) { Required = required });
         }
 
         if (symbol.Declaration is FunctionKoto function && this.types.SubstOfItem(type) is { } bound)

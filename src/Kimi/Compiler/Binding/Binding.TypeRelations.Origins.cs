@@ -164,8 +164,7 @@ public sealed partial class Binding
             this.typeScratch.Return(components, clearArray: true);
         }
 
-        // SPEC 15.4.2, 15.4.4: an omitted Origin is an inference variable (a local region is a written one).
-        static BoundOrigin? Stated(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin) ? null : origin;
+        static BoundOrigin? Stated(BoundOrigin? origin) => OmittedOrigin(origin) ? null : origin;
     }
 
     // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot over its bindings, columnTypes from `start`, each at its polarity, as the
@@ -443,7 +442,7 @@ public sealed partial class Binding
         {
             if (this.Open)
             {
-                Debug.Assert(binding.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeSelection).");
+                Debug.Assert(binding.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeRefutation).");
                 this.Waiting.Add(slot);
             }
 
@@ -483,14 +482,23 @@ public sealed partial class Binding
             if (at == OriginVariance.Contravariant && IsLocalRegion(origin) &&
                 binding.ReadTarget(origin, binding.RegionBody(origin), BorrowPattern.None) is var node && IsLocalRegion(node) && !binding.FixedAtCall(node))
             {
-                // "Lower bounds in an executable body": no bound. Where it leads on, its end is one, which no answer here reads; a later line may lead it on.
+                // "Lower bounds in an executable body": no bound. Where it leads on, its strongest end is one, or no value where it has none or a case
+                // decides it; a later line may lead it on.
                 this.Open |= binding.formingBody.IsBody;
-                if (!this.Open && binding.ChainsOf(node, node, binding.RegionBody(node), binding.PairMask(node)) is { Count: > 0 } or { Conditions.IsNone: false })
+                var body = binding.RegionBody(node);
+                var chains = this.Open ? default : binding.ChainsOf(node, node, body, binding.PairMask(node));
+                if (this.Open || chains is { Count: 0, Conditions.IsNone: true })
                 {
-                    binding.columnWork.Add((this.None(), at, true));
+                    return;
                 }
 
-                return;
+                if (!chains.Conditions.IsNone || binding.StrongestEnd(node, body, BorrowPattern.None).End is not { } end)
+                {
+                    binding.columnWork.Add((this.None(), at, true));
+                    return;
+                }
+
+                origin = end;
             }
 
             var operands = at == OriginVariance.Covariant ? origin.Operands.Count : 0;

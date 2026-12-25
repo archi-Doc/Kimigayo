@@ -111,8 +111,11 @@ public sealed partial class Binding
 
         return true;
 
-        static bool Omitted(BoundOrigin? written, BoundOrigin? binding) => ReferenceEquals(written, binding) || written?.Kind == OriginKind.Inference;
+        static bool Omitted(BoundOrigin? written, BoundOrigin? binding) => ReferenceEquals(written, binding) || OmittedOrigin(written);
     }
+
+    // SPEC 15.4.2, 15.4.4: an omitted Origin is an inference variable; a local region is a written one (`during v`).
+    private static bool OmittedOrigin(BoundOrigin? origin) => origin is { Kind: OriginKind.Inference } && !IsLocalRegion(origin);
 
     // SPEC 15.4.4: whether a written Type argument omits an Origin, an inference variable that the binding from S solves.
     private static bool OmitsOrigins(BoundType written)
@@ -122,14 +125,14 @@ public sealed partial class Binding
             return false;
         }
 
-        if (written.Origin?.Kind == OriginKind.Inference)
+        if (OmittedOrigin(written.Origin))
         {
             return true;
         }
 
         for (var i = 0; i < written.OriginArguments.Count; i++)
         {
-            if (written.OriginArguments[i].Kind == OriginKind.Inference)
+            if (OmittedOrigin(written.OriginArguments[i]))
             {
                 return true;
             }

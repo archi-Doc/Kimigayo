@@ -232,11 +232,21 @@ public sealed partial class Binding
             return;
         }
 
-        if (actual.Symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsRequirement: false, IsAnonymous: false } } item && ReferenceEquals(HirTables.Symbol(node), item) &&
-            this.ProveItemArguments(actual, node) is not ConstraintProof.Proven and var unproven)
+        if (actual.Symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsRequirement: false, IsAnonymous: false } } item && ReferenceEquals(HirTables.Symbol(node), item))
         {
-            this.RequireClauses(node, unproven, this.capabilityMode);
-            return;
+            // SPEC 15.3.6 (PLAN G3336): a slot's value, where the reference waited for it, answers for its argument. One that does not fit S is the erasure's.
+            var (proof, clause) = obligation.Required is { } required ? this.AskReference(node, item, required, this.ConstraintScope(node)) : (this.ProveItemArguments(actual, node), null);
+            if (clause is { } failure && proof is ConstraintProof.Refuted or ConstraintProof.Unknown)
+            {
+                this.FailClauseRecord(node, failure with { Proof = proof }, BindingState.Invalid);
+                return;
+            }
+
+            if (proof is ConstraintProof.Error or ConstraintProof.Unknown || (proof == ConstraintProof.Refuted && obligation.Required is null))
+            {
+                this.RequireClauses(node, proof, this.capabilityMode);
+                return;
+            }
         }
 
         if (ErasingFailurePath(node) is { FailureType: { } result } plan)

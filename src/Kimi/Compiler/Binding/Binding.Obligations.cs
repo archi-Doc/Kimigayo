@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 // row after its body (FormLocalClause), which A5 judges; a Definition obligation still
 // recorded at Final fails its use; an Owned obligation is judged at Final by its discharge: an erasure's Owned condition deferred while
 // a body is bound (Judgment), its failure the erasure's Language record at its use (JudgeErasedOwned), or a result slot's default
-// deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault), or a candidate
-// judged by the bounds so far (Refutation), its failure the selection's (JudgeSelection); any other obligation
+// deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault), or the clause that
+// dropped a candidate by the bounds so far (Refutation), its failure the selection's (JudgeRefutation); any other obligation
 // but an Origin relation with both ends is proven or discharged by Final unless it rests on a failed part, and one that is not fails
 // its use as InternalInvariant_Kd. Prohibitions: no consumer decides an obligation's verdict from its own reading; it reads Binding's.
 public sealed partial class Binding
@@ -76,9 +76,9 @@ public sealed partial class Binding
             {
                 this.JudgeDeferredDefault(obligation);
             }
-            else if (obligation.Discharge == OriginDischarge.Refutation)
+            else if (obligation is { Refuted: { } refuted, Discharge: OriginDischarge.Refutation })
             {
-                this.JudgeSelection(obligation);
+                this.JudgeRefutation(obligation, refuted);
             }
             else if (obligation.Kind == BindingObligationKind.Owned)
             {
@@ -91,44 +91,39 @@ public sealed partial class Binding
         }
     }
 
-    // A candidate of the selection at `use` whose verdict took the bounds so far (OweSelection), judged with every bound recorded: by the clause
-    // that dropped it, or, a reference's (`Type`: S), whole, since the bounds decide what its slots have too: now every region has its answer
-    // (ReferenceSlots.Read). Unknown: the candidate is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record
-    // names it. The selected one has no clause owed, and must hold. A dropped one that is Proven applies, and a selection is not made again here,
-    // so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof answers Unknown for it still (PLAN
-    // G1032), so such a program, valid by its first candidate, has the clause's record here.
-    private void JudgeSelection(in BindingObligation owed)
+    // The clause that dropped a candidate of the selection at `use` (OweRefutations), judged with every bound recorded. Unknown: the candidate
+    // is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record names it. Proven: the candidate applies,
+    // and a selection is not made again here, so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof
+    // answers Unknown for it still (PLAN G1032), so such a program, valid by its first candidate, has the clause's record here.
+    // A reference's candidate (`Type`: S) is asked whole, since the bounds decide what its slots have too: now every region has its answer (ReferenceSlots.Read).
+    private void JudgeRefutation(in BindingObligation owed, ReferenceConstraintFailure clause)
     {
-        var (use, scope, clause) = (owed.Use, this.ConstraintScope(owed.Use), owed.Refuted);
-        ConstraintProof proof;
-        if (owed.Type is { } required)
-        {
-            var row = this.ReferenceRow(use, owed.Candidate!, required, scope);
-            clause ??= row.ConstraintFailure;
-            proof = row.State switch
-            {
-                CandidateApplicability.Applicable => row.PremiseUnknown ? ConstraintProof.Unknown : ConstraintProof.Proven,
-                CandidateApplicability.Error => ConstraintProof.Error,
-                _ => ConstraintProof.Refuted,
-            };
-        }
-        else
-        {
-            proof = this.ProveConstraint(clause!.Value.Constraint, scope, use);
-        }
-
-        if (proof == ConstraintProof.Error || (proof == ConstraintProof.Unknown && clause is null))
-        {
-            this.RequireConstraint(use, proof, BindingMode.Final);
-        }
-        else if (clause is { } failure && (proof == ConstraintProof.Unknown || owed.Refuted is null))
-        {
-            this.FailClauseRecord(use, failure with { Proof = proof }, BindingState.Invalid);
-        }
-        else if (proof == ConstraintProof.Proven && owed.Refuted is not null)
+        var (use, scope) = (owed.Use, this.ConstraintScope(owed.Use));
+        var proof = owed is { Type: { } required, Dropped: { } dropped } ? this.AskReference(use, dropped, required, scope).Proof : this.ProveConstraint(clause.Constraint, scope, use);
+        if (proof == ConstraintProof.Proven)
         {
             this.Record(use, BindingRequirement.Unsupported, []);
         }
+        else if (proof == ConstraintProof.Unknown)
+        {
+            this.FailClauseRecord(use, clause with { Proof = proof }, BindingState.Invalid);
+        }
+        else if (proof == ConstraintProof.Error)
+        {
+            this.RequireConstraint(use, proof, BindingMode.Final);
+        }
+    }
+
+    // A reference's candidate at S (`required`) asked whole, once every region of the body has its answer: its verdict, and the clause that says so.
+    private (ConstraintProof Proof, ReferenceConstraintFailure? Clause) AskReference(Koto use, BindingSymbol candidate, BoundType required, BindingScope scope)
+    {
+        var row = this.ReferenceRow(use, candidate, required, scope);
+        return (row.State switch
+        {
+            CandidateApplicability.Applicable => row.PremiseUnknown ? ConstraintProof.Unknown : ConstraintProof.Proven,
+            CandidateApplicability.Error => ConstraintProof.Error,
+            _ => ConstraintProof.Refuted,
+        }, row.ConstraintFailure);
     }
 
     // DECISIONS BU-85: a length not proven at its resolved use, an Origin inference unresolved although its local bound, or any form
@@ -295,10 +290,10 @@ public sealed partial class Binding
     // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
     // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
     // relation), but for a pair's own layer beside a plain one, whose rows a holder reads apart (`Layer`).
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BoundConstraint? Refuted, BindingSymbol? Candidate, BindingSymbol? Layer)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BoundConstraint? Refuted, BindingSymbol? Dropped, BindingSymbol? Layer)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Refuted?.Constraint, obligation.Candidate, obligation.Layer)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Refuted?.Constraint, obligation.Dropped, obligation.Layer)
         {
             Debug.Assert(
                 Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),

@@ -21,7 +21,7 @@ public sealed partial class Binding
 {
     // SPEC 10.5.3, 10.8, 15.3.6: what a reference row's trial found (EvaluatedCandidate.ReferenceFailure, written once by it): a slot that S leaves
     // unbound or that its Constraints refuse; what the slots of the selected row ask (PlaceReferenceSlots, FailReferenceSlots), which fails
-    // no row; whether a clause holds by the names of a slot whose value waits, so that the selected row is asked again at Final (OweSelection);
+    // no row; whether a clause holds by the names of a slot whose value waits, so that the selected row's Item is asked at S again at Final (JudgeErasedOwned);
     // its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
     internal readonly record struct ReferenceFailure(bool Unbound, OriginVariance Differs = OriginVariance.Unused, bool HoldsInput = false, bool Waits = false, ComparisonFailure Contract = default);
 
@@ -238,7 +238,8 @@ public sealed partial class Binding
                 return null;
             }
 
-            this.OweSelection(use, evaluated.AsSpan(0, count), winner, [], 0, required);
+            this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0, required);
+            var waits = evaluated[winner].ReferenceFailure.Waits ? required : null;
             if (target.GenericArguments.Count != 0)
             {
                 // The selected generic Item keeps the arguments its trial bound in its own frame (R7-M40); at a common Function Type it is
@@ -255,7 +256,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var item = this.CompleteFunctionItem(use, selected, frame.Types[..target.GenericArguments.Count], this.ReferenceContainer(use, selected), frame.Lengths[..target.GenericArguments.Count]);
+                var item = this.CompleteFunctionItem(use, selected, frame.Types[..target.GenericArguments.Count], this.ReferenceContainer(use, selected), frame.Lengths[..target.GenericArguments.Count], waits);
                 return item is null || (erase && !this.ErasePart(use, item, required)) ? null : erase ? required : item;
             }
 
@@ -561,7 +562,7 @@ public sealed partial class Binding
     // each clause, the formation of each slot bound apart and, last, everything else is a judgment by the slots that it names, in any part of a Type, and by no other
     // slot. One that asks no value (ConditionNames) is judged by the names, as where no slot is so read. One that asks one reads all of its slots one way, so that one
     // Origin has one name in them: by their values, or while a later line decides one of these by the names, which answer where they hold it. `Waits`: some did, so
-    // Final asks the candidate whole (OweSelection).
+    // Final asks the candidate whole.
     private (ConstraintProof Proof, bool Waits) ValuedArgumentProof(Koto use, FunctionKoto function, in ReferenceSlots slots, SlotFrame frame, BoundType? container, BoundType?[] read, BoundType? holder, BindingScope scope, QuerySite site)
     {
         var (count, clauses, proof, held, stands) = (function.GenericArguments.Count, function.TypeConstraints, ConstraintProof.Proven, (ClauseFact?)null, false);
@@ -584,8 +585,8 @@ public sealed partial class Binding
                 stands |= valued && waits;
                 if (waits && part is (ConstraintProof.Refuted or ConstraintProof.Unknown))
                 {
-                    // The names do not hold it. By a condition that asks a value the candidate falls here, and Final asks it whole (OweSelection,
-                    // JudgeSelection). At a site that owes nothing it falls by any, where the bindings of some slot have no common Type; else these Types answer
+                    // The names do not hold it. By a condition that asks a value the candidate falls here, and Final asks it whole (OweRefutations,
+                    // JudgeRefutation). At a site that owes nothing it falls by any, where the bindings of some slot have no common Type; else these Types answer
                     // (MeetReferenceSlots; temporary with it, no rule of SPEC's: the outer selection has to owe what it drops, PLAN G379).
                     if (site.Owed is null)
                     {

@@ -669,7 +669,7 @@ public sealed partial class Binding
         internal bool Compared { get; init; }
 
         // Whether its proof read a region with no answer yet (StaticOrigin): a Refuted by it holds by the bounds recorded so far, so it is
-        // owed where it dropped a candidate (OweSelection; SPEC 10.1, 8.3.3), and a clause refuted for good explains the list before it.
+        // owed where it dropped a candidate (OweRefutations; SPEC 10.1, 8.3.3), and a clause refuted for good explains the list before it.
         internal bool SoFar { get; init; }
 
         // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286), a comparison's limit the last of the U: an Error

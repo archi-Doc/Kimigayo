@@ -62,7 +62,7 @@ public sealed partial class Binding
             scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
-    // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked, where each has a substitution of its own (ApartArgumentProof).
+    // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked, where each has a substitution of its own (ValuedArgumentProof).
     private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null)
     {
         var binder = substitution.Binder;
