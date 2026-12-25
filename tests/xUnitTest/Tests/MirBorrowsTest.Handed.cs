@@ -499,6 +499,30 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let n = x@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3394; `f-repairs/origrel/fam`, 7 for 41 before): so it does where the declaration of the known Self states `origin` relations, which
+    // no scope of the contract's instance proves: a Loan at b reaches what `T.Out` holds at b, one at a reaches it where a outlives b, and one at b none at a.
+    [Theory]
+    [InlineData("a outlives b", "b", "P.init(y, z)", "via(t@ref)", true)]
+    [InlineData("a outlives b", "b", "P.init(z, y)", "via(t@ref)", true)]
+    [InlineData("a outlives b", "a", "P.init(z, y)", "via(t@ref)", false)]
+    [InlineData("a == (b and c)", "b", "P.init(z, y)", "via(t@ref)", true)]
+    [InlineData("a outlives b", "b", "P.init(y, z)", "two(t@ref)", true)]
+    [InlineData("a outlives b", "b", "[P.init(y, z)]", "item(t@ref)", true)]
+    [InlineData("a outlives b", "b", "W.init(P.init(y, z))", "via(t@ref)", true)]
+    public void AProjectionOfAKnownSelfWithOriginRelationsStandsWhereItsConformanceSays(string relation, string named, string value, string call, bool owed)
+    {
+        var (third, slot) = relation.Contains('c', StringComparison.Ordinal) ? (", c", ", v: ref/i32 during c") : (string.Empty, string.Empty);
+        value = third.Length == 0 ? value : value.Replace(")", ", z)", StringComparison.Ordinal);
+        var source = $"contract Get\n    associate Out\n    func get(self: ref/Self) -> Self.Out\nstruct P {{a, b{third}}}\n    origin {relation}\n    Self is Get\n    associate Out is ref/i32 during {named}\n" +
+            $"    public let u: ref/i32 during a\n    public let w: ref/i32 during b\n{(third.Length == 0 ? string.Empty : "    public let v: ref/i32 during c\n")}    public init(u: ref/i32 during a, w: ref/i32 during b{slot})\n        self.u = u\n        self.w = w\n" +
+            (third.Length == 0 ? string.Empty : "        self.v = v\n") + $"    public func get(self: ref/Self) -> ref/i32 during {named} => self.{(named == "a" ? "u" : "w")}\n" +
+            "struct W<X>\n    X is Get\n    Self is Get\n    associate Out is X.Out\n    public let x: X\n    public init(x: X) => self.x = x@move\n    public func get(self: ref/Self) -> X.Out => self.x.get()\n" +
+            "func via<T>(t: ref/T) -> T.Out\n    T is Get\n    return t.get()\nfunc two<U>(t: ref/U) -> U.Out\n    U is Get\n    return via(t)\nfunc item<T>(t: ref/Array<T>) -> T.Out\n    T is Get\n    return t[0].get()\n" +
+            $"func k(c: uniq/Array<i32>, z: ref/i32) -> i32\n    var r = z\n    let y = c@follow[0]@ref\n    let t = {value}\n    r = {call}\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
     // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
     // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
