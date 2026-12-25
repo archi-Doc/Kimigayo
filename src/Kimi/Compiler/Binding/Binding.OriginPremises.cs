@@ -950,7 +950,7 @@ public sealed partial class Binding
     // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
     // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
     // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
-    // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
+    // both. Each one that it may be besides (MayBeOne) goes to Choices: what is given there is given at the choice, which is no relation of the two. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
     // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
     // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
@@ -965,6 +965,7 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            var some = this.NamesChoice(projection);
             for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
             {
                 if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)))
@@ -979,10 +980,19 @@ public sealed partial class Binding
                     {
                         AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
                     }
+
+                    var one = this.NamesChoice(earlier);
+                    if ((some || one) && (forth || back || this.MayBeOne(environment, projection, earlier)))
+                    {
+                        environment.Choices.AddRange(some && one ? [(node, other), (other, node)] : [some ? (node, other) : (other, node)]);
+                    }
                 }
             }
         }
     }
+
+    // Whether a Type names an Origin that a callable chooses (BoundOrigin.IsChoice).
+    private bool NamesChoice(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static origin => origin.IsChoice);
 
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
     // to it modulo Origins (TyCtxt.Erase). The proof rests on the declared, the input and the associated premises alone: a request that sets
@@ -991,33 +1001,9 @@ public sealed partial class Binding
     private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
     {
         var chosen = (Dictionary<BoundOrigin, BoundOrigin>?)null; // What stands in `b` where a choice of `a` was met first.
-        return Equal(a, b);
-
-        bool Equal(BoundType one, BoundType other)
+        return this.AtEachPlace(a, b, (p, q) =>
         {
-            if (ReferenceEquals(one, other) && !Array.Exists(this.SummaryOf(one).Nodes, static origin => origin.IsChoice))
-            {
-                return true;
-            }
-
-            var (x, y) = (this.PartsOf(one), this.PartsOf(other));
-            var equal = Proven(one.Origin, other.Origin);
-            for (var i = 0; equal && i < x.Origins.Count; i++)
-            {
-                equal = Proven(x.Origins[i], y.Origins[i]);
-            }
-
-            for (var i = 0; equal && i < x.Types.Count; i++)
-            {
-                equal = Equal(x.Types[i], y.Types[i]);
-            }
-
-            return equal;
-        }
-
-        bool Proven(BoundOrigin? p, BoundOrigin? q)
-        {
-            if (p is { IsChoice: true } && q is not null)
+            if (p.IsChoice)
             {
                 if ((chosen ??= new()).TryAdd(p, q))
                 {
@@ -1027,14 +1013,75 @@ public sealed partial class Binding
                 p = chosen[p];
             }
 
-            if (ReferenceEquals(p, q) || p is null || q is null || p.IsChoice || q.IsChoice)
+            return this.EqualOrigin(environment, p, q);
+        });
+    }
+
+    // SPEC 15.6.4: whether one choice for each of the two callables that name `a` and `b` (BoundOrigin.IsChoice), whose numbers are apart, makes them one Type, so
+    // that what stands in the one may be given at the other. The part of the body itself names none: it is as it stands.
+    private bool MayBeOne(OriginPremiseEnvironment environment, BoundType a, BoundType b)
+    {
+        var chosen = new Dictionary<(BoundOrigin Origin, bool Other), (BoundOrigin Origin, bool Other)>(); // To what a choice is made equal.
+        return this.AtEachPlace(a, b, (p, q) =>
+        {
+            var (one, other) = (Last((p, false)), Last((q, q.IsChoice)));
+            if (one.Origin.IsChoice || other.Origin.IsChoice)
             {
-                return ReferenceEquals(p, q);
+                return one == other || chosen.TryAdd(one.Origin.IsChoice ? one : other, one.Origin.IsChoice ? other : one);
             }
 
-            var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), RegionCases.Every);
-            return environment.Closure.Entails(m, n, every, NotOfTypes) == OriginEntailment.Proven && environment.Closure.Entails(n, m, every, NotOfTypes) == OriginEntailment.Proven;
+            return this.EqualOrigin(environment, one.Origin, other.Origin);
+        });
+
+        (BoundOrigin Origin, bool Other) Last((BoundOrigin Origin, bool Other) at)
+        {
+            while (chosen.TryGetValue(at, out var next))
+            {
+                at = next;
+            }
+
+            return at;
         }
+    }
+
+    // Whether `holds` does for the two Origins at each place of `a` and `b`, two Types equal modulo Origins, up to the first where it does not. A part that is
+    // one in both, without a choice, is not walked, and two parts are walked once: one choice is one Origin wherever it stands.
+    private bool AtEachPlace(BoundType a, BoundType b, Func<BoundOrigin, BoundOrigin, bool> holds)
+    {
+        var met = (HashSet<(int A, int B)>?)null; // By Id.
+        return (ReferenceEquals(a, b) && !this.NamesChoice(a)) || Walk(a, b);
+
+        bool Walk(BoundType one, BoundType other)
+        {
+            this.OriginProofMetrics?.ComparedPart();
+            var (x, y) = (this.PartsOf(one), this.PartsOf(other));
+            var all = Holds(one.Origin, other.Origin);
+            for (var i = 0; all && i < x.Origins.Count; i++)
+            {
+                all = Holds(x.Origins[i], y.Origins[i]);
+            }
+
+            for (var i = 0; all && i < x.Types.Count; i++)
+            {
+                var (p, q) = (x.Types[i], y.Types[i]);
+                all = (ReferenceEquals(p, q) && !this.NamesChoice(p)) || !(met ??= new()).Add((p.Id, q.Id)) || Walk(p, q);
+            }
+
+            return all;
+        }
+
+        bool Holds(BoundOrigin? p, BoundOrigin? q) => p is null || q is null ? ReferenceEquals(p, q) : holds(p, q);
+    }
+
+    private bool EqualOrigin(OriginPremiseEnvironment environment, BoundOrigin p, BoundOrigin q)
+    {
+        if (ReferenceEquals(p, q) || p.IsChoice || q.IsChoice)
+        {
+            return ReferenceEquals(p, q);
+        }
+
+        var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), RegionCases.Every);
+        return environment.Closure.Entails(m, n, every, NotOfTypes) == OriginEntailment.Proven && environment.Closure.Entails(n, m, every, NotOfTypes) == OriginEntailment.Proven;
     }
 
     // `longer outlives` the meet of what `within` stores and `arguments`, exact per Semantics case: IdentityPremises' forward edges.
@@ -1658,6 +1705,9 @@ public sealed partial class Binding
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
+        // In a contract's graph, each node of a projection at some choice with one that it may be (AddProjectionPremises), which no request's graph has.
+        internal List<(int Some, int One)> Choices { get; } = new();
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1692,6 +1742,7 @@ public sealed partial class Binding
             this.Shorter = null;
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (0, 0);
+            this.Choices.Clear();
             this.Base = default;
         }
     }

@@ -50,6 +50,11 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "func f<M, T>(g: M.G(a), k: M.G(p), h: M.H(p), t: T, it: T.It, na: T.Nu(a), nb: T.Nu(b), nc: T.Nu(c), nq: T.Nu(q), " +
         "z: (ref/i32 during a, ref/i32 during b, ref/i32 during c, ref/i32 during p, ref/i32 during q))\n    M is Gc\n    T is Ev\n    ()\n";
 
+    private const string Guarded =
+        "contract Put<E>\n    func put(self: uniq/Self, x: E) -> ()\ncontract Ev\n    func ev(self: ref/Self, x: ref/i32 during c) -> ()\n" +
+        "contract Gp\n    associate G(a) is Ev for uniq/Self during a\n    associate P(a, c)\n    func lock(self: uniq/Self during a) -> Self.G(a)\n" +
+        "    func locks(self: uniq/Self during a) -> Self.P(a, a)\n    func look(self: uniq/Self during a, k: ref/i32 during c) -> Self.P(a, c)\n";
+
     private const string PickBody = "x: ref/i32 during o, y: ref/i32 during m, z: ref/i32 during q) -> ref/i32 during q\n        origin m outlives q\n" +
         "        return pick(x, y)";
 
@@ -845,6 +850,64 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             Assert.InRange(flow.Origins.Length, count, count + 4);
             Assert.Equal(closures * flow.Origins.Length, c.Binding.OriginProofMetrics.ContractClosures);
         }
+    }
+
+    // SPEC 15.6.4 (PLAN G3383): what each callable that `f` hands its body is given and leaves. `lock` is given what stands at `M.G(a)`, or in the form that an
+    // identity gives this, for its `M.G(some)` may be that part. What the family states of `G` for every `a` is given nothing at `a`.
+    [Theory]
+    [InlineData("M.G(a) is Put<ref/i32 during b>", "?")]
+    [InlineData("M.G(a) is uniq/(ref/i32 during b) during a", "?")]
+    [InlineData("()", "?")]
+    public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string groups)
+    {
+        var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M during a, y: ref/i32 during b)\n    M is Gp\n    {constraint}\n    ()\n");
+        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        output.WriteLine(Groups(flow, flow.StatedUnseen));
+        Assert.Equal(groups, Groups(flow, flow.StatedUnseen));
+    }
+
+    // n parts that an identity gives a form are nodes of no contract: each is closed once, however many parts at a choice may be one of them (lock's and look's).
+    [Theory]
+    [InlineData(16)]
+    [InlineData(32)]
+    public void APartThatAPremiseAloneNamesIsClosedOnce(int count)
+    {
+        var parts = Enumerable.Range(0, count).ToArray();
+        var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M{string.Concat(parts.Select(static i => $", y{i}: ref/i32 during b{i}, z{i}: ref/i32 during a{i}"))})\n    M is Gp\n" +
+            $"{string.Concat(parts.Select(static i => $"    M.P(a{i}, a{i}) is uniq/(ref/i32 during b{i}) during a{i}\n"))}    ()\n");
+        c.Binding.OriginProofMetrics = new();
+        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        Assert.Equal(flow.Origins.Length + count, c.Binding.OriginProofMetrics.ContractClosures);
+    }
+
+    // What a family states, and what the identities in scope say of it, is read once for a contract, however many requirements it hands its body.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void WhatAFamilyStatesIsReadOnce(int count)
+    {
+        var (c, body) = Built($"contract Ev\n{string.Concat(Enumerable.Range(0, count).Select(static i => $"    func e{i}(self: ref/Self, x: ref/i32 during c) -> ()\n"))}" +
+            "contract Gc\n    associate G(a) is Ev\nfunc f<M>(g: M.G(a), z: ref/i32 during a)\n    M is Gc\n    ()\n");
+        c.Binding.OriginProofMetrics = new();
+        _ = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        Assert.Equal(3, c.Binding.OriginProofMetrics.FamilyReadings); // M.G at f's Origin and at the family's own, and the identities.
+    }
+
+    // Two projections of a Type that has a part at 2^n places are compared by its distinct parts.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void ProjectionsOfASharedPartAreComparedOncePerPart(int depth)
+    {
+        var (c, body) = Built($"contract Gc<E>\n    associate G(a) for uniq/Self during a\n    func lock(self: uniq/Self during a) -> Self.G(a)\n" +
+            $"func f<M>(m: uniq/M during a, x: M.(Gc<{Doubled("b")}>).G(a), y: M.(Gc<{Doubled("c")}>).G(d), p: (ref/i32 during a, ref/i32 during b, ref/i32 during c, ref/i32 during d))\n" +
+            $"    M is Gc<{Doubled("b")}>\n    M is Gc<{Doubled("c")}>\n    origin b outlives c\n    origin c outlives b\n    origin a outlives d\n    origin d outlives a\n    ()\n");
+        c.Binding.OriginProofMetrics = new();
+        _ = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        output.WriteLine($"{depth}: {c.Binding.OriginProofMetrics.ComparedParts} parts compared");
+        Assert.InRange(c.Binding.OriginProofMetrics.ComparedParts, depth, 40 * depth);
+
+        string Doubled(string origin) => Enumerable.Range(0, depth).Aggregate($"ref/i32 during {origin}", static (part, _) => $"({part}, {part})");
     }
 
     // The stage-1 row of the one call of `g`.

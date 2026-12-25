@@ -125,8 +125,15 @@ internal sealed class OriginProofMetrics
     internal long OracleClosures { get; private set; }
 
     /// <summary>Gets the closures of the contracts' graphs (<c>Binding.FormContract</c>), which <see cref="Closures"/> does not count: one for each node,
-    /// and one more where an edge is no premise (<see cref="OriginPremiseRule.Way"/>).</summary>
+    /// and one more where an edge is no premise (<see cref="OriginPremiseRule.Way"/>); and one for each part that a premise alone names and a callable may choose.</summary>
     internal long ContractClosures { get; private set; }
+
+    /// <summary>Gets the pairs of parts that the comparisons of two projections walked (<c>Binding.AtEachPlace</c>), the projections among them.</summary>
+    internal long ComparedParts { get; private set; }
+
+    /// <summary>Gets the readings of what families state (<c>Binding.StatedReferences</c>) and of what the identities in a contract's scopes say of them
+    /// (<c>Binding.IdentifiedFamilies</c>).</summary>
+    internal long FamilyReadings { get; private set; }
 
     /// <summary>Gets the worklist insertions of all closures.</summary>
     internal long Insertions { get; private set; }
@@ -186,6 +193,8 @@ internal sealed class OriginProofMetrics
         this.ClassifyMoves = 0;
         this.OracleClosures = 0;
         this.ContractClosures = 0;
+        this.ComparedParts = 0;
+        this.FamilyReadings = 0;
         Array.Clear(this.edges);
     }
 
@@ -198,6 +207,10 @@ internal sealed class OriginProofMetrics
     internal void OracleClosure() => this.OracleClosures++;
 
     internal void ContractClosure() => this.ContractClosures++;
+
+    internal void ComparedPart() => this.ComparedParts++;
+
+    internal void FamilyReading() => this.FamilyReadings++;
 
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 

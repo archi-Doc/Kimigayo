@@ -70,7 +70,8 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
 // retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
 // sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it. So has a
-// hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone.
+// hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone, and
+// what the body may give the callable there by the parts that it may be (ContractFlow.Givers), which no edge says.
 // An edge holds in some Semantics case of the view. `static` is a node like any other (SPEC 15.6): a premise may place an Origin of the caller there.
 // Must not: decide a verdict, read what a callable that is handed over may do (the graph of a call, stage 2, composes those), or relate the
 // nodes of a callable that the call does not see: its signature's edges are here, what its body may do besides is the reader's.
@@ -120,22 +121,6 @@ public sealed partial class Binding
             return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
-        var known = new List<HandedCallable>();
-        var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
-        for (var i = 0; i < callables.Length; i++)
-        {
-            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
-            {
-                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i].Nodes, taker.Above, taker.Into));
-                unseen.Add((handed[i], callables[i]));
-            }
-            else if (callables[i].Nodes.Length >= 2)
-            {
-                known.Add(handed[i]);
-            }
-        }
-
-        flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
         try
@@ -211,6 +196,8 @@ public sealed partial class Binding
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
             flow.State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             this.Relate(environment.Closure, at, flow);
+            this.ChooseParts(environment, at, flow);
+            this.Hand(flow, handed, callables, callee, view);
             return flow;
         }
         finally
@@ -378,6 +365,154 @@ public sealed partial class Binding
                     {
                         relate(from, to);
                     }
+                }
+            }
+        }
+    }
+
+    // SPEC 15.6.4: the parts that a callable's part at some choice may be (AddProjectionPremises), as the graph's nodes, after Relate, whose closures it
+    // ends. Where a premise alone names such a part, which then is no node, what stands in it is each node that leads there by any edge, a way too: an
+    // identity gives it a form with those Origins.
+    private void ChooseParts(OriginPremiseEnvironment environment, int[] at, ContractFlow flow)
+    {
+        if (environment.Choices.Count == 0)
+        {
+            return;
+        }
+
+        var (parts, standing) = (environment.Choices.ToLookup(static x => x.Some, static x => x.One), new Dictionary<int, ulong[]>());
+        for (var some = 0; some < at.Length; some++)
+        {
+            foreach (var one in parts[at[some]])
+            {
+                flow.Choose(some, Standing(one));
+            }
+        }
+
+        ulong[] Standing(int part)
+        {
+            if (!standing.TryGetValue(part, out var nodes))
+            {
+                standing.Add(part, nodes = new ulong[flow.Words]);
+                var named = Array.IndexOf(at, part) >= 0;
+                if (!named)
+                {
+                    environment.Closure.Close(part, -1, new(BorrowPattern.All));
+                    this.OriginProofMetrics?.ContractClosure();
+                }
+
+                for (var node = 0; node < at.Length; node++)
+                {
+                    nodes[node >> 6] |= (named ? at[node] == part : environment.Closure.Reached(at[node])) ? 1UL << node : 0UL;
+                }
+            }
+
+            return nodes;
+        }
+    }
+
+    // The callables that a contract hands its body, as its graph has them: those whose own contract is known, and of each other one its group: the nodes at which
+    // the body may give it a Loan, but for those where a requirement holds for each choice (HeldForEach), and where it may leave one.
+    private void Hand(ContractFlow flow, ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, FunctionKoto? callee, RetentionView view)
+    {
+        var (known, unseen) = (new List<HandedCallable>(), new List<(HandedCallable Callable, CallableFlow Places)>());
+        var (stated, identified) = (new Dictionary<BoundType, HashSet<BoundType>>(ReferenceEqualityComparer.Instance), (HashSet<BindingSymbol>?)null); // Of the whole contract: each asked once.
+        for (var i = 0; i < callables.Length; i++)
+        {
+            var places = callables[i] with { Nodes = flow.Givers(callables[i].Nodes) };
+            if (places.Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
+            {
+                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held)
+                {
+                    places = places with { Nodes = Array.FindAll(places.Nodes, x => !held.Contains(flow.Origins[x])) };
+                }
+
+                places.Takers.ForEach(taker => flow.AddUnseen(places.Nodes, taker.Above, taker.Into));
+                unseen.Add((handed[i], places));
+            }
+            else if (places.Nodes.Length >= 2)
+            {
+                known.Add(handed[i]);
+            }
+        }
+
+        flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
+
+        // SPEC 15.6.4, 8.5.4: the Origins that the unresolved projection which a requirement's Self is shows (ShownOrigins) and for each choice of which the
+        // requirement holds. From that projection inward to the one whose argument the Origin is, the family's own declaration states the Contract reference,
+        // which names it nowhere, so every implementation proves the reference for every choice; neither the subject nor the reference of that one names it. No
+        // identity in scope may speak of that family at an Origin of its own: it may give what the requirement returns a form that no longer names the Origin.
+        HashSet<BoundOrigin> HeldForEach(Subst member)
+        {
+            var (held, named) = (new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance));
+            for (var (part, contract) = (member.Self, member.Declaring); part is { Kind: BoundTypeKind.AssociatedProjection } && contract is not null; (part, contract) = (part.Components[0], part.Components[1]))
+            {
+                ref var references = ref CollectionsMarshal.GetValueRefOrAddDefault(stated, part, out _);
+                if (!(references ??= this.StatedReferences(part, view.Premises!)).Contains(contract))
+                {
+                    break;
+                }
+
+                named.UnionWith(this.NamedOrigins(contract).ToArray());
+                var inner = (HashSet<BoundOrigin>)[.. this.NamedOrigins(part.Components[0]), .. this.NamedOrigins(part.Components[1])];
+                if (!(identified ??= this.IdentifiedFamilies(callee, view.Premises!)).Contains(part.Symbol!))
+                {
+                    held.UnionWith(part.OriginArguments.Where(x => !named.Contains(x) && !inner.Contains(x)));
+                }
+
+                named.UnionWith(part.OriginArguments);
+            }
+
+            return held;
+        }
+    }
+
+    // The Contract references that the declaration of the family which an unresolved projection is of states of it, read at the projection.
+    private HashSet<BoundType> StatedReferences(BoundType projection, BindingScope premises)
+    {
+        this.OriginProofMetrics?.FamilyReading();
+        var references = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+        for (var scope = this.ConstraintScope(projection.Symbol!.Declaration); scope is not null; scope = scope.Parent)
+        {
+            foreach (var fact in scope.Constraints?.Facts ?? [])
+            {
+                if (fact is { Kind: ConstraintKind.Contract, Contract.Type: { } stated } && ReferenceEquals(fact.Subject, projection.Symbol.Type))
+                {
+                    references.Add(this.AtApplication(stated, projection, premises));
+                }
+            }
+        }
+
+        return references;
+    }
+
+    // The families of which an identity in the scope of the callee or of its call names a projection at an Origin that is not the family's own.
+    private HashSet<BindingSymbol> IdentifiedFamilies(FunctionKoto? callee, BindingScope premises)
+    {
+        this.OriginProofMetrics?.FamilyReading();
+        var (families, met) = (new HashSet<BindingSymbol>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        foreach (var from in (ReadOnlySpan<BindingScope?>)[callee is null ? null : this.ConstraintScope(callee), premises])
+        {
+            for (var scope = from; scope is not null; scope = scope.Parent)
+            {
+                scope.Constraints?.IdentityFacts.ForEach(fact => Add(fact.Subject!, fact.RequiredType!));
+            }
+        }
+
+        return families;
+
+        void Add(params ReadOnlySpan<BoundType> types)
+        {
+            foreach (var type in types)
+            {
+                if (type.Symbol is { } family && type.OriginArguments.Any(x => !ReferenceEquals(x.Binder, family.Declaration)))
+                {
+                    families.Add(family);
+                }
+
+                if (met.Add(type))
+                {
+                    Add([.. type.Components]);
                 }
             }
         }
@@ -730,6 +865,7 @@ internal sealed class ContractFlow
     private readonly ulong[] ways; // Rows.
     private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // StatedUnseen.
+    private ulong[] choices = []; // Choose's rows, none where no part may be another.
     private ulong[] proofs; // Proven's rows: `ways` where every edge is a premise.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
@@ -846,6 +982,42 @@ internal sealed class ContractFlow
     /// <param name="origin">The Origin.</param>
     /// <returns>The node, or -1.</returns>
     internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
+
+    /// <summary>Says which nodes may stand at one of a hidden part at some choice of a callable (SPEC 15.6.4): what the body gives the callable at them is given at the
+    /// choice, and nothing relates the two by it.</summary>
+    /// <param name="some">The node of the part at some choice.</param>
+    /// <param name="ones">A bit for each node, as in a row of <see cref="Rows"/>.</param>
+    internal void Choose(int some, ReadOnlySpan<ulong> ones)
+    {
+        this.choices = this.choices.Length == 0 ? new ulong[this.ways.Length] : this.choices;
+        for (var word = 0; word < this.words; word++)
+        {
+            this.choices[(some * this.words) + word] |= ones[word];
+        }
+    }
+
+    /// <summary>Gets the nodes at which a callable may be given a Loan: those that its signature names, and each one that may stand there (<see cref="Choose"/>).</summary>
+    /// <param name="nodes">The nodes that its signature names.</param>
+    /// <returns>Them, then the others in order.</returns>
+    internal short[] Givers(short[] nodes)
+    {
+        if (this.choices.Length == 0)
+        {
+            return nodes;
+        }
+
+        var ones = new ulong[this.words];
+        foreach (var node in nodes)
+        {
+            for (var word = 0; word < this.words; word++)
+            {
+                ones[word] |= this.choices[(node * this.words) + word];
+            }
+        }
+
+        Array.ForEach(nodes, node => ones[node >> 6] &= ~(1UL << node));
+        return [.. nodes, .. Enumerable.Range(0, this.origins.Length).Where(x => (ones[x >> 6] & (1UL << x)) != 0).Select(static x => (short)x)];
+    }
 
     /// <summary>Gets whether the contract's own Types show an Origin (<see cref="Shown"/>).</summary>
     /// <param name="origin">The Origin.</param>

@@ -14,13 +14,13 @@ public sealed partial class Binding
     // The formation Type that the family of `projection` fixes or names, for the application's Origins and its subject's Type.
     internal BoundType? AppliedFormation(BoundType projection, BindingScope scope)
     {
-        var declaration = projection.Symbol!.Declaration;
-        if (AssociatedFormationType(declaration) is not { } formation)
-        {
-            return null;
-        }
+        return AssociatedFormationType(projection.Symbol!.Declaration) is { } formation ? this.AtApplication(formation, projection, scope) : null;
+    }
 
-        formation = this.SubstituteStoredOrigins(formation, declaration, (BoundOrigin[])projection.OriginArguments);
+    // A Type that the declaration of `projection`'s family names, for the application's Origins and its subject's Type.
+    private BoundType AtApplication(BoundType formation, BoundType projection, BindingScope scope)
+    {
+        formation = this.SubstituteStoredOrigins(formation, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments);
         formation = this.StoredType(formation, projection.Components[1]) ?? formation;
 
         // A reference taken from the subject declaration's conformance names that declaration's slots; a subject without a

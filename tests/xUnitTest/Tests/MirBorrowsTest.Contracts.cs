@@ -437,6 +437,185 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4: what the body gives a callable at one of the parts that a part of its signature may be, the callable may leave anywhere: beside the row of each
+    // way the same program that reads it before the Loan ends. `Fw` hands it on, and its contract is one that the caller knows.
+    [Theory]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, p: Option<F.Pl(e)>) -> Option<F.It>", "f: ref/F, i: ref/i32 during e, p: Option<F.Pl(e)>", "Option<F.It>", "return c.pt(i, p@move)", "let r = app(c, f, i, p@move)", "f.num(r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, p: Option<F.Pl(e)>) -> Option<F.It>", "f: ref/F, i: ref/i32 during e, p: Option<F.Pl(e)>", "Option<F.It>", "return c.pt(i, p@move)", "let n = f.num(app(c, f, i, p@move))", "n", "")]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, p: Option<F.Pl(e)>, o: uniq/Option<F.It>) -> ()", "f: ref/F, i: ref/i32 during e, p: Option<F.Pl(e)>, o: uniq/Option<F.It>", "()", "c.pt(i, p@move, o)", "var r: Option<F.It> = .None\n    app(c, f, i, p@move, r@uniq)", "f.num(r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, j: ref/i32 during g, p: Option<F.Pl(e)>) -> Option<F.Pl(g)>", "f: ref/F, i: ref/i32 during e, j: ref/i32 during g, p: Option<F.Pl(e)>", "Option<F.Pl(g)>", "return c.pt(i, j, p@move)", "let j = 8\n    let r = app(c, f, i, j@ref, p@move)", "f.own(j@ref, r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, p: Array<Option<F.Pl(e)>>) -> Option<F.It>", "f: ref/F, i: ref/i32 during e, p: Option<F.Pl(e)>", "Option<F.It>", "return c.pt(i, [p@move])", "let r = app(c, f, i, p@move)", "f.num(r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, p: Option<F.Pl(e)>) -> Option<F.It>", "f: ref/F, i: ref/i32 during e, p: Option<F.Pl(e)>", "Option<F.It>", "return c.pt(i, p@move)", "let w = Fw<C, F>.init(c)\n    let r = w.pt(i, p@move)", "f.num(r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func pt(self: ref/Self, i: ref/i32 during e, p: Option<F.Pl(e)>) -> Option<F.It>", "f: ref/F, i: ref/i32 during e, p: Option<F.Pl(e)>", "Option<F.It>", "return c.pt(i, p@move)", "let w = Fw<C, F>.init(c)\n    let n = f.num(w.pt(i, p@move))", "n", "")]
+    public void AHiddenPartThatABodyGivesACallableLeadsToAllThatItLeaves(string requirement, string parameters, string result, string body, string call, string use, string records)
+    {
+        var forward = call.Contains("Fw<", StringComparison.Ordinal) ? "self.d.pt(i, p@move)" : ".None"; // `pt` has another signature in some rows.
+        Assert.Equal(records, Records($$"""
+            contract Gp
+                associate Pl(a)
+                associate It
+                func num(self: ref/Self, x: Option<Self.It>) -> i32
+                func own(self: ref/Self, j: ref/i32 during a, x: Option<Self.Pl(a)>) -> i32
+            contract Pt<F>
+                F is Gp
+                {{requirement}}
+            contract Mk<F, U>
+                F is Gp
+                func fin(self: ref/Self, i: ref/i32 during e, u: U) -> Option<F.Pl(e)>
+            struct Fw<D, F> {s}
+                D is Pt<F>
+                let d: ref/D during s
+                let n: Option<F>
+                public init(d: ref/D during s)
+                    self.d = d
+                    self.n = .None
+                public func pt(self: ref/Self, i: ref/i32 during e, p: Option<F.Pl(e)>) -> Option<F.It> => {{forward}}
+            func app<C, F>(c: ref/C, {{parameters}}) -> {{result}}
+                F is Gp
+                C is Pt<F>
+                {{body}}
+            func run<C, F>(c: ref/C, f: ref/F, i: ref/i32 during e, y: uniq/Array<i32> during v) -> i32
+                F is Gp
+                C is Mk<F, ref/i32 during v>
+                C is Pt<F>
+                let k: ref/i32 during v = y@follow[0]@ref
+                let p = c.fin(i, k)
+                {{call}}
+                y@follow = []
+                return {{use}}
+            public func main() => ()
+
+            """));
+    }
+
+    // SPEC 15.6.4, 15.2.3 (PLAN G3383): `lock` gives out `M.G(some)` at an Origin that it chooses, and the guard that `go` has is `M.G(a)`, so what `go` gives the
+    // guard may go where `lock` leaves it, into M: `go`'s caller has the Loan of `h` in `m`. The premise at `M.G(a)` is a Contract of the guard, or of a guard
+    // of it, or an identity: what stands in the form that this gives leads there. `k`: the Loan's end is not in the way of the program that ends before it.
+    [Theory]
+    [InlineData("is Put<ref/i32 during E>", "var g = m.lock()\n    g.put(y)")]
+    [InlineData("is Guard<ref/i32 during E> during A", "var g = m.lock()\n    g.put(y)")]
+    [InlineData("is uniq/(ref/i32 during E) during A", "m.lock()@follow = y")]
+    [InlineData("is Gq<ref/i32 during E>", "var g = m.lock()\n    var s = g.sub()\n    s.put(y)")]
+    [InlineData("is Gn<ref/i32 during E>", "var g = m.lock()\n    loop\n        match g.nx()\n            .Some(let i)\n                var x = i@move\n                x.put(y)\n            .None => exit")]
+    public void WhatAHelperGivesAGuardStaysInWhatItGuards(string premise, string body)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd h@follow = []", Records(Source("\n    h@follow = []")));
+        Assert.Empty(Records(Source(string.Empty)));
+
+        string Source(string end) => $$"""
+            contract Put<E>
+                func put(self: uniq/Self, x: E) -> ()
+            contract Gq<E>
+                associate H(b) is Put<E> for uniq/Self during b
+                func sub(self: uniq/Self during b) -> Self.H(b)
+            contract Gn<E>
+                associate I(b) is Put<E> for uniq/Self during b
+                func nx(self: uniq/Self during b) -> Option<Self.I(b)>
+            contract Gp
+                associate G(a) for uniq/Self during a
+                func lock(self: uniq/Self during a) -> Self.G(a)
+            struct Guard<T> {a}
+                Self is Put<T>
+                let t: uniq/T during a
+                public init(t: uniq/T during a) => self.t = t
+                public func put(self: uniq/Self, x: T) -> () => self.t@follow = x@move
+            func go<M>(m: uniq/M during a, y: ref/i32 during b) -> ()
+                M is Gp
+                M.G(a) {{premise.Replace("E>", "b>", StringComparison.Ordinal).Replace("E)", "b)", StringComparison.Ordinal).Replace("during A", "during a", StringComparison.Ordinal)}}
+                {{body}}
+            func run<M>(m: uniq/M during o, h: uniq/Array<i32> during q) -> ()
+                M is Gp
+                M.G(o) {{premise.Replace("E>", "q>", StringComparison.Ordinal).Replace("E)", "q)", StringComparison.Ordinal).Replace("during A", "during o", StringComparison.Ordinal)}}
+                go(m, h@follow[0]@ref){{end}}
+            public func main() => ()
+
+            """;
+    }
+
+    // SPEC 15.6.4: two parts that two callables choose may be one where one choice for each makes them one Type: `mk` gives what `tk` is given, whichever of the
+    // Origins the one or the other has twice.
+    [Theory]
+    [InlineData("e, e, e", "e, g, e")]
+    [InlineData("e, g, e", "e, e, g")]
+    [InlineData("e, g, g", "e, e, g")]
+    public void TwoPartsThatCallablesChooseMayBeOne(string made, string taken)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = []", Records(Source("y@follow = []\n    see(r@move)")));
+        Assert.Empty(Records(Source("see(r@move)\n    y@follow = []")));
+
+        string Source(string end) => $$"""
+            contract Gp
+                associate It
+                associate Pt(a, c, d)
+            contract Mk<F, U>
+                F is Gp
+                func mk(self: ref/Self, i: ref/i32 during e, j: ref/i32 during g, u: U) -> Option<F.Pt({{made}})>
+            contract Tk<F>
+                F is Gp
+                func tk(self: ref/Self, i: ref/i32 during e, j: ref/i32 during g, p: Option<F.Pt({{taken}})>) -> Option<F.It>
+            func see<T>(x: T) => ()
+            func app<C, D, F, U>(c: ref/C, d: ref/D, f: ref/F, i: ref/i32 during e, u: U) -> Option<F.It>
+                F is Gp
+                C is Mk<F, U>
+                D is Tk<F>
+                return d.tk(i, i, c.mk(i, i, u@move))
+            func run<C, D, F>(c: ref/C, d: ref/D, f: ref/F, i: ref/i32 during e, y: uniq/Array<i32> during v) -> ()
+                F is Gp
+                C is Mk<F, ref/i32 during v>
+                D is Tk<F>
+                let k: ref/i32 during v = y@follow[0]@ref
+                let r = app(c, d, f, i, k)
+                {{end}}
+            public func main() => ()
+
+            """;
+    }
+
+    // SPEC 15.6.4, 8.5.4 (PLAN G3349): `associate G(a) is Ev` is proven by each implementation for every `a`, so a Loan at the `a` of a guard goes to nothing that `ev`
+    // is given: a use of the guard ends the Loan of `m`. What `ev` gives out has it (`x`), and so does all where a Constraint of the body's own asks for `Put` at
+    // its `o`, which the family states nowhere.
+    [Theory]
+    [InlineData("", "let g = lk(m)\n    see(g@move)\n    see(lk(m))", "")]
+    [InlineData("", "let g = m.lock()\n    see(g@move)\n    see(m.lock())", "")]
+    [InlineData("", "see(lk(m).ev())\n    m.wipe()", "")]
+    [InlineData("", "see(lk(m).ev())\n    see(m.lock().ev())\n    m.wipe()", "")]
+    [InlineData("", "see(gob(lk(m)))\n    see(gob(lk(m)))\n    m.wipe()", "")]
+    [InlineData("", "do\n        var x = gob(lk(m))\n        upp(x@uniq)\n    m.wipe()", "")]
+    [InlineData("", "let x = gob(lk(m))\n    m.wipe()\n    see(x@move)", "ComparisonLoanConflict_Kd m")]
+    [InlineData("", "var x = gob(lk(m))\n    x.up()\n    m.wipe()\n    x.up()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("M.G(o) is Put<i32>", "do\n        var g = m.lock()\n        g.put(40)\n    do\n        var g = m.lock()\n        g.put(41)", "ComparisonLoanConflict_Kd m")]
+    public void AnArgumentOfAProjectionGivesNothingToWhatItsFamilyStates(string constraint, string body, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Put<E>
+                func put(self: uniq/Self, x: E) -> ()
+            contract Rd
+                func rd(self: ref/Self) -> i32
+                func up(self: uniq/Self) -> ()
+            contract Ev
+                associate It is Rd
+                func ev(self: ref/Self) -> Self.It
+            contract Gc
+                associate G(a) is Ev for uniq/Self during a
+                func lock(self: uniq/Self during a) -> Self.G(a)
+                func wipe(self: uniq/Self) -> ()
+            func lk<X>(x: uniq/X during a) -> X.G(a)
+                X is Gc
+                return x.lock()
+            func gob<T>(g: T) -> T.It
+                T is Ev
+                return g.ev()
+            func see<X>(x: X) -> () => ()
+            func upp<X>(x: uniq/X) -> ()
+                X is Rd
+                x.up()
+            func f<M>(m: uniq/M during o) -> ()
+                M is Gc
+                {{(constraint.Length == 0 ? "()" : constraint)}}
+                {{body}}
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6, 15.6.4: a part that a Type stores at a meet takes only where a slot of the meet does: Two's stand past `ref` alone, whatever stands beside it. Out
     // stores Two at two meets, so those of Out's own slots are what the meet inside Two has for slots.
     [Theory]
