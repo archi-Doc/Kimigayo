@@ -135,13 +135,12 @@ public sealed partial class Binding
     // - Readers (closed; ArchitectureRulesTest "Readers of a class's form"): the one intake of each judgment SPEC states over identical
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
-    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, and a stored part as a body in the use's
-    //   scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
+    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature), and a failed fit's record (RecordMismatch: its
     //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
     //   PLAN G1240), a join's common-Type sources (SelectCommonType's intake; PLAN G1226) and a captured binding
-    //   (AcquiredType, through CallableContractType: SPEC 7.7.2, an entry `x` is the initializer of `let x = x`). The
+    //   (AcquiredType, through ValueForm: SPEC 7.7.2, an entry `x` is the initializer of `let x = x`). The
     //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
     //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
@@ -157,7 +156,8 @@ public sealed partial class Binding
     //   requirement's part and an implementation's, in the conformance scope, and the pair that the comparison's solve aligns there
     //   (CompareCallableContracts). (x), SPEC 15.6.1's formation of a Type, whose pairs split at their arguments (8.15.2;
     //   Binding.OriginProof: NextClause; PLAN G2467), in the relation scope of the use that forms it, a callee's pattern in the callee's.
-    //   (xi), SPEC 13.5.5's value Type (Binding.SemanticsAdaptations: ValueForm; PLAN G2467), in the body's scope. J2, the
+    //   (xi), SPEC 13.5.5's value Type (Binding.SemanticsAdaptations: ValueForm; PLAN G2467), in the body's scope, a stored
+    //   part as a body in the use's scope reads it included (PartTypeIn, a Case payload's pattern too; PLAN G2644). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
