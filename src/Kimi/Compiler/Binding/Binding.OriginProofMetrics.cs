@@ -14,7 +14,7 @@ public sealed partial class Binding
 /// </summary>
 internal sealed class OriginProofMetrics
 {
-    private readonly long[] edges = new long[(int)OriginPremiseRule.Evidence + 1];
+    private readonly long[] edges = new long[(int)OriginPremiseRule.Way + 1];
     private long toReceiver;
     private long toStatic;
     private long unchanged;
@@ -124,6 +124,10 @@ internal sealed class OriginProofMetrics
     /// readings'), which <see cref="Closures"/> does not count: one per target, condition and case while its graph stands.</summary>
     internal long OracleClosures { get; private set; }
 
+    /// <summary>Gets the closures of the contracts' graphs (<c>Binding.FormContract</c>), which <see cref="Closures"/> does not count: one for each node,
+    /// and one more where an edge is no premise (<see cref="OriginPremiseRule.Way"/>).</summary>
+    internal long ContractClosures { get; private set; }
+
     /// <summary>Gets the worklist insertions of all closures.</summary>
     internal long Insertions { get; private set; }
 
@@ -181,6 +185,7 @@ internal sealed class OriginProofMetrics
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
         this.OracleClosures = 0;
+        this.ContractClosures = 0;
         Array.Clear(this.edges);
     }
 
@@ -191,6 +196,8 @@ internal sealed class OriginProofMetrics
     internal void Union() => this.Unions++;
 
     internal void OracleClosure() => this.OracleClosures++;
+
+    internal void ContractClosure() => this.ContractClosures++;
 
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 
