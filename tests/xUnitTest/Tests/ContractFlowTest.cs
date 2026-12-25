@@ -485,6 +485,23 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(formed, string.Join("; ", definitions.Split(' ').Select(x => Formed(contracts.Formed(program, Defined(program, f, x))))));
     }
 
+    // SPEC 15.6.4, 8.5.4 (PLAN G2557): the destruction of an unresolved projection relates its places as the family states them, by a clause or by its
+    // formation Type, for no binding may add to that; read by the body that destroys it, and by a nested one's row between the Origins around it. A part
+    // of one place, and the payload of a handle, whose own Type may be a derived one, state nothing.
+    [Theory]
+    [InlineData("X(u, v)", "K.X(b, c)", "K.X(#1, #2) #1 #2;  | ", "")]
+    [InlineData("X(u, v)\n        origin u outlives v", "K.X(b, c)", "K.X(#1, #2) #1 #2;  | #1>#2", "b>c")]
+    [InlineData("X(u, v) for ref/(ref/i32 during u) during v", "K.X(b, c)", "K.X(#1, #2) #1 #2;  | #1>#2", "b>c")]
+    [InlineData("X(u, v) is ObjectPayload", "obj/(K.X(b, c))", "-", "{b c}")]
+    [InlineData("X(u, v)", "K.It", "-", "")]
+    public void AnUnresolvedProjectionIsDestroyedAsItsFamilyStates(string family, string part, string graph, string formed)
+    {
+        var (c, f) = Built($"contract Kk\n    associate It\n    associate {family}\nfunc f<K>(x: {part}, p: ref/i32 during b, q: ref/i32 during c)\n    K is Kk\n    origin b outlives c\n    func pass(y: {part}) => ()\n    pass(x@move)\n");
+        Assert.Equal(graph, c.Types.Destruction(f.Locals[1].Type!, f.Key.Decl, []) is { } stated ? Graph(stated) : "-");
+        var program = c.BuildMir();
+        Assert.Equal(formed, Formed(new MirContracts(c.Types).Formed(program, Defined(program, f, "pass"))));
+    }
+
     // SPEC 15.6.5: the relation with the record passes no Loan, in the bodies around the nested one neither (15.6.4). `return x` makes `a` and `b`
     // equal: what stands at `b` does not come to `a`; the other direction is the declared one, so what stands at `a` comes to `b`.
     [Theory]
