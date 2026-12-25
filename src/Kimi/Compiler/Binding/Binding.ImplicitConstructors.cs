@@ -70,6 +70,18 @@ public sealed partial class Binding
         try
         {
             var (selection, winner) = this.SelectAt(ref evaluation, candidates);
+            if (selection == CallSelection.Selected && this.LeaveView(ref evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope))
+            {
+                ref var row = ref evaluated[winner];
+                this.TryCandidate(this.SolutionAgain(evaluation, winner), null, evaluation.OperationsOf(winner), ref row);
+                selection = row.State switch
+                {
+                    CandidateApplicability.Applicable or CandidateApplicability.Waiting => selection,
+                    CandidateApplicability.Inapplicable => CallSelection.NoneApplicable,
+                    CandidateApplicability.Error => CallSelection.InvalidDeclaration,
+                    _ => CallSelection.Unproven,
+                };
+            }
 
             // A winner whose own slots stay unsolved is selected as by a written base call, whose binding then reports them.
             return selection switch

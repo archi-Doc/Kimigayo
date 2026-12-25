@@ -421,13 +421,13 @@ public sealed partial class Binding
     // alone (ErasesToFunction, ErasureFits), judged after selection at the argument, where a failure never selects another candidate; a
     // Closure's Owned environment is a Constraint of the candidate (ErasedArgumentsEnvironment). An Item whose signature formed a Type no
     // binding represents rests on its split as ItemSignatureFits does (DECISIONS BU-240, temporary, PLAN G886).
-    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use)
+    private bool ErasureSignatureFits(BoundType actual, BoundType expected, Koto use, BindingScope scope)
     {
         if (expected.Kind != BoundTypeKind.Function || actual.Kind != BoundTypeKind.FunctionItem)
         {
             return expected.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Closure && SharedReceiver(actual) &&
                 this.ClosureSignature(actual) is { } closureSignature &&
-                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use);
+                this.FitsStructuralPartAt(closureSignature, this.CompatibleSignature(closureSignature, expected), use, scope);
         }
 
         var mark = this.unformedWrites;
@@ -435,11 +435,11 @@ public sealed partial class Binding
         if (this.FunctionItemSignature(actual) is { } itemSignature)
         {
             this.EnterSplitPart(); // The signature's inputs and result are parts of their own, each forming its own Type again.
-            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use);
+            return this.FitsStructuralPartAt(itemSignature, this.CompatibleSignature(itemSignature, expected), use, scope);
         }
 
         return this.UnformedSince(mark) && this.RestsOnSplitCases(
-            mark, (actual, expected, use), static (binding, check) => !binding.ErasureSignatureFits(check.actual, check.expected, check.use));
+            mark, (actual, expected, use, scope), static (binding, check) => !binding.ErasureSignatureFits(check.actual, check.expected, check.use, check.scope));
     }
 
     // SPEC 7.7.4, 10.7: whether a Function Item's signature fits the required contract. DECISIONS BU-240 with rule W (BU-79; C-359 C1, C2;
@@ -626,7 +626,7 @@ public sealed partial class Binding
                 => declared is null ? null : closure is not null ? this.ContractType(declared, this.ConstraintScope(use)) : Bound(declared);
 
             BoundType? Bound(BoundType type)
-                => item is null ? this.ReferencePart(type, function, container, frame, use)
+                => item is null ? this.ReferencePart(type, function, container, frame, this.ConstraintScope(use))
                     : this.ItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(use)) : null;
 
             // The solution's images; null where an atom of the function has none (LacksImage).

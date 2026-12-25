@@ -212,8 +212,8 @@ public sealed partial class Binding
         var formed = solution.FrameType(parameter) is { } frameType ? this.BodyForm(frameType, this.ConstraintScope(part.Location)) : null;
         this.unformedWrites = mark;
         return formed is { ContainsRested: true } &&
-            this.AdaptInput(part, FixedPattern.Open(formed), actual, solution.Scope, null, solution.DeclaringType, out var adapted, out _, out _, deferAcquisition: true) &&
-            !this.FitsStructuralPartAt(adapted, formed, part.Location, out var failure, out _) && FitProof(false, failure) == ConstraintProof.Refuted;
+            this.AdaptInput(part, FixedPattern.Open(formed), actual, solution.View, null, solution.DeclaringType, out var adapted, out _, out _, deferAcquisition: true) &&
+            !this.FitsStructuralPartAt(adapted, formed, part.Location, solution.View, out var failure, out _) && FitProof(false, failure) == ConstraintProof.Refuted;
     }
 
     // SPEC 7.7.4, 10.5 (C-359 C1): whether a Function Item part whose own signature forms no Type (DECISIONS BU-240) fits no case of its
@@ -235,7 +235,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return !this.ErasureSignatureFits(item, required, part.Location); // SPEC 15.6.1: before selection, the structural part alone.
+        return !this.ErasureSignatureFits(item, required, part.Location, solution.View); // SPEC 15.6.1: before selection, the structural part alone.
     }
 
     // SPEC 10.2, 10.8 (O3; the owner's O-366 (a)): whether a typed part fits its parameter with the split layer open: the common
@@ -268,7 +268,7 @@ public sealed partial class Binding
             var admitted = this.AdmittedSemantics(whole, this.ConstraintScope(solution.Function));
             foreach (var mode in SemanticsOrder)
             {
-                if ((admitted & mode.ToMask()) != 0 && this.AdaptsAtLayer(part, actual, this.Form(mode, target, null), solution.Scope, solution.DeclaringType))
+                if ((admitted & mode.ToMask()) != 0 && this.AdaptsAtLayer(part, actual, this.Form(mode, target, null), solution.View, solution.DeclaringType))
                 {
                     return true;
                 }
@@ -279,7 +279,7 @@ public sealed partial class Binding
 
         return pattern is not null and not { Kind: BoundTypeKind.SemanticsApplication } || this.RestsOnSplitCases(
             this.unformedWrites,
-            (type, solution.SlotOwner, frame, solution.Scope, solution.Self, solution.DeclaringType, part, actual),
+            (type, solution.SlotOwner, frame, Scope: solution.View, solution.Self, solution.DeclaringType, part, actual),
             static (binding, check) =>
                 binding.Substitute(
                     binding.CallMemberPattern(check.type, check.DeclaringType),
@@ -291,7 +291,7 @@ public sealed partial class Binding
     // forms no Type.
     private bool AdaptsAtLayer(in ArgumentPart part, BoundType actual, BoundType? layer, BindingScope scope, BoundType? declaringType)
         => layer is not null && this.AdaptInput(part, FixedPattern.Open(layer), actual, scope, null, declaringType, out var adapted, out _, out _, deferAcquisition: true) &&
-            this.FitsStructuralPartAt(adapted, layer, part.Location);
+            this.FitsStructuralPartAt(adapted, layer, part.Location, scope);
 
     // SPEC 10.8 (the owner's O-338 (a)), 8.1.2: whether a typed part at an application over a closed leaf (IsExactSource) disagrees with
     // the evidence its binder's sources gave (IsSource): a Language verdict that reads no unformed Type. A binder fixed before any
@@ -343,7 +343,7 @@ public sealed partial class Binding
         var argumentMap = row.ArgumentMap;
         var call = solution.Call;
         var function = solution.Function;
-        var scope = solution.Scope;
+        var scope = solution.View;
         var frame = solution.Frame;
         var generic = solution.Generic;
         var mapping = solution.Mapping;
@@ -508,7 +508,7 @@ public sealed partial class Binding
                         out var kind,
                         receiver: true,
                         deferAcquisition: true) ||
-                    !this.FitsStructuralPartAt(adaptedReceiver, requiredReceiver, call))
+                    !this.FitsStructuralPartAt(adaptedReceiver, requiredReceiver, call, scope))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
@@ -781,12 +781,12 @@ public sealed partial class Binding
             // Binding.OpenSlots (SPEC 10.8 Solving: a failed match makes the candidate inapplicable): a result holding an atom was formed by
             // the fills, and its fit holds at every atom, so where the fills agree in no structure (FillOpenSlots) the match decides (tw3).
             if (expected is not null && result is not null && ((result.ContainsOpenSlot && solution.ResultMisfits) ||
-                !this.AdmitsAt(result, this.ContractType(expected, scope), call)))
+                !this.AdmitsAt(result, this.ContractType(expected, scope), call, scope)))
             {
                 return CandidateApplicability.Inapplicable;
             }
             else if (expected is not null && result is null && openResult && solution.ResultMisfits &&
-                !(solution.AloneType() is { } alone && this.AdmitsAt(alone, this.ContractType(expected, scope), call)))
+                !(solution.AloneType() is { } alone && this.AdmitsAt(alone, this.ContractType(expected, scope), call, scope)))
             {
                 // SPEC 10.3, 10.2.2 item 2: an unknown result is never inferred backward from the Type it is adapted to, so it is
                 // judged there as the Type the literals of the call give it (a `ref/T` value-read at `i32`).

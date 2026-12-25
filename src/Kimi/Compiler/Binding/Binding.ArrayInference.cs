@@ -137,7 +137,7 @@ public sealed partial class Binding
                 {
                     complete = false;
                 }
-                else if (!this.FitsStructuralPartAt(actual, expected.Components[0], literal.Elements[i], out var misfit, out _))
+                else if (!this.FitsStructuralPartAt(actual, expected.Components[0], literal.Elements[i], scope, out var misfit, out _))
                 {
                     this.FailMismatch(literal.Elements[i], literal.Elements[i], actual, expected.Components[0], misfit);
                     complete = false;

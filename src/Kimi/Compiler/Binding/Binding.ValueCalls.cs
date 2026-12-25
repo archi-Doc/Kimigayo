@@ -807,7 +807,7 @@ public sealed partial class Binding
         actual = this.ArgumentType(source, actual);
         this.acquisitionFailure = null;
         if (!this.AdaptInput(source, FixedPattern.Open(parameter), actual, scope, null, null, out var adapted, out var quality, out var kind, deferAcquisition: true) ||
-            (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source)))
+            (this.acquisitionFailure is not null && !this.FitsStructuralPartAt(adapted, parameter, source, scope)))
         {
             this.Record(call, BindingRequirement.NoApplicableCandidate, []); // One record, however many parts misfit.
             formed = false;

@@ -82,6 +82,31 @@ public sealed partial class Binding
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
 
+    // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. The selected row was judged in the view; it goes back to the scope of
+    // its use and is to be tried once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It never
+    // reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). False: the view changed no Type of it (no premise
+    // says what a projection is), so only relations and heads are open, which the relation of the use and the clauses owe anyway.
+    private bool LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope)
+    {
+        if (!HasTypeIdentity(scope) && !this.querying)
+        {
+            return false;
+        }
+
+        (row.Scope, frame) = (scope, frame with { View = scope });
+        return true;
+    }
+
+    // The solution of a selected row's trial once more (LeaveView): from the declaring Type that its first one started from, a construction's
+    // before its trial filled the slots in (SPEC 10.8.1).
+    private SlotSolution SolutionAgain(in CallEvaluation evaluation, int candidate)
+    {
+        ref readonly var row = ref evaluation.Evaluated[candidate];
+        var function = (FunctionKoto)row.Symbol!.Declaration;
+        return this.Solution(
+            evaluation, candidate, function, function.IsConstructor ? evaluation.Construction ?? this.ConstructorType(evaluation, candidate, function, default) : row.DeclaringType);
+    }
+
     // SPEC 8.3.3: an Unknown premise cannot affect the selection when an applicable candidate is strictly best even with every
     // premise-unproven candidate ranked as applicable; no judgment of those premises then changes the winner. The ordinary comparison
     // decides, so a tie or an incomparable pair still defers.
@@ -128,8 +153,8 @@ public sealed partial class Binding
         ReadOnlySpan<BoundArgumentOperation> Row(int candidate) => stride == 0 ? default : operations.AsSpan(candidate * stride, stride - 1);
     }
 
-    // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in the use's
-    // `view`; a candidate's trial and re-trials write only its own.
+    // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in `view`,
+    // the candidates' (EvaluatedCandidate.Scope); a candidate's trial and re-trials write only its own.
     private SlotFrame[] RentFrames(int count, int capacity, Koto node, BindingScope view)
     {
         var frames = this.frameScratch.Rent(count);
@@ -317,7 +342,8 @@ public sealed partial class Binding
             var callable = a.State == CandidateApplicability.Waiting && b.State == CandidateApplicability.Waiting &&
                 left[i].Adaptation != ArgumentAdaptation.Erasure && left[i].Source is { } source && this.IsWaitingCallable(source);
             var metOpenSlot = false;
-            var fits = x is not null && y is not null && (!callable || x.ContainsOpenSlot || y.ContainsOpenSlot) && this.FitsStructuralPart(x, y, out metOpenSlot);
+            var fits = x is not null && y is not null && (!callable || x.ContainsOpenSlot || y.ContainsOpenSlot) && 
+                this.FitsStructuralPart(this.ClassForm(x, a.Scope!, out _), this.ClassForm(y, a.Scope!, out _), out metOpenSlot); // In the rows' scope, as every fit (8.2.3).
             if (metOpenSlot)
             {
                 return false;
@@ -485,6 +511,10 @@ public sealed partial class Binding
         // The candidate's declared signature, the view its inputs are read through (ParameterOf; DECISIONS R7-M132): written for every
         // function row, an inaccessible one's included.
         internal FnSig Signature { get; set; }
+
+        // SPEC 10.1 "Selection reads no Origin": the scope that the row is judged in: the view of its use's (BindingScope.SelectionView, RentCandidates)
+        // while it is a candidate, its use's own once it is selected (LeaveView).
+        internal BindingScope? Scope { get; set; }
 
         internal Refusal? HeldRefusal { get; set; }
 

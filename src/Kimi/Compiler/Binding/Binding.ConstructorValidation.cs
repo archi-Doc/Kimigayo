@@ -134,7 +134,11 @@ public sealed partial class Binding
                     // the trial's does (RestSelection), taken here before EndSelectionQuery restores the channel; no other constructor.
                     error = (true, this.SelectionCause(fixedCall));
                 }
-                else if ((verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected)).Check is null)
+                else if ((verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected)).Check is null && !this.FixesOutsideView(ref fixedCall, selected))
+                {
+                    verdict = (ConstructionCheck.ChangedSelection, null);
+                }
+                else if (verdict.Check is null)
                 {
                     fixedCall.OriginsOf(selected).CopyTo(evaluation.OriginsOf(selected));
                     fixedCall.InputsOf(selected).CopyTo(evaluation.InputsOf(selected));
@@ -182,6 +186,20 @@ public sealed partial class Binding
             this.RecordSelection(call, BindingRequirement.ConstructorSelectionChanged);
             return false;
         }
+    }
+
+    // SPEC 10.1 "Selection reads no Origin", 10.8.1: the query chooses in the view, as every selection does; what it hands to the call comes from its
+    // selected row outside it (LeaveView), only where a premise says what a projection is. Whether that row fits there.
+    private bool FixesOutsideView(ref CallEvaluation query, int selected)
+    {
+        if (!HasTypeIdentity(query.Scope) || !this.LeaveView(ref query.Evaluated[selected], ref query.Frames[selected], query.Scope))
+        {
+            return true;
+        }
+
+        var row = query.Evaluated[selected]; // A local copy, as every trial after the first (CheckDefaulted).
+        this.TryCandidate(this.SolutionAgain(query, selected), query.Expected, query.OperationsOf(selected), ref row);
+        return AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable;
     }
 
     // SPEC 10.8.1's verdict over the query's rows, which hold no Error (ValidateFixedConstruction rests the call on one first), in group
@@ -239,7 +257,7 @@ public sealed partial class Binding
             var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? this.ExpectedCallSignature(function, pattern) : pattern;
             var context = contextPattern is null ? null : solution.Type(contextPattern);
             var used = evaluation.WaitingContexts[a];
-            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used)))
+            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used, call, solution.View, out _)))
             {
                 return false;
             }

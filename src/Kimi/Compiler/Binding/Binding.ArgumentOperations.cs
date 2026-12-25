@@ -225,14 +225,14 @@ public sealed partial class Binding
     // which delivers no Type (null), as its written twin does: its lent Type is read for structure only, and its operation, never formed,
     // has no row and no limit. So does an input its located limits fail (JudgeSelectedInput: a Borrow of a static root), its relations
     // never formed. The node's readers rest on it by the prerequisite rule.
-    private BoundType? ExpectedAdaptation(Koto node, BoundType actual, BoundType expected, bool recordPair = true)
+    private BoundType? ExpectedAdaptation(Koto node, BoundType actual, BoundType expected, BindingScope scope, bool recordPair = true)
     {
         var enclosing = this.acquisitionFailure;
         this.acquisitionFailure = null;
         try
         {
-            if (!this.AdaptInput(node, FixedPattern.Open(expected), actual, this.ConstraintScope(node), null, null, out var adapted, out _, out var operation, fixedExpectation: true, recordPair: recordPair, deferAcquisition: recordPair) ||
-                !this.FitsStructuralPartAt(adapted, expected, node))
+            if (!this.AdaptInput(node, FixedPattern.Open(expected), actual, scope, null, null, out var adapted, out _, out var operation, fixedExpectation: true, recordPair: recordPair, deferAcquisition: recordPair) ||
+                !this.FitsStructuralPartAt(adapted, expected, node, scope))
             {
                 return actual;
             }
@@ -277,17 +277,17 @@ public sealed partial class Binding
     // result `actual` at the fixed Type `expected` before selection, with no operation built and nothing recorded: it fits with no
     // operation, or a row adapts it (AdaptedAt: its root's erasure, or its one implicit operation). The expected-result filter's one
     // reading: TryCandidateCore, ItemPartFails and ProbeValueCall.
-    private bool AdmitsAt(BoundType actual, BoundType expected, Koto use)
-        => this.FitsStructuralPartAt(actual, expected, use) || this.AdaptedAt(actual, expected, use) is not null;
+    private bool AdmitsAt(BoundType actual, BoundType expected, Koto use, BindingScope scope)
+        => this.FitsStructuralPartAt(actual, expected, use, scope) || this.AdaptedAt(actual, expected, use, scope) is not null;
 
     // SPEC 10.2, 7.7.4 (DECISIONS R7-M194): the Type a row of 10.2 other than "its complete Type" delivers for a known Type `actual` at
     // the fixed Type `expected`, probed (no operation built, nothing recorded), in the rows' order: `expected` where the root erases to
     // it (the erasure row: a Function Item or a concrete Closure at a common Function Type, ErasureSignatureFits; a part of an aggregate
     // never erases here), else the one implicit operation's (ExpectedAdaptation's probe); null where neither delivers another Type.
     // AdmitsAt and LateAdaptation read it.
-    private BoundType? AdaptedAt(BoundType actual, BoundType expected, Koto use)
-        => this.ErasureSignatureFits(actual, expected, use) ? expected
-            : this.ExpectedAdaptation(use, actual, expected, recordPair: false) is var adapted && !ReferenceEquals(adapted, actual) ? adapted : null;
+    private BoundType? AdaptedAt(BoundType actual, BoundType expected, Koto use, BindingScope scope)
+        => this.ErasureSignatureFits(actual, expected, use, scope) ? expected
+            : this.ExpectedAdaptation(use, actual, expected, scope, recordPair: false) is var adapted && !ReferenceEquals(adapted, actual) ? adapted : null;
 
     // SPEC 10.3, 7.7.4's second bullet, 10.1 step 5 (DECISIONS R7-M194): a candidate's known result admitted at the fixed Type `expected`
     // as one more erased position, whose environment ErasedArgumentsEnvironment judges as an argument's: a Function Item or Closure root
@@ -393,7 +393,7 @@ public sealed partial class Binding
                 {
                     ReadOnlySpan<PairCase> selected = [new(paired.Symbol!, mode)];
                     if (!this.AdaptInput(source, fixedPattern, this.CaseType(actual, selected), scope, path, declaringType, out adapted, out _, out _, explicitBorrow, receiver, fixedExpectation, false, deferAcquisition) ||
-                        fixedPattern.NamesOpenSlot || !this.FitsStructuralPartAt(adapted, pattern, source.Location))
+                        fixedPattern.NamesOpenSlot || !this.FitsStructuralPartAt(adapted, pattern, source.Location, scope))
                     {
                         this.acquisitionFailure ??= before;
                         return false;

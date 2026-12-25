@@ -1307,6 +1307,7 @@ internal sealed class BindingScope(Koto owner)
     private ConstraintEnvironment? constraints;
     private BoundConformancePath? conformancePath;
     private BindingScope? evaluatedPremises;
+    private BindingScope? selectionView;
     private List<PremiseFailure>? failedCauses; // SPEC 23.1.2 (G2204): one cause per failed node read here (FailedCause)
 
     // A scope formed for `declaration`'s own premises (Declaration).
@@ -1390,6 +1391,15 @@ internal sealed class BindingScope(Koto owner)
     // the reading is decided; kept with this scope and reset with it each pass, so a warm pass forms none.
     internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= new(this.Owner) { Parent = this, Function = this.Function };
 
+    // SPEC 10.1 "Selection reads no Origin": this scope as a selection reads it. It has this scope's premises and none of its own; the
+    // owners of a question about an Origin answer it once here (ReadsNoOrigin). A scope of its own, so every kept answer is kept apart;
+    // kept with this scope and reset with it. The view of a view is itself.
+    internal BindingScope SelectionView => this.ReadsNoOrigin ? this : this.selectionView ??= new(this.Owner) { Parent = this, Function = this.Function, ReadsNoOrigin = true };
+
+    // Whether this scope is a SelectionView: two Types that differ only in Origins that no signature in them quantifies are one Type here,
+    // and an Origin is `static` only where a declaration requires it.
+    internal bool ReadsNoOrigin { get; private init; }
+
     // The head scope of the chain that starts at this scope (Binding.AssociatedTypes.Specification's HeadScope; O-639 (e) A1a), created
     // at its first read and kept with this scope, refilled at its first read after this scope's Reset, which clears HeadFilled (every
     // pass resets a node scope, and a path's scope in its ResetPass): the one freshness rule. A library path's is filled by the library
@@ -1461,6 +1471,7 @@ internal sealed class BindingScope(Koto owner)
         this.OriginSets?.Clear();
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();
+        this.selectionView?.Reset();
         this.HeadFilled = false;
         this.HeldClauseCount = 0;
     }

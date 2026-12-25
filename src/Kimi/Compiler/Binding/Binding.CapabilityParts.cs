@@ -75,9 +75,10 @@ public sealed partial class Binding
 
     // The Type whose components a judgment of `row` reads where no declaration judges `type`: its own form where the judgment asks Origins
     // (Owned; SPEC 15.2.3), else `type` itself, a Closure by its captures (Copy, SPEC 3.2.1; Transferable, 15.2.4), which a Function Item
-    // has none of. Null where a signature is not readable.
-    private BoundType? JudgedForm(BoundType type, in IntrinsicContract row)
-        => row.StaticOrigins ? this.OwnedForm(type, BoundOrigin.Static) : type.Kind == BoundTypeKind.FunctionItem ? BoundType.Unit : type;
+    // has none of. Null where a signature is not readable. A judgment in a selection's `view`, where a `static` is no answer (StaticOrigin),
+    // reads what a signature closes as BoundOrigin.Closed.
+    private BoundType? JudgedForm(BoundType type, in IntrinsicContract row, bool view = false)
+        => row.StaticOrigins ? this.OwnedForm(type, view ? BoundOrigin.Closed : BoundOrigin.Static) : type.Kind == BoundTypeKind.FunctionItem ? BoundType.Unit : type;
 
     // SPEC 15.2.3 (DECISIONS R7-M595, BU-73): the Type whose parts OwnedOrigins(`type`) collects, for the Owned proof and every walk of
     // it: a common Function Type is its call signature with its own per-call Origins closed to `closed` (ClosedSignature: `static` for a

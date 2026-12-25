@@ -105,22 +105,23 @@ public sealed partial class Binding
                 // that conformance's index by the same key. An unfitted literal key could fit several and stays ambiguous.
                 this.BindNode(source.Right, scope);
                 QuerySite site = source.Right;
+                var view = scope.SelectionView; // SPEC 10.1 "Selection reads no Origin"; the synthesized call leaves it.
                 var reference = this.KeyReference(indexable, source.Right, scope);
                 var byKey = 0;
-                conformance = reference is null ? null : this.SelectConformance(core, reference, scope, site, out byKey);
+                conformance = reference is null ? null : this.SelectConformance(core, reference, view, site, out byKey);
                 if (conformance is null)
                 {
                     // Several by the key are the members its record names. None, and a key without a reference, keep the fact-less
                     // record until PLAN G1252 chooses one record for every index no conformance fits and fits a literal key per conformance.
                     // A failed key is that record's input (SPEC 23.1.2, PLAN G1141), not a rule-W wildcard (BU-79): it selects no conformance.
-                    result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, scope, site)
+                    result = byKey != 0 ? this.RecordKeyAmbiguity(source, core, indexable, reference!, view, site)
                         : this.Record(source, BindingRequirement.Ambiguous, this.FailedInput(source.Right) is { } input ? [input] : []);
                     return true;
                 }
 
                 if (exclusive is not null && this.KeyReference(exclusive, source.Right, scope) is { } uniqReference)
                 {
-                    uniq = this.SelectConformance(core, uniqReference, scope, site, out var uniqMembers);
+                    uniq = this.SelectConformance(core, uniqReference, view, site, out var uniqMembers);
                     key = uniqMembers == 0 ? uniqReference : null;
                 }
             }

@@ -96,8 +96,15 @@ public sealed partial class Binding
     // asker that hands over what is asked again at Final (QuerySite.Owing); any other has the Unknown. A function's scope judges in its body
     // (JudgedAt): its literal stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made
     // in the scope's body. A question about the literal's own value is asked in the scope around it (EvaluatedAt).
+    // SPEC 10.1: in a selection's view no Origin is known to be `static`, a written `static` neither; what a signature closes is none
+    // (BoundOrigin.Closed), and what a declaration requires is answered where its arguments are read (SummaryCapability).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
     {
+        if (scope.ReadsNoOrigin)
+        {
+            return ReferenceEquals(origin, BoundOrigin.Closed) ? ConstraintProof.Proven : ConstraintProof.Unknown;
+        }
+
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));

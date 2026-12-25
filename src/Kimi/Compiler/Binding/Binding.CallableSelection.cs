@@ -419,7 +419,7 @@ public sealed partial class Binding
         bool fails;
         if (i == PartCount(call))
         {
-            fails = expected is not null && this.ItemPart(item.Symbol.Type, item, function, scope) is { } formed && !this.AdmitsAt(formed, expected, call);
+            fails = expected is not null && this.ItemPart(item.Symbol.Type, item, function, scope) is { } formed && !this.AdmitsAt(formed, expected, call, scope);
         }
         else if (call.GetArgumentLabel(i) is not null)
         {
@@ -537,7 +537,7 @@ public sealed partial class Binding
         }
 
         var result = signature.Components[1];
-        return expected is not null && !this.AdmitsAt(result, expected, call) ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
+        return expected is not null && !this.AdmitsAt(result, expected, call, scope) ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
     }
 
     // SPEC 8.10, 10.1, 10.4, 23.3: a failed Callable value call's record, after the subject's facts its caller wrote: per premise candidate

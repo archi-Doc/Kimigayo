@@ -265,12 +265,13 @@ public sealed partial class Binding
         private bool metOpenSlot;
         private bool scoped; // whether the root is a comparison's (CallableInstance.Scope)
         private int heldMark; // the held sink at the intake (Held)
-        private BindingScope? view; // the use's view, read once by BodySide
+        private BindingScope? view; // the view it forms Types in: the reader's (a candidate's fit), else the use's, read once by BodySide
         private (BoundType Actual, BoundType Expected) root; // the pair formed at the intake, which the walk walked
 
-        internal RelationWalk(Binding owner, Binding? binding, Koto? use, OriginPart part)
+        internal RelationWalk(Binding owner, Binding? binding, Koto? use, OriginPart part, BindingScope? view = null)
         {
             this.owner = owner;
+            this.view = view;
             this.binding = binding;
             this.use = use;
             this.part = part;
@@ -421,7 +422,7 @@ public sealed partial class Binding
             {
                 // The judge decides its domain (R7-C3, C-b: SPEC 8.2.3's abstract Types) before it reads the use's scope, once for the
                 // pair (F's C2 ruling 317 (4)).
-                var view = judge.RelationScope(at, comparison)!;
+                var view = this.view ?? judge.RelationScope(at, comparison)!;
                 this.root = (judge.ClassForm(actual, view, out _), judge.ClassForm(expected, view, out _));
             }
 

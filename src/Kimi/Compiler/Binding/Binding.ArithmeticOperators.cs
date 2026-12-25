@@ -174,12 +174,12 @@ public sealed partial class Binding
     // only settled case; another counterpart beside it fixes this route: O-654 (a)). The route (ApplicablePremises) and selection share it.
     private bool FitsArithmeticCounterpart(BoundType self, BoundType expected, Koto other, BoundType? counterpart, BindingScope scope, QuerySite site)
         => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope)
-            : counterpart is null ? this.FitsWaiting(other, expected) : this.FitsStructuralPart(counterpart, expected)) &&
+            : counterpart is null ? this.FitsWaiting(other, expected, scope.SelectionView) : this.FitsStructuralPartAt(counterpart, expected, other, scope.SelectionView)) &&
             !(this.BuiltinNumeric(self, scope, site) && this.BuiltinNumeric(expected, scope, site));
 
     // SPEC 13.3.4: whether an operand without a Type can be `expected`. A nested call and a function are guided by it (Literals), whatever
     // they then give; the parts of any other waiting operand, a selection's sources among them, fit there as an argument's do (FitsPosition).
-    private bool FitsWaiting(Koto operand, BoundType expected)
+    private bool FitsWaiting(Koto operand, BoundType expected, BindingScope scope)
     {
         if (!this.Deferred(operand) || this.KindOf(operand) is PartKind.Call or PartKind.Function or PartKind.Reference)
         {
@@ -187,7 +187,7 @@ public sealed partial class Binding
         }
 
         var query = this.BeginSelectionQuery();
-        var fits = this.FitsOperand(operand, expected);
+        var fits = this.FitsOperand(operand, expected, scope);
         this.EndSelectionQuery(query);
         return fits;
     }
@@ -288,7 +288,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var proof = this.ProveConformance(self, candidate, scope, QuerySite.Owing(use, use));
+            var proof = this.ProveConformance(self, candidate, scope.SelectionView, use); // SPEC 10.1 "Selection reads no Origin"; the call of the requirement leaves the view.
             if (proof == ConstraintProof.Error)
             {
                 this.RequireConstraint(use, proof, this.capabilityMode);

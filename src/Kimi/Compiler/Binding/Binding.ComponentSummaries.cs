@@ -82,10 +82,17 @@ public sealed partial class Binding
     // no abstract Type and maps to D's target. Option 2's site reads it (MapPart).
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
+    // SPEC 10.1: whether what a declaration states of `part`, a Type in its own formals, answers the question before any argument is read: its own
+    // scope proves it (`T is Owned`). In a selection's view the instance's part then counts as closed: a declared Type's argument
+    // (SummaryCapability) and a Function Item's signature (StructuralCapability).
+    private bool DeclarationProves(BoundType part, CapabilityWork work, Koto declaration)
+        => this.RequestCapability(part, work.Intrinsic, this.ConstraintScope(declaration).SelectionView, QuerySite.Nested) == ConstraintProof.Proven;
+
     // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
     // it excludes K, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
     // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and mapped part, in that
-    // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.
+    // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance. SPEC 10.1: in a
+    // selection's view an argument has the property that D requires of its parameter: it is Proven where D's own scope proves the parameter.
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
     {
         if (HirTables.Symbol(container) is not { Adt: not null } symbol)
@@ -98,12 +105,15 @@ public sealed partial class Binding
             : summary.Excludes ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
         var origins = work.Type.OriginArguments;
+        var declared = work.Row.StaticOrigins && work.Scope.ReadsNoOrigin ? this.SelfType(symbol) : null;
+        var provisional = false;
         for (var i = 0; i < types.Count; i++)
         {
             // Every complete Type argument is retained, including unused and inherited slots.
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = this.RequestCapability(types[i], work.Intrinsic, work.Scope, QuerySite.Nested, signature: work.Signature);
+            var proof = declared is not null && this.DeclarationProves(declared.Components[i], work, container) ? ConstraintProof.Proven
+                : this.RequestCapability(types[i], work.Intrinsic, work.Scope, QuerySite.Nested, signature: work.Signature);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(i, proof, this.ScopeReads.Origin, saved, types[i]);
         }
@@ -112,9 +122,14 @@ public sealed partial class Binding
         {
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = this.StaticOrigin(origins[i], work.Scope, work.Slot);
+            var proof = declared is not null && this.OriginOutlivesAt(declared.OriginArguments[i], BoundOrigin.Static, container, ref provisional) ? ConstraintProof.Proven : this.StaticOrigin(origins[i], work.Scope, work.Slot);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(types.Count + i, proof, this.ScopeReads.Origin, saved, null);
+        }
+
+        if (provisional)
+        {
+            this.ReadBodyBinding(); // D's premises are not readable yet: no final answer.
         }
 
         // A formal under the work's own question is the Type argument judged above; every other part is mapped (the instance's own) and

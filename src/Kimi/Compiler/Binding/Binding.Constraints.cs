@@ -326,6 +326,12 @@ public sealed partial class Binding
                 return ConstraintProof.Unknown; // SPEC 10.8: S holds an unbound slot; its closed parts are the candidate's (ClosedPartsRefuted).
             }
 
+            // SPEC 10.1 "Selection reads no Origin": in a selection's view the contract's Origin part holds; the selected call proves it.
+            if (scope.ReadsNoOrigin && this.FitsStructuralPartAt(signature, this.CompatibleSignature(signature, proposition.RequiredType), JudgedAt(scope), scope))
+            {
+                return ConstraintProof.Proven;
+            }
+
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
             // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
             // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
@@ -1088,6 +1094,11 @@ public sealed partial class Binding
 
         if (positive && negative)
         {
+            if (scope.ReadsNoOrigin)
+            {
+                return ConstraintProof.Unknown; // SPEC 10.1: the two may speak of Types that differ in an Origin.
+            }
+
             // SPEC 8.2.3, 8.3.2, 23.1.2: contradictory evidence is a failure of its own: valid facts give both answers, so it rests on no
             // failed declaration that this proof read beside them, whatever the order of the premises.
             this.ScopeReads.Error = null;

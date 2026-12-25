@@ -388,7 +388,7 @@ public sealed partial class Binding
         if (expected is not null && actual is not null && HirTables.ErasedType(node) is null &&
             (!this.FitsType(actual, expected) || this.StoresExclusiveReference(node, actual)))
         {
-            return this.ExpectedAdaptation(node, actual, expected);
+            return this.ExpectedAdaptation(node, actual, expected, this.ConstraintScope(node));
         }
 
         // SPEC 3.5: without a fixed expected Type, the bare acquisition of a Place storing an exclusive reference Reborrows it.

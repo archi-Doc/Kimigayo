@@ -58,17 +58,17 @@ public sealed partial class Binding
     {
         private readonly InferCtxt store;
         private readonly int id;
-        private readonly BindingScope view;
 
         internal SlotFrame(InferCtxt store, int id, BindingScope view)
         {
             this.store = store;
             this.id = id;
-            this.view = view;
+            this.View = view;
         }
 
-        // The scope of the use whose solve owns the frame (a call's, a construction's, a reference's), carried for J4 (design R4.12c).
-        internal BindingScope View => this.view;
+        // The scope that the solve owning the frame is judged in, carried for J4 (design R4.12c): a candidate's row's (EvaluatedCandidate.Scope),
+        // else that of its use.
+        internal BindingScope View { get; init; }
 
         internal ReadOnlySpan<BoundType?> Types => this.store.Types(this.id);
 

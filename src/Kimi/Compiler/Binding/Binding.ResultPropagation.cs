@@ -920,7 +920,7 @@ public sealed partial class Binding
             return this.ErasePart(part, actual, type);
         }
 
-        var delivered = this.ExpectedAdaptation(part, actual, type); // The selected destination writes its own row.
+        var delivered = this.ExpectedAdaptation(part, actual, type, this.ConstraintScope(part)); // The selected destination writes its own row.
         if (delivered is null || this.FitsValueAt(delivered, type, part, out var failure))
         {
             return delivered is not null;
@@ -1026,8 +1026,9 @@ public sealed partial class Binding
         // AdmitsAt's formula, its terms in the other order so that the delivered Type is reused: AdaptedAt's null is no operation only where
         // the structural part misfits; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
         // Temporary's), so the part takes the target.
-        var adapted = this.AdaptedAt(actual, target, node);
-        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node))
+        var scope = this.ConstraintScope(node);
+        var adapted = this.AdaptedAt(actual, target, node, scope);
+        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node, scope))
         {
             return actual; // No implicit operation.
         }
@@ -1145,7 +1146,7 @@ public sealed partial class Binding
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (!ReferenceEquals(context.Sources[i], BoundType.Never) &&
-                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsStructuralPartAt(source, target, node)))
+                (this.LateType(context.SourceNodes[i]!, target) is not { } source || !this.FitsStructuralPartAt(source, target, node, this.ConstraintScope(node))))
             {
                 return null;
             }

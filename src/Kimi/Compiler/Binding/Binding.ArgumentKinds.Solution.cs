@@ -32,6 +32,7 @@ public sealed partial class Binding
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
             Scope = evaluation.Scope,
+            View = evaluation.Evaluated[candidate].Scope!,
             Self = evaluation.Self,
             DeclaringType = declaringType,
             FixedConstruction = evaluation.Construction is not null,
@@ -61,6 +62,7 @@ public sealed partial class Binding
             Binder = enumCase.Owner.Declaration,
             Signature = new(enumCase),
             Scope = scope,
+            View = scope,
             Frame = frame,
             Origins = origins,
             Inputs = [],
@@ -144,7 +146,8 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
         internal FixedSlots Fixed;
-        internal BindingScope Scope;
+        internal BindingScope Scope; // The scope of its use, which what it binds is bound in.
+        internal BindingScope View; // The scope it is judged in: a candidate's row's (EvaluatedCandidate.Scope), else `Scope`; none where nothing is judged (a value call's, a getter's).
         internal BoundType? Self;
         internal BoundType? DeclaringType;
         internal SlotFrame Frame;
@@ -293,7 +296,7 @@ public sealed partial class Binding
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
         // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.DeclaredImage(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }, this.Scope);
+            => this.Binding.DeclaredImage(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }, this.View);
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -630,9 +633,9 @@ public sealed partial class Binding
                 function, HirTables.Symbol(function)!, this.Substitution(arguments), this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
-                Opened = kept,
+                Opened = this.View.ReadsNoOrigin ? null : kept,
             };
-            var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
+            var proof = binding.StepFiveConjunction(bindings, this.View, incomplete, this.SlotOwner);
 
             // The trial's alone until PLAN G375.
             proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
@@ -699,7 +702,7 @@ public sealed partial class Binding
         private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
         {
             var (binding, width) = (this.Binding, this.Origins.Length);
-            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths);
+            var type = binding.CallType(pattern, this.Binder, types, this.View, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths);
             if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
             {
                 return type;
@@ -713,7 +716,7 @@ public sealed partial class Binding
                     columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
                 }
 
-                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths);
+                return binding.CallType(pattern, this.Binder, types, this.View, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths);
             }
             finally
             {
@@ -762,10 +765,10 @@ public sealed partial class Binding
             var binding = this.Binding;
             if (HirTables.TypeOf(node) is not { } actual)
             {
-                return binding.SelectReferenceAt(node, HirTables.Symbol(node)!, type, this.Scope);
+                return binding.SelectReferenceAt(node, HirTables.Symbol(node)!, type, this.View);
             }
 
-            return binding.ErasureSignatureFits(actual, type, node) ? CallSelection.Selected : CallSelection.NoneApplicable;
+            return binding.ErasureSignatureFits(actual, type, node, this.View) ? CallSelection.Selected : CallSelection.NoneApplicable;
         }
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a

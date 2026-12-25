@@ -904,14 +904,14 @@ public sealed partial class Binding
             // (JudgeSelectedInput): a Borrow of a static root fails it, its relations waiting for P42, and a Shortened Reborrow is recorded
             // beside it, its fit judged.
             var adapts = this.AdaptInput(source, FixedPattern.Open(type), actual, scope, null, null, out var adaptedType, out var quality, out var kind, deferAcquisition: true);
-            if (adapts && this.acquisitionFailure is { } refused && this.FitsStructuralPartAt(adaptedType, type, source))
+            if (adapts && this.acquisitionFailure is { } refused && this.FitsStructuralPartAt(adaptedType, type, source, scope))
             {
                 this.FailAcquisition(use, refused.Kind, source, refused.Object);
                 return false;
             }
 
             var fits = adapts && (this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType) || this.FitsValueAt(adaptedType, type, source, out failure));
-            var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source))
+            var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source, scope))
                 ? deferred : default(AcquisitionFailure?);
             if (acquisition is { } failed)
             {

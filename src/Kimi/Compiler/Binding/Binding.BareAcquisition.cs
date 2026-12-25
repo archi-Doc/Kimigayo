@@ -208,13 +208,13 @@ public sealed partial class Binding
     // decided later (AtClassifiedPosition) the Place's one operation is its decided Type's, so it is only named (BareType); a Place that is
     // an operand has its own Type (SPEC 13.4).
     private BoundType? StoredReborrow(Koto node, BoundType? actual)
-        => this.ReborrowsBare(node, actual) && (this.IsAskedOperand(node) || !this.AtClassifiedPosition(node)) ? this.ExpectedAdaptation(node, actual, actual) : this.BareType(node, actual);
+        => this.ReborrowsBare(node, actual) && (this.IsAskedOperand(node) || !this.AtClassifiedPosition(node)) ? this.ExpectedAdaptation(node, actual, actual, this.ConstraintScope(node)) : this.BareType(node, actual);
 
     // SPEC 14.9.2 step 2 (DECISIONS BU-27): the Type a node storing `stored` supplies before its operation is taken, with nothing recorded:
     // an erased node's Function Type, the Reborrow's (its stored Type where that is refused), which a join's common Type takes from each
     // such source, else the stored Type.
     private BoundType? BareType(Koto node, BoundType? stored)
-        => this.ReborrowsBare(node, stored) ? this.ExpectedAdaptation(node, stored, stored, recordPair: false) : HirTables.ErasedType(node) ?? stored;
+        => this.ReborrowsBare(node, stored) ? this.ExpectedAdaptation(node, stored, stored, this.ConstraintScope(node), recordPair: false) : HirTables.ErasedType(node) ?? stored;
 
     // SPEC 3.5.1, 10.2.2, 14.9.2 step 3: a named source at the Type decided for its position: where that Type keeps the exclusive reference
     // its Place stores, the Reborrow is taken now. True where it is refused, the Place's own record, on which the forms that deliver it rest.
@@ -222,7 +222,7 @@ public sealed partial class Binding
     {
         var place = PartCore(source);
         if (HirTables.TypeOf(place) is not { } stored || !this.ReborrowsBare(place, stored) || this.adaptations.ContainsKey(place) ||
-            !this.SameStructuralPart(stored, type) || this.ExpectedAdaptation(place, stored, stored) is not null)
+            !this.SameStructuralPart(stored, type) || this.ExpectedAdaptation(place, stored, stored, this.ConstraintScope(place)) is not null)
         {
             return false;
         }

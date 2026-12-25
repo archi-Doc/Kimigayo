@@ -710,7 +710,7 @@ public sealed partial class Binding
                 return this.Find(n);
             }
 
-            if (!this.closed || type.Components.Count == 0 || type.Kind == BoundTypeKind.Primitive)
+            if (!this.closed || !this.Keyed(type))
             {
                 return -1;
             }
@@ -1078,17 +1078,22 @@ public sealed partial class Binding
             var origins = binding.PartsOf(type).Origins;
             for (var i = 0; i < origins.Count; i++)
             {
-                hash = HashCode.Combine(hash, origins[i]);
+                hash = HashCode.Combine(hash, OriginKey(origins[i], this.scope!));
             }
 
             return hash;
         }
 
+        // Whether congruence joins `type` with another node: one with components, and in a selection's view, where Types that differ in Origins alone
+        // are one (SPEC 10.1), one with an Origin.
+        private bool Keyed(BoundType type)
+            => (type.Components.Count != 0 && type.Kind != BoundTypeKind.Primitive) || (this.scope!.ReadsNoOrigin && type.CarriesOrigin);
+
         // Signature without the Origin arguments (R7-C3 R1: a family's key, SameFamily's hash); a held instance by its erased form, as
         // SameContext compares it (SPEC 8.2.3, R7-P7b-2).
         private int FamilyKey(BoundType type)
         {
-            var hash = HashCode.Combine(type.Kind, type.Symbol, type.Semantics, type.Length, type.LengthExpression, type.Origin, binding.types.HeldInstance(type) is { } x ? binding.types.Erase(x) : (object?)type.InstanceContext);
+            var hash = HashCode.Combine(type.Kind, type.Symbol, type.Semantics, type.Length, type.LengthExpression, OriginKey(type.Origin, this.scope!), binding.types.HeldInstance(type) is { } x ? binding.types.Erase(x) : (object?)type.InstanceContext);
             for (var i = 0; i < type.Components.Count; i++)
             {
                 hash = HashCode.Combine(hash, this.ComponentClass(type.Components[i]));
@@ -1108,7 +1113,7 @@ public sealed partial class Binding
                 for (var n = 0; n < this.types.Count; n++)
                 {
                     this.signatureNext.Add(-1);
-                    if (this.types[n].Components.Count == 0 || this.types[n].Kind == BoundTypeKind.Primitive)
+                    if (!this.Keyed(this.types[n]))
                     {
                         continue;
                     }
@@ -1568,7 +1573,7 @@ public sealed partial class Binding
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count; i++)
             {
-                if (!ReferenceEquals(left[i], right[i]))
+                if (!ReferenceEquals(OriginKey(left[i], this.scope!), OriginKey(right[i], this.scope!)))
                 {
                     return false;
                 }
@@ -1580,7 +1585,7 @@ public sealed partial class Binding
         // Congruent but for the Origin arguments' references (their number agrees): one family's applications (R7-C3 R1, FamilyKey).
         private bool SameFamily(BoundType x, BoundType y)
         {
-            if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(x.Origin, y.Origin) ||
+            if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(OriginKey(x.Origin, this.scope!), OriginKey(y.Origin, this.scope!)) ||
                 LengthsAgree(x, y) != ConstraintProof.Proven || x.Semantics != y.Semantics ||
                 !binding.types.SameContext(x, y) || x.OriginArguments.Count != y.OriginArguments.Count)
             {

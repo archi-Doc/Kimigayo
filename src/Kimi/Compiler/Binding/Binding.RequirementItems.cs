@@ -41,7 +41,7 @@ public sealed partial class Binding
 
                 // SPEC 10.5.3, 15.6.1: a member applies by its signature's structure; the selected one's Origins are judged by the erasure below,
                 // at an `F` by its Callable proof.
-                if (required is not null && (signatures[i] is null || !this.ErasureSignatureFits(item, required, use)))
+                if (required is not null && (signatures[i] is null || !this.ErasureSignatureFits(item, required, use, scope)))
                 {
                     continue;
                 }

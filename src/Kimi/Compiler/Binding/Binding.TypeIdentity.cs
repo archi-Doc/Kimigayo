@@ -1459,7 +1459,12 @@ public sealed partial class Binding
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
     {
         var (scope, valued) = (classes.Scope!, false);
-        if (a is not null && b is not null && !ReferenceEquals(a, b))
+        if (ReferenceEquals(OriginKey(a, scope), OriginKey(b, scope)))
+        {
+            return true;
+        }
+
+        if (a is not null && b is not null)
         {
             var body = ScopeBody(scope);
             (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
@@ -1473,6 +1478,12 @@ public sealed partial class Binding
 
         return this.OriginOutlivesRead(a, b, scope.Owner, ref provisional) && this.OriginOutlivesRead(b, a, scope.Owner, ref provisional);
     }
+
+    // SPEC 10.1: what an identity in `scope` compares of an Origin before any relation is asked: itself; in a selection's view one and the
+    // same for each that no Function Type quantifies. The one member that says which Origins are one there: OriginsAgree and the classes'
+    // congruence ask it.
+    private static BoundOrigin? OriginKey(BoundOrigin? origin, BindingScope scope)
+        => scope.ReadsNoOrigin && origin is not null && !IdentityClasses.Quantifies(origin) ? BoundOrigin.Static : origin;
 
     // An end of OriginsAgree as its scope reads it: OriginAtUse at `body`, else DeclaredAtUse at `owner`; `valued` is set where a value
     // was read (regionValues: none published, none read).
