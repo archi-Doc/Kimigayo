@@ -1944,6 +1944,32 @@ public sealed partial class RetentionTest
             $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.5.3 (PLAN G3435): a clause of a family binds its own name for the family's Origin, in the arguments of its Contract too, so that Buf conforms
+    // and use's r names what `lend` borrowed. Fail-before: Buf was refused.
+    [Fact]
+    public void AClauseOfAFamilyNamesItsOriginInItsContract()
+    {
+        string Records(string use) => MirBorrowsTest.Records("contract Src<V>\n    func take(self: ref/Self) -> V\ncontract Lnd\n    associate Lent(o)\n" +
+            "    func lend(self: uniq/Self during s) -> Self.(Lnd).Lent(s)\n    func change(self: uniq/Self) -> ()\ncontract In: Lnd\n" +
+            "    associate Lnd.Lent(o) is Src<ref/i32 during o>\nstruct Lend {h}\n    Self is Src<ref/i32 during h>\n    let r: ref/i32 during h\n" +
+            "    public init(r: ref/i32 during h)\n        self.r = r\n    public func take(self: ref/Self) -> ref/i32 during h => self.r\nstruct Buf\n" +
+            "    Self is In\n    associate Lnd.Lent(o) is Lend during o\n    var a: i32\n    public init()\n        self.a = 7\n" +
+            "    public func lend(self: uniq/Self during s) -> Lend during s => Lend.init(self.a@ref)\n    public func change(self: uniq/Self) -> ()\n" +
+            $"        self.a = 100\nfunc use<T>(t: uniq/T) -> i32\n    T is In\n{use}public func main() => ()\n");
+        Assert.Equal("ComparisonLoanConflict_Kd t.change()", Records("    let r = t.lend().take()\n    t.change()\n    return r@follow\n"));
+        Assert.Equal(string.Empty, Records("    let r = t.lend().take()\n    return r@follow\n"));
+    }
+
+    // SPEC 8.2.3, Cycles (PLAN G3435): such a clause may make a family its own attribute, alone or through another family: an application is not read in
+    // a form that leads back to it (IdentityClasses.LeadsBack). Before that rule the stack overflowed.
+    [Theory]
+    [InlineData("    associate Fam.X(o) is Fa<Self.(Fam).X(o)>\n")]
+    [InlineData("    associate Fam.X(o) is Fa<Self.(Fam).Y(o)>\n    associate Fam.Y(o) is Fa<Self.(Fam).X(o)>\n")]
+    public void AFamilyMayBeItsOwnAttribute(string clauses)
+        => Assert.Equal(string.Empty, MirBorrowsTest.Records($"{TwoKeys}contract Fam\n    associate X(o)\n    associate Y(o)\ncontract Pq: Fam\n{clauses}" +
+            "func h<T>(q: ref/i32 during a, s: ref/T.(Fam).X(a)) -> ()\n    T is Pq\n    T.(Fam).X(a) is H\n    ()\n" +
+            "func g<T>(q: ref/i32 during e, s: ref/T.(Fam).X(e)) -> ()\n    T is Pq\n    T.(Fam).X(e) is H\n    h<T>(q, s)\npublic func main() => ()\n"));
+
     // The same producer ends on a struct that grows in two ways (`gu-ref-v`): it reads no stored part of a Type past its storage's Limit, as the
     // storage walks do (Readable), so the call is their Limit (2^32 Types before).
     [Fact]
