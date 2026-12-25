@@ -296,9 +296,10 @@ public sealed partial class Binding
     }
 
     // The gifts of the callable whose parameters are the walks from `first` and whose result is the walk `result`: each Place that the result
-    // shows in an exclusive layer that the callable gives. It gives a layer that lies in no other, or in a given one, where no parameter lends
-    // it, or one does through no shared layer. With a gift, the outermost exclusive layers through which a parameter lends the first of those
-    // layers that one lends. Whether each part was read, as far as it could decide a layer.
+    // shows in an exclusive layer that the callable gives, a Loan's only where it gives each that the Loan's argument states. It gives a layer
+    // that lies in no other, or in a given one, where no parameter lends it, or one does through no shared layer. With a gift, the outermost
+    // exclusive layers through which a parameter lends the first of those layers that one lends. Whether each part was read, as far as it could
+    // decide a layer.
     private bool Gifts(in LendingCase at, in HandedCallable giver, int first, int result)
     {
         var read = !this.heldWalks[result].Places.Exists(static x => x.Kind is HeldPlaceKind.Undecided or HeldPlaceKind.Left);
@@ -313,7 +314,7 @@ public sealed partial class Binding
                 }
 
                 var (gives, from) = (true, given[i].From);
-                foreach (var layer in part.Kind == HeldPlaceKind.Layer ? [part] : new List<HeldPlace>())
+                foreach (var layer in part.Kind == HeldPlaceKind.Layer ? [part] : part.Kind == HeldPlaceKind.Any ? this.CallableValue(at, result + 1, part.Type!, stored: true).Places : [])
                 {
                     if (layer is not { Kind: HeldPlaceKind.Layer, At.Shared: false, Type: { } referent, Own: { } own })
                     {

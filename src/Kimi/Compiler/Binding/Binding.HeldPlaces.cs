@@ -29,7 +29,7 @@ public sealed partial class Binding
     private enum HeldPlaceKind : byte
     {
         Shown, // A Place whose Type is stated.
-        Any, // A library Loan's storage: a Place of any Type (SPEC 15.3.5).
+        Any, // A library Loan's storage: a Place of any Type (SPEC 15.3.5). Type: the Loan's argument.
         Possible, // What an abstract part may be or hold.
         Layer, // An exclusive layer, past a shared one too: Type its referent, Own its Origin.
         Undecided, // A part Binding did not bind or refused, whose record stands, or a pair layer that no case splits.
@@ -141,9 +141,9 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Loan:
-                    if (entry.Holds == HoldContent.Owned)
+                    if (entry.Holds == HoldContent.Owned && part is not null)
                     {
-                        held.Places.Add(new(HeldPlaceKind.Any, null, at, null));
+                        held.Places.Add(new(HeldPlaceKind.Any, part, at, null));
                     }
 
                     if (entry.Holds == HoldContent.Owned || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Weak)
