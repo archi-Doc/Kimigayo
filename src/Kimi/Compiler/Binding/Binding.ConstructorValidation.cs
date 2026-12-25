@@ -64,7 +64,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8.1: whether each row of the call's group already is the query's answer at the construction (FB's contract): the
-    // selected row Stable, without an Unknown premise, at this construction; every other row rejected at every construction.
+    // selected row Stable at this construction; every other row rejected at every construction.
     private static bool AnswersFixedConstruction(in CallEvaluation evaluation, BoundType construction, int selected)
     {
         var rows = evaluation.Evaluated.AsSpan(0, evaluation.Count);
@@ -72,7 +72,7 @@ public sealed partial class Binding
         {
             ref readonly var row = ref rows[i];
             if (i == selected
-                ? !row.StableConstruction || row.PremiseUnknown || !ReferenceEquals(row.DeclaringType, construction)
+                ? !row.StableConstruction || !ReferenceEquals(row.DeclaringType, construction)
                 : row.ArgumentMap.Valid && row.Accessible && !row.IndependentRejection)
             {
                 return false;
@@ -185,35 +185,28 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8.1's verdict over the query's rows, which hold no Error (ValidateFixedConstruction rests the call on one first), in group
-    // order: a candidate the check cannot prove (Pending other than by an Unknown premise, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
-    // waiting; then an Unknown premise that can affect the selection (SPEC 8.3.3), then another winner. SPEC 10.1, 10.2.1 (PLAN G680):
+    // order: a candidate the check cannot prove (Pending, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
+    // waiting; then another winner. An Unknown premise is the selected call's obligation (SPEC 10.1). SPEC 10.1, 10.2.1 (PLAN G680):
     // the selected constructor keeps its selection past a refuted clause (AsSelected), which ClassifySelection cannot know. The State
     // it writes is the query's own row's, never the call's (R7-M52 D2-3: the call's row keeps its one writer).
     private (ConstructionCheck? Check, FunctionKoto? Other) JudgeFixedConstruction(in CallEvaluation evaluation, ref CallEvaluation query, int selected)
     {
         var rows = query.Evaluated.AsSpan(0, query.Count);
-        FunctionKoto? unproven = null;
         for (var i = 0; i < rows.Length; i++)
         {
             ref var row = ref rows[i];
             var function = (FunctionKoto)row.Symbol!.Declaration;
             row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) : row.State;
-            if ((row.State == CandidateApplicability.Pending && !row.PremiseUnknown) || row.Unsolved)
+            if (row.State == CandidateApplicability.Pending || row.Unsolved)
             {
                 return (ConstructionCheck.UnprovenCandidate, function);
             }
 
-            unproven ??= row.PremiseUnknown ? function : null;
             if (row.State == CandidateApplicability.Waiting ||
                 (row.State == CandidateApplicability.Applicable && !this.KeepsWaitingContexts(evaluation, query, i)))
             {
                 return (ConstructionCheck.WaitingContext, function);
             }
-        }
-
-        if (unproven is not null && !this.PremisesCannotAffect(evaluation.Call, rows, query.Operations, query.OperationStride))
-        {
-            return (ConstructionCheck.UnprovenCandidate, unproven);
         }
 
         var winner = this.SelectBest(rows, query.Operations, query.OperationStride);

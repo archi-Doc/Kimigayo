@@ -31,7 +31,6 @@ public sealed partial class Binding
     // BU-111).
     private enum ArithmeticSelectionCause : byte
     {
-        Unproven,
         NoFit,
         Ambiguous,
     }
@@ -337,9 +336,8 @@ public sealed partial class Binding
             ? DiagnosticTypeName(counterpart) : use is UnaryKoto ? "none (unary operation)" : "not independently typed";
         var note = cause switch
         {
-            ArithmeticSelectionCause.Unproven => "A structurally fitting conditional conformance remains unproven",
             ArithmeticSelectionCause.NoFit => "No proven conformance fits the counterpart structure",
-            ArithmeticSelectionCause.Ambiguous => "Multiple proven conformances fit the counterpart structure",
+            ArithmeticSelectionCause.Ambiguous => "Multiple conformances fit the counterpart structure",
             _ => throw new UnreachableException(),
         };
         use.ReportIn(

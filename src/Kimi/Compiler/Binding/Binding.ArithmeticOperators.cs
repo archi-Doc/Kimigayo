@@ -280,7 +280,6 @@ public sealed partial class Binding
 
         BindingSymbol? selected = null;
         var count = 0;
-        var pending = false;
         for (var i = 0; i < plan.Candidates.Count; i++)
         {
             var candidate = plan.Candidates[i];
@@ -296,17 +295,16 @@ public sealed partial class Binding
                 return null;
             }
 
-            pending |= proof == ConstraintProof.Unknown;
-            if (proof == ConstraintProof.Proven)
+            if (proof != ConstraintProof.Refuted)
             {
-                selected = candidate;
+                selected = candidate; // SPEC 10.1: an Unknown condition applies and is the selected call's obligation (CallPlan.Rests).
                 count++;
             }
         }
 
-        if (pending || count != 1)
+        if (count != 1)
         {
-            this.RecordArithmeticSelection(use, self, counterpart, id, pending ? ArithmeticSelectionCause.Unproven : count == 0 ? ArithmeticSelectionCause.NoFit : ArithmeticSelectionCause.Ambiguous, plan);
+            this.RecordArithmeticSelection(use, self, counterpart, id, count == 0 ? ArithmeticSelectionCause.NoFit : ArithmeticSelectionCause.Ambiguous, plan);
             return null;
         }
 

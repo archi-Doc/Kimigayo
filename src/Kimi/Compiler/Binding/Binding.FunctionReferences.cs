@@ -251,12 +251,12 @@ public sealed partial class Binding
                     }
                 }
 
-                var item = this.CompleteFunctionItem(use, selected, frame.Types[..target.GenericArguments.Count], this.ReferenceContainer(use, selected), frame.Lengths[..target.GenericArguments.Count]);
+                var item = this.FormFunctionItem(use, selected, frame.Types[..target.GenericArguments.Count], frame.Lengths[..target.GenericArguments.Count], scope);
                 return item is null || (erase && !this.ErasePart(use, item, required)) ? null : erase ? required : item;
             }
 
             // The reference is its Function Item; at a common Function Type that Item is erased (SPEC 7.7.4), whatever syntax names it.
-            var concrete = this.CompleteFunctionItem(use, selected, default, this.ReferenceContainer(use, selected));
+            var concrete = this.FormFunctionItem(use, selected, [], [], scope);
             return concrete is null || (erase && !this.ErasePart(use, concrete, required)) ? null : erase ? required : concrete;
         }
         finally

@@ -524,7 +524,7 @@ public class UserArithmeticOperatorTest
         Assert.Equal(new[] { "operator", "contract", "provider", "counterpart", "cause" }, error.Reason!.Select(static x => x.Name));
         Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
         Assert.Equal("provider: Value; counterpart: not independently typed", error.Label);
-        Assert.Equal("Multiple proven conformances fit the counterpart structure", error.Note);
+        Assert.Equal("Multiple conformances fit the counterpart structure", error.Note);
         Assert.Equal(2, error.Related!.Length);
         Assert.All(error.Related!, static x => Assert.Equal("conformance", x.Role));
         var console = new DiagnosticContractTest.DiagnosticConsole();
@@ -537,7 +537,7 @@ public class UserArithmeticOperatorTest
             var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Code, sent.Code);
             Assert.Equal(error.Display!.Range, sent.Range);
-            Assert.Contains("Multiple proven", sent.Message, StringComparison.Ordinal);
+            Assert.Contains("Multiple conformances", sent.Message, StringComparison.Ordinal);
         }
     }
 
@@ -570,19 +570,20 @@ public class UserArithmeticOperatorTest
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticSelection_Kd));
         Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
         Assert.StartsWith("provider: L; counterpart: View", error.Label, StringComparison.Ordinal);
-        Assert.Equal("Multiple proven conformances fit the counterpart structure", error.Note);
+        Assert.Equal("Multiple conformances fit the counterpart structure", error.Note);
         Assert.Equal(2, error.Related!.Length);
     }
 
+    // SPEC 10.1, 13.3.4: an undecided conditional candidate is not discarded, so it and another one are an ambiguity.
     [Fact]
     public void UnknownConditionalCandidatesCannotEstablishUniqueness()
     {
         const string Program = "struct Box<T>\n    Self is Addable<i32>\n    Self is Addable<i64> when T is Copy\n    associate Addable<i32>.Output is i32\n    associate Addable<i64>.Output is i64\n    public func added(self: ref/Self, right: ref/i32) -> i32 => right\n    public func added(self: ref/Self, right: ref/i64) -> i64 => right\nfunc use<T>(value: ref/Box<T>) -> i32 => value + 1\n()";
         var result = DiagnosticCorpus.Check(Program);
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticSelection_Kd));
-        Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Unproven"), error.Reason![4]);
+        Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
         Assert.Equal("provider: Box<T>; counterpart: not independently typed", error.Label);
-        Assert.Equal("A structurally fitting conditional conformance remains unproven", error.Note);
+        Assert.Equal("Multiple conformances fit the counterpart structure", error.Note);
         Assert.Equal(2, error.Related!.Length);
     }
 

@@ -44,12 +44,12 @@ public class ConstructorInferenceReuseTest
 
     // SPEC 10.8.1: any other group asks the query, which keeps the written Type's selection and failures. The first winner fits a
     // literal, so it is not Stable; the second's loser fails at an input that reads T, so it is no IndependentRejection (a Stable winner
-    // alone does not answer); the third's Stable winner has an Unknown premise (SPEC 8.3.3: unproven after selection).
+    // alone does not answer). The third's Stable winner answers, whose Unknown premise is the call's obligation (SPEC 10.1).
     [Theory]
-    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet v = Box.init(42)\n", "i32", 1, "")]
-    [InlineData("struct Tag<T>\n    public init() => ()\nstruct Box<T>\n    public init(value: (T, bool), other: Tag<T>) => ()\n    public init(value: (T, bool), other: i64) => ()\nlet p: (i32, bool) = (1, true)\nlet m: i64 = 2\nlet v = Box.init(p, m)\n", "i32", 2, "")]
-    [InlineData("struct Box<T>\n    public var tag: i32 = 0\n    public init(value: T)\n        T is Equatable\n        self.tag = 2\nfunc make<U>(value: U) -> i32\n    let box = Box.init(value@move)\n    return box.tag\n", "U", 1, "UnprovenConstraint")]
-    public void TheQueryIsAskedUnlessTheGroupAnswersIt(string source, string construction, int checks, string failures)
+    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet v = Box.init(42)\n", "i32", 1, 0, "")]
+    [InlineData("struct Tag<T>\n    public init() => ()\nstruct Box<T>\n    public init(value: (T, bool), other: Tag<T>) => ()\n    public init(value: (T, bool), other: i64) => ()\nlet p: (i32, bool) = (1, true)\nlet m: i64 = 2\nlet v = Box.init(p, m)\n", "i32", 2, 0, "")]
+    [InlineData("struct Box<T>\n    public var tag: i32 = 0\n    public init(value: T)\n        T is Equatable\n        self.tag = 2\nfunc make<U>(value: U) -> i32\n    let box = Box.init(value@move)\n    return box.tag\n", "U", 0, 1, "UnprovenConstraint")]
+    public void TheQueryIsAskedUnlessTheGroupAnswersIt(string source, string construction, int checks, int reuses, string failures)
     {
         var inferred = CompilationTestHelper.Parse(source);
         var written = CompilationTestHelper.Parse(source.Replace("Box.init", $"Box<{construction}>.init", StringComparison.Ordinal));
@@ -59,7 +59,7 @@ public class ConstructorInferenceReuseTest
         Assert.Equal(failures, string.Join(' ', inferred.Binding.Issues.Select(static x => x.Failure)));
         Assert.Equal(failures, string.Join(' ', written.Binding.Issues.Select(static x => x.Failure)));
         Assert.Equal(checks, inferred.Binding.InferenceMetrics.FixedChecks);
-        Assert.Equal(0, inferred.Binding.InferenceMetrics.FixedReuses);
+        Assert.Equal(reuses, inferred.Binding.InferenceMetrics.FixedReuses);
         Assert.Equal(Selected(written), Selected(inferred));
     }
 

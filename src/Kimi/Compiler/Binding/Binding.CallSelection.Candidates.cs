@@ -828,15 +828,6 @@ public sealed partial class Binding
             // clause record reads the owner's verdict (FailClauseRecord's ConstraintFailureOf; Records' invariant).
             row.ConstraintFailure = proof == ConstraintProof.Unknown && failure is { } clause ? clause with { Proof = proof } : null;
 
-            if (waitingCallables && proof == ConstraintProof.Unknown &&
-                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, solution.Site))
-            {
-                // SPEC 10.5, 8.3: a Constraint that no waiting argument leaves open, such as a Callable clause on an F that an independent
-                // argument binds, waits on nothing; Unknown proves neither applicability nor negation, so another candidate is never
-                // selected past it.
-                return CandidateApplicability.Pending;
-            }
-
             if (waitingCallables && proof is ConstraintProof.Proven or ConstraintProof.Unknown)
             {
                 // Only the concrete Types of waiting anonymous arguments may remain open. A body cannot solve an outer input/result slot,
