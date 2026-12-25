@@ -262,8 +262,8 @@ public enum OriginDischarge : byte
     /// Owned obligation at the slot with no Type, judged at Final over the slot's deferred inputs (SPEC 15.4.4, 8.3.3).</summary>
     ResultDefault,
 
-    /// <summary>A clause that dropped a candidate of the selection at the use by the bounds a region had so far: an Owned obligation with
-    /// that clause (<c>Refuted</c>) and no Type, which must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
+    /// <summary>A candidate of the selection at the use dropped by the bounds the regions had so far alone: an Owned obligation with the clause
+    /// (<c>Refuted</c>) and the parts of its call (<c>Parts</c>) that dropped it, of which one must still be Refuted at Final (SPEC 10.1, 8.3.3).</summary>
     Refutation,
 }
 
@@ -560,6 +560,12 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal Binding.ReferenceConstraintFailure? Refuted { get; init; }
 
     internal BindingSymbol? Dropped { get; init; }
+
+    // The parts of the call that dropped it (Binding.EvaluatedCandidate.Parts), and the selected candidate that it neither beats nor loses to (Binding.RankFallen).
+    // Neither is in the key: a call's selection is one.
+    internal (int Start, int Count) Parts { get; init; }
+
+    internal BindingSymbol? Rival { get; init; }
 
     // The S of a reference whose Item (Type) holds a clause by the names of a slot whose value waited (ReferenceFailure.Waits); not in the key, since the
     // Item's own row is the first of its use (CompleteFunctionItem).

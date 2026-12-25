@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 // row after its body (FormLocalClause), which A5 judges; a Definition obligation still
 // recorded at Final fails its use; an Owned obligation is judged at Final by its discharge: an erasure's Owned condition deferred while
 // a body is bound (Judgment), its failure the erasure's Language record at its use (JudgeErasedOwned), or a result slot's default
-// deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault), or the clause that
-// dropped a candidate by the bounds so far (Refutation), its failure the selection's (JudgeRefutation); any other obligation
+// deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault), or what
+// dropped a candidate by the bounds so far alone (Refutation), its failure the selection's (JudgeRefutation); any other obligation
 // but an Origin relation with both ends is proven or discharged by Final unless it rests on a failed part, and one that is not fails
 // its use as InternalInvariant_Kd. Prohibitions: no consumer decides an obligation's verdict from its own reading; it reads Binding's.
 public sealed partial class Binding
@@ -76,9 +76,9 @@ public sealed partial class Binding
             {
                 this.JudgeDeferredDefault(obligation);
             }
-            else if (obligation is { Refuted: { } refuted, Discharge: OriginDischarge.Refutation })
+            else if (obligation is { Dropped: { } dropped, Discharge: OriginDischarge.Refutation })
             {
-                this.JudgeRefutation(obligation, refuted);
+                this.JudgeRefutation(obligation, dropped);
             }
             else if (obligation.Kind == BindingObligationKind.Owned)
             {
@@ -91,26 +91,39 @@ public sealed partial class Binding
         }
     }
 
-    // The clause that dropped a candidate of the selection at `use` (OweRefutations), judged with every bound recorded. Unknown: the candidate
-    // is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record names it. Proven: the candidate applies,
-    // and a selection is not made again here, so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof
-    // answers Unknown for it still (PLAN G1032), so such a program, valid by its first candidate, has the clause's record here.
-    // A reference's candidate (`Type`: S) is asked whole, since the bounds decide what its slots have too: now every region has its answer (ReferenceSlots.Read).
-    private void JudgeRefutation(in BindingObligation owed, ReferenceConstraintFailure clause)
+    // A candidate that the selection at `use` dropped by the bounds so far alone (OweRefutations), judged with every bound recorded (AskAgain). One that does not
+    // fall still is unproven or applies, and one is never dropped so that another wins (SPEC 10.1). Where a clause of its own alone dropped it, that clause's
+    // record names it, or, Proven, the located limit, since a selection is not made again here. Where a part of its call did, the call is ambiguous (10.4)
+    // with the selected one, its rival; it is that limit where a part's own selection is not decided by one row (PartFall.Sole) or this candidate would be
+    // strictly best. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof answers Unknown for it still (PLAN G1032), so such a program, valid by
+    // its first candidate, has the clause's record here. A reference's candidate is asked at S (`Type`).
+    private void JudgeRefutation(in BindingObligation owed, BindingSymbol dropped)
     {
-        var (use, scope) = (owed.Use, this.ConstraintScope(owed.Use));
-        var proof = owed is { Type: { } required, Dropped: { } dropped } ? this.AskReference(use, dropped, required, scope).Proof : this.ProveConstraint(clause.Constraint, scope, use);
-        if (proof == ConstraintProof.Proven)
+        var (use, clause) = (owed.Use, owed.Refuted);
+        var proof = this.AskAgain(new(use, dropped, owed.Type, clause, owed.Parts));
+        if (proof == ConstraintProof.Refuted)
+        {
+            return;
+        }
+
+        var failed = this.FailedFall(owed.Parts);
+        if (proof == ConstraintProof.Error || failed is not null)
+        {
+            this.RequireConstraint(use, ConstraintProof.Error, BindingMode.Final, failed); // SPEC 23.1.2: a call rests on a part whose own binding failed.
+        }
+        else if (owed is { Parts.Count: > 0, Rival: { } rival } && this.SoleFalls(owed.Parts))
+        {
+            this.CandidateFacts((FunctionKoto)rival.Declaration, null);
+            this.CandidateFacts((FunctionKoto)dropped.Declaration, null);
+            this.RecordSelection(use, BindingRequirement.Ambiguous);
+        }
+        else if (proof == ConstraintProof.Unknown && owed.Parts.Count == 0)
+        {
+            this.FailClauseRecord(use, clause!.Value with { Proof = proof }, BindingState.Invalid);
+        }
+        else
         {
             this.Record(use, BindingRequirement.Unsupported, []);
-        }
-        else if (proof == ConstraintProof.Unknown)
-        {
-            this.FailClauseRecord(use, clause with { Proof = proof }, BindingState.Invalid);
-        }
-        else if (proof == ConstraintProof.Error)
-        {
-            this.RequireConstraint(use, proof, BindingMode.Final);
         }
     }
 

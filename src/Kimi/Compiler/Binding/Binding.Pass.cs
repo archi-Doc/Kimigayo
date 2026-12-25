@@ -83,6 +83,9 @@ public sealed partial class Binding
         this.completedDefaults = 0;
         this.ResetLocalRegions();
         this.obligationSet.Clear();
+        this.candidateFalls.Clear();
+        this.partFalls.Clear();
+        this.fallRanges.Clear();
         this.contractRests.Clear();
         this.ResetCapabilities(mode);
         this.lentScopes = 0; // no store holds an answer under a lent scope now (scopeAnswers)

@@ -210,6 +210,7 @@ public sealed partial class Binding
         var (evaluated, self, shape) = this.NamedCandidates(target, target.Symbol!, candidates, scope);
         var query = this.BeginSelectionQuery();
         var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
+        evaluation.Site = QuerySite.Owing(call, call); // What it owes is its reader's: a fall (LeaveFall), and the rest by the call's own selection there.
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = candidates.Requirements;
@@ -223,6 +224,12 @@ public sealed partial class Binding
             var (kind, winner) = this.SelectAt(ref evaluation, candidates);
             int? premised = kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly
                 ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride) : null;
+            var outcome = premised < 0 ? CallSelection.Ambiguous : kind;
+            if (this.LeaveFall(call, outcome, evaluation.Evaluated.AsSpan(0, evaluation.Count)) != outcome)
+            {
+                return new(CallSelection.Selected, -1, 0, false);
+            }
+
             var final = kind == CallSelection.Selected ? winner : premised ?? -1;
             return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final));
         }
@@ -475,6 +482,7 @@ public sealed partial class Binding
         evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
         var declaringType = this.CallDeclaringType(evaluation, candidate, index);
         (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
+        var fall = this.OpenFall();
         if (this.MeasureCallInference)
         {
             this.inferenceMappings++;
@@ -497,6 +505,8 @@ public sealed partial class Binding
             this.TryCandidate(this.Solution(evaluation, index, function, declaringType), evaluation.Expected, operations, ref row);
         }
 
+        // SPEC 10.1: an outermost call's one candidate is chosen over no other, so its parts are judged where they are bound.
+        this.CloseFall(ref row, fall, evaluation.Site.Owed is not null && (this.querying || evaluation.FrameCount > 1));
         if (function.IsConstructor && declaringType is not null)
         {
             declaringType = this.ConstructionType(function, declaringType, evaluation.Frames[index].Types) ?? declaringType;
@@ -805,7 +815,7 @@ public sealed partial class Binding
     {
         internal InvocationKoto Call;
         // SPEC 10.1, 8.3.3 (PLAN G2331): where its trials' clauses are asked. The publishing call's selection owes what they answer (its winner's
-        // clauses, CheckCallObligation; each that dropped a candidate, OweRefutations: SelectFromGroup); a query's owes nothing (RentEvaluation).
+        // clauses, CheckCallObligation; each that dropped a candidate, OweRefutations: SelectFromGroup); a query's leaves it to its reader (LeaveFall).
         internal QuerySite Site;
         internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;

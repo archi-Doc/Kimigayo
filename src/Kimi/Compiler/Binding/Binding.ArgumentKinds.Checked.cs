@@ -67,6 +67,7 @@ public sealed partial class Binding
             return CandidateApplicability.Inapplicable;
         }
 
+        this.ReopenFalls(verdict.Falls);
         operation = new(part, null, type, ArgumentOperationKind.Value, verdict.Class);
         this.waitingParts.Add(new(part, type, default, verdict.Selection, verdict.Misfit));
         return CandidateApplicability.Waiting;
@@ -98,7 +99,7 @@ public sealed partial class Binding
         }
 
         CheckedVerdict verdict;
-        var (stamp, mark) = (this.splitReads, this.unformedWrites);
+        var (stamp, mark, open) = (this.splitReads, this.unformedWrites, this.openFalls.Count);
         this.candidateTrials++;
         try
         {
@@ -116,6 +117,8 @@ public sealed partial class Binding
             return new(null, ArgumentAdaptation.ExpectedTypeFitting); // The part's own Resource record, on which its consumer rests.
         }
 
+        verdict = verdict with { Falls = this.KeepFalls(open) };
+        this.openFalls.RemoveRange(open, this.openFalls.Count - open);
         if (!this.ReadSplitSince(stamp, mark))
         {
             this.dependentChecks[key] = verdict;
@@ -171,6 +174,7 @@ public sealed partial class Binding
             return false;
         }
 
+        this.openFalls.Clear();
         this.resolutionWork = 0;
         this.resolutionLimited = false;
         return true;
@@ -202,9 +206,10 @@ public sealed partial class Binding
     // (BindEnumConstruction). Selection is the resolution's own classification before Rd6' compares unproven candidates (SelectCallAt):
     // Unproven where the selected candidate's obligation is unproven (SPEC 10.1), a construction's where a part below it is; Misfit the
     // components from the part down to its failure or to that unproven part (ComponentPath: AtShape where the Case does not resolve or
-    // take its arguments at the Type; a payload's within its slot of the enum; none where the failure is the part's own).
+    // take its arguments at the Type; a payload's within its slot of the enum; none where the failure is the part's own). Falls: the
+    // parts below it that do not check by the bounds so far alone (KeepFalls), which each candidate that fits the part takes.
     private readonly record struct CheckedVerdict(
-        CallSelection? Failure, ArgumentAdaptation Class, BoundType? Owner = null, CallSelection Selection = CallSelection.Selected, ComponentPath Misfit = default);
+        CallSelection? Failure, ArgumentAdaptation Class, BoundType? Owner = null, CallSelection Selection = CallSelection.Selected, ComponentPath Misfit = default, (int Start, int Count) Falls = default);
 
     // SPEC 10.5.1 (design-af3 R1.5): the part checked against its expected Type that made a candidate inapplicable, that Type and its own
     // resolution's outcome there (NoneApplicable or Ambiguous), diagnostic payload only (the record's Checked fact, CheckedFact).
