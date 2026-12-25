@@ -141,6 +141,22 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   A fresh agent, briefed from the state file, takes over only when the agent no longer exists (a session or app restart) or its context
   nears auto-compaction. The reviewer stays a separate agent.
 
+## Long checks
+
+Nobody waits for a long check: no agent, no managing session, not the Coordinator (the owner, 2026-12-26; DECISIONS Q43). A check is
+long when what is left takes more than five minutes in all; each longer wait makes the one who waits read the whole conversation again.
+
+- **An agent** (design, implementation, review, attack, measurement) commits locally, writes the checks that are left as one script and
+  hands back: the script's path, the expected result, and what would need the agent again. The push waits for the checks.
+- **The script** runs independent parts at the same time within the machine's limits, gives each part a time limit, keeps what already
+  passed, yields to a window's quiet and ends with a short summary.
+- **A managing session** (Front, Middle, Back) runs the script in the background, goes on with other work, is woken once by its end and
+  reads the summary. It resumes the agent only for a failed row, with that row alone.
+- **The Coordinator** runs a window's checks the same way and asks nobody to wait for them.
+- **Reminder.** Every brief names this section, and the run guard, through which every build and test goes, prints it when a run took
+  more than five minutes.
+- No check is dropped or shortened for this, and an attack by another agent stays.
+
 ## Working-time limit
 
 A unit's design phase and its implementation phase each stop when the agents' working time on that phase passes one hour
