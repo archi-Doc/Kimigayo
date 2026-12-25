@@ -266,6 +266,22 @@ public partial class ClosureResultOriginTest
     public void ARawBorrowIsJudgedInTheBodyThatFormsIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 7.7.2, 11.3, 15.6.5 (PLAN G3509; class 1): a Borrow of a static var's `storage` that a Closure in the accessor forms (here a match's
+    // binding) is bounded by that Closure's body as a Borrow of a local of it is, so a result that keeps it is refused at its source, in a
+    // getter (match-i), a setter (set-i), a Closure inside the Closure (nested-i) or as the capture of the Closure it returns (closure-i). A
+    // result that copies the value (match-v), a Borrow kept within the forming body (nested-v) and the accessor's own Borrow, captured and
+    // returned, that ends before the write (capture-v) are accepted.
+    [Theory]
+    [InlineData("match-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let c = func [] ()\n                match storage\n                    let q => return q\n            let p = c()\n            storage = 5\n            return p@follow\npublic func main() => Console.writeLine(\"\\(G.n)\")\n", "UnsatisfiedOriginRelation_Kd: let q => return q")]
+    [InlineData("match-v", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let c = func [] () -> i32\n                match storage\n                    let q => return q@follow\n            let p = c()\n            storage = 5\n            return p\npublic func main() => Console.writeLine(\"\\(G.n)\")\n", "")]
+    [InlineData("nested-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let c = func [] ()\n                let d = func [] ()\n                    match storage\n                        let q => return q\n                return d()\n            let p = c()\n            storage = 5\n            return p@follow\npublic func main() => Console.writeLine(\"\\(G.n)\")\n", "UnsatisfiedOriginRelation_Kd: let q => return q")]
+    [InlineData("nested-v", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let c = func [] () -> i32\n                match storage\n                    let q\n                        let d = func [q] () -> i32 => q@follow\n                        return d()\n            let p = c()\n            storage = 5\n            return p\npublic func main() => Console.writeLine(\"\\(G.n)\")\n", "")]
+    [InlineData("set-i", "group G\n    public var n: i32 = 4\n        get\n        set(value: i32) -> ()\n            let c = func [] ()\n                match storage\n                    let q => return q\n            let p = c()\n            storage = 5\n            storage = p@follow\npublic func main() => G.n = 1\n", "UnsatisfiedOriginRelation_Kd: let q => return q")]
+    [InlineData("closure-i", "group G\n    public var n: i32 = 4\n        get\n        set(value: i32) -> ()\n            let c = func [] ()\n                match storage\n                    let q => return func [q] () -> i32 => q@follow\n            let g = c()\n            storage = 5\n            storage = g()\npublic func main() => G.n = 1\n", "UnsatisfiedOriginRelation_Kd: let q => return func [q] () -> i32 => q@follow")]
+    [InlineData("capture-v", "group G\n    public var n: i32 = 4\n        get\n        set(value: i32) -> ()\n            let r = storage@ref\n            let c = func [r] () => r\n            let p = c()\n            let v = p@follow\n            storage = v + value\npublic func main() => G.n = 1\n", "")]
+    public void ABorrowOfAccessorStorageIsJudgedInTheBodyThatFormsIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // B1 (C-488's coverage rows B6, B7; SPEC 15.8.2, 15.6.4, 15.2.3, 10.1, 23.1.2; the owner's O-523 (a)): each call of a maker images its
     // per-call result Origin as its own region, so a holder fitted twice is a fit that holds (f_raw_two, valid; f_g_var and f_g_twice give
     // the literal's record alone). The region has no source: through a `let` holder or as a direct argument, `apply`'s erasure is Unknown,
