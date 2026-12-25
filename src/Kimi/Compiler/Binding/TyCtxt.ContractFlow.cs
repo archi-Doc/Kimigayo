@@ -259,7 +259,7 @@ internal sealed partial class TyCtxt
 
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
     {
-        var own = callable is { Row: Binding.HandedRow.Conformance, Function: { } member }
+        var own = callable.Function is { } member && (callable.Row == Binding.HandedRow.Conformance || Binding.StatesClauses(member))
             ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
         if (own.Origins.IsEmpty)
         {
@@ -278,7 +278,9 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
+        var clauses = this.MeetClauses(flow, callable, own, places, view);
         this.TakeChosen(flow, callable, chosen, places, view);
+        places.AddRange(clauses);
         return new(own, [.. places], []);
 
         short Stated(BoundOrigin origin)
@@ -291,6 +293,31 @@ internal sealed partial class TyCtxt
             chosen.Add(origin);
             return (short)(flow.Origins.Length + chosen.Count - 1);
         }
+    }
+
+    // SPEC 15.6.4, 15.3.4: where a requirement's clauses, and no input or result of it, name an Origin of the contract that hands it: they meet there by each
+    // Origin that the requirement chooses per call, as far as its own contract leads from the one to the other (HandedPlace.Through).
+    private List<HandedPlace> MeetClauses(ContractFlow flow, in Binding.HandedCallable callable, ContractFlow own, List<HandedPlace> places, Binding.RetentionView view)
+    {
+        var (met, meets) = (new List<HandedPlace>(), new List<HandedPlace>());
+        var types = own.Clauses.Length == 0 ? [] : binding.ClauseTypes(callable.Member, view);
+        for (var i = 0; i < types.Length; i++)
+        {
+            this.Meet(types[i], own.Clauses[i], OriginVariance.Invariant, own, origin => (short)flow.Node(origin), met);
+        }
+
+        foreach (var (node, at, _, _, _) in met.Distinct())
+        {
+            foreach (var chosen in places)
+            {
+                if (chosen.Node >= flow.Origins.Length)
+                {
+                    meets.Add(new(node, at, chosen.Given, chosen.Taken, chosen.Own));
+                }
+            }
+        }
+
+        return meets;
     }
 
     // SPEC 15.6.4, 15.3.7: the places at Origins that the asked signature chooses per call, numbered after the contract's nodes: what is left there comes to

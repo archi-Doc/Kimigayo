@@ -433,7 +433,7 @@ internal sealed class MirContracts(TyCtxt types)
             {
                 foreach (var taken in places)
                 {
-                    changed |= given.Given && taken.Taken && own.Passes(given.Own, taken.Own, failed) && row.Add(given.Node, taken.Node);
+                    changed |= own.Gives(given) && own.Takes(taken) && own.Passes(given.Own, taken.Own, failed) && row.Add(given.Node, taken.Node);
                 }
             }
 
@@ -457,6 +457,8 @@ internal sealed class ContractRow
     private readonly ulong[] edges; // Closed, of the declarations and the handed callables alone.
     private readonly ulong[] entered; // The same with what enters at a stored meet (MirContracts.Enter); `edges` itself of a contract without one.
     private ulong[] group = []; // AddUnseen's.
+    private readonly ulong[]? links; // ContractFlow.Links with what the handed callables add.
+    private ulong[]? linked; // Links' rows: `links` with what each group may do, closed; null until it is asked, and after a change.
     private bool tied;
 
     /// <summary>Initializes a new instance of the <see cref="ContractRow"/> class with what the declarations of a contract say.</summary>
@@ -464,6 +466,7 @@ internal sealed class ContractRow
     internal ContractRow(ContractFlow premises)
     {
         (this.Premises, this.State, this.unseen, this.edges) = (premises, premises.State, [.. premises.StatedUnseen], premises.Rows.ToArray());
+        this.links = premises.Links?.AsSpan().ToArray();
         this.entered = premises.Meets.Length > 0 ? new ulong[this.edges.Length] : this.edges;
         this.Enter();
     }
@@ -518,6 +521,16 @@ internal sealed class ContractRow
     /// <returns>Whether it may.</returns>
     internal bool Passes(int from, int to, (short From, short To)[] failed) => !failed.Contains(((short)from, (short)to)) && this.Edge(from, to);
 
+    /// <summary>Gets whether a Loan may be given to the callable at a place, one of its clauses where it leads there (<see cref="HandedPlace.Through"/>).</summary>
+    /// <param name="place">The place.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Gives(in HandedPlace place) => place.Given && (place.Through < 0 || this.Links(place.Through, place.Own));
+
+    /// <summary>Gets whether a Loan may be taken from the callable at a place, one of its clauses where that leads to what it gives there.</summary>
+    /// <param name="place">The place.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Takes(in HandedPlace place) => place.Taken && (place.Through < 0 || this.Links(place.Own, place.Through));
+
     /// <summary>Adds an edge, but none back from a stored meet to a slot of it: that one is entered
     /// after the closing (<see cref="MirContracts.Enter(ReadOnlySpan{ulong}, ContractFlow, Span{ulong})"/>), and none is closed over it.</summary>
     /// <param name="from">The node with the Loan.</param>
@@ -525,12 +538,18 @@ internal sealed class ContractRow
     /// <returns>Whether the row changed.</returns>
     internal bool Add(int from, int to)
     {
-        if (this.Premises.Has(this.edges, from, to) || this.Premises.GivesBack(from, to))
+        if (this.Premises.GivesBack(from, to) || (this.Premises.Has(this.edges, from, to) && (this.links is null || this.Premises.Has(this.links, from, to))))
         {
             return false;
         }
 
-        this.edges[(from * this.Premises.Words) + (to >> 6)] |= 1UL << to;
+        var (word, bit) = ((from * this.Premises.Words) + (to >> 6), 1UL << to);
+        this.edges[word] |= bit;
+        if (this.links is not null)
+        {
+            (this.links[word], this.linked) = (this.links[word] | bit, null);
+        }
+
         return true;
     }
 
@@ -539,6 +558,7 @@ internal sealed class ContractRow
     {
         this.unseen.Clear();
         this.unseen.AddRange(this.Premises.StatedUnseen);
+        this.linked = null;
     }
 
     /// <summary>Adds what a handed callable's row leaves to the calls (<see cref="ContractFlow.StatedUnseen"/>), at the nodes that it meets this contract
@@ -565,9 +585,9 @@ internal sealed class ContractRow
                 foreach (var place in gives || above || into ? places : [])
                 {
                     var bit = 1UL << place.Node;
-                    group[place.Node >> 6] |= gives && place.Given && own.Passes(place.Own, node, failed) ? bit : 0;
+                    group[place.Node >> 6] |= gives && own.Gives(place) && own.Passes(place.Own, node, failed) ? bit : 0;
                     group[words + (place.Node >> 6)] |= above && place.Own == node ? bit : 0;
-                    group[(2 * words) + (place.Node >> 6)] |= into && place.Taken && own.Passes(node, place.Own, failed) ? bit : 0;
+                    group[(2 * words) + (place.Node >> 6)] |= into && own.Takes(place) && own.Passes(node, place.Own, failed) ? bit : 0;
                 }
 
                 shown &= !above || Array.Exists(places, x => x.Own == node);
@@ -600,7 +620,32 @@ internal sealed class ContractRow
     internal void Close()
     {
         MirContracts.Close(this.edges, this.Premises.Origins.Length);
+        this.linked = null;
         this.Enter();
+    }
+
+    // Whether one node leads to another by the edges and by what the callables may do whose contract is not known, whatever a call decides of them.
+    private bool Links(int from, int to)
+    {
+        if (this.linked is null)
+        {
+            var (rows, words) = ((this.links ?? this.edges).AsSpan().ToArray(), this.Premises.Words);
+            for (var start = 0; start < this.unseen.Count; start += 3 * words)
+            {
+                for (var node = 0; node < this.Premises.Origins.Length; node++)
+                {
+                    for (var i = 0; (this.unseen[start + (node >> 6)] & (1UL << node)) != 0 && i < words; i++)
+                    {
+                        rows[(node * words) + i] |= this.unseen[start + (2 * words) + i];
+                    }
+                }
+            }
+
+            MirContracts.Close(rows, this.Premises.Origins.Length);
+            this.linked = rows;
+        }
+
+        return this.Premises.Has(this.linked, from, to);
     }
 
     private void Enter()
