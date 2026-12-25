@@ -1630,7 +1630,7 @@ public sealed partial class Binding
         return members;
     }
 
-    // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of a Given reading, each that is available there.
+    // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of what every use gives (Given, not Available), each that a use may have.
     private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
@@ -1638,7 +1638,7 @@ public sealed partial class Binding
         {
             foreach (var path in this.impls.PathsOf(member))
             {
-                if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+                if (FailedPath(path) is not null || (at is { Given: true, Available: false } ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
                 {
                     continue;
                 }

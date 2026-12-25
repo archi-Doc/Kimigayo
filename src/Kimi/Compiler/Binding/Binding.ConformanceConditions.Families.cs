@@ -173,9 +173,17 @@ public sealed partial class Binding
             }
         }
 
+        // The steps of each shortest proof of an owed relation: those before one do not end it by themselves, and those after one do not begin it so.
         var given = evidence.SelectMany(static x => x).SelectMany(Directions).ToList();
+        HashSet<OriginRelation> steps = [];
+        foreach (var of in owed)
+        {
+            var (before, after) = (given.FindAll(x => !By([], x.Shorter, of.Shorter, of)), given.FindAll(x => !By([], of.Longer, x.Longer, of)));
+            steps.UnionWith(given.Where(x => By(before, of.Longer, x.Longer, of) && By(after, x.Shorter, of.Shorter, of)));
+        }
+
         List<OriginRelation> taken = [];
-        evidence.FindAll(x => x.SelectMany(Directions).Any(y => owed.Exists(z => By(given, z.Longer, y.Longer, z) && By(given, y.Shorter, z.Shorter, z)))).ForEach(x => Join(taken, x));
+        evidence.FindAll(x => x.SelectMany(Directions).Any(steps.Contains)).ForEach(x => Join(taken, x));
         if (taken.Count != 0)
         {
             var each = this.EvidenceOf(premises, at with { Given = true });
