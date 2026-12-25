@@ -289,8 +289,8 @@ public sealed partial class Binding
             var symbol = HirTables.Symbol(node);
             var field = symbol?.Kind == BindingSymbolKind.Storage ? HirTables.Symbol(symbol.Declaration) : symbol;
             var name = node.Parent is MemberAccessKoto access && ReferenceEquals(access.Right, node) ? access : node;
-            HirTables.WriteStaticOwner(node, IsStatic(field) && binding.types.Instantiates(field!)
-                ? binding.DeclaringOccurrence(name, field!, binding.ConstraintScope(name)) : null);
+            var keyed = IsStatic(field) && binding.types.Instantiates(field!);
+            HirTables.WriteStaticOwner(node, keyed ? binding.DeclaringOccurrence(name, field!, binding.ConstraintScope(name)) : null);
         }
 
         // SPEC 14.2.2, 14.2.4 (DECISIONS R4-M145, BU-98): a discarded Place's plan row. A Place in Discard Context is acquired by bare
