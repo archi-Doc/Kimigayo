@@ -351,8 +351,8 @@ public class InferenceSlotScalingTest
     // The n = 40 rows (SPEC 10.5.1: inner calls are never resolved once per outer candidate; 10.3): a nested call that waits is checked at the
     // Type its position gives, once, so the count of candidate evaluations at depth 10, 20 and 40 is linear: nested generic calls, an overloaded
     // call at every level, and a join in every nested call. jn pins the calls around its joins; the join walks' own count is
-    // AJoinTreesAwaitedSourcesAreReadAtMostQuadraticallyInItsDepth's (AwaitSourceWork). A unit other than guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and
-    // removes the marker. PrepareArgument reads a Call part's per-pass record before it probes (DECISIONS R7-M132), so each level is probed
+    // AJoinTreesAwaitedSourcesAreReadAtMostQuadraticallyInItsDepth's (AwaitSourceWork). A marker other than guard names the unit or PLAN row that the row came
+    // with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker. PrepareArgument reads a Call part's per-pass record before it probes (DECISIONS R7-M132), so each level is probed
     // once and bound again only by its completion at its Type.
     // G1128 (Q20; design R1.7, F's ruling 38): a slot's skeleton, its bindings' collection and the values' substitution decide each
     // distinct (bindings' sub-Types, polarity) query once (SlotWalkWork), so their work grows linearly in the depth of a DAG-shaped
