@@ -57,7 +57,52 @@ internal readonly record struct StoredMeet(short Node, short[] Slots);
 /// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
 /// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
-internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
+/// <param name="Own">What its own Constraints say of the Type parameters that it quantifies; null for one without any.</param>
+internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen, OwnParameters? Own);
+
+/// <summary>What a requirement's body knows of the requirement's own Type parameters, which are its own Constraints and nothing else (SPEC 8.15.1, 15.6.4).</summary>
+/// <param name="member">The requirement, with what stands for each own parameter.</param>
+/// <param name="callables">The callables that these Constraints supply, which the body may call.</param>
+internal sealed class OwnParameters(Subst member, List<Binding.HandedCallable> callables)
+{
+    private readonly Dictionary<BoundOrigin, List<BoundOrigin>> names = new(ReferenceEqualityComparer.Instance);
+
+    internal List<Binding.HandedCallable> Callables { get; } = callables;
+
+    /// <summary>Makes two Origins names of one (SPEC 8.2.3): those at one place of two Types that a Constraint identifies.</summary>
+    /// <param name="left">The one.</param>
+    /// <param name="right">The other.</param>
+    internal void Identify(BoundOrigin left, BoundOrigin right)
+    {
+        var (into, from) = (this.Group(left), this.Group(right));
+        if (ReferenceEquals(into, from))
+        {
+            return;
+        }
+
+        (into, from) = into.Count < from.Count ? (from, into) : (into, from);
+        into.AddRange(from);
+        from.ForEach(x => this.names[x] = into);
+    }
+
+    /// <summary>Gets what an Origin of the requirement's signature is where the requirement quantifies its own parameters: each name that it has
+    /// besides these; none for one that stands for them alone.</summary>
+    /// <param name="binding">The Binding.</param>
+    /// <param name="origin">The Origin.</param>
+    /// <returns>The Origins.</returns>
+    internal IEnumerable<BoundOrigin> Of(Binding binding, BoundOrigin origin)
+        => (this.names.TryGetValue(origin, out var group) ? group : [origin]).Where(x => !binding.Quantifies(member, x));
+
+    private List<BoundOrigin> Group(BoundOrigin origin)
+    {
+        if (!this.names.TryGetValue(origin, out var group))
+        {
+            this.names.Add(origin, group = [origin]);
+        }
+
+        return group;
+    }
+}
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
@@ -117,7 +162,7 @@ public sealed partial class Binding
             return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
-        var known = new List<HandedCallable>();
+        var known = new List<(HandedCallable Callable, CallableFlow Places)>();
         var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
@@ -128,7 +173,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add(handed[i]);
+                known.Add((handed[i], callables[i]));
             }
         }
 
@@ -417,10 +462,17 @@ public sealed partial class Binding
     }
 
     // Every Origin of a Type and of the signatures of its Function parts.
-    private List<BoundOrigin> CallableOrigins(BoundType type)
+    private List<BoundOrigin> CallableOrigins(BoundType type, bool inner = true)
     {
         var origins = new List<BoundOrigin>();
         Add(type);
+        if (!inner)
+        {
+            Array.ForEach(TyCtxt.Inputs(type), Add);
+            Add(type.Components[1]);
+            return origins;
+        }
+
         foreach (var callable in this.types.HandedCallables(type, out _))
         {
             if (callable.Kind == BoundTypeKind.Function)
@@ -456,6 +508,7 @@ public sealed partial class Binding
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
+        var own = callable.Member is { Types.Length: > 0 } member ? this.types.OwnParametersOf(member, view) : null;
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
         {
@@ -473,27 +526,21 @@ public sealed partial class Binding
                 past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin))
+                    if (this.PlaceOrigin(place) is not { } named)
                     {
                         continue;
                     }
 
-                    var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
                     var taken = leaves || (keeps && (inner || !place.PastShared));
-                    if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
+                    foreach (var origin in own?.Of(this, named) ?? [named])
                     {
-                        chosen.Add(origin);
-                    }
+                        if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
+                        {
+                            chosen.Add(origin);
+                        }
 
-                    if (at >= 0 && !nodes.Contains(at))
-                    {
-                        nodes.Add(at);
-                    }
-
-                    if (at >= 0 && taken && !ends.Contains(at))
-                    {
-                        ends.Add(at);
+                        Add(Stated(origin), taken, ends);
                     }
                 }
 
@@ -515,17 +562,61 @@ public sealed partial class Binding
             }
         }
 
-        var brought = callable.Member is { Types.Length: > 0, Declaring: not null } requirement ? this.types.Reached(requirement, view) : [];
-        foreach (ref readonly var place in this.Positions(callable.Member is { Types.Length: > 0, Declaring: { } contract } ? contract : null))
+        // The body calls what its own Constraints supply: it gives what these callables take, and has what they give.
+        foreach (var supplied in own?.Callables ?? [])
         {
-            if (this.PlaceOrigin(place) is { } origin && brought?.Exists(x => this.CallableOrigins(x).Contains(origin)) != false && node(origin, true) is var at && !nodes.Contains(at))
+            var (inputs, ends) = (TyCtxt.Inputs(supplied.Signature), new List<short>());
+            for (var i = 0; i <= inputs.Length; i++)
             {
-                nodes.Add(at); // What a Constraint of a parameter of its own brings to an argument of its Contract goes on to its Self.
+                past |= this.PastPositionLimit(i < inputs.Length ? inputs[i] : supplied.Signature.Components[1]);
+                foreach (ref readonly var place in this.Positions(i < inputs.Length ? inputs[i] : supplied.Signature.Components[1]))
+                {
+                    Supply(this.PlaceOrigin(place), i < inputs.Length || place.Written);
+                }
+            }
+
+            foreach (var origin in this.CallableOrigins(supplied.Signature).Except(this.CallableOrigins(supplied.Signature, inner: false), ReferenceEqualityComparer.Instance).Cast<BoundOrigin>())
+            {
+                Supply(origin, true); // Of a callable inside the signature.
+            }
+
+            foreach (ref readonly var place in this.Positions(supplied.Member is { Types.Length: > 0, Declaring: { } contract } ? contract : null))
+            {
+                Supply(this.PlaceOrigin(place), true); // Its own Constraints may name any of these.
+            }
+
+            takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
+
+            void Supply(BoundOrigin? named, bool taken) // Per supplied callable: `ends` is its own.
+            {
+                foreach (var origin in named is null || this.Chooses(named, supplied.Binder, supplied.Signature.Binder) ? [] : own!.Of(this, named))
+                {
+                    Add(node(origin, true), taken, ends);
+                }
             }
         }
 
+        foreach (ref readonly var place in this.Positions(own is null && callable.Member is { Types.Length: > 0 } ? callable.Member.Declaring : null))
+        {
+            Add(this.PlaceOrigin(place) is { } origin ? node(origin, true) : (short)-1, taken: false, []); // Its Constraints do not substitute: they may name any of these.
+            past = true;
+        }
+
         takers.AddRange(past ? [([], [.. nodes])] : []);
-        return new([.. nodes], takers, chosen);
+        return new([.. nodes], takers, chosen, own);
+
+        void Add(short at, bool taken, List<short> ends)
+        {
+            if (at >= 0 && !nodes.Contains(at))
+            {
+                nodes.Add(at);
+            }
+
+            if (at >= 0 && taken && !ends.Contains(at))
+            {
+                ends.Add(at);
+            }
+        }
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
@@ -563,7 +654,18 @@ public sealed partial class Binding
             own = StandsIn(member!.Types[i]);
         }
 
+        own |= origin.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } hidden && member is not null && member.Types.IndexOf(Root(hidden)) >= 0 && !ReferenceEquals(Root(hidden), member.Self);
         return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
+
+        static BoundType Root(BoundType hidden)
+        {
+            while (hidden.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                hidden = hidden.Components[0];
+            }
+
+            return hidden;
+        }
 
         bool StandsIn(BoundType? type)
         {
@@ -745,7 +847,7 @@ internal sealed class ContractFlow
 
     /// <summary>Gets or sets the callables that the contract hands its body, as its Types name them, those whose own contract is known apart, with the
     /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
-    internal (Binding.HandedCallable[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
+    internal ((Binding.HandedCallable Callable, CallableFlow Places)[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];

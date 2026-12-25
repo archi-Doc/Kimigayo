@@ -101,7 +101,7 @@ internal sealed partial class TyCtxt
             var handed = new HandedCall[callables.Length]; // No lambda: it would cost every later question.
             for (var i = 0; i < handed.Length; i++)
             {
-                handed[i] = this.CallOf(flow, callables[i], view);
+                handed[i] = this.CallOf(flow, callables[i].Callable, callables[i].Places, view);
             }
 
             (flow.Handed, flow.Unread) = (handed, null);
@@ -109,7 +109,7 @@ internal sealed partial class TyCtxt
             {
                 foreach (var origin in places.Chosen)
                 {
-                    var (known, above, into) = this.ChosenAt(flow, callable, origin, view);
+                    var (known, above, into) = this.ChosenAt(flow, callable, places.Own, origin, view);
                     if (known)
                     {
                         flow.AddUnseen(places.Nodes, above, into);
@@ -257,7 +257,7 @@ internal sealed partial class TyCtxt
         throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
     }
 
-    private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
+    private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, CallableFlow shown, Binding.RetentionView view)
     {
         var own = callable is { Row: Binding.HandedRow.Conformance, Function: { } member }
             ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
@@ -278,17 +278,20 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
-        if (callable.Member is { Types.Length: > 0, Declaring: { } contract } && own.Instance?.Declaring is { } declaring)
+        if (callable.Member is { Types.Length: > 0 } requirement && own.Instance is { } its)
         {
-            // What a Constraint of a parameter of its own brings to an argument of its Contract, no input shows (CallableNodes).
-            for (var i = 0; i < contract.Components.Count; i++)
+            // What a Constraint of a parameter of its own brings to its Self or to an argument of its Contract, no input shows (CallableNodes).
+            this.Meet(requirement.Self!, its.Self!, OriginVariance.Invariant, own, Shown, places);
+            for (var i = 0; i < (requirement.Declaring?.Components.Count ?? 0); i++)
             {
-                this.Meet(contract.Components[i], declaring.Components[i], OriginVariance.Invariant, own, Stated, places);
+                this.Meet(requirement.Declaring!.Components[i], its.Declaring!.Components[i], OriginVariance.Invariant, own, Shown, places);
             }
         }
 
-        this.TakeChosen(flow, callable, chosen, places, view);
+        this.TakeChosen(flow, callable, shown.Own, chosen, places, view);
         return new(own, [.. places], []);
+
+        short Shown(BoundOrigin origin) => (short)(flow.Node(origin) is var node && Array.Exists(shown.Nodes, x => x == node) ? node : -1);
 
         short Stated(BoundOrigin origin)
         {
@@ -304,7 +307,7 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.6.4, 15.3.7: the places at Origins that the asked signature chooses per call, numbered after the contract's nodes: what is left there comes to
     // each node that the body may choose (ChosenAt), and what is given there leads on by the signature's own premises alone, which the contract has.
-    private void TakeChosen(ContractFlow flow, in Binding.HandedCallable callable, List<BoundOrigin> chosen, List<HandedPlace> places, Binding.RetentionView view)
+    private void TakeChosen(ContractFlow flow, in Binding.HandedCallable callable, OwnParameters? own, List<BoundOrigin> chosen, List<HandedPlace> places, Binding.RetentionView view)
     {
         var count = flow.Origins.Length;
         var gives = places.Exists(x => x.Given && x.Node < count);
@@ -314,7 +317,7 @@ internal sealed partial class TyCtxt
             if (place.Node >= count)
             {
                 places.RemoveAt(i);
-                foreach (var into in gives && place.Taken ? this.ChosenAt(flow, callable, chosen[place.Node - count], view).Into : [])
+                foreach (var into in gives && place.Taken ? this.ChosenAt(flow, callable, own, chosen[place.Node - count], view).Into : [])
                 {
                     places.Add(new(into, place.Own, Given: false, Taken: true));
                 }
@@ -331,7 +334,7 @@ internal sealed partial class TyCtxt
     // this): a callable that no one sees then takes at each node of its group what leads there, and a known one leaves at Into, by those above that have a
     // node. A signature that chooses more Origins than a graph has nodes (FlowBound) has none, while the contract is whole without them: with none given
     // above, every node may be chosen and has every Loan.
-    private (bool Known, short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
+    private (bool Known, short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, OwnParameters? parameters, BoundOrigin origin, Binding.RetentionView view)
     {
         var signature = callable.Signature;
         var itself = flow.Node(origin) >= 0 && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
@@ -340,10 +343,10 @@ internal sealed partial class TyCtxt
         var whole = at >= 0 && asked.State == FlowState.Whole;
         for (var x = 0; whole && x < asked.Origins.Length; x++)
         {
-            var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder) || binding.Quantifies(callable.Function, asked.Origins[x]);
+            var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder);
             if (!own && asked.Proven(x, at))
             {
-                above.Add((short)flow.Node(asked.Origins[x]));
+                above.AddRange((parameters?.Of(binding, asked.Origins[x]) ?? [asked.Origins[x]]).Select(y => (short)flow.Node(y)));
             }
         }
 
@@ -548,30 +551,33 @@ internal sealed partial class TyCtxt
         return Array.Exists(handed, static x => x is null) ? null : [.. handed.Select(static x => x!.Value with { Declared = null })];
     }
 
-    // SPEC 15.6.4: the Types between which a requirement with parameters of its own may pass something: its inputs and its result, and what the callables that its own
-    // Constraints state give and take, all read with the identities among these; null where one does not substitute.
-    internal List<BoundType>? Reached(Subst requirement, Binding.RetentionView around)
+    // SPEC 15.6.4, 8.15.1: what a requirement's own Constraints say of its own Type parameters, the only thing that its body knows of them: the callables that they supply,
+    // and the identities (SPEC 8.2.3), one name more of an own parameter each; null where one does not substitute.
+    internal OwnParameters? OwnParametersOf(Subst requirement, Binding.RetentionView around)
     {
         var declaration = (FunctionKoto)requirement.Target.Declaration;
         var scope = binding.ConstraintScope(declaration);
-        var declared = this.Stated(declaration, scope)?.Select(static x => x.Signature) ?? [];
-        var view = this.InstanceView(declaration, [.. this.Declared(requirement.Target), .. declared], requirement, around);
-        if (this.Instances(requirement.Target, requirement, out var inputs) is not { } result || this.StatedIn(declaration, scope, requirement, view) is not { } stated)
+        var declared = this.Stated(declaration, scope) ?? [];
+        var forms = binding.CalleeFormsOf(declaration, [.. this.Declared(requirement.Target), .. declared.Select(static x => x.Signature)], requirement, around.Premises!);
+        if (this.StatedIn(declaration, scope, requirement, new(around.Premises, around.Cases, around.Whose, forms, around.Solved)) is not { } supplied)
         {
             return null;
         }
 
-        var reached = new List<BoundType>([.. inputs, result]);
-        foreach (var callable in stated)
+        var own = new OwnParameters(requirement, supplied);
+        var pairs = new List<FlowPair>();
+        foreach (var (type, form) in forms?.Identities ?? [])
         {
-            reached.Add(callable.Signature);
-            if (callable.Member is { Types.Length: > 0, Declaring: { } contract })
+            if (this.Instance(type, requirement, null) is not { } left || this.Instance(form, requirement, null) is not { } right)
             {
-                reached.Add(contract); // Its own Constraints may name any of these.
+                return null;
             }
+
+            binding.Pair(left, right, OriginVariance.Invariant, pairs);
         }
 
-        return reached.ConvertAll(x => binding.InView(x, view));
+        pairs.ForEach(x => own.Identify(x.Left, x.Right));
+        return own;
     }
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a
