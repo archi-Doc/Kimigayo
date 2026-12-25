@@ -105,9 +105,9 @@ public sealed partial class Binding
         }
         else if (!this.TryLeafCapability(type, copy.Intrinsic, out _))
         {
-            foreach (var part in type.Components)
+            for (var i = 0; i < type.Components.Count; i++)
             {
-                if (part is { StoresOrigin: true })
+                if (type.Components[i] is { StoresOrigin: true } part)
                 {
                     Join(rows, this.EvidenceRows(part, copy, at));
                 }
