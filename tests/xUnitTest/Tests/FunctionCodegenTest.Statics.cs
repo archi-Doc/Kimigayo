@@ -255,6 +255,37 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal(registered, Assert.Single(ItemTexts(c, "h")).Contains("_finish", StringComparison.Ordinal));
     }
 
+    // The same of a Type that no program writes, which a generic container's slot has by its instance (22.4.4): a Function Item and a Closure count
+    // by their call signature as instantiated, whose per-call Origins do not count, and never by an argument that they bind (`size<T>`).
+    [Theory]
+    [InlineData("G.look", true)]
+    [InlineData("G.result", true)]
+    [InlineData("G.field", true)]
+    [InlineData("G.same<ref/i32 during static>", true)]
+    [InlineData("func (x: ref/i32 during static) -> i32 => 7", true)]
+    [InlineData("(1, G.look)", true)]
+    [InlineData("G.call", false)]
+    [InlineData("G.view", false)]
+    [InlineData("G.higher", false)]
+    [InlineData("G.size<ref/i32 during static>", false)]
+    [InlineData("G.same<i32>", false)]
+    [InlineData("func (x: ref/i32) -> i32 => 7", false)]
+    public void ShutdownAsksACallablesSignature(string callable, bool registered)
+    {
+        var c = Analyze(
+            "struct P<T>\n    public let n: i32 = 1\n    public init() => ()\nstruct Slot<T>\n    T is Owned\n    public group G\n" +
+            "        public let p: P<T> = P<T>.init()\nstruct S\n    public let r: ref/i32 during static\n    public init(r: ref/i32 during static) => self.r = r\n" +
+            "struct V {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+            "group G\n    public func look(x: ref/i32 during static) -> i32 => 7\n    public func result() -> Option<ref/i32 during static> => .None\n" +
+            "    public func field(x: S) -> i32 => 7\n    public func same<T>(x: T) -> i32 => 7\n    public func call(x: ref/i32) -> i32 => 7\n" +
+            "    public func view(x: V{a}) -> i32 => 7\n    public func higher(f: (ref/i32) -> i32) -> i32 => 7\n    public func size<T>() -> i32 => 7\n" +
+            "func probe<T>(value: T) -> i32\n    T is Owned\n    return Slot<T>.G.p.n\n" +
+            $"func use() -> i32\n    let f = {callable}\n    return probe(f)\n",
+            OutputKind.Library);
+        Assert.Empty(Records(c));
+        Assert.Equal(registered, Assert.Single(ItemTexts(c, "p")).Contains("_finish", StringComparison.Ordinal));
+    }
+
     // SPEC 22.4.3, IMPL 21.4.2: every entry runs shutdown once, after its root's call and before it ends the process, where the module holds a
     // slot shutdown concerns (Windows, Linux and its C path, whose main returns 0), and none otherwise; a Library with such a slot
     // defines the part and calls it nowhere.

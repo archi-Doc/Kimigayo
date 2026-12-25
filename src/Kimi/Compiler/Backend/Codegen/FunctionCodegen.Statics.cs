@@ -2,7 +2,8 @@
 
 // Statics (R5 plan C7b, package C 3.3 and 3.7; SPEC 22.4.3, 22.4.4, 22.5.1, 22.5.2; DECISIONS R5-M106), FunctionCodegen's static slots.
 // Responsibility: a static's slot and its accesses. One slot per StaticInit item, the static's storage key (the collector's item identity,
-// which DECISIONS R4-M103 makes P42's static slot key): @__kimi_static<item> in the Layout of the StaticInit's result Type and its state
+// which DECISIONS R4-M103 makes the static slot key, an instance of a generic container's group included): @__kimi_static<item> in the Layout
+// of the StaticInit's result Type and its state
 // @__kimi_static<item>_state, an i8 of SPEC 22.4.3's four states (StaticState), written after the StaticInit's function with the slot's
 // ensure function @__kimi_static<item>_ensure (ModuleCodegen.Ensure). A Scalar's StaticInit whose block 0 holds only storage markers and
 // one _0 = Use(Const), then Return (ConstantOf, package C 3.7's fold), is that constant instead: its slot starts with it, spelled as an
@@ -27,8 +28,8 @@
 // address of a state is stored in memory: LLVM then knows that no store through a pointer changes a state, and moves its test out of a loop.
 // A slot's value is read, written and destroyed only through the place writer, these stores and its Type's glue; a warm write allocates
 // nothing.
-// Must not decide which statics are generated: the StaticStorage capability row (DECISIONS R5-M82) refuses the others at check. A
-// staticEnsure without a StaticInit target and two slots for one static (P42's keys) are broken contracts: InternalInvariant_Kd; the
+// Must not decide which statics are generated: the collector's items are. A
+// staticEnsure without a StaticInit target and two items for one entry of a body's statics are broken contracts: InternalInvariant_Kd; the
 // validator checks that a static Place's body ensures it (MirBuilder.Places' contract, G191).
 
 using Kimi.Compiler.Mir;

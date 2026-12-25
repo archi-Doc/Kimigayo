@@ -707,8 +707,7 @@ public sealed partial class Binding
 
     // LendsPlace's rule for one prefix of a lending fold (LendFold): `node`, whose path is `path`, lent in the mode, with staticRoot;
     // owner the prefix it is selected from (LentOwner). Below a pair layer it asks PairCapability and drops the static root: a
-    // static's Type may have one (`Option<s/T>` in a group inside `Cell<s/T>`), whose declaration is P42's limit (InstanceCollector's
-    // CheckStatic) and whose uses have the declaration's Type, not the occurrence's (PLAN G3224).
+    // static's Type may have one (`Option<s/T>` in a group inside `Cell<s/T>`).
     private bool Lends(Koto node, in PathPrefix path, PathLend? owner, BindingScope scope, bool exclusive, out Koto? staticRoot)
     {
         staticRoot = null;

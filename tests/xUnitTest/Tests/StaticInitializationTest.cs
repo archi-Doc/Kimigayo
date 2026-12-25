@@ -38,6 +38,40 @@ public class StaticInitializationTest
 
         """;
 
+    // Statics of a generic container's groups at three arguments: initializers with an effect, one that reads another static of its instance
+    // from a nested group, an update through a Type parameter, and a `let` whose Type has the argument and a `drop`.
+    private const string Instances = """
+        struct Res<T>
+            public let id: i32
+            public init(id: i32) => self.id = id
+            drop => Console.writeLine("res \(self.id)")
+        group Fn
+            public func start() -> i32
+                Console.writeLine("start")
+                return 10
+        struct Cache<T>
+            T is Owned
+            public group S
+                public var count: i32 = Fn.start()
+                public let first: Res<T> = Res<T>.init(count)
+                public func next() -> i32
+                    count += 1
+                    return count
+                public group Deep
+                    public var inner: i32 = count * 2
+        func use<T>(by: i32) -> i32
+            T is Owned
+            Cache<T>.S.count += by
+            return Cache<T>.S.next()
+        let a = use<i32>(1)
+        let b = use<bool>(5)
+        let c = use<i32>(1)
+        let d = Cache<bool>.S.Deep.inner
+        let e = Cache<string>.S.first.id
+        let f = Cache<i32>.S.first.id
+        Console.writeLine("\(a) \(b) \(c) \(d) \(e) \(f)")
+        """;
+
     // SPEC 15.1.6, 15.6.2, 15.6.4: a match or a for of a static lends its storage, so what may write it while the binding lives is a conflict:
     // a write, a call, the initializer that a first access may run, an unknown function value; not after the last use, nor of another static
     // or an immutable one. A Borrow of a `var` static's storage does not leave the body (15.6.5), and a bare Non-Copy value of a static, its
@@ -83,6 +117,66 @@ public class StaticInitializationTest
             require read(1) == 42 and read(true) == 42 else => $abort("Value")
             """;
         ScalarEmissionTest.EmitFixture("StaticInitializationGenericCaller", Source, "before\ninitialize\n");
+    }
+
+    // SPEC 22.4.4, 22.4.3: each instance of a generic container has its own slots, whichever body names them: each is initialized once at its
+    // first access and destroyed at shutdown, the `let` ones in the reverse of the order they became Initialized.
+    [Fact]
+    public void EachInstanceOfAContainerHasItsOwnSlots()
+        => ScalarEmissionTest.EmitFixture("StaticInstances", Instances, "start\nstart\nstart\n12 16 14 32 10 14\nres 14\nres 10\n");
+
+    // SPEC 9.5, 11.3, 18.2.2, 22.4.4: a bare name reaches the slot of its container's instance: from the group's own functions, through its
+    // accessor, and through an opening alias, whose argument the slot's Type has.
+    [Fact]
+    public void ABareNameReachesItsInstancesSlot()
+    {
+        const string Source = """
+            alias Box<i32>.Opened
+            struct Box<T>
+                T is Owned
+                public group G
+                    public var n: i32 = 1
+                        get
+                        set(value: i32) -> ()
+                            storage = value + 10
+                    public func up() => n += 1
+                    public func down() => n = 2
+                public group Opened
+                    public var last: Option<T> = Option<T>.None
+            func show(x: ref/Option<i32>)
+                match x
+                    .Some(_) => Console.writeLine("some")
+                    .None => Console.writeLine("none")
+            let before: Option<i32> = last
+            show(before@ref)
+            last = Option<i32>.Some(3)
+            let own: Option<i32> = last
+            show(own@ref)
+            Box<i32>.G.up()
+            Box<bool>.G.down()
+            let a = Box<i32>.G.n
+            let b = Box<bool>.G.n
+            let c = Box<string>.G.n
+            Console.writeLine("\(a) \(b) \(c)")
+            """;
+        ScalarEmissionTest.EmitFixture("StaticInstanceNames", Source, "none\nsome\n12 12 1\n");
+    }
+
+    // SPEC 22.4.3: shutdown destroys a value of a Type past the destruction walk's bound of 32 (MirTypes.Bound), part by part.
+    [Fact]
+    public void ShutdownDestroysAValuePastTheWalksBound()
+    {
+        var (type, value) = ("Res", "Res.init()");
+        for (var i = 0; i < 40; i++)
+        {
+            (type, value) = ($"(i32, {type})", $"({i}, {value})");
+        }
+
+        ScalarEmissionTest.EmitFixture(
+            "StaticDeepType",
+            $"struct Res\n    public init() => ()\n    drop => Console.writeLine(\"res\")\ngroup G\n    public let deep: {type} = {value}\n" +
+            "require G.deep.0 == 39 else => $abort(\"deep\")\n",
+            "res\n");
     }
 
     [Fact]
@@ -336,6 +430,7 @@ public class StaticInitializationTest
     [InlineData(DynamicScalar)]
     [InlineData("group Values\n    public var value: i64 = initialize()\n    public var count: i32 = 0\n    func initialize() -> i64 => 42\nValues.count += 1\nValues.value = 3")]
     [InlineData("group Values\n    public var text: string = initialize()\n    func initialize() -> string => \"a\"\nValues.text = \"b\"")]
+    [InlineData(Instances)]
     public void WarmAnalysisAndEmissionReuseStorage(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

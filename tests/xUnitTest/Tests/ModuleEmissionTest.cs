@@ -56,7 +56,7 @@ public class ModuleEmissionTest
 
     [Theory]
     [InlineData("public func unused()\n    let text = \"moved\"\n    _ = text@move\n    Console.writeLine(text)")]
-    [InlineData("public struct C<T>\n    public group G\n        public var pair: (i32, i32) = (1, 2)")]
+    [InlineData("public func wide(a: i128, b: i128) -> i128 => a / b")]
     [InlineData("Console.writeLine(\"runtime\")")]
     public void RejectsInvalidOrUnsupportedUnusedDependency(string library)
     {

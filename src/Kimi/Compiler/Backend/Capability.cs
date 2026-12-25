@@ -5,14 +5,12 @@
 // the capability check of COMPILER_ARCHITECTURE's closed vocabularies, which the instance collector reads, at the definition stage (A3b) and
 // per instance.
 // Rows: the instance gaps of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67) or whose
-// key has several witnesses (DECISIONS R7-M659);
-// the declaration row of a static whose storage P42 has not brought, a generic
-// container's included (DECISIONS R5-M82, superseding R5-M60's access row); the operation rows of IMPL
+// key has several witnesses (DECISIONS R7-M659); the operation rows of IMPL
 // 21.3.3's 128-bit subset, division and remainder of i128 and u128 (a compound form builds as the same operation) and numeric conversions
 // between them and f32 or f64 (a direct literal conversion is a constant, Binding having fitted the literal, so it is no Cast).
 // Input: for an operation, its MIR rvalue, or its kind, operator and Cast target (an arithmetic shim's, MirTypes.ArithmeticOperation),
-// and its first operand's closed Type. Output: a gap's record, Unsupported_Kd at the subject the collector's location rule gives (a
-// declaration row's: the declaration), once per subject.
+// and its first operand's closed Type. Output: a gap's record, Unsupported_Kd at the subject the collector's location rule gives, once per
+// subject.
 // Must not: be restated in a Supports* gate or another table, or decide acceptance.
 
 using Kimi.Compiler.Mir;
@@ -31,11 +29,6 @@ internal enum CapabilityGap : byte
     // the key erases what does (SPEC 8.13.3): until a key keeps what a condition reads (DECISIONS R7-M659).
     JoinedWitness,
 
-    // A static whose storage P42 has not brought (SPEC 22.4, 22.4.4; STATUS "Static members"): one a root module declares in a
-    // generic container's group, or whose Type lies past the destruction walk's bound, used or not, since code generation reaches only what
-    // the output requires (DECISIONS R5-M77, R5-M82).
-    StaticStorage,
-
     WideDivision, // Division or remainder of i128 or u128 (IMPL 21.3.3).
     WideFloatConversion, // A numeric conversion between i128 or u128 and f32 or f64 (IMPL 21.3.3).
 }
@@ -50,7 +43,6 @@ internal static class Capability
     {
         CapabilityGap.ExclusiveInheritedWitness => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.JoinedWitness => DiagnosticCode.Unsupported_Kd,
-        CapabilityGap.StaticStorage => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideDivision => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideFloatConversion => DiagnosticCode.Unsupported_Kd,
         _ => throw new InvalidOperationException($"The capability gap {gap} has no row."),
