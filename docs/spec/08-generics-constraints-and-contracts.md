@@ -1376,7 +1376,7 @@ func pairCapture<s/T>(p: ref/i32, q: ref/i32, marker: s/T) -> i32
     var a: i32 = 1
     let t = a@s
     let c = func [t] (x: ref/i32 during p) -> i32 => 0
-    return run(q, c@move)             // Valid: where s is ref, c holds a Borrow of a, so c is not Owned and the first run is inapplicable.
+    return run(q, c@move)             // Valid: where s is ref, c holds a Borrow of a, so its environment is not Owned and the first run is inapplicable.
 ```
 
 ### 8.15.3. Concrete layout and representation
