@@ -576,8 +576,8 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
     private readonly record struct DiagnosticEntryView(string Code, DiagnosticCategory Category, string Message, SourceSpan Span, string? Label);
 
-    // A class of its own: its rows take over two minutes, and so they run beside the others.
-    public class InheritedPremise(ITestOutputHelper output)
+    // A class, so a collection, of its own: its rows take over two minutes, and run beside the others.
+    public sealed class InheritedPremiseTests(ITestOutputHelper output)
     {
         // IMPL 21.3.2, SPEC 23.1.2 (PLAN G651 a2: F1, B1's frame, form M, R13.2, the base statement and its readers, B4, B5; F's C8 rulings 18,
         // 20, 21, 26 and 31): L(n)'s inherited path premise at its declared Self, P<W^200<W^8000<X>>> for n = 40, passes the limit, so L40's
