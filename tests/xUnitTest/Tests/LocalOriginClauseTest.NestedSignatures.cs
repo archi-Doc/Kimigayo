@@ -41,8 +41,9 @@ public partial class LocalOriginClauseTest
         // A `let` region without a candidate has no value to ask at.
         { "letnone-v", Slot + "func f<T>(z: ref/i32) -> i32\n    let b: Option<D{y}> = .None\n    let m: Option<ref/(ref/i32 during y.s) during z> = .None\n    let d = func [] (w: ref/T during z) -> Option<ref/T during y.s> => .None\n    return 0\n", "UnprovenOriginRelation_Kd: let m: Option<ref/(ref/i32 during y.s) during z> = .None" },
 
-        // Every Semantics case that has the relation is asked.
+        // Every Semantics case that has the relation is asked: where s is a borrow and s2 an owner, case-i's input states nothing.
         { "case-v", "func f<s/T>(z: ref/i32) -> ref/i32 during z\n    s is owner or ref\n    var r = z\n    let d = func [] (w: s/T during z) -> Option<s/T during r> => .None\n    return r\n", string.Empty },
+        { "case-i", "func f<s/T, s2/U>(z: ref/i32) -> ref/i32 during z\n    s is owner or ref\n    s2 is owner or ref\n    var r = z\n    let d = func [] (w: s2/T during z) -> Option<s/T during r> => .None\n    return r\n", "UnprovenOriginRelation_Kd: return r" },
 
         // The input states less, the other direction, or a relation of a per-call Origin.
         { "less-i", "func f<T>(z: ref/i32, k: ref/i32) -> ref/i32 during z\n    var r = z\n    let d = func [] (w: ref/T during k) -> Option<ref/T during r> => .None\n    return r\n", "UnprovenOriginRelation_Kd: return r" },
