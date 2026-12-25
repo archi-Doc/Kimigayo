@@ -342,10 +342,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), and the one
-    // reading of every Type that a condition reads that names a slot bound apart by two parts of S (Part). `Body`: whose regions are variables, the one bound or at
+    // reading of every Type that a condition reads that asks a slot's value (Part). `Body`: whose regions are variables, the one bound or at
     // Final the use's. For the slot being read, `Differs`: its bindings are apart at such a place; `Equates`: an equality binds two Origins; `Open`: a region without
     // an answer yet was met, so nothing read for it is an answer. By slot, `Apart`: S binds it more than one Type; `Upper`: they are apart at a contravariant place;
-    // `Waiting`: it was Open, the container by the number after the function's own slots (ApartArgumentProof).
+    // `Valued`: apart, or its Type names a local region, so that its value is not its name; `Waiting`: it was Open, the container by the number after the function's
+    // own slots (ValuedArgumentProof).
     private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract, int count) : IPartRewrite
     {
         internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
@@ -355,11 +356,13 @@ public sealed partial class Binding
         internal bool Open;
         internal SlotSet Apart = NewSlotSet(count);
         internal SlotSet Upper = NewSlotSet(count);
+        internal SlotSet Valued = NewSlotSet(count);
         internal SlotSet Waiting = NewSlotSet(count + 1);
         internal uint Query; // The live query of partForms that Part reads.
         private readonly int names = binding.columnNames.Count;
         private bool? supposes;
         private int nones;
+        private int settled;
 
         // A Type as the Constraints read it at `variance`, each distinct part once for each variance: the outer Origin of a pair layer as OpenPart has it, and
         // every other part whole, a Function Type's and a projection's too.
@@ -434,15 +437,20 @@ public sealed partial class Binding
             return one ? this.Named(best!) : this.None();
         }
 
-        // Ends the reading of `slot`: whether it waits for a region's answer, whose forms no other slot takes then.
+        // Ends the reading of `slot`: whether it waits for a region's answer. No other slot takes its forms then, nor those that hold an Origin without a candidate,
+        // which is this slot's variable alone.
         internal void Settle(int slot)
         {
             if (this.Open)
             {
-                Debug.Assert(binding.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeRefutation).");
+                Debug.Assert(binding.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeSelection).");
                 this.Waiting.Add(slot);
+            }
+
+            if (this.Open || this.nones != this.settled)
+            {
                 binding.partForms.End(this.Query);
-                (this.Open, this.Query) = (false, binding.partForms.Begin(binding.storageVersion));
+                (this.Open, this.settled, this.Query) = (false, this.nones, binding.partForms.Begin(binding.storageVersion));
             }
         }
 

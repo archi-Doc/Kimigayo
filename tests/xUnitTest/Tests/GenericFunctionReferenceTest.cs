@@ -445,7 +445,7 @@ public class GenericFunctionReferenceTest
     }
 
     // SPEC 10.1, 10.4, 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): a candidate that S binds one slot apart in is decided by what its bindings are once every region of
-    // the body has its answer. Until then it applies where its clauses hold over the names, and else falls and is owed whole (JudgeRefutation), each such candidate by itself
+    // the body has its answer. Until then it applies where its clauses hold over the names, and else falls and is owed whole (JudgeSelection), each such candidate by itself
     // (lost-*): refuted at the end, it stays dropped (renT-*-v, endC-not*-v, enc-nown-v); applying there, it is no better than another with slots (10.4), so the
     // reference is refused (renT-ctl-*, endC-late, endC-q; endC-let, endC-named are ambiguous at once), but one without a slot is better whatever the clause says
     // (endN-*). An outer selection owes nothing, and a candidate falls there as where no common Type of the bindings holds the clause (query*, qout-*, qsf-*, qcyc-*). An

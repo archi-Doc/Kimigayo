@@ -111,17 +111,18 @@ public sealed partial class Binding
 
     // SPEC 10.1, 8.3.3 (PLAN G2968): the selection committed at `use` dropped each candidate that a clause refuted. Refuted by the bounds
     // that a region had so far (ClauseFact.SoFar: `not` of a Proven that a later line may take away), the clause is owed: it must refute the
-    // candidate still at Final (JudgeRefutation). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor
+    // candidate still at Final (JudgeSelection). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor
     // where another clause refuted the candidate for good, which its fact names first (ClauseFact.Rank). A reference's candidates all have
-    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0); `required` is S.
-    private void OweRefutations(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride, BoundType? required = null)
+    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0); `required` is S. Its winner is owed too
+    // where a clause of it holds by names alone (ReferenceFailure.Waits; PLAN G3336).
+    private void OweSelection(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride, BoundType? required = null)
     {
         for (var i = 0; i < candidates.Length; i++)
         {
-            if (candidates[i] is { State: CandidateApplicability.Inapplicable, ConstraintFailure: { SoFar: true } refuted } &&
+            if (i == winner ? candidates[i].ReferenceFailure.Waits : candidates[i] is { State: CandidateApplicability.Inapplicable, ConstraintFailure.SoFar: true } &&
                 !this.BetterCandidate(candidates[winner], candidates[i], Row(winner), Row(i)))
             {
-                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Type: required, Discharge: OriginDischarge.Refutation) { Refuted = refuted, Dropped = candidates[i].Symbol });
+                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Type: required, Discharge: OriginDischarge.Refutation) { Refuted = i == winner ? null : candidates[i].ConstraintFailure, Candidate = candidates[i].Symbol });
             }
         }
 

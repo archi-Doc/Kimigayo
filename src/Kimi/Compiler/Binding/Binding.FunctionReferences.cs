@@ -21,8 +21,9 @@ public sealed partial class Binding
 {
     // SPEC 10.5.3, 10.8, 15.3.6: what a reference row's trial found (EvaluatedCandidate.ReferenceFailure, written once by it): a slot that S leaves
     // unbound or that its Constraints refuse; what the slots of the selected row ask (PlaceReferenceSlots, FailReferenceSlots), which fails
-    // no row; its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
-    internal readonly record struct ReferenceFailure(bool Unbound, OriginVariance Differs = OriginVariance.Unused, bool HoldsInput = false, ComparisonFailure Contract = default);
+    // no row; whether a clause holds by the names of a slot whose value waits, so that the selected row is asked again at Final (OweSelection);
+    // its comparison's failure against S (PLAN G515). The dispatch reads it and proves nothing again.
+    internal readonly record struct ReferenceFailure(bool Unbound, OriginVariance Differs = OriginVariance.Unused, bool HoldsInput = false, bool Waits = false, ComparisonFailure Contract = default);
 
     // DECISIONS BU-240 (temporary, removed with (R)): a frame's first `count` slot bindings, each slot's Type, length and selector, by
     // which a part of a split search that bound one is told (InferReferencePart compares the references).
@@ -237,7 +238,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0, required);
+            this.OweSelection(use, evaluated.AsSpan(0, count), winner, [], 0, required);
             if (target.GenericArguments.Count != 0)
             {
                 // The selected generic Item keeps the arguments its trial bound in its own frame (R7-M40); at a common Function Type it is
@@ -406,13 +407,14 @@ public sealed partial class Binding
         => this.RestsOnSplitCases(
             mark,
             (use, candidate, required, scope, failing),
-            static (binding, check) => binding.ReferenceState(check.use, check.candidate, check.required, check.scope) == (check.failing, false));
+            static (binding, check) => binding.ReferenceRow(check.use, check.candidate, check.required, check.scope) is { PremiseUnknown: false } row && row.State == check.failing);
 
-    // The state of `candidate` at S asked again by itself, and whether a Constraint of it is Unknown.
-    private (CandidateApplicability State, bool Unknown) ReferenceState(Koto use, BindingSymbol candidate, BoundType required, BindingScope scope)
+    // The row of `candidate` at S asked again by itself.
+    private EvaluatedCandidate ReferenceRow(Koto use, BindingSymbol candidate, BoundType required, BindingScope scope)
     {
         var row = new EvaluatedCandidate(candidate, default, null, 0) { Signature = new((FunctionKoto)candidate.Declaration) };
-        return (this.FunctionReferenceApplicability(use, ref row, required, scope, use), row.PremiseUnknown);
+        row.State = this.FunctionReferenceApplicability(use, ref row, required, scope, use);
+        return row;
     }
 
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
@@ -441,9 +443,9 @@ public sealed partial class Binding
         try
         {
             var (slots, holdsInput, holder) = this.PlaceReferenceSlots(use, function, container, frame, required, read);
-            proof = slots.Apart.IsEmpty ? this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths)
-                : this.ApartArgumentProof(use, function, slots, frame, container, read, holder, scope, site);
-            row.ReferenceFailure = new(proof is not (ConstraintProof.Proven or ConstraintProof.Unknown), slots.Differs, holdsInput);
+            (proof, var waits) = slots.Valued.IsEmpty ? (this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths), false)
+                : this.ValuedArgumentProof(use, function, slots, frame, container, read, holder, scope, site);
+            row.ReferenceFailure = new(proof is not (ConstraintProof.Proven or ConstraintProof.Unknown), slots.Differs, holdsInput, waits);
             return true;
         }
         finally
@@ -481,8 +483,9 @@ public sealed partial class Binding
 
     // SPEC 10.8, 15.3.6, G1128 R1.3 (h) (PLAN G379 (b)): the slots of a reference once S is matched: each Origin of a slot that S binds takes its candidate over
     // all of its bindings at their recorded polarity (OwnPlaceType), in the frame as the contract reads it. `read` and `Holder`: the slots and the container as a
-    // condition that names a slot bound apart does (ApartArgumentProof). `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in its place or in a
-    // binding of an equality; SPEC 10.8's rule judges it, not the limit.
+    // condition reads them that asks a value (ValuedArgumentProof): of a slot bound apart, or, a clause, of one whose Type names a local region, which a lower bound
+    // gives no value (PLAN G3336). `HoldsInput`: a slot holds an input Origin of S (InputOrigins), in its place or in a binding of an equality; SPEC 10.8's rule
+    // judges it, not the limit.
     private (ReferenceSlots Slots, bool HoldsInput, BoundType? Holder) PlaceReferenceSlots(Koto use, FunctionKoto function, BoundType? container, SlotFrame frame, BoundType required, Span<BoundType?> read = default)
     {
         var comparison = this.ContractComparison(required, null);
@@ -492,11 +495,16 @@ public sealed partial class Binding
             if (frame.BindsDistinctTypes(i))
             {
                 slots.Apart.Add(i);
+                slots.Valued.Add(i);
+            }
+            else if (!read.IsEmpty && function.TypeConstraints.Count != 0 && this.NamesLocalRegion(frame.Types[i]))
+            {
+                slots.Valued.Add(i);
             }
         }
 
-        var apart = !slots.Apart.IsEmpty;
-        slots.Query = apart ? this.partForms.Begin(this.storageVersion) : 0;
+        var valued = !slots.Valued.IsEmpty;
+        slots.Query = valued ? this.partForms.Begin(this.storageVersion) : 0;
         for (var i = 0; i < function.GenericArguments.Count; i++)
         {
             if (frame.Types[i] is not { } place)
@@ -504,7 +512,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (perCall, foreign, head, start, value) = (0UL, false, apart ? frame.Bindings(i) : null, this.columnTypes.Count, place);
+            var (perCall, foreign, head, start, value) = (0UL, false, valued ? frame.Bindings(i) : null, this.columnTypes.Count, place);
             for (var node = head; node is not null; node = node.Next)
             {
                 this.columnTypes.Add((node.Next is null ? place : node.Type, node.Polarity == 0 ? OriginVariance.Invariant : node.Polarity == 1 ? OriginVariance.Covariant : OriginVariance.Contravariant));
@@ -520,7 +528,7 @@ public sealed partial class Binding
 
             if (!read.IsEmpty)
             {
-                read[i] = apart && head is null ? slots.Part(value, OriginVariance.Invariant) : value; // A written argument is one equality.
+                read[i] = valued && head is null ? slots.Part(value, OriginVariance.Invariant) : value; // A written argument is one equality.
             }
 
             slots.Settle(i);
@@ -539,8 +547,8 @@ public sealed partial class Binding
             }
         }
 
-        container = apart && container is not null ? slots.Part(container, OriginVariance.Invariant) : container;
-        if (apart)
+        container = valued && container is not null ? slots.Part(container, OriginVariance.Invariant) : container;
+        if (valued)
         {
             slots.Settle(function.GenericArguments.Count);
             slots.End();
@@ -549,49 +557,50 @@ public sealed partial class Binding
         return (slots with { Differs = strongest }, holdsInput, container);
     }
 
-    // SPEC 10.1, 10.8, 15.3.6 (PLAN G379 (b)): the proof of a reference's candidate that S binds a slot apart in (`slots.Apart`; ReferenceArgumentProof): each clause,
-    // the formation of each such slot's own Type and, last, everything else is a judgment by the slots that it names, in any part of a Type, and by no other slot.
-    // One that names no slot bound apart is judged by the names, as where none is. One that names one reads all of its slots, the one that S binds one Type to too, one
-    // way, so that one Origin has one name in them: by their values, or while a later line decides one of these by the names, which answer where they hold it.
-    private ConstraintProof ApartArgumentProof(Koto use, FunctionKoto function, in ReferenceSlots slots, SlotFrame frame, BoundType? container, BoundType?[] read, BoundType? holder, BindingScope scope, QuerySite site)
+    // SPEC 10.1, 10.8, 15.3.6 (PLAN G379 (b), G3336): the proof of a reference's candidate that has a slot read by its value (`slots.Valued`; ReferenceArgumentProof):
+    // each clause, the formation of each slot bound apart and, last, everything else is a judgment by the slots that it names, in any part of a Type, and by no other
+    // slot. One that asks no value (ConditionNames) is judged by the names, as where no slot is so read. One that asks one reads all of its slots one way, so that one
+    // Origin has one name in them: by their values, or while a later line decides one of these by the names, which answer where they hold it. `Waits`: some did, so
+    // Final asks the candidate whole (OweSelection).
+    private (ConstraintProof Proof, bool Waits) ValuedArgumentProof(Koto use, FunctionKoto function, in ReferenceSlots slots, SlotFrame frame, BoundType? container, BoundType?[] read, BoundType? holder, BindingScope scope, QuerySite site)
     {
-        var (count, clauses, proof) = (function.GenericArguments.Count, function.TypeConstraints, ConstraintProof.Proven);
+        var (count, clauses, proof, held, stands) = (function.GenericArguments.Count, function.TypeConstraints, ConstraintProof.Proven, (ClauseFact?)null, false);
         var (last, unbound, met) = (clauses.Count + count, NewSlotSet(count), this.typeScratch.Rent(count));
         CallableUnknown? unknown = null;
-        ClauseFact? held = null;
         try
         {
             for (var i = 0; proof != ConstraintProof.Refuted && i <= last; i++)
             {
                 // SPEC 10.5.3 (PLAN G1747): an open S is only asked whether the row can fit, so it waits for no later line: `read` answers, by the names where a
                 // value is open (ReferenceSlots.Read), and what that leaves Unknown leaves the outer candidate. Temporary is a closed S's way, not this one (PLAN G379).
-                var (apart, waits) = (this.ConditionNames(function, i, slots.Apart), !slots.Contract.Expected!.ContainsOpenSlot && this.ConditionNames(function, i, slots.Waiting));
-                if (!apart && i >= clauses.Count && i < last)
+                var (valued, waits) = (this.ConditionNames(function, i, slots.Valued, slots.Apart), !slots.Contract.Expected!.ContainsOpenSlot && this.ConditionNames(function, i, slots.Waiting, slots.Waiting));
+                if (!valued && i >= clauses.Count && i < last)
                 {
                     continue;
                 }
 
                 var part = i == last ? this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths, slots.Apart)
-                    : apart && !waits ? Judge(i, read, holder) : Judge(i, frame.Types, container);
+                    : valued && !waits ? Judge(i, read, holder) : Judge(i, frame.Types, container);
+                stands |= valued && waits;
                 if (waits && part is (ConstraintProof.Refuted or ConstraintProof.Unknown))
                 {
-                    // The names do not hold it. By a condition that names a slot bound apart the candidate falls here, and Final asks it whole (OweRefutations,
-                    // JudgeRefutation). At a site that owes nothing it falls by any, where the bindings of some slot have no common Type; else these Types answer
+                    // The names do not hold it. By a condition that asks a value the candidate falls here, and Final asks it whole (OweSelection,
+                    // JudgeSelection). At a site that owes nothing it falls by any, where the bindings of some slot have no common Type; else these Types answer
                     // (MeetReferenceSlots; temporary with it, no rule of SPEC's: the outer selection has to owe what it drops, PLAN G379).
                     if (site.Owed is null)
                     {
                         this.MeetReferenceSlots(use, function, frame, met);
-                        part = !UnboundSlots(function, met, frame.Lengths, ref unbound).IsEmpty ? ConstraintProof.Refuted : apart ? Judge(i, met, container) : part;
+                        part = !UnboundSlots(function, met, frame.Lengths, ref unbound).IsEmpty ? ConstraintProof.Refuted : valued ? Judge(i, met, container) : part;
                     }
-                    else if (apart && this.HoldClause(null) is { } fallen)
+                    else if (valued && this.HoldClause(null) is { } fallen)
                     {
                         this.LeaveClause(fallen with { SoFar = true }, fallen.Outcome);
-                        return ConstraintProof.Refuted;
+                        return (ConstraintProof.Refuted, true);
                     }
                 }
 
                 // At a contravariant place another Type than the bindings' may meet it: an Unknown over theirs is no answer, but the limit (FailReferenceSlots).
-                part = apart && part == ConstraintProof.Unknown && this.ConditionNames(function, i, slots.Upper) ? ConstraintProof.Proven : part;
+                part = part == ConstraintProof.Unknown && this.ConditionNames(function, i, slots.Upper, slots.Upper) ? ConstraintProof.Proven : part;
                 proof = CombineProof(proof, part, true);
                 var (fact, before) = (this.TakeUnknownFact(), held);
                 held = part == ConstraintProof.Proven ? held : this.HoldClause(held);
@@ -606,7 +615,7 @@ public sealed partial class Binding
         _ = this.HoldClause(null);
         this.LeaveUnknown(unknown, proof);
         this.LeaveClause(held, proof);
-        return proof;
+        return (proof, stands);
 
         ConstraintProof Judge(int condition, ReadOnlySpan<BoundType?> types, BoundType? declaring)
             => condition < clauses.Count ? this.CheckConstraints(clauses, SubstitutionOf(function, declaring, types[..count], frame.Lengths[..count]), scope, site, only: condition)
@@ -614,18 +623,36 @@ public sealed partial class Binding
     }
 
     // Whether a condition of `function`, its clause of that number or after them the formation of a slot's Type, names one of `slots`; the container is the number after
-    // the function's own slots.
-    private bool ConditionNames(FunctionKoto function, int condition, SlotSet slots)
+    // the function's own slots. One that asks a relation and no value names one of `related` instead: a formation, which holds of the Type in S already, and a Callable,
+    // whose Origin part is what its signatures' Origins outlive (SPEC 15.6.1), so that the names answer both of a slot that S binds one Type.
+    private bool ConditionNames(FunctionKoto function, int condition, SlotSet slots, SlotSet related)
     {
         var count = function.GenericArguments.Count;
-        return condition >= function.TypeConstraints.Count ? slots.Contains(condition - function.TypeConstraints.Count) : Names(HirTables.Constraint((IsKoto)function.TypeConstraints[condition]));
+        return condition >= function.TypeConstraints.Count ? related.Contains(condition - function.TypeConstraints.Count) : Names(HirTables.Constraint((IsKoto)function.TypeConstraints[condition]));
 
         bool Names(BoundConstraint? clause)
-            => clause is not null && (Holds(clause.Subject) || Holds(clause.RequiredType) || Holds(clause.Contract?.Type) || Names(clause.Left) || Names(clause.Right));
+            => clause is not null && (Holds(clause.Subject, clause.Kind) || Holds(clause.RequiredType, clause.Kind) || Holds(clause.Contract?.Type, clause.Kind) || Names(clause.Left) || Names(clause.Right));
 
-        bool Holds(BoundType? type)
-            => type is not null && (this.MentionsSlots(type, function, slots) ||
-                (slots.Contains(count) && DeclaringContainer(function) is { } container && this.MentionsSlots(type, container, this.AllSlots(CallSlotCount(container)))));
+        bool Holds(BoundType? type, ConstraintKind kind)
+        {
+            var asked = kind == ConstraintKind.Callable ? related : slots;
+            return type is not null && (this.MentionsSlots(type, function, asked) ||
+                (asked.Contains(count) && DeclaringContainer(function) is { } container && this.MentionsSlots(type, container, this.AllSlots(CallSlotCount(container)))));
+        }
+    }
+
+    // Whether a Type names a local region in any part, a Function Type's included.
+    private bool NamesLocalRegion(BoundType? type)
+    {
+        foreach (var origin in this.NamedOrigins(type))
+        {
+            if (IsLocalRegion(origin))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.6.1: the answer of a site that owes nothing (SelectReferenceAt) for slots whose values a later line decides: each slot in `met` the common Type of its
@@ -1005,11 +1032,11 @@ public sealed partial class Binding
 
     // A substitution must be a valid complete Type, and the Constraints hold for it, as for a call (SPEC 8.1.3, 10.1 step 5). The callee's
     // own declared signature is a judgment of its own (CheckSignatureTypeConstraints), which each reader reads beside this proof: a
-    // reference's candidate last (FunctionReferenceApplicability), an Item first (FunctionItems). With `apart`, the clauses and these slots' Types are ApartArgumentProof's.
-    private ConstraintProof ReferenceArgumentProof(FunctionKoto function, ReadOnlySpan<BoundType?> arguments, BindingScope scope, BoundType? container, QuerySite site, ReadOnlySpan<BoundLength?> lengths = default, SlotSet apart = default)
+    // reference's candidate last (FunctionReferenceApplicability), an Item first (FunctionItems). With `apart`, the clauses and these slots' Types are ValuedArgumentProof's.
+    private ConstraintProof ReferenceArgumentProof(FunctionKoto function, ReadOnlySpan<BoundType?> arguments, BindingScope scope, BoundType? container, QuerySite site, ReadOnlySpan<BoundLength?> lengths = default, SlotSet? apart = null)
     {
         var count = function.GenericArguments.Count;
-        var proof = !apart.IsEmpty ? ConstraintProof.Proven
+        var proof = apart is not null ? ConstraintProof.Proven
             : this.CheckConstraints(function.TypeConstraints, SubstitutionOf(function, container, arguments[..count], lengths.IsEmpty ? default : lengths[..count]), scope, site);
         var clauses = this.TakeUnknownFact(); // The clause list's U fact, for the reference's record.
         var held = this.HoldClause(null); // Each clause list's clause fact (G351a), for the reference's record and its trial's (G352).
@@ -1025,7 +1052,7 @@ public sealed partial class Binding
         {
             var argumentProof = function.GenericArguments[i] is LengthParameterKoto
                 ? i < lengths.Length && lengths[i] is { } length && this.ProveLength(length, scope.Function) ? ConstraintProof.Proven : ConstraintProof.Refuted
-                : apart.Contains(i) ? ConstraintProof.Proven : this.CheckTypeConstraints(arguments[i]!, scope, site);
+                : apart is { } own && own.Contains(i) ? ConstraintProof.Proven : this.CheckTypeConstraints(arguments[i]!, scope, site);
             proof = CombineProof(proof, argumentProof, true);
             held = this.HoldClause(held);
         }
