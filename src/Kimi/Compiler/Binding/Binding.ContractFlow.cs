@@ -106,13 +106,14 @@ public sealed partial class Binding
             }
         }
 
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets));
+        var shown = origins.Count;
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
         }
 
-        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Meets = [.. meets] };
+        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Shown = shown, Meets = [.. meets] };
         if (origins.Count < 2)
         {
             return flow; // One node relates to itself alone: no premise and no callable is asked.
@@ -455,12 +456,12 @@ public sealed partial class Binding
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
     // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin does at some choice (ChoiceOf), unless the
-    // contract names that very part, being the callable's own. What the body gives the callable may have a part at a meet too.
+    // contract's own Types name that very part, one of its first `shown` nodes: it is the callable's. What the body gives the callable may have a part at a meet too.
     // Takers: where a Loan may be left. SPEC 15.6: the environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
     // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
     // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -518,7 +519,7 @@ public sealed partial class Binding
 
             short Stated(BoundOrigin origin)
                 => Chosen(origin, callable.Binder, function.Binder) ? (short)-1
-                    : node(origin, false) is >= 0 and var own ? own : node(this.ChoiceOf(origin, callable.Binder, function.Binder), true);
+                    : node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, function.Binder), true);
         }
 
         foreach (ref readonly var place in this.Positions(callable.Member is { Types.Length: > 0, Declaring: { } contract } ? contract : null))
@@ -792,6 +793,9 @@ internal sealed class ContractFlow
     /// <summary>Gets the nested definitions that a body names, of the graph of what that body forms (<see cref="Mir.MirFormed"/>); none of a contract.</summary>
     internal BindingSymbol[] Named { get; init; } = [];
 
+    /// <summary>Gets the number of nodes that the contract's own Types show, the first ones; each other one is of an Origin that only a handed callable names.</summary>
+    internal int Shown { get; init; }
+
     /// <summary>Gets the meets at which its Types store a part.</summary>
     internal StoredMeet[] Meets { get; init; } = [];
 
@@ -846,6 +850,11 @@ internal sealed class ContractFlow
     /// <param name="origin">The Origin.</param>
     /// <returns>The node, or -1.</returns>
     internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
+
+    /// <summary>Gets whether the contract's own Types show an Origin (<see cref="Shown"/>).</summary>
+    /// <param name="origin">The Origin.</param>
+    /// <returns>Whether one of them does.</returns>
+    internal bool Shows(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) && node < this.Shown;
 
     /// <summary>Gets the node at each position of an input's Type or the result's, in <see cref="Binding.Positions"/>' order.</summary>
     /// <param name="input">The input, a Closure's or a bounded value's call receiver the first; <see cref="Result"/> for the result.</param>

@@ -307,17 +307,17 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.6.4, 15.3.7: what a callable leaves at an Origin that its signature chooses per call. Its contract was compared with the signature for every
-    // choice, so a Loan comes there only from what outlives the meet of all that the signature has above it (Above, the contract's nodes; with none, nothing
-    // does), and goes on to each node that the body may choose there, one that all of these outlive (Into: the first ones, which stand for all, since the rows
-    // are closed). A hidden part that names an Origin which the signature chooses stands above at some choice (NodeOf). A Type parameter of the requirement itself is
-    // chosen like its Origins, so it is none of those above. A requirement's signature has its own clauses, whose relations the contract has too; what its
-    // evidence owes the contract has not, so that is not asked here. The contract that the callable is itself has a node for the Origin. A signature that
-    // chooses more Origins than a graph has nodes (FlowBound) has none, while the contract is whole without them: with none given above, every node may be
-    // chosen and has every Loan.
+    // choice, so a Loan comes there only from what outlives the meet of all that the signature has above it (Above, the contract's nodes; with none,
+    // nothing does), and goes on to each node that the body may choose there, one that all of these outlive (Into: the first ones, which stand for all,
+    // since the rows are closed); a hidden part is none, for a place of it holds a value of its own Type alone. A hidden part that names an Origin which
+    // the signature chooses stands above at some choice (NodeOf). A Type parameter of the requirement itself is chosen like its Origins, so it is none of
+    // those above. A requirement's signature has its own clauses, whose relations the contract has too; what its evidence owes the contract has not, so
+    // that is not asked here. The contract that the callable is itself has a node for the Origin. A signature that chooses more Origins than a graph has
+    // nodes (FlowBound) has none, while the contract is whole without them: with none given above, every node may be chosen and has every Loan.
     private (short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
     {
         var signature = callable.Signature;
-        var itself = flow.Node(origin) >= 0 && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
+        var itself = flow.Shows(origin) && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
         var asked = itself ? flow : this.ValueContract(signature, signature, view.Premises!, view.Cases, callable.Function);
         var (at, above) = (asked.Node(origin), new List<short>());
         var whole = at >= 0 && asked.State == FlowState.Whole;
@@ -336,13 +336,13 @@ internal sealed partial class TyCtxt
             return ([.. above], above.Count == 0 ? [] : [(short)at]);
         }
 
-        var open = Enumerable.Range(0, flow.Origins.Length).Where(x => above.TrueForAll(y => flow.Proven(y, x))).ToArray();
+        var open = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x].OwnedType is null && above.TrueForAll(y => flow.Proven(y, x))).ToArray();
         return ([.. above], [.. open.Where(x => !Array.Exists(open, y => y != x && flow.Proven(y, x) && (y < x || !flow.Proven(x, y)))).Select(static x => (short)x)]);
     }
 
     // The node by which a contract shows an Origin of a callable's signature, one that no call of it chooses (Binding.ChoiceOf); -1 for none.
     private short NodeOf(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin)
-        => (short)(flow.Node(origin) is >= 0 and var own ? own : flow.Node(binding.ChoiceOf(origin, callable.Binder, callable.Signature.Binder)));
+        => (short)flow.Node(flow.Shows(origin) ? origin : binding.ChoiceOf(origin, callable.Binder, callable.Signature.Binder));
 
     // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over); `member`: the
     // requirement that a signature is of, whose clauses it has, null for a value's.

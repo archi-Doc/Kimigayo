@@ -475,7 +475,7 @@ public sealed class BoundOrigin
     // SPEC 15.6.4: what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one writer) holds in the
     // place of each Origin that a call of it chooses. It is `static` to every relation and every meet, like Closed, but may be any Origin, so no part that
     // names it is proven equal to one that does not: none of them, one at `static` included, outlives what it does (Binding.EqualOrigins).
-    internal static BoundOrigin Choice { get; } = new(OriginKind.Static, name: "static");
+    internal static BoundOrigin Choice { get; } = new(OriginKind.Static, name: "some");
 
     internal Koto? Occurrence { get; init; }
 
