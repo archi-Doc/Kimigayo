@@ -216,7 +216,8 @@ public sealed partial class Binding
     // CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each
     // position contributes, in one walk of the retained rows: a position without evidence (a Signature leaf row, or a Signature root
     // without child rows) names into `waiting` each variable that its check gives an upper bound or an equality, at a covariant or an invariant
-    // position (SPEC 10.8; at a contravariant one it gives a lower bound, which no such candidate reads, 15.3.6: PLAN G379); an evidence position (an Evidence leaf row, an
+    // position (SPEC 10.8; at a contravariant one it gives a lower bound, which no such candidate reads, 15.3.6: PLAN G379), but none at an input that a function reference
+    // takes freely (TakesFreely); an evidence position (an Evidence leaf row, an
     // Evidence root without child rows, the receiver) names into `covariant` a Type slot where the bound it gives
     // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
     // elsewhere: BindsCovariantly, the slot's polarity gate, holds vacuously where no binding was made. An Origin parameter or input needs
@@ -235,14 +236,14 @@ public sealed partial class Binding
             this.ChildGroup(solution, i, out var start, out var end);
             if (start == end && solution.Rows[i] is { Pattern: { } pattern } root)
             {
-                this.AddPositionNames(pattern, root.Contribution, solution, ref waiting, ref covariant);
+                this.AddPositionNames(root, pattern, solution, ref waiting, ref covariant);
             }
 
             for (var j = start; j < end; j++)
             {
                 if (this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j] is { Pattern: { } leaf } row)
                 {
-                    this.AddPositionNames(leaf, row.Contribution, solution, ref waiting, ref covariant);
+                    this.AddPositionNames(row, leaf, solution, ref waiting, ref covariant);
                 }
             }
         }
@@ -307,16 +308,77 @@ public sealed partial class Binding
         this.AddConstraintNames(constraint.Right, solution, ref blocked);
     }
 
-    private void AddPositionNames(BoundType pattern, Contribution contribution, in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant)
+    private void AddPositionNames(in PositionRow row, BoundType pattern, in SlotSolution solution, ref SlotSet waiting, ref SlotSet covariant)
     {
-        if (contribution == Contribution.Signature)
-        {
-            this.AddNames(pattern, 1, solution, ref waiting, 0);
-        }
-        else
+        if (row.Contribution != Contribution.Signature)
         {
             this.AddNames(pattern, 1, solution, ref covariant);
         }
+        else if (pattern is { Kind: BoundTypeKind.Function, OriginArguments.Count: 0, Components: [var inputs, var result] } &&
+            row.Part.Node is { } node && PartCore(node) is var use && this.KindOf(use) == PartKind.Reference)
+        {
+            for (var i = 0; i < inputs.Components.Count; i++)
+            {
+                if (!this.TakesFreely(use, i, inputs.Components.Count))
+                {
+                    this.AddNames(inputs.Components[i], this.SlotComponentPolarity(inputs, i, this.SlotComponentPolarity(pattern, 0, 1)), solution, ref waiting, 0);
+                }
+            }
+
+            this.AddNames(result, this.SlotComponentPolarity(pattern, 1, 1), solution, ref waiting, 0);
+        }
+        else
+        {
+            this.AddNames(pattern, 1, solution, ref waiting, 0);
+        }
+    }
+
+    // SPEC 10.5.1, 10.5.3, 10.8 (PLAN G379): whether the function reference at `use` bounds nothing that S's input `index` names from above: each function of its group with S's `count`
+    // inputs takes that one by a slot of its own that no written argument, clause, result or other input bounds from above, so the slot is above it whatever it is.
+    private bool TakesFreely(Koto use, int index, int count)
+    {
+        if (KotoHelper.UnwrapParentheses(use) is GenericsKoto || HirTables.Symbol(use) is not { } head)
+        {
+            return false;
+        }
+
+        foreach (var candidate in this.GroupOf(use, head))
+        {
+            if (candidate.Declaration is not FunctionKoto function || function.Parameters.Count != count)
+            {
+                continue;
+            }
+
+            this.BindHeader(candidate);
+            var signature = new FnSig(function);
+            if (this.ParameterOf(signature, index) is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot } taken || !ReferenceEquals(slot.Scope.Owner, function) ||
+                this.OuterOrigin(taken) is not null || (signature.Result is { } result && this.OccurrenceVariance(result, null, taken) != OriginVariance.Unused))
+            {
+                return false;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                if (this.ParameterOf(signature, i) is not { } input || this.OccurrenceVariance(input, null, taken) is not (OriginVariance.Unused or OriginVariance.Covariant))
+                {
+                    return false;
+                }
+            }
+
+            var clauses = CandidateClauses(function, null, 0);
+            for (var i = 0; clauses is not null && i < clauses.Count; i++)
+            {
+                if (clauses[i] is IsKoto clause && Binds(HirTables.Constraint(clause)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+
+        static bool Binds(BoundConstraint? constraint) => constraint is null or { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Callable or ConstraintKind.Unresolved or ConstraintKind.Error } ||
+            (constraint.Kind is ConstraintKind.And or ConstraintKind.Or && (Binds(constraint.Left) || Binds(constraint.Right)));
     }
 
     // The callee variables `type` names into `names` (CollectPositionNames' indices), those at a position of polarity `least` or above: from `polarity` 1 the Type slots
