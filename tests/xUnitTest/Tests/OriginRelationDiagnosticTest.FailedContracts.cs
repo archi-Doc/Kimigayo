@@ -427,16 +427,13 @@ public partial class OriginRelationDiagnosticTest
 
     // SPEC 10.7, 23.1.2 (PLAN G2248): a comparison's record names a member's ends whole (cond) but for an operand that no Origin stands
     // for: a deferred result slot's atom, which Final judges by itself, beside a pair input's per-call Origin (def), in an equality (eq), a
-    // comparison's input (con) and a Callable's proof (call); and the Origin of a local whose initializer failed, which a required input
+    // comparison's input (con) and the relation that a Callable bound leaves to the body (call); and the Origin of a local whose initializer failed, which a required input
     // supplies for the implementation's own (rest-two, rest-one: the failed call has its own record). Each was an internal error.
     [Theory]
     [InlineData("def", BoxOf + DeferredC + "Box = $abort(\"no\")\n    let d: " + DeferredOf + "Box during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|outlives|s/i32|static")]
     [InlineData("eq", InvOf + DeferredC + "Inv = $abort(\"no\")\n    let d: " + DeferredOf + "Inv during static = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|==|s/i32|static")]
     [InlineData("con", BoxOf + DeferredFrame + "    let c: (" + DeferredOf + "Box during static) -> i32 = $abort(\"no\")\n    let d: (" + DeferredOf + "Box) -> i32 = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the 1st parameter's result|outlives|s/i32|static")]
-    [InlineData("call", BoxOf + "func need<F, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    F is Callable<(A, B) -> V>\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenConstraint_Kd", "the result|outlives|need(c@ref, x@move, k@move, b)|static")] // SPEC 15.6.4: the end is the call's own region, B's, "read as the value the call fixed"; it has none, so it is named as the call's (blind .86, 1225ef)
-    [InlineData("call-vr", BoxOf + "func need<F, A, V>(h: ref/F, w: A, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" + "func g<s/T>(p: ref/i32 during static, x: s/i32, b: uniq/(Box during static)) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c: (s/i32) -> Box during r = $abort(\"no\")\n" + "    let n = need(c@ref, x@move, b)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd", "the result|outlives|r|static")]
-    [InlineData("call-vr-sw", BoxOf + "func need<F, A, V>(w: A, h: ref/F, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" + "func g<s/T>(p: ref/i32 during static, x: s/i32, b: uniq/(Box during static)) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c: (s/i32) -> Box during r = $abort(\"no\")\n" + "    let n = need(x@move, c@ref, b)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd", "the result|outlives|r|static")]
-    [InlineData("call-vr-ref", BoxOf + "func need<F, A, V>(h: ref/F, w: A, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" + "func g(p: ref/i32 during static, x: ref/i32, b: uniq/(Box during static)) -> i32\n    var r = p\n    let c: (ref/i32) -> Box during r = $abort(\"no\")\n" + "    let n = need(c@ref, x@move, b)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd", "the result|outlives|r|static")]
+    [InlineData("call", BoxOf + "func need<F, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    F is Callable<(A, B) -> V>\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenOriginRelation_Kd", "x|static|fit|during static")] // SPEC 15.6.1: the body's relation (the owner's O-1243 (A)); where s is a borrow, x's Origin is below c's result
     [InlineData("cond", "func g<s/T>(d: ref/i32, e: ref/i32, z: ref/i32, y: ref/(s/T during d) during e, f: (i32) -> s/i32 during (d and z)) -> i32\n    s is owner or ref\n    let h: (i32) -> s/i32 during e = f@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|(d and z)|e")]
     [InlineData("rest-two", "func f(r: ref/i32, q: ref/i32, h: (ref/i32, ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref/i32 during k, ref/i32 during r) -> ref/i32 during q = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
     [InlineData("rest-one", "func f(r: ref/i32, q: ref/i32, h: (ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref/i32 during (k and r)) -> ref/i32 during q = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
@@ -445,5 +442,22 @@ public partial class OriginRelationDiagnosticTest
         var error = Assert.Single(DiagnosticCorpus.Check(body + Main).Diagnostics, x => x.Code == code);
         var found = string.Join("|", error.Reason!.TakeLast(4).Select(static x => x.Value));
         Assert.True(evidence == found, $"{form}: {found}");
+    }
+
+    // SPEC 15.6.1 (the owner's O-1243 (A)): a Callable bound's result over a `var`'s region r, in either order of the arguments and over a pair input: the relation is the
+    // body's, valid where every bound of r is `static` and refused at the call where r is bounded by the input q (-i).
+    [Theory]
+    [InlineData("call-vr", "s/i32", "h: ref/F, w: A", "c@ref, x@move")]
+    [InlineData("call-vr-sw", "s/i32", "w: A, h: ref/F", "x@move, c@ref")]
+    [InlineData("call-vr-ref", "ref/i32", "h: ref/F, w: A", "c@ref, x@move")]
+    public void ACallableBoundsResultOverAVarsRegionIsTheBodysRelation(string form, string input, string parameters, string arguments)
+    {
+        foreach (var (bound, records) in new[] { ("p", string.Empty), ("q", $"UnprovenOriginRelation_Kd need({arguments}, b)") })
+        {
+            var body = BoxOf + $"func need<F, A, V>({parameters}, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" +
+                $"func g<s/T>(p: ref/i32 during static, q: ref/i32, x: {input}, b: uniq/(Box during static), d: ({input}) -> Box during static) -> i32\n    s is owner or ref\n    T is Owned\n" +
+                $"    var r = p\n    let c: ({input}) -> Box during r = d@move\n    let n = need({arguments}, b)\n    r = {bound}\n    return 0\n";
+            AssertRecords(form + "-" + bound, body, records, null);
+        }
     }
 }

@@ -13,7 +13,7 @@ namespace XunitTest;
 /// requirement's own well-formedness, a Closure's well-formedness through a region's bound (J1), the L1 lift (a required per-call Origin:
 /// `static`, a premise bound, a meet, a region), a generic call's result and a field's move as an initializer (one judge: the conversion at the value), a
 /// pair binder's conditional slot (a Semantics case's row), a Field initializer's layer judged in its constructor's slice, a Closure body
-/// over a Borrow of its environment (a pending atom), the boundary that keeps premises alone (a Constraint; a conversion's Owned condition reads a `var` region as its candidate once its
+/// over a Borrow of its environment (a pending atom), the boundary that keeps premises alone (a Constraint but a Callable bound, whose use leaves its relation to the body, the owner's O-1243 (A); a conversion's Owned condition reads a `var` region as its candidate once its
 /// body is bound, the owner's O-481 (b): vl1cv valid), and
 /// the per-call Origins the comparison solves (SPEC 15.3.6-15.3.7; board D-822): a literal's that its inputs name, G972's n8 and its
 /// twins, whose only record is G972's where the comparison holds (n8v, t1, t2b, t4, t5, a21, a20, a22, a23, beside n8s; F's G972
@@ -162,7 +162,7 @@ public sealed partial class MirBorrowsTest
         => MirTargetSide.Check(source);
 
     // The invalid rows: the chain's record (Proof: Unknown; Language: Refuted) at the comparison's value or the chain's last edge, one per
-    // failing condition; a failed fixed conjunct keeps its contract record; a Constraint keeps premises alone; a conjunct over a `let`
+    // failing condition; a failed fixed conjunct keeps its contract record; a Constraint but a Callable bound keeps premises alone; a conjunct over a `let`
     // region with a candidate at the shorter end, or a meet with one there, keeps O-400 (b)'s limit (leakLet, leakLetVar, tw-n1-i).
     [Theory]
     [InlineData("func idf(w: ref/i64 during a) -> ref/i64 during a => w\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = p\n    let f: (ref/i64 during x) -> ref/i64 during q = idf\n    return 0\npublic func main() => ()\n", DiagnosticCode.UnprovenOriginContract_Kd, "let f: (ref/i64 during x) -> ref/i64 during q = idf", "idf", null, null, null)] // c2, vi1
