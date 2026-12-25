@@ -113,13 +113,13 @@ public sealed partial class InstanceCollectorTest
     }
 
     // DECISIONS R5-M157, BU-60 (N5): a generic container's group has no instance (its statics' storage is keyed by their symbols, X33 (a),
-    // R5-M82): the static-storage gap at the declaration and Binding's record at the access, whether or not the body names a slot.
+    // R5-M82): the static-storage gap at the declaration, whether or not the body names a slot; the call borrows a `let` (SPEC 11.8).
     [Theory]
     [InlineData(Four)]
     [InlineData(Sized)]
     public void AGroupStaticsClosureIsTheStorageLimit(string closure)
         => Assert.Equal(
-            $"Unsupported_Kd let s: () -> isize = {closure}; Unsupported_Kd Box<i32>.G.s",
+            $"Unsupported_Kd let s: () -> isize = {closure}",
             CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
 
     // SPEC 7.7.4, 15.2.3 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): `T is Owned` changes
@@ -128,8 +128,8 @@ public sealed partial class InstanceCollectorTest
     // programs, with their limit) without it.
     [Theory]
     [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "")]
-    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Four + "; Unsupported_Kd Box<i32>.G.s")]
-    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Sized + "; Unsupported_Kd Box<i32>.G.s")]
+    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Four)]
+    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Sized)]
     public void ADefinitionOutsideABodyAsksNothingOfItsContainersParameters(string source, string records)
         => Assert.Equal(records, CheckRecords(source));
 

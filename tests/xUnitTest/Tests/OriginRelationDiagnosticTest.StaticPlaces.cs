@@ -16,6 +16,7 @@ public partial class OriginRelationDiagnosticTest
     // instance Property's lasts as long as its receiver, not as long as the stored reference.
     // temporary: so is the Temporary Place of a value (a copy, an `if`, a getter's result, a range, a length) read from what outlives it. A common Function
     // made from the Borrow would keep it with no Origin that shows it (native); one for its statement alone is valid.
+    // written, implicit, closure-storage, part: any other Borrow of a `let` static is lent alike (11.8's `limitRef`); of a `var` one it is P42's limit.
     // Unsupported at a declaration is the storage limit of statics that are mutable or not scalar (PLAN G197).
     [Theory]
     [InlineData("match-v", StaticKeep + "group G\n    public let k: i32 = 4\nfunc f() -> i32\n    match G.k\n        let x => return H.st(x)\n", "")]
@@ -53,6 +54,15 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("temporary-range-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\nfunc f(p: Slice<i32> during static) -> () -> i32 => mk(p[0..1]@ref)\n", "UnsatisfiedOriginRelation@2:56")]
     [InlineData("temporary-length-v", "func mk(x: ref/isize during a) -> i32 => 1\nfunc f(p: Slice<i32> during static) -> i32 => mk(p.length@ref)\n", "")]
     [InlineData("temporary-length-i", "func mk(x: ref/isize during static) -> () -> i32 => func [x] () -> i32 => 1\nfunc f(p: Slice<i32> during static) -> () -> i32 => mk(p.length@ref)\n", "UnsatisfiedOriginRelation@2:56")]
+    [InlineData("written-v", "group G\n    public let k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "")]
+    [InlineData("written-i", "group G\n    public var k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "Unsupported@2:12 Unsupported@3:38")]
+    [InlineData("implicit-v", StaticKeep + "group G\n    public let k: i32 = 4\nfunc f() -> i32 => H.st(G.k)\n", "")]
+    [InlineData("implicit-i", StaticKeep + "group G\n    public var k: i32 = 4\nfunc f() -> i32 => H.st(G.k)\n", "Unsupported@4:12 Unsupported@5:25")]
+    [InlineData("closure-storage-v", "group G\n    public let n: i32 = 4\n        get() -> i32\n            let g = func () -> ref/i32 during static => storage@ref\n            return g()@follow\n", "")]
+    [InlineData("closure-storage-i", "group G\n    public var n: i32 = 4\n        get() -> i32\n            let g = func () -> ref/i32 during static => storage@ref\n            return g()@follow\n        set(value: i32) -> () => storage = value\n", "Unsupported@2:12 Unsupported@4:57")]
+    [InlineData("part-v", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public let p: S = S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "Unsupported@5:12")]
+    [InlineData("part-i", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public var p: S = S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "Unsupported@5:12 Unsupported@6:38")]
+    [InlineData("getter-part-i", "struct S\n    public var x: i32 = 4\n    public init() => ()\ngroup G\n    public computed p: S\n        get() -> S => S.init()\nfunc f() -> ref/i32 during static => G.p.x@ref\n", "UnsatisfiedOriginRelation@7:38")]
     public void AStaticAnchorsTheBorrowsOfItsStorage(string form, string source, string records)
         => AssertPositions(form, source, records);
 }

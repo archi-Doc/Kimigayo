@@ -48,7 +48,7 @@ public sealed partial class OriginRowsTest
     private const string StructInput = "struct S {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n" +
         "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/S) -> i32 => p.x@follow\n    let s = S.init(q)\n    return h(s@ref)\n";
 
-    // Explicit in-group static Borrows, mutable and immutable, and the mutable one inside a Closure (2a0-D §3 rows 6, 7, 7').
+    // Explicit in-group static Borrows, mutable and immutable, and the mutable one inside a Closure (2a0-D §3 rows 6 and 7).
     private const string Statics = "group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n" +
         "    func reads() -> i32\n        let c = count@ref\n        let l = limit@ref\n        let f = func [c] () -> i32\n            let own = count@ref\n" +
         "            return c@follow + own@follow\n        return f() + l@follow\n";
@@ -142,15 +142,15 @@ public sealed partial class OriginRowsTest
 
     // Rows 6 and 7: a mutable static's Borrow formed in B is Finite, and the enclosing body's Borrow a Closure captures is Fixed there
     // while the Closure's own Borrow is Finite (2a0-D's rv/st-both: two atoms, per Borrow site). R4-M90 PQ-1 (DECISIONS BU-25): until P42
-    // Binding reports these Borrows as the located Unsupported_Kd, the Closure capturing c resting on c's record, so the source forms no
-    // static atom; row 7 keeps its witness through an accessor's storage (AnAccessorsStorageIsClassedByItsProperty), and row 6's Closure
-    // case is restored there too
+    // Binding reports these Borrows as the located Unsupported_Kd, the Closure capturing c resting on c's record, and an immutable static's is
+    // `static` (SPEC 11.8), so the source forms no static atom; row 7 keeps its witness through an accessor's storage
+    // (AnAccessorsStorageIsClassedByItsProperty), and row 6's Closure case is restored there too
     // (AnAccessorsStorageCapturedByAClosureIsFixedThere).
     [Fact]
     public void AStaticsBorrowFormsNoAtomUntilP42()
     {
         var c = MirBuildTest.Compile(Statics + Main);
-        Assert.Equal(["Unsupported_Kd count@ref", "Unsupported_Kd limit@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.Equal(["Unsupported_Kd count@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
     }
 
     // Rows 3 and 7 for an accessor's `storage` (DECISIONS R4-M101, BU's B1): a root of its Property's accessors, Finite for a mutable static
