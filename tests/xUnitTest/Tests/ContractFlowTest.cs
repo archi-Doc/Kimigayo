@@ -52,7 +52,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     private const string Guarded =
         "contract Put<E>\n    func put(self: uniq/Self, x: E) -> ()\ncontract Ev\n    func ev(self: ref/Self, x: ref/i32 during c) -> ()\n" +
-        "contract Gp\n    associate G(a) is Ev for uniq/Self during a\n    associate P(a, c)\n    func lock(self: uniq/Self during a) -> Self.G(a)\n" +
+        "contract Gp\n    associate G(a) is Ev for uniq/Self during a\n    associate P(a, c)\n    func lock(self: uniq/Self during l) -> Self.G(l)\n" +
         "    func locks(self: uniq/Self during a) -> Self.P(a, a)\n    func look(self: uniq/Self during a, k: ref/i32 during c) -> Self.P(a, c)\n";
 
     private const string PickBody = "x: ref/i32 during o, y: ref/i32 during m, z: ref/i32 during q) -> ref/i32 during q\n        origin m outlives q\n" +
@@ -852,18 +852,30 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.6.4 (PLAN G3383): what each callable that `f` hands its body is given and leaves. `lock` is given what stands at `M.G(a)`, or in the form that an
-    // identity gives this, for its `M.G(some)` may be that part. What the family states of `G` for every `a` is given nothing at `a`.
+    // SPEC 15.6.4 (PLAN G3383): what stands where a callable that `f` hands its body is given it, and where that may stand afterwards. `lock` is given what
+    // stands at `M.G(p)`, or in the form that an identity gives this, for its `M.G(some)` may be that part; `locks` and `look` so what stands at the other's.
+    // So may the parts at which `ev` is asked: the family's, for each `a`, and what `lock` returns, at its `l`.
+    // What `M` does not outlive, none of them leaves at an Origin that it chooses. `ev` keeps nothing past its shared receiver.
     [Theory]
-    [InlineData("M.G(a) is Put<ref/i32 during b>", "?")]
-    [InlineData("M.G(a) is uniq/(ref/i32 during b) during a", "?")]
-    [InlineData("()", "?")]
-    public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string groups)
+    [InlineData("M.G(p) is Put<ref/i32 during q>", "M M.G(a) M.G(l) M.G(p) M.G(some1) {0} > M M.G(a) M.G(l) M.G(p) M.G(some1) p", "M M.G(p) M.G(some1) {0} p q > M.G(p) p q")]
+    [InlineData("M.G(p) is uniq/(ref/i32 during q) during p", "M M.G(a) M.G(l) M.G(some1) {0} p q > M M.G(a) M.G(l) M.G(some1) p", null)]
+    [InlineData("()", "M M.G(a) M.G(l) M.G(some1) {0} > M M.G(a) M.G(l) M.G(some1) p", null)]
+    public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string locked, string? put)
     {
-        var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M during a, y: ref/i32 during b)\n    M is Gp\n    {constraint}\n    ()\n");
+        const string both = "M.P(some1, some1) M.P(some1, some2)";
+        var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M during p, y: ref/i32 during q)\n    M is Gp\n    {constraint}\n    ()\n");
         var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
-        output.WriteLine(Groups(flow, flow.StatedUnseen));
-        Assert.Equal(groups, Groups(flow, flow.StatedUnseen));
+        _ = c.Types.Handed(flow); // Then the groups have what a callable leaves at an Origin that it chooses.
+        var groups = flow.StatedUnseen.ToArray().Chunk(flow.GroupWords).ToLookup(x => Names(to => Has(x, to), up: true), x => x[(2 * flow.Words)..]);
+        Assert.Equal(
+            new[] { string.Format(locked, both), $"M M.G(some1) {both} > M {both} p", put is null ? null : string.Format(put, both) }.OfType<string>().Order(StringComparer.Ordinal),
+            groups.Select(x => $"{x.Key} > {Names(from => x.Any(into => Has(into, from)), up: false)}").Order(StringComparer.Ordinal));
+
+        string Names(Func<int, bool> has, bool up)
+        {
+            var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
+            return string.Join(" ", nodes.Where(x => Array.Exists(nodes, y => has(y) && (up ? Way(flow, x, y) : Way(flow, y, x)))).Select(x => Name(flow, x)).Order(StringComparer.Ordinal));
+        }
     }
 
     // n parts that an identity gives a form are nodes of no contract: each is closed once, however many parts at a choice may be one of them (lock's and look's).
@@ -1051,6 +1063,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
         return string.Concat(found.Distinct());
     }
+
+    private static bool Has(ulong[] nodes, int node) => (nodes[node >> 6] & (1UL << node)) != 0;
 
     // Whether a node gives or takes by a list's first entry.
     private static bool InGroup(ContractFlow flow, ReadOnlySpan<ulong> entry, int node)

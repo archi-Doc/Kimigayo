@@ -950,9 +950,10 @@ public sealed partial class Binding
     // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
     // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
     // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
-    // both. Each one that it may be besides (MayBeOne) goes to Choices: what is given there is given at the choice, which is no relation of the two. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
-    // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
-    // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
+    // both. Each one that it may be besides (MayBeOne) goes to Choices: what is given there is given at the choice, which is no relation of the two.
+    // It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own projection is
+    // read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a contract's graph
+    // (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
     {
         var (closure, every) = (environment.Closure, RegionCases.Every);

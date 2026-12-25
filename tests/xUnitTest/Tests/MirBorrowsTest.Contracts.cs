@@ -490,7 +490,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4, 15.2.3 (PLAN G3383): `lock` gives out `M.G(some)` at an Origin that it chooses, and the guard that `go` has is `M.G(a)`, so what `go` gives the
     // guard may go where `lock` leaves it, into M: `go`'s caller has the Loan of `h` in `m`. The premise at `M.G(a)` is a Contract of the guard, or of a guard
-    // of it, or an identity: what stands in the form that this gives leads there. `k`: the Loan's end is not in the way of the program that ends before it.
+    // of it, or an identity: what stands in the form that this gives leads there. Without the write to `h`, which alone meets the Loan, it is accepted.
     [Theory]
     [InlineData("is Put<ref/i32 during E>", "var g = m.lock()\n    g.put(y)")]
     [InlineData("is Guard<ref/i32 during E> during A", "var g = m.lock()\n    g.put(y)")]
