@@ -146,8 +146,8 @@ public class ContractSelfTest
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
-    // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
-    // until that unit lands and removes the marker. `dotnet xUnitTest.dll -class <class> -explicit on` runs all of them.
+    // guard: the row runs today and must keep passing. Any other marker names the unit or PLAN row that the row came with; an Explicit row
+    // is Explicit until its PLAN row closes and its unit removes the marker. `dotnet xUnitTest.dll -class <class> -explicit on` runs all of them.
     [Theory]
     // SPEC 8.4, 8.3.2's refinement row: a Contract's Self in a reference's arguments is the conforming Type; D's clause on its argument gives T.(C).X no
     // `k` (stale3).
@@ -170,17 +170,17 @@ public class ContractSelfTest
     [InlineData("guard", "exp0", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\n", "")]
 
     // SPEC 8.3.2: `T is C` supplies `T.(C).X is D<T.(C).Y>`, which supplies `T.(C).Y is E`; the expansion of a use's premise takes one step (R7-C2 c3-3).
-    [InlineData("C2c3", "exp1", "contract E\n    func e(self: ref/Self) -> i32\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc probe<T>(value: ref/T.(C).Y) -> i32\n    T is C\n    return value.e()\n", "", Explicit = true)]
-    [InlineData("C2c3", "exp2", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Y)\n    T is C\n    needs<T.(C).Y>(value)\n", "", Explicit = true)]
+    [InlineData("G3257", "exp1", "contract E\n    func e(self: ref/Self) -> i32\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc probe<T>(value: ref/T.(C).Y) -> i32\n    T is C\n    return value.e()\n", "", Explicit = true)]
+    [InlineData("G3257", "exp2", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Y)\n    T is C\n    needs<T.(C).Y>(value)\n", "", Explicit = true)]
     [InlineData("guard", "exp2bad", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate Z\n    associate X is D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Z)\n    T is C\n    needs<T.(C).Z>(value)\n", "UnprovenConstraint_Kd: needs<T.(C).Z>(value)")]
     // exp2bad's root-name twin (SPEC 9.6 `::`, 8.6.3; PLAN G1278, G1278-A): the reference written as `::D<Self.Y>` supplies what the bare one does.
     [InlineData("guard", "exp2root", "contract E\ncontract D<U>\n    U is E\ncontract C\n    associate Y\n    associate Z\n    associate X is ::D<Self.Y>\nfunc needs<V>(v: ref/V)\n    V is E\n    ()\nfunc probe<T>(value: ref/T.(C).Z)\n    T is C\n    needs<T.(C).Z>(value)\n", "UnprovenConstraint_Kd: needs<T.(C).Z>(value)")]
 
-    // SPEC 8.4, 8.6.1: a concrete Type's ancestor reference names that Type and `D<i32>` is none of its paths (SPEC 8.3.2 Closed world). v2 replaces the
-    // NoApplicableOverload_Kd pin of the theory above when its unit lands.
-    [InlineData("C3", "v2", "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\nfunc needs<V, W>(v: ref/V)\n    V is D<W>\n    ()\nfunc probe(s: ref/S)\n    needs<S, S>(s)\n", "", Explicit = true)]
+    // SPEC 8.4, 8.6.1: a concrete Type's ancestor reference names that Type and `D<i32>` is none of its paths (SPEC 8.3.2 Closed world). v2 is the valid form of the
+    // theory above, which pins `needs<S, i32>` at NoApplicableOverload_Kd.
+    [InlineData("guard", "v2", "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\nfunc needs<V, W>(v: ref/V)\n    V is D<W>\n    ()\nfunc probe(s: ref/S)\n    needs<S, S>(s)\n", "")]
     [InlineData("guard", "v2bad", "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\nfunc needs<V, W>(v: ref/V)\n    V is D<W>\n    ()\nfunc probe(s: ref/S)\n    needs<S, i32>(s)\n", "*: needs<S, i32>(s)")]
-    [InlineData("C3", "v3", "contract D<U>\n    associate N\ncontract C: D<Self>\nstruct S\n    Self is C\n    associate D<S>.N is i32\n", "", Explicit = true)]
+    [InlineData("guard", "v3", "contract D<U>\n    associate N\ncontract C: D<Self>\nstruct S\n    Self is C\n    associate D<S>.N is i32\n", "")]
     [InlineData("guard", "v3bad", "contract D<U>\n    associate N\ncontract C: D<Self>\nstruct S\n    Self is C\n    associate D<i32>.N is i32\n", "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidAssociatedType_Kd: associate D<i32>.N is i32")]
     public void ADeclarationsContractReferenceNamesItsConformingType(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
