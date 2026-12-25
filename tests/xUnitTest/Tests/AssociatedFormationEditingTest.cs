@@ -56,7 +56,7 @@ public class AssociatedFormationEditingTest
     // clause restores it, without any state left from the edited pass.
     [Theory]
     [InlineData("s is owner or ref", "s is owner or obj")]
-    [InlineData("associate Peek.Item(a) is s/T during a", "associate Peek.Item(a) is s/T during static")]
+    [InlineData("associate Peek.Item(a) is s/T during a", "associate Peek.Item(a) is s/(ref/i32 during a) during static")] // `a outlives static` names the family's own Origin, so no conformance publishes it (SPEC 8.5.4, 8.6.1)
     public void PairLayerFamilyEditRevokesAndRestoresItsFormation(string original, string edited)
     {
         const string Source = "contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n" +

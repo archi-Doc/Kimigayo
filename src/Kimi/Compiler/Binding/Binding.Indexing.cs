@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -83,7 +84,7 @@ public sealed partial class Binding
     }
 
     // A node's per-pass fields: its HIR row, its comparison, arithmetic and formatting plans' activity, its conversion binding, a
-    // clause's constraint and runtime test, and a Closure literal's plan (BoundClosure.ResetPass).
+    // clause's constraint and runtime test, and a Closure literal's plan (ClosureDef.ResetPass).
     private static void ResetRow(Koto node)
     {
         HirTables.Reset(node);
@@ -458,7 +459,7 @@ public sealed partial class Binding
                     ResetAccessor(bound.Setter, property.GetAccessor(PropertyAccessorKind.Set), property.DeclarationKind == PropertyDeclarationKind.Var || property.GetAccessor(PropertyAccessorKind.Set) is not null);
                     if (!bound.IsStored && getter is null)
                     {
-                        this.Fail(property, BindingFailure.InvalidTypeFormation);
+                        this.Record(property, BindingRequirement.InvalidTypeFormation, []);
                     }
                 }
 
@@ -478,7 +479,7 @@ public sealed partial class Binding
                     this.PairOuterOrigin(typeSymbol); // SPEC 8.1.1: the binder's outer Origin, interned with its binder (PLAN G949 S1-e).
                     if (!scope.Parameters!.Types.TryAdd(parameter.SemanticsParameter, semanticsSymbol))
                     {
-                        this.RecordNumbered(node, BindingFailure.Duplicate, []); // SPEC 9.1: one namespace per declaration.
+                        this.RecordNumbered(node, BindingRequirement.Duplicate, []); // SPEC 9.1: one namespace per declaration.
                     }
                 }
 
@@ -578,7 +579,7 @@ public sealed partial class Binding
 
                     // No Mod marker registry exists yet; selection does not recognize an unknown marker.
                     this.ClearFailure(attribute);
-                    this.Fail(attribute, BindingFailure.Unsupported, unresolved: true);
+                    this.RecordPending(attribute, BindingRequirement.Unsupported, []);
                     this.nodes.Add(attribute);
                 }
             }
@@ -641,7 +642,7 @@ public sealed partial class Binding
         stack.Reverse(start);
     }
 
-    // An arm's guard candidates, after its Pattern's subtree, whose binding patterns' Declare set the form's BoundSymbol: a guarded
+    // An arm's guard candidates, after its Pattern's subtree, whose binding patterns' Declare set the form's symbol row: a guarded
     // arm's are declared in the guard's scope (its IndexedPatterns guard row), an unguarded arm's are dropped.
     private void IndexArmCandidates(MatchKoto match, int arm, BindingScope scope)
     {
@@ -712,7 +713,7 @@ public sealed partial class Binding
                 {
                     if (symbol.ReceiverIndex >= 0)
                     {
-                        this.Fail(function, BindingFailure.InvalidTypeFormation);
+                        this.RecordNumbered(function, BindingRequirement.InvalidTypeFormation, []);
                     }
 
                     symbol.ReceiverIndex = p;

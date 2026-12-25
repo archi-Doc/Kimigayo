@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -11,13 +12,13 @@ namespace Kimi.Compiler;
 //   8.6.2, 8.1.3), in the certain view or as its eligibility entry's held judge (HeldInheritedVerdict: nothing kept on the path, a Proven
 //   state's witness set its own; O-639 (e) A1e), with the one read of a Proven path's witnesses (ProvenWitnesses), and building its
 //   conformance scope.
-// - Inputs: the struct's base clause read through DirectBase, the base's paths in ImplTable. Outputs: the paths in ImplTable.
+// - Inputs: the struct's base clause read through BaseType, the base's paths in ImplTable. Outputs: the paths in ImplTable.
 // - Invariants: once clauses are bindable every by-type read demands the query first; a Done query has filled the table, and a read
 //   after an abandoned demand sees it without the struct's inherited paths, which no final reading has given yet. Before, a read sees
-//   what pass 0's sweep registered. Whether a reading of the clause is final is BaseLayers' answer (its not-ready count), never here.
+//   what pass 0's sweep registered. A run whose base reads were not final is no standing run (LearnBases).
+//   The accessors' clausesBindable condition and the pass-0 sweep stay (DECISIONS R7-M640): before the clauses are bound a demand by Type
+//   would bind a projected clause too early.
 // - Prohibitions: no record (ValidateBaseDeclaration and the verifications' callers own them); no read of a query state.
-// - Removal: the accessors' clausesBindable condition, the pass-0 sweep and the not-ready path's read of BaseLayers' notReadyReads
-//   go at R7-D2 d3 with R7-M9's temporaries.
 public sealed partial class Binding
 {
     // The witness sets a held eligibility evaluation fills (HeldInheritedVerdict; O-639 (e) A1e): rented per evaluation, kept by a Proven
@@ -70,7 +71,7 @@ public sealed partial class Binding
     }
 
     // DeclQueryKind.InheritedConformances (SPEC 8.6.2): a struct's inherited paths, its base's paths under the base clause, registered
-    // once its base's are. Not ready: a reading of the clause that moved BaseLayers' not-ready count, or a base whose own query is not
+    // once its base's are. Not ready: a clause in progress or read too early (BaseType), or a base whose own query is not
     // Done; abandoned. Re-entry (a base cycle): the base reads as not Done. Done with none: no base clause, a final reading that names no
     // struct, or a clause whose Type names none. Each reading of a clause counts in InheritedConformanceWork.
     private bool InheritedConformances(BindingSymbol type)
@@ -101,32 +102,24 @@ public sealed partial class Binding
         }
         finally
         {
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 
     private bool ComputeInheritedConformances(BindingSymbol type, StructKoto declaration, Koto syntax)
     {
-        // The clause is read by DirectBase, the one reading (R7-M9). A read that moved its not-ready count (a clause in progress or not
-        // ready) stores nothing and is read again at the next demand, so no heir registers paths through a clause in progress; a read
-        // naming no struct without moving it is final.
+        // A clause in progress, or read too early, registers nothing and is asked again at the next demand, so no heir registers paths
+        // through it.
         this.inheritedSteps++;
-        var reads = this.notReadyReads;
-        var direct = this.DirectBase(declaration);
-        if (reads != this.notReadyReads)
+        var open = this.resolvingTypes.Contains(syntax);
+        var written = open ? null : this.BaseType(declaration, syntax);
+        if (written is null && (open || !this.clausesBindable))
         {
             this.AbandonQuery(type, DeclQueryKind.InheritedConformances);
             return false;
         }
 
-        if (direct?.Declaration is not StructKoto)
-        {
-            this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
-            return true;
-        }
-
-        var written = HirTables.TypeOf(syntax) ?? this.BindType(syntax, this.scopes[declaration]);
-        if (written is null || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
+        if (written?.Symbol?.Declaration is not StructKoto || this.StoredType(written, this.SelfType(type)) is not { Symbol: { } parent } baseType)
         {
             this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
             return true;
@@ -152,11 +145,11 @@ public sealed partial class Binding
                 continue; // A judged intrinsic's conformance is the judgment's, never inherited (SPEC 8.7.1).
             }
 
-            var contract = Substitute(identity.Contract);
+            var contract = this.SubstituteRequirementContract(identity.Contract, baseType);
             for (var j = 0; j < this.impls.PathsOf(identity).Count; j++)
             {
                 var source = this.impls.PathsOf(identity)[j];
-                var path = this.impls.Register(type, contract, Substitute(source.RootContract), source.Declaration, this.scopes[declaration], source.Premises);
+                var path = this.impls.Register(type, contract, this.SubstituteRequirementContract(source.RootContract, baseType), source.Declaration, this.scopes[declaration], source.Premises);
                 path.Use = syntax;
                 if (path.InheritedFrom is null)
                 {
@@ -181,9 +174,6 @@ public sealed partial class Binding
 
         this.CompleteQuery(type, DeclQueryKind.InheritedConformances);
         return true;
-
-        BindingSymbol Substitute(BindingSymbol contract)
-            => IsBoundContractReference(contract) ? this.BoundContractReference(this.StoredType(contract.Type!, baseType)!) : contract;
     }
 
     private ConstraintProof VerifyInheritedConformance(BoundConformancePath path)
@@ -193,9 +183,14 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        if (path.Invalid || path.Identity.Invalid || this.InvalidDeclarationContext(path.Type.Declaration))
+        if (path.Invalid || path.Identity.Invalid)
         {
-            return ConstraintProof.Error;
+            return path.Invalid ? this.JoinOrSettle(ConstraintProof.Error, path, null) : this.ErrorFrom(path.Identity);
+        }
+
+        if (this.InvalidDeclarationContextCause(path.Type.Declaration) is { } context)
+        {
+            return this.ErrorFrom(context);
         }
 
         if (path.IsVerified)
@@ -206,10 +201,7 @@ public sealed partial class Binding
         this.BeginVerification(path, out var held);
         this.conformanceChecks++;
         path.RejectedSelfSignature = null;
-        path.WitnessStorage.Clear();
-        path.WitnessMap.Clear();
-        path.PropertyWitnessStorage.Clear();
-        path.PropertyWitnessMap.Clear();
+        path.Stores.Clear();
         var completed = false;
         try
         {
@@ -241,7 +233,7 @@ public sealed partial class Binding
             foreach (var ancestor in shape.AncestorStorage)
             {
                 var inheritedProof = IntrinsicContract.Of(ancestor.Intrinsic).Judged
-                    ? this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, self, contract: ancestor)), scope, path.Use)
+                    ? this.ProveConstraint(self, ancestor, scope, path.Use)
                     : this.VerifyConformance(this.impls.Path(path.Type, ancestor, path.Declaration, path.RootContract));
                 proof = CombineProof(proof, inheritedProof, true);
             }
@@ -273,7 +265,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                proof = CombineProof(proof, this.ProveRequirement(constraint, scope, self, path.Use), true);
+                proof = CombineProof(proof, this.ProveRequirement(constraint, scope, self, this.ReferenceAt(path), path.Use), true);
             }
 
             for (var s = 0; s < path.InheritedSourceCount; s++)
@@ -337,9 +329,9 @@ public sealed partial class Binding
                     }
 
                     var matches = this.MatchesRequirement(requirement, implementation, self, path, selection, out _);
-                    if (matches == ConstraintProof.Unknown)
+                    if (matches is ConstraintProof.Unknown or ConstraintProof.Error)
                     {
-                        proof = CombineProof(proof, ConstraintProof.Unknown, true); // Not identified (a held part's included): no compatibility.
+                        proof = CombineProof(proof, matches, true); // Not identified (a held part's included): no compatibility.
                         continue;
                     }
 
@@ -348,14 +340,14 @@ public sealed partial class Binding
                         // Object receiver projection is a separate implementation limit of the conformance, as OCC-X is
                         // (UnsupportedProof), not evidence of a Self mismatch.
                         var receiver = HirTables.Symbol(requirement)!.ReceiverIndex;
-                        if (matches == ConstraintProof.Refuted && receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
+                        if (receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
                         {
                             path.Unsupported = true;
                             continue;
                         }
 
-                        path.RejectedSelfSignature = matches == ConstraintProof.Refuted ? witness.Implementation : null;
-                        return matches; // Refuted or Error: the path is decided.
+                        path.RejectedSelfSignature = witness.Implementation;
+                        return matches; // Refuted: the path is decided.
                     }
 
                     var (compatible, _) = this.CompatibleRequirement(path, requirement, implementation, self, scope, selection);
@@ -364,6 +356,14 @@ public sealed partial class Binding
                     var inherited = new BoundWitness(identity, witness.Implementation, this.FunctionWitness(path, identity));
                     path.WitnessStorage.Add(inherited);
                     path.WitnessMap.Add(identity, inherited);
+                }
+            }
+
+            foreach (var (at, row) in CollectionsMarshal.AsSpan(path.PlacedConditions))
+            {
+                if (!this.ProvesPlaced(path, at, row))
+                {
+                    return ConstraintProof.Refuted; // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D.
                 }
             }
 
@@ -485,7 +485,7 @@ public sealed partial class Binding
             }
 
             this.ExpandScopeContractPremises(path.Scope);
-            this.ResumeConsultation(frame);
+            this.EndSite(frame);
         }
     }
 

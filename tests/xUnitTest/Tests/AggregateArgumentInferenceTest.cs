@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -36,7 +37,7 @@ public class AggregateArgumentInferenceTest
         var c = MinimalEmissionTest.Analyze(source);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(BindingFailure.Ambiguous, call.FailureOf());
+        Assert.Equal(BindingRequirement.Ambiguous, call.FailureOf());
         Assert.Null(call.CallOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -67,7 +68,7 @@ public class AggregateArgumentInferenceTest
         var c = MinimalEmissionTest.Analyze(source);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(BindingFailure.NoApplicableCandidate, call.FailureOf());
+        Assert.Equal(BindingRequirement.NoApplicableCandidate, call.FailureOf());
         Assert.Null(call.CallOf());
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -104,7 +105,7 @@ public class AggregateArgumentInferenceTest
         var c = MinimalEmissionTest.Analyze(source);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.Method!.ToString() == callee);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Equal(BindingFailure.NoApplicableCandidate, call.FailureOf());
+        Assert.Equal(BindingRequirement.NoApplicableCandidate, call.FailureOf());
     }
 
     [Theory]

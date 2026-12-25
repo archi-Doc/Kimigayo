@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -11,7 +12,7 @@ namespace Kimi.Compiler;
 // its executing function, AccessorFunction, a virtual or overriding function; its own contract, whatever an original declares), each
 // exclusive position of its result or of a storage it may write that only a shared input may lend needs the position's referent Type
 // proven Owned (15.2.3) under the declaration's premises.
-// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains under the contract's key;
+// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains by its owner;
 // Binding.Retention.SharedLending.cs), never the contract: its rows and its limit sites; the Owned proof the erasure uses (ProveOwned,
 // OwnedOrigins).
 // Output: per row not proven, at a Punned position (the referent punnable for every binding, which only PLAN G562's sized punned fit
@@ -25,7 +26,7 @@ namespace Kimi.Compiler;
 // every rejection the pass decides is recorded (an inherited binding's included), never in a provisional pass; the fact is read under
 // the check's query site at the declaration (OpenQuerySite; G651 a2, F2), so what it forms has a running site and a part past Binding's
 // height limit that a judgment needs is the located TypeHeightLimit_Kd at the input's written Type (OpenRetentionSite), which the check
-// fails again on a memo hit (the fact's Limits; Fail is idempotent); an Error proof rests on the failed part it read, with no record.
+// records again on a memo hit (the fact's Limits; an equal record is the one kept); an Error proof rests on the failed part it read, with no record.
 // Must not: read a body or a raw pointer (SPEC 5: outside the analysis; where the contract does not show the lending, 5.2.2's
 // obligation), judge at a call (O-844's (B), rejected), read raw layers again (retention's), or re-run a proof to explain itself.
 public sealed partial class Binding
@@ -55,7 +56,7 @@ public sealed partial class Binding
         shift = 0;
         if (owner is FunctionKoto { IsAnonymous: true } literal)
         {
-            if (HirTables.TypeOf(literal) is not { Kind: BoundTypeKind.Closure } closure || BoundClosure.Of(closure)?.Signature is null)
+            if (HirTables.TypeOf(literal) is not { Kind: BoundTypeKind.Closure } closure || ClosureDef.Of(closure)?.Signature is null)
             {
                 return null;
             }
@@ -97,7 +98,7 @@ public sealed partial class Binding
     }
 
     // Each row of one contract's fact not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd. A
-    // limit site the fact took is failed again (a memo hit's record).
+    // limit site the fact took is recorded again (a memo hit's record).
     private void JudgeLending(Koto owner, SharedLendingFact? fact, int shift)
     {
         if (fact is null)
@@ -107,12 +108,12 @@ public sealed partial class Binding
 
         foreach (var limit in fact.Limits)
         {
-            _ = this.Fail(limit, BindingFailure.TypeHeightLimit);
+            _ = this.Record(limit, BindingRequirement.TypeHeightLimit, []);
         }
 
         foreach (var input in fact.Unsupported)
         {
-            _ = this.RecordErasure(input, BindingFailure.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
+            _ = this.RecordErasure(input, BindingRequirement.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
         }
 
         foreach (var (output, _, referent, input, punned) in fact.Rows)
@@ -127,7 +128,7 @@ public sealed partial class Binding
 
             if (punned)
             {
-                _ = this.RecordErasure(site, BindingFailure.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
+                _ = this.RecordErasure(site, BindingRequirement.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
                 continue;
             }
 

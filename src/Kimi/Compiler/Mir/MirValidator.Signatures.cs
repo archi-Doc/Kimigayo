@@ -8,7 +8,8 @@ namespace Kimi.Compiler.Mir;
 // - Responsibility: a Call's arguments and result against its callee's signature (Signature): a Fn, Requirement or Virtual callee's
 //   function under its Subst, the receiver first, a default template's shared references to the parameters before its own; a Value
 //   callee's Function Type, else its declared signature's arity; and the Type a body gives in _0 at a Return (Result).
-// - Inputs: a Call whose arguments are in range, a Value callee's TypeToken constant in range (Call); a body's key.
+// - Inputs: the Types a callee declares (MirFlows.Signature); a Call whose arguments are in range, a Value callee's TypeToken constant in
+//   range (Call); a body's key.
 // - Outputs: Arity and Type findings.
 // - Invariants: a diverging Call writes no destination, whose Type is not checked.
 // - Prohibitions: no callee kind or intrinsic rule (MirValidator.Calls); Types agree only through Agree (MirValidator.Types).
@@ -39,8 +40,7 @@ internal sealed partial class MirValidator
         private void Signature(in MirTerminator call)
         {
             var function = call.Callee.Symbol;
-            var subst = call.Callee.Subst;
-            var template = call.Callee.Kind == MirCalleeKind.Fn ? call.Callee.Arg - 1 : -1;
+            var template = MirFlows.Template(call.Callee);
             var value = function is null ? Terminal(this.TypeOf(call.Operand)) : null;
             if (function is null && value is not { Kind: BoundTypeKind.Function, Components: [_, _] })
             {
@@ -53,17 +53,12 @@ internal sealed partial class MirValidator
                 return;
             }
 
-            var count = 0;
-            var result = function is null ? value!.Components[1] : types.Signature(function, subst, template, out count);
-            if (function is null)
+            if (value is not null)
             {
-                count = value!.Components[0].Components.Count;
-            }
-            else if (template >= 0)
-            {
-                count = template;
+                this.Agree(body.Consts[call.Callee.Arg].Type, value); // The callee's token, which MirFlows reads, is the operand's Function Type.
             }
 
+            var result = MirFlows.Signature(types, call.Callee, value, -1, out var count);
             if (count != call.Count)
             {
                 this.Report(MirViolation.Arity);
@@ -73,16 +68,7 @@ internal sealed partial class MirValidator
             for (var i = 0; i < count; i++)
             {
                 var actual = this.TypeOf(body.Operands[call.Start + i]);
-                BoundType? expected;
-                if (function is null)
-                {
-                    expected = value!.Components[0].Components[i];
-                }
-                else
-                {
-                    expected = types.Signature(function, subst, template < 0 ? MirCallee.Slot(function, i) : i, out _);
-                }
-
+                var expected = MirFlows.Signature(types, call.Callee, value, i, out _);
                 if (template < 0 || actual is null || actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Components: [_] })
                 {
                     this.Agree(expected, template < 0 ? actual : actual?.Components[0]);

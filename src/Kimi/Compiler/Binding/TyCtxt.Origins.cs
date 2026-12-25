@@ -64,7 +64,7 @@ internal enum ProjectionRole : byte
 }
 
 /// <summary>One relation a body checks (2a0-D D2): its <c>Site</c>, the syntax it is checked at as a SourceRef (DECISIONS R4-M113); its ends,
-/// indices in the body's atom table; <c>Condition</c>, the Semantics cases it is required in, the body's pair binders that must be borrows
+/// indices in the body's atom table; <c>Cases</c>, the Semantics cases it is required in (BindingObligation.Cases), by the body's pair binders
 /// (<c>MirBody.Binders</c>' numbering). <c>Clause</c>, <c>Destination</c>, <c>FixedBy</c> (the input whose equality fixed a call's fresh Origin, SPEC 15.6.1) and
 /// <c>Supplier</c> (the longer end as Binding formed it, before the view resolved it, a Closure's receiver resolution included: the record shows
 /// the Borrow that supplied its end from it, DECISIONS R4-M133) are the diagnostics adapter's: MirOrigins reads none of them.</summary>
@@ -76,14 +76,13 @@ internal readonly record struct OriginRow(
     OriginRowSource Source,
     Koto? Clause,
     BoundType? Destination,
-    BorrowPattern Condition,
+    RegionCases Cases,
     Koto? FixedBy,
     BoundOrigin Supplier);
 
 /// <summary>An atom of a body's table with its class there; <c>EnclosingUnread</c>: the atom is an enclosing body's region whose value only
-/// that body decides, a call region still forming (Binding.FormingCallRegion) or a region with a published value that is not one value
-/// in every case (LocalRegion.OneValueInEveryCase false; each `let` region with a value per Semantics case, Binding.CasedValue, among them;
-/// PLAN G2514 D, the row-6 switch), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
+/// that body decides, a call region still forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing
+/// chains read (the nested-body limit);
 /// <c>ByValue</c>: the atom is read by value (RS-6b rule 7; PLAN G492-a (ii), G2146; DECISIONS BU-127, O-422 (a)), a region the body
 /// carries (row 6) or one of its own regions fixed at its call (row 5), or a meet naming one: its kind and value are its class's
 /// (TyCtxt.ClassKind), and <c>Kind</c> is its kind where the class gives it no value.</summary>
@@ -119,8 +118,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 15.3.6, 15.6.5 (O-728 (A)): the index of a table meet with each region of the body it names read as its candidate over the class's
     // case set (B, F) (RS-6b c2a), in turn (A5's meet law); the meet itself where none has one.
-    internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
-        => binding.ReadMeetIn(body, meet, borrows, fixedBinders, site);
+    internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern numbers, SourceRef site)
+        => binding.ReadMeetIn(body, meet, borrows, numbers, site);
 
     // A row's end as a class reads it (Binding.ReadCaseIn).
     internal int ReadCase(ExecutableBody body, int end, BorrowPattern borrows, SourceRef site) => binding.ReadCaseIn(body, end, borrows, site);
@@ -135,10 +134,17 @@ internal sealed partial class TyCtxt
     internal BorrowPattern ValueBinders(ExecutableBody body, Binding.UniversalRelations? relations) => binding.ValueBinders(body, relations);
 
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7; PLAN G2146): an atom's kind in the class of the body's views whose least case is `borrows` and
-    // which agree with it on `fixedBinders` (the class's case set CaseSet(B, F), Close's name), with the value of an atom read by value
+    // which agree with it on `numbers` (the class's cases Exact(B, F), Close's name), with the value of an atom read by value
     // there (OriginAtomEntry.ByValue; Binding.ClassKindIn).
-    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern fixedBinders)
-        => binding.ClassKindIn(body, atom, borrows, fixedBinders);
+    internal (OriginAtomKind Kind, BoundOrigin? Value) ClassKind(ExecutableBody body, int atom, BorrowPattern borrows, BorrowPattern numbers)
+        => binding.ClassKindIn(body, atom, borrows, numbers);
+
+    // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
+    // (Binding.StandsUnread).
+    internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows) => binding.StandsUnread(origin, borrows);
+
+    // SPEC 14.9.2: whether an atom is a place's region whose end valued it by a lower bound (Binding.AsksPlace).
+    internal bool AsksPlace(BoundOrigin origin) => binding.AsksPlace(origin);
 
     // SPEC 15.3.6, 15.6.5: the body's fixed-fixed oracle, extracted at its root (a layer's at its struct); disposed after use.
     internal Binding.UniversalRelations UniversalRelations(ExecutableBody body) => binding.UniversalRelationsOf(body);

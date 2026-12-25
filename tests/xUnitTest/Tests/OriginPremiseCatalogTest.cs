@@ -56,6 +56,12 @@ public partial class OriginPremiseCatalogTest
     private const string Two = "struct Two {a, b}\n    origin b outlives a\n    public let both: ref/(ref/i64 during b) during a\n" +
         "    public init(both: ref/(ref/i64 during b) during a) => self.both = both\n";
 
+    // Box2<S{a, b}> is well formed where S{a, b} is K, whose binding needs `a outlives b`.
+    private const string Evident = "contract K\n    associate Item\nstruct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+        "struct Box2<T>\n    T is K\n    public let v: Option<T>\n";
+
+    private const string Formed = "    let t: Option<Box2<S{u}>> = .None\n        origin u.a == p\n        origin u.b == q\n    return 0\n";
+
     public static TheoryData<string, string, string> Rows => new()
     {
         // R1, SPEC 15.3.3: an enclosing function's clause.
@@ -93,6 +99,12 @@ public partial class OriginPremiseCatalogTest
             nameof(OriginPremiseRule.Domain),
             Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<X.(KV).View(a, b)>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main,
             Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<i32>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main
+        },
+        // SPEC 15.6.1, 8.6.1 (PLAN G2242): what a signature's Types use as conformance evidence is a premise of its body.
+        {
+            nameof(OriginPremiseRule.Evidence),
+            Evident + "func f(p: ref/i32, q: ref/i32, w: Option<Box2<S{s}>>) -> i32\n    origin s.a == p\n    origin s.b == q\n" + Formed + Main,
+            Evident + "func f(p: ref/i32, q: ref/i32, w: Option<S{s}>) -> i32\n    origin s.a == p\n    origin s.b == q\n" + Formed + Main
         },
         {
             // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
@@ -344,10 +356,11 @@ public partial class OriginPremiseCatalogTest
         Assert.Equal((BoundTypeKind.Closure, (BoundOrigin?)null), (owned.Kind, owned.Origin));
     }
 
-    // SPEC 15.2.3 (PLAN G2264): an input's, a result's and a local Place's layer over an unresolved projection is one edge, from the atom of
-    // what the projection stores. A row keeps that atom where the local's omitted layer is a region, whose bound it is (`regions`; PLAN
-    // G2422), and none does beside a fixed end: the premises state it, or its parts' rows stand for it. P's own owned atom (O-757 C1, PLAN
-    // G2134) is another atom, whose rows are C1's.
+    // SPEC 15.2.3, 15.6.1 (PLAN G2264): an input's and a result's layer over an unresolved projection is one edge, from the atom of what the
+    // projection stores. A local's is no premise ("Clauses and well-formedness a body must establish are obligations, never premises"): where its
+    // omitted layer is a region, a row keeps that atom, as the region's bound (`regions`; PLAN G2422), and there is no edge, for no input here has such
+    // a layer beside it. None keeps it beside a fixed end: the premises state it, or its parts' rows stand for it. P's own owned atom (O-757 C1,
+    // PLAN G2134) is another atom, whose rows are C1's.
     [Theory]
     [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n", 0)]
     [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n", 0)]
@@ -357,7 +370,7 @@ public partial class OriginPremiseCatalogTest
         program = "contract K\n    associate X(step)\n" + program + Main;
         var (codes, metrics, _) = Check(program);
         Assert.Empty(codes);
-        Assert.NotEqual(0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)));
+        Assert.Equal(regions == 0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)) > 0);
         var rows = MinimalEmissionTest.Analyze(program).Binding.Obligations.Where(static x => x.Longer?.Projection is not null || x.Shorter?.Projection is not null).ToArray();
         Assert.Equal(regions, rows.Length);
         Assert.All(rows, static x => Assert.True(x.Shorter!.Binder is VariableKoto, $"{x.Longer} outlives {x.Shorter}"));

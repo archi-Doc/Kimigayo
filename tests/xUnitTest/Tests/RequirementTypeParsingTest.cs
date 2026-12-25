@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -103,7 +104,7 @@ public class RequirementTypeParsingTest
         Assert.Equal(valid, c.Bind().IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
             Assert.False(c.Generate(TextWriter.Null));
         }
 
@@ -122,7 +123,7 @@ public class RequirementTypeParsingTest
         var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\nstruct Hidden\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T>(value: T)\n        T is Box<Hidden>.(C).Element\n        ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
     }
 
     // SPEC F.5: a BoundContainerQualifier, `(S{k})` or `(S during w)` (SPEC 15.3.1's single-slot binding), takes a PathSuffix, so
@@ -276,8 +277,8 @@ public class RequirementTypeParsingTest
     [Fact]
     public void ConstantPathArgumentWaitsWithTheSameRecords()
     {
-        const string Source = "group Sizes\n    public let N = 2\nstruct Zbox<T>\nfunc g<T>(x: T)\n    T is Zbox<Sizes.N>\n    ()\npublic func main() => ()\n";
-        Assert.Equal("InvalidConstraint_Kd InvalidConstraint_Kd UnresolvedBinding_Kd", string.Join(' ', ContextualCaptureTest.PublishedRecords(Source).Select(static x => x.Code)));
+        const string Source = "group Sizes\n    public let N: isize = 2\nstruct Zbox<T>\nfunc g<T>(x: T)\n    T is Zbox<Sizes.N>\n    ()\npublic func main() => ()\n";
+        Assert.Equal("UnresolvedBinding_Kd", string.Join(' ', ContextualCaptureTest.PublishedRecords(Source).Select(static x => x.Code)));
     }
 
     private static void AssertParents(Koto node)

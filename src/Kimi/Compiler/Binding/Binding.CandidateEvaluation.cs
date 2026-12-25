@@ -30,14 +30,12 @@ public sealed partial class Binding
         FailedSignature, // A reference's candidate that fails only at its own signature, Refuted where written (rule W): never selected.
     }
 
-    // DECISIONS BU-86: the closed vocabulary of PendingJudgment (UnformedSplit: the temporary BU-240 fact, PLAN G886; OriginsAlone: the
-    // temporary P7-F14 fact, G443).
+    // DECISIONS BU-86: the closed vocabulary of PendingJudgment (UnformedSplit: the temporary BU-240 fact, PLAN G886).
     private enum PendingJudgmentKind : byte
     {
         FailedTypeArgument,
         EnvironmentResult,
         UnformedSplit,
-        OriginsAlone,
     }
 
     // Comparisons read fixed facts and are asymmetric; they need not be transitive.
@@ -76,10 +74,10 @@ public sealed partial class Binding
         return selected;
     }
 
-    // SPEC 10.4, 8.3.3, 10.1: the candidates the ordinary comparison ranks; with premises, also each candidate unknown only beyond its
-    // structure after every argument and result check (UnknownBeyondStructure), ranked as the applicable candidate it would be.
+    // SPEC 10.4, 8.3.3, 10.1: the candidates the ordinary comparison ranks; with premises, also each candidate unknown only by a
+    // premise after every argument and result check (PremiseUnknown), ranked as the applicable candidate it would be.
     private static bool Ranked(in EvaluatedCandidate candidate, bool premises)
-        => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, UnknownBeyondStructure: true });
+        => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, PremiseUnknown: true });
 
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
@@ -109,6 +107,25 @@ public sealed partial class Binding
         }
 
         return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
+    }
+
+    // SPEC 10.1, 8.3.3 (PLAN G2968): the selection committed at `use` dropped each candidate that a clause refuted. Refuted by the bounds
+    // that a region had so far (ClauseFact.SoFar: `not` of a Proven that a later line may take away), the clause is owed: it must refute the
+    // candidate still at Final (JudgeRefutation). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor
+    // where another clause refuted the candidate for good, which its fact names first (ClauseFact.Rank). A reference's candidates all have
+    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0); `required` is S.
+    private void OweRefutations(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride, BoundType? required = null)
+    {
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            if (candidates[i] is { State: CandidateApplicability.Inapplicable, ConstraintFailure: { SoFar: true } refuted } &&
+                !this.BetterCandidate(candidates[winner], candidates[i], Row(winner), Row(i)))
+            {
+                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Type: required, Discharge: OriginDischarge.Refutation) { Refuted = refuted, Dropped = candidates[i].Symbol });
+            }
+        }
+
+        ReadOnlySpan<BoundArgumentOperation> Row(int candidate) => stride == 0 ? default : operations.AsSpan(candidate * stride, stride - 1);
     }
 
     // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in the use's
@@ -196,7 +213,7 @@ public sealed partial class Binding
     // (R > L > U > E), read where the trial left it and never proven again (AGENTS Diagnostics). None when the trial left no fact, as for
     // a candidate that failed before its Constraints were judged, or when the clause did not bind (its binding failure is its own record).
     private static ReferenceConstraintFailure? ClauseFailure(ClauseFact? fact, BindingSymbol? declaration)
-        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases) : null;
+        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases, clause.SoFar) : null;
 
     // SPEC 10.2.2, 10.4 step 1: two adaptation classes at one argument or position; false when they are incomparable (an erasure and
     // any other row), which no other argument or tie-breaker rescues.
@@ -355,12 +372,12 @@ public sealed partial class Binding
             return true;
         }
 
-        this.Fail(left.Source!, BindingFailure.Internal);
+        this.Record(left.Source!, BindingRequirement.Internal, []);
         return false;
     }
 
     // A failed selection: its omitted header Types wait, and its record is the selection's (RecordSelection) with the parties built.
-    private BoundType? FailWaitingSelection(InvocationKoto call, BindingFailure failure)
+    private BoundType? FailWaitingSelection(InvocationKoto call, BindingRequirement failure)
     {
         this.MarkWaitingHeaders(call);
         return this.RecordSelection(call, failure);
@@ -377,22 +394,17 @@ public sealed partial class Binding
     // candidate's re-runs (CheckDefaulted, the waiting re-trial; G944) and at the fixed-binding query (ValidateFixedConstruction, R7-M181
     // as G944 amends it), so a limit any of them reads stays the call's limit.
     private BoundType? RestSelection(InvocationKoto call, Koto? cause)
-        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingFailure.InvalidConstraint, []);
+        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingRequirement.InvalidConstraint, []);
 
     // The selection's one recorder (SPEC 10.1, 10.4, 23.1.2): the facts its caller built since the last record, recorded at a call
-    // without a failure; a call that already failed keeps its first failure and drops them (the slot's drop). The scratch is cleared
+    // without a failure; a call that already failed keeps its first failure and drops them (KeepsFirst). The scratch is cleared
     // either way, its capacity kept. Its callers' B1 statement (R7-E3 E3b delta 2.4): every check before each verdict that fails the call
     // returns, so the one input that can hold an earlier failure is the call's own, which Calls' NoneApplicable arm read before.
-    [Transitional("R7", Reason = "Records only at a call without a failure, so the call keeps its first failure (d2: f<Missing>(1) records no fact-less NoApplicableOverload_Kd; h57: an unbound slot at a call already NoApplicableOverload_Kd records none), until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? RecordSelection(Koto use, BindingFailure failure)
+    private BoundType? RecordSelection(Koto use, BindingRequirement failure)
     {
-        if (this.RecordedFailure(use) == BindingFailure.None)
+        if (!this.KeepsFirst(use))
         {
             this.RecordPending(use, failure, CollectionsMarshal.AsSpan(this.candidateFacts));
-        }
-        else
-        {
-            this.Fail(use, failure, true);
         }
 
         this.candidateFacts.Clear();
@@ -407,7 +419,7 @@ public sealed partial class Binding
         this.MarkWaitingHeaders(call);
         this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(judgment.Part!), 6)); // An EnvironmentResult judgment names its argument and slot.
         this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(judgment.Slot!.Declaration), 7));
-        return this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+        return this.RecordSelection(call, BindingRequirement.UnprovenConstraint);
     }
 
     // The pending judgment's record from its facts (FailPendingJudgment), read by role: the argument (role 6) and the slot's Type parameter
@@ -468,14 +480,8 @@ public sealed partial class Binding
     // (EvaluateCallCandidate) ArgumentMap and the facts after the trial, the trial (TryCandidate) its verdict and facts. A
     // continuation's trial (CheckDefaulted, the waiting re-trial) writes a local row; CheckDefaulted takes back only State and Unsolved.
     // The fixed-binding query (ValidateFixedConstruction, R7-M181) writes the rows of its own evaluation, never the call's.
-    // OriginsAlone: the trial is Pending on Origins alone (PendingJudgmentKind.OriginsAlone; P7-F14 2, until G443).
-    private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false, bool OriginsAlone = false)
+    private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false)
     {
-        // SPEC 10.1, 15.6.1 (P7-F15 Q2): the candidate is unknown only beyond its structure: by an Unknown premise or by its Origins
-        // alone, its structure formed; such a Pending candidate is ranked as the applicable candidate it would be (Ranked,
-        // ClassifySelection's PremisesOnly).
-        internal readonly bool UnknownBeyondStructure => this.PremiseUnknown || this.OriginsAlone;
-
         // The candidate's declared signature, the view its inputs are read through (ParameterOf; DECISIONS R7-M132): written for every
         // function row, an inaccessible one's included.
         internal FnSig Signature { get; set; }
@@ -487,13 +493,18 @@ public sealed partial class Binding
         // SPEC 10.5.1: an inapplicable candidate's failed check of a part against its expected Type (TakeTrialChecked).
         internal CheckedPartFailure? CheckedFailure { get; set; }
 
+        // SPEC 10.1, 23.1.2: whether the candidate took what the arguments' Types do not decide: their number and names, the number of the
+        // Type arguments, the receiver as adapted, and the clauses over what the call fixes beside them (FailsAsWritten). Where it did not,
+        // no argument's Type decided its fall (GuessedArgument).
+        internal bool HeadFits { get; set; }
+
         // SPEC 10.5.1 bullet 1 (ArgFlow rulings 160 C3, 171 C2): the trial left a checked part unqueried at a classified position
         // (ClassifiedResultOpen), which gives the part no class: applicable, the candidate makes the call not independently typable
         // whatever the others give, so the call defers unranked (ClassifySelection, SolveSelected).
         internal bool Deferred { get; set; }
 
         // SPEC 10.8, 8.3.3 (G1406-65 12a (ii), G1406-68): the Limited readings of the call signatures its callable evidence did not
-        // find (InferCallableSignatures), which the selected call's unbound-slot record reads (FailUnboundSlots): CallableRead the
+        // find (InferCallableSignature), which the selected call's unbound-slot record reads (FailUnboundSlots): CallableRead the
         // argument's known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2).
         internal IdentityClasses? CallableRead { get; set; }
 
@@ -508,8 +519,8 @@ public sealed partial class Binding
 
     // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a candidate trial's first refusal, held while steps 3 and 4 run (TryCandidate): the facts a
     // selection reads of an inapplicable candidate, as they stood there: its row, its operations (a scratch copy), whether the split
-    // refused it (refusedOnSplit), the cause a proof had left (failedCause) and how many nodes the call's check had consulted.
-    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause, int Consulted);
+    // refused it (refusedOnSplit) and the cause a proof had left (failedCause).
+    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause);
 
     // DECISIONS BU-86: a judgment that leaves a candidate Pending before its proof, written once where TryCandidateCore decides it.
     // FailedTypeArgument: an explicit Type argument that did not bind (Part), on which the selection rests (SPEC 23.1.2).
@@ -518,9 +529,6 @@ public sealed partial class Binding
     // UnformedSplit (DECISIONS BU-240, temporary until PLAN G886's representation): the candidate trial of Part rests on a formation under a
     // binding whose split no Type represents (Binding.Unformed's count), every check reading no unformed Type having passed; only
     // TryCandidate's verdict publishes it, and its call is then one located Unsupported_Kd.
-    // OriginsAlone (P7-F14 2, P7-F15; temporary, removed with G443's unit): the trial of Part bound a place or an adapted position by
-    // structure while its sources differ only in Origins (SlotSolution.OriginsAlone), every other check having passed; only
-    // TryCandidate's verdict publishes it, before UnformedSplit's, and a selection resting on it is one located Unsupported_Kd at the call.
     private readonly record struct PendingJudgment(PendingJudgmentKind Kind, Koto? Part, BindingSymbol? Slot = null)
     {
         // The epoch of the innermost open frame it is read in (design-r2 Amendment 5).

@@ -9,7 +9,7 @@ public sealed partial class Binding
 {
     private readonly HashSet<(BoundType Type, BindingScope Scope)> normalizingAssociated = new();
 
-    // SearchAssociated's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M271): every associated requirement whose name the search
+    // An associated search's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M271): every associated requirement whose name the search
     // matched, distinct, in the search's order, appended at the list's end; each caller takes the count before the call and removes that
     // range after its last read (the bindingScratch pattern), so a nested search leaves the list as it found it. Its readers: a Type's
     // specification clause (its candidates grouped by the reference relation) and a use's search (SearchAssociatedUse's sameness test).
@@ -42,16 +42,31 @@ public sealed partial class Binding
         return symbol.Type;
     }
 
-    // SPEC 8.3.2, 8.5.2: a projection's Contract evidence, its written Contract, else the associated Type's declaring reference, else its
-    // declaring Contract; where `type is evidence` is proved (SupplyUse), that Contract supplies its premises for `type`
+    // SPEC 8.3.2, 8.5.2: a projection's Contract evidence, its written Contract, else the associated Type's declaring reference at the
+    // receiver; where `type is evidence` is proved (SupplyUse), that Contract supplies its premises for `type`
     // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
-    private static BindingSymbol ProjectionEvidence(BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
-        => qualifier ?? reference ?? HirTables.Symbol(associated.Scope.Owner)!;
+    private static BindingSymbol ProjectionEvidence(in AssociatedSearch search, BindingSymbol? qualifier) => qualifier ?? search.Reference!;
 
-    // SPEC 8.5.1 Qualification, 8.4.3: the Contract a Contract's selector names is a proper ancestor (a Contract's conformances are itself
-    // and its ancestors, and it is not its own ancestor). A struct's or an enum's selector names the conformances it declares and their
-    // ancestors One with it in the Type head (8.6.2; QualifiedSet, O-639 (e) A1b).
-    private static bool SelectorQualifies(BindingSymbol owner, BindingSymbol contract) => !ReferenceEquals(contract, owner) && IsRefinement(owner, contract);
+    // SPEC 8.5.1 Qualification, 8.4.3, 8.11.1: the proper ancestor of the Contract `shape` that a selector's `reference` names in `scope` (its
+    // associate clause's or its effect item's; a Contract is not its own ancestor), compared as two references are (SameConformanceType);
+    // `matches` counts them, none selected where several do. A struct's or an enum's selector names the conformances it declares and
+    // their ancestors One with it in the Type head (8.6.2; QualifiedSet, O-639 (e) A1b).
+    private BindingSymbol? NamedAncestor(BoundContract shape, BindingSymbol reference, BindingScope scope, QuerySite site, out int matches)
+    {
+        BindingSymbol? ancestor = null;
+        matches = 0;
+        for (var i = 0; i < shape.Ancestors.Count; i++)
+        {
+            var candidate = shape.Ancestors[i];
+            if (ReferenceEquals(candidate.Declaration, reference.Declaration) && this.SameConformanceType(candidate.Type, reference.Type, scope, site))
+            {
+                ancestor = candidate;
+                matches++;
+            }
+        }
+
+        return matches == 1 ? ancestor : null;
+    }
 
     // The Type that `Self` denotes inside a declaration: a Contract's Self parameter, or the declared Type applied to its own
     // Type parameters.
@@ -70,14 +85,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.6.1: every projection names the Contract reference that declares its associated Type, as its second component:
-    // a bound reference (`Indexable<isize>`), or a Contract applied to its own Type parameters (`Indexable<Key>` inside its
-    // declaration), reached from the reference or refinement that supplied the name, or from the declaring Contract.
-    private BoundType ProjectionContract(BindingSymbol associated, BindingSymbol? reference)
-        => this.ContractReferenceType(reference ?? HirTables.Symbol(associated.Scope.Owner)!);
-
-    // Projection syntax and the effective shape share one identity. A declaration applied to its own slots denotes
-    // that declaration's requirement; every other normalized argument list retains its interned bound reference.
+    // Projection syntax and the effective shape share one identity.
     private BoundRequirement? AssociatedIdentity(BoundType? projection, BindingSymbol? context = null)
     {
         if (projection is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [_, var reference] })
@@ -86,8 +94,7 @@ public sealed partial class Binding
         }
 
         reference = context is null ? reference : this.SubstituteContractReference(reference, context, out _);
-        var declaration = reference.Symbol!;
-        return new(associated, ReferenceEquals(reference, this.SelfType(declaration)) ? declaration : this.BoundContractReference(reference));
+        return new(associated, this.BoundContractReference(reference));
     }
 
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use)
@@ -95,8 +102,8 @@ public sealed partial class Binding
 
     // The associated Type `name` of `type`, its search out (the declaring reference, a miss's reading); an ambiguity is recorded at
     // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64). SPEC 23.1.1,
-    // 23.1.2: a miss whose search read a failed premise that would have supplied the name read it: the use reads the unsupported form
-    // that premise rests on (Failed), so the writer's record rests on that limit.
+    // 23.1.2: a miss whose search read a failed premise or parent that would have supplied the name read it: the use reads the unsupported
+    // form that premise rests on, or that parent (Failed), so the writer's record rests on its record.
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
         search = this.SearchAssociatedUse(type, scope, name, qualifier, use);
@@ -106,9 +113,9 @@ public sealed partial class Binding
             return null;
         }
 
-        if (search is { Found: null, Failed: { } form })
+        if (search is { Found: null, Failed: { } failed })
         {
-            this.ReadForFailure(use, form);
+            this.ReadForFailure(use, failed);
         }
 
         return search.Found;
@@ -123,12 +130,12 @@ public sealed partial class Binding
         var b = this.FactSite(second.Symbol.Declaration);
         this.Record(
             use,
-            BindingFailure.Ambiguous,
+            BindingRequirement.Ambiguous,
             [
                 new(ProblemFactKind.Related, a, 0),
-                new(ProblemFactKind.Instance, a, this.report.Keep(this.ProjectionContract(first.Symbol, first.Contract))),
+                new(ProblemFactKind.Instance, a, this.report.Keep(first.Contract.Type!)),
                 new(ProblemFactKind.Related, b, 0),
-                new(ProblemFactKind.Instance, b, this.report.Keep(this.ProjectionContract(second.Symbol, second.Contract))),
+                new(ProblemFactKind.Instance, b, this.report.Keep(second.Contract.Type!)),
                 new(ProblemFactKind.Count, SourceRef.Of(use), count),
             ]);
     }
@@ -162,122 +169,118 @@ public sealed partial class Binding
         return TypeSpelling(head is OriginApplicationKoto application ? UnwrapTransparentType(application.Type)! : head!)!;
     }
 
-    // SPEC 8.5.2, 8.5.1 (O-639 (e) A1b): a use's search, recording nothing: SearchAssociated's candidates, then the use's sameness test
-    // over them (the one owner of SameFoundReference): Alternative is the first candidate that names another associated Type than the
-    // first (another declaration, or a reference not one with the first's at `type` in `scope`), and the first with every such candidate
-    // are the ambiguity's members (ambiguousAssociatedMatches). A use reads Found, Reference, Alternative, Source and MissRead; the
-    // candidates are a specification clause's, so it removes them.
+    // SPEC 8.5.2, 8.5.1 (O-639 (e) A1b; PLAN G2646): a use's search, recording nothing: the associated Types named `name` that `type` has, each
+    // by the reference a question about `type` asks with (ReferenceAt), from the qualifier's table, else the Type's own Contract's, its
+    // premises' rows (AddSuppliedAssociated) and its conformances' tables (SPEC 9.7.3: a conformance is a candidate as the receiver sees it,
+    // in the terms a premise's reference is in, so one conformance reached both ways is one candidate, PLAN G798). The first is Found, its
+    // Reference, and Source, the first conformance that supplies it. Alternative is the first candidate that names another associated Type
+    // than it (SameFoundReference), and the first with every such candidate are the ambiguity's members (ambiguousAssociatedMatches). The
+    // candidates are a search's scratch, removed here; a struct's or an enum's clause searches the tables' keys (BindAssociatedName).
     private AssociatedSearch SearchAssociatedUse(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, QuerySite site)
     {
         var start = this.associatedCandidates.Count;
-        var search = this.SearchAssociated(type, scope, name, qualifier);
+        BoundConformance? source = null;
+        IdentityClasses? classes = null;
+        Koto? failed = null;
+        if (qualifier?.Contract is not null)
+        {
+            Read(HirTables.Symbol(qualifier.Declaration)!.Contract!, qualifier.Type!, null);
+        }
+        else
+        {
+            if ((type.Symbol?.SelfOf ?? type.Symbol) is { Contract: { } own } contract)
+            {
+                Read(own, contract.Type!, null);
+            }
+
+            classes = this.AddSuppliedAssociated(type, scope, name, start, out var supplier);
+            failed ??= supplier;
+            if (type.Symbol is { } symbol && this.ConformancesOf(symbol) is { } conformances)
+            {
+                for (var i = 0; i < conformances.Count; i++)
+                {
+                    Read(conformances[i].Contract.Contract!, type, conformances[i]);
+                }
+            }
+        }
+
+        BoundRequirement? found = this.associatedCandidates.Count == start ? null : this.associatedCandidates[start];
+        BoundRequirement? alternative = null;
         this.ambiguousAssociatedMatches?.Clear();
         for (var i = start + 1; i < this.associatedCandidates.Count; i++)
         {
             var candidate = this.associatedCandidates[i];
-            if (!ReferenceEquals(search.Found, candidate.Symbol) || !IsBoundContractReference(search.Reference!) || !this.SameFoundReference(candidate.Contract, search.Reference!, type, scope, site))
+            if (!ReferenceEquals(found!.Value.Symbol, candidate.Symbol) || !this.SameFoundReference(candidate.Contract, found.Value.Contract, scope, site))
             {
-                search = search with { Alternative = search.Alternative ?? candidate };
-                (this.ambiguousAssociatedMatches ??= new()).Add(this.associatedCandidates[start]);
+                alternative ??= candidate;
+                (this.ambiguousAssociatedMatches ??= new()).Add(found.Value);
                 this.ambiguousAssociatedMatches.Add(candidate);
             }
         }
 
         this.associatedCandidates.RemoveRange(start, this.associatedCandidates.Count - start);
-        return search;
+        return new(found?.Symbol, found?.Contract, alternative, source, classes, failed);
+
+        // The identities of a declaration's table at `occurrence`, an occurrence of that declaration.
+        void Read(BoundContract table, BoundType occurrence, BoundConformance? supplier)
+        {
+            failed ??= this.FailedParent(table.Symbol, name);
+            for (var i = 0; i < table.AssociatedTypes.Count; i++)
+            {
+                if (table.AssociatedTypes[i] is var key && key.Symbol.Name == name &&
+                    this.AddAssociated(new(key.Symbol, this.ReferenceAt(key.Contract, occurrence, type) ?? key.Contract), start) == start)
+                {
+                    source ??= supplier;
+                }
+            }
+        }
     }
 
-    // The search alone, recording nothing and judging nothing (a walk's question, 9.7.3's evidence): the candidate Contracts are the
-    // qualifier's, else the Type's own Contract, the scope's Contract facts on it and its conformances; Found and Reference the first
-    // candidate, Source the conformance that supplied it, Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead),
-    // Failed the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise would have supplied
-    // `name` (FailedSupplier), read by a use's miss (FindAssociated).
-    // Every candidate is appended to the caller's range of associatedCandidates; which of them name one associated Type is the reader's
-    // (SearchAssociatedUse; a clause's QualifiedSet).
-    private AssociatedSearch SearchAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier)
+    // A candidate of a search's range from `start` of associatedCandidates, once; its index.
+    private int AddAssociated(BoundRequirement identity, int start)
     {
-        var candidateStart = this.associatedCandidates.Count;
-        BindingSymbol? found = null;
-        BindingSymbol? foundReference = null;
-        BoundConformance? source = null;
-        BoundConformance? searching = null;
-        IdentityClasses? classes = null;
-        Koto? failed = null;
-        if (qualifier?.Contract is { } qualified)
+        var index = this.associatedCandidates.IndexOf(identity, start);
+        if (index < 0)
         {
-            Search(qualified);
+            index = this.associatedCandidates.Count;
+            this.associatedCandidates.Add(identity);
         }
-        else
-        {
-            if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
-            {
-                Search(own);
-            }
 
-            // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows
-            // (the use is judged), each giving the associated Types its own Contract declares: an inherited one is read on its ancestor's
-            // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30); the reader
-            // (SearchAssociatedUse's SameFoundReference, or a clause's QualifiedSet) identifies the rest.
-            var start = this.premiseRows.Count;
-            classes = this.PremiseRows(type, scope, this.premiseRows);
-            for (var i = start; i < this.premiseRows.Count; i++)
+        return index;
+    }
+
+    // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the associated Types named `name` of the Contracts the premises supply for `type`, each non-Alias
+    // row of Enumerate's rows (the use is judged), each giving those its own Contract declares: an inherited one is read on its ancestor's
+    // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30). Appended to the search's range from
+    // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the failed parent of a
+    // row's Contract (FailedParent), or the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise
+    // would have supplied `name` (FailedSupplier), read by a use's miss (FindAssociated).
+    private IdentityClasses? AddSuppliedAssociated(BoundType type, BindingScope scope, string name, int start, out Koto? failed)
+    {
+        failed = null;
+        var first = this.premiseRows.Count;
+        var classes = this.PremiseRows(type, scope, this.premiseRows);
+        for (var i = first; i < this.premiseRows.Count; i++)
+        {
+            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
             {
-                if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
+                failed ??= this.FailedParent(shape.Symbol, name);
+                for (var j = 0; j < shape.AssociatedTypes.Count; j++)
                 {
-                    for (var j = 0; j < shape.AssociatedTypes.Count; j++)
+                    if (shape.AssociatedTypes[j].Symbol.Name == name && shape.Declares(shape.AssociatedTypes[j]))
                     {
-                        if (shape.Declares(shape.AssociatedTypes[j]))
-                        {
-                            Consider(shape.AssociatedTypes[j]);
-                        }
+                        this.AddAssociated(shape.AssociatedTypes[j], start);
                     }
                 }
-                else if (this.premiseRows[i] is { Clause.Kind: ConstraintKind.Error, Raw: { } raw, Stated: { } stated })
-                {
-                    failed ??= this.FailedSupplier(raw, stated, name);
-                }
             }
-
-            this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-
-            // SPEC 9.7.3: a conformance is a candidate as the receiver sees it, its bound reference at the receiver's arguments, the
-            // terms a premise's reference is in, so one conformance reached both ways is one candidate (PLAN G798).
-            if (type.Symbol is { } symbol && this.ConformancesOf(symbol) is { } list)
+            else if (this.premiseRows[i] is { Clause.Kind: ConstraintKind.Error, Raw: { } raw, Stated: { } stated })
             {
-                for (var i = 0; i < list.Count; i++)
-                {
-                    searching = list[i];
-                    Search(this.SubstituteRequirementContract(list[i].Contract, type).Contract!);
-                }
+                failed ??= this.FailedSupplier(raw, stated, name);
             }
         }
 
-        return new(found, foundReference, null, source, classes, failed);
-
-        void Search(BoundContract shape)
-        {
-            for (var i = 0; i < shape.AssociatedTypes.Count; i++)
-            {
-                Consider(shape.AssociatedTypes[i]);
-            }
-        }
-
-        void Consider(BoundRequirement identity)
-        {
-            if (identity.Symbol.Name == name)
-            {
-                if (this.associatedCandidates.IndexOf(identity, candidateStart) < 0)
-                {
-                    this.associatedCandidates.Add(identity);
-                }
-
-                if (found is null || (ReferenceEquals(found, identity.Symbol) && ReferenceEquals(foundReference, identity.Contract)))
-                {
-                    (found, foundReference) = (identity.Symbol, identity.Contract);
-                    source ??= searching;
-                }
-            }
-        }
+        this.premiseRows.RemoveRange(first, this.premiseRows.Count - first);
+        return classes;
     }
 
     // SPEC 8.5.2, 23.1.1, 23.1.2 (PLAN G2437): the unsupported form that the failed fact `raw` of `stated` rests on, where it would have
@@ -300,34 +303,14 @@ public sealed partial class Binding
         {
             BinaryKoto { Akind: KotoKind.And } conjunction => Supplier(conjunction.Left) ?? Supplier(conjunction.Right),
             ParenthesizedKoto parentheses => Supplier(parentheses.Operand),
-            _ => HirTables.Symbol(node)?.Contract is { } shape && Names(shape, name) ? this.UnsupportedPart(node) : null,
+            _ => HirTables.Symbol(node)?.Contract is { } shape && shape.HasAssociated(name) ? this.UnsupportedPart(node) : null,
         };
-
-        static bool Names(BoundContract shape, string name)
-        {
-            for (var i = 0; i < shape.AssociatedTypes.Count; i++)
-            {
-                if (shape.AssociatedTypes[i].Symbol.Name == name)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
-    // SPEC 8.5.1: paths with equal bindings count once, so a use's candidate naming the first candidate's conformance names the same
-    // associated Type (SearchAssociatedUse, its one reader): two keyed shapes name one conformance when they are of one declaration and one
-    // key, at `type`'s arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). A premise row gives only the keys
-    // its own Contract declares, the supply's instances at the subject (R7-M30); the Type's own Contract, the qualifier's table and a
-    // conformance's table (ConformancesOf) give keys in their Contract's terms, whose Contract Self stays, so an unqualified name over a
-    // refinement-implied and an explicit identity of one Contract stays ambiguous there (DECISIONS R4-M253's limit for a use; a struct's or
-    // an enum's clause groups by instances, QualifiedSet). Removed when those keys are instantiated too.
-    private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BoundType type, BindingScope scope, QuerySite site)
-        => ReferenceEquals(candidate.Declaration, found.Declaration) && (ReferenceEquals(candidate.Type, found.Type) ||
-            (candidate.Type is { } formal && ReferenceEquals(formal.Symbol, found.Type!.Symbol) && this.StoredType(formal, type) is { } at &&
-                this.SameConformanceType(at, found.Type, scope, site)));
+    // SPEC 8.5.1, 8.6.1: paths with equal bindings count once, so two candidates of one declaration whose references, each at the receiver, are
+    // one Type in `scope` (SameConformanceType; PLAN G798) name one associated Type.
+    private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BindingScope scope, QuerySite site)
+        => ReferenceEquals(candidate.Declaration, found.Declaration) && this.SameConformanceType(candidate.Type, found.Type, scope, site);
 
     // SPEC 9.7.3, 8.5.2, 8.8.2: a nested Type named through a Core qualifier also resolves as an associated Type when the qualifier's
     // applied Type has one of that name with conformance evidence: a premise, or a conformance with a declared path without premises,
@@ -341,8 +324,8 @@ public sealed partial class Binding
     private bool AlsoAssociated(BoundType qualifier, string name, MemberAccessKoto path, BindingScope scope)
     {
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
-        var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
-            this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? HirTables.Symbol(associated.Scope.Owner)!)), scope, path) == ConstraintProof.Proven);
+        var both = search.Found is not null && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
+            this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference!)), scope, path) == ConstraintProof.Proven);
         if ((!both && !this.contractHeadersReady) || this.ClausesOpen)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
@@ -370,16 +353,35 @@ public sealed partial class Binding
     // register (VerifyEarlyProjections).
     private void NoteEarlyProjection(MemberAccessKoto use, BoundType type, BindingScope scope, string name, BindingSymbol? qualifier)
     {
-        if (!this.impls.Reached(ImplTable.AdmissionPoint.SelfClauses) && type.Symbol?.Declaration is StructKoto or EnumKoto)
+        if (!this.conformancesRegistered && type.Symbol?.Declaration is StructKoto or EnumKoto)
         {
             this.earlyProjections.Add((use, PathEnd.Projection, type, scope, name, qualifier));
         }
     }
 
+    // SPEC 8.2.3 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's qualifier
+    // (Member) or a constructor's (ConstructorMember).
+    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, in TypeBindingContext context, out Koto? recorded)
+        => this.OweResolved(this.FormAssociatedProjection(syntax, scope, out recorded), syntax, context);
+
+    // SPEC 15.6.1 (PLAN G3020): the Type that `use` names through an associated Type, a projection (BindAssociatedProjection) or a family's
+    // application (BindTypeStructure). In a body's expression `use` owes every clause of the whole Type it resolves to: no node writes that
+    // Type's parts, and a Case without a payload has no call that would ask them. One that stands in a projection (Projected) is not held by
+    // the Type that this one resolves to. What a family asks of its own application is FormApplicationRows'.
+    private BoundType? OweResolved(BoundType? resolved, Koto use, in TypeBindingContext context)
+    {
+        if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(use, context))
+        {
+            this.AddTypeClauseObligations(resolved, use);
+        }
+
+        return resolved;
+    }
+
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads
     // (FailUnselected): the projection itself (a cycle, an unapplied family, a hidden member, an ambiguity, the limit's refusal), another
     // node it rests on (the Contract reference or `.(C)`, the receiver's lookup or Type), or none (null: the miss records).
-    private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
+    private BoundType? FormAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, out Koto? recorded, bool applyingOrigins = false)
     {
         recorded = null;
         if (TypeSpelling(syntax.Right) is not { } name)
@@ -391,18 +393,20 @@ public sealed partial class Binding
         BindingSymbol? qualifier = null;
         if (receiver is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified)
         {
-            // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed recorded that failure, and the projection rests on it, forming
-            // nothing; one naming no Contract is the path's failing step, missing there.
+            // F2 (SPEC 23.1.2): a `.(C)` whose Contract reference failed holds that failure, its own record or a part's
+            // (BindContractReference), and the projection rests on it, forming nothing; one naming no Contract is the path's failing step,
+            // missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                if (WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } reference)
+                var reference = WrittenReference(qualified.Right);
+                if (reference is not null && this.FailureReported(reference))
                 {
                     recorded = reference;
                     return null;
                 }
 
                 recorded = qualified;
-                return this.FailMissing(qualified, scope, BindingFailure.MissingType, null, null);
+                return this.FailMissing(qualified, scope, BindingRequirement.MissingType, null, reference);
             }
 
             qualifier = contract;
@@ -424,7 +428,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = this.SubjectType(receiver, receiverSymbol, scope);
+        var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
             recorded = type is null ? receiver : null; // The receiver's BindType failed there.
@@ -434,7 +438,7 @@ public sealed partial class Binding
         if (this.ProjectsThroughItsOwnClause(syntax, type, scope))
         {
             recorded = syntax;
-            return this.RecordPending(syntax, BindingFailure.Cycle, []);
+            return this.RecordPending(syntax, BindingRequirement.Cycle, []);
         }
 
         var associated = this.FindAssociated(type, scope, name, qualifier, syntax, out var search);
@@ -457,8 +461,10 @@ public sealed partial class Binding
                 {
                     // SPEC 8.3.3: a miss over cut rows is the limit's; the site rests on the limit's refusal (ReadIdentityLimit's
                     // RestOnPart), so the miss records nothing more (N1D-5); nor does an ambiguity FindAssociated recorded here,
-                    // which an access over the projection reads (Member, ConstructorMember; R7-M239).
-                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax : null;
+                    // which an access over the projection reads (Member, ConstructorMember; R7-M239). A Name missing through a projection that
+                    // stays one rests on that projection's use, as a member does (Member).
+                    recorded = this.ReadIdentityLimit(syntax, scope, search.MissRead) || search.Alternative is not null ? syntax
+                        : type.Kind == BoundTypeKind.AssociatedProjection ? receiver : null;
                 }
 
                 return null;
@@ -471,10 +477,10 @@ public sealed partial class Binding
         if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
         {
             recorded = syntax;
-            return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
+            return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
         }
 
-        var evidence = ProjectionEvidence(associated, search.Reference, qualifier);
+        var evidence = ProjectionEvidence(in search, qualifier);
         if (!Withheld(receiver, type))
         {
             // SPEC 8.5.5 (C4 rulings 8-9; O-639 (e) Reach r2.2): a withheld receiver (Withheld) is published by no Type (PublishType), so
@@ -483,13 +489,18 @@ public sealed partial class Binding
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
-        this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
-        if (this.formingBody.IsBody)
+        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormProjectedClauses(subject, site)); // The subject, which the projection's Type does not hold.
+        if (!this.formingBody.IsBody)
         {
-            this.OweEvidence(type, evidence, scope, syntax); // SPEC 8.6.1: a projection uses the conformance.
+            this.writtenProjections.Add((syntax, type, evidence, this.SignatureOf(syntax))); // Its declaration's contract publishes what it uses (StateProjections).
+        }
+        else if (this.publishesConditions != false)
+        {
+            var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
+            this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
         }
 
-        var projection = this.ProjectionIdentity(type, associated, search.Reference, qualifier);
+        var projection = this.ProjectionIdentity(type, associated, search.Reference!);
         this.PublishProjectionMember(syntax, associated);
         Complete(syntax.Right, projection);
         if (!ReferenceEquals(receiver, syntax.Left))
@@ -500,10 +511,11 @@ public sealed partial class Binding
         return this.NormalizedProjection(projection, scope, applyingOrigins);
     }
 
-    // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference: the one identity
-    // the former (BindAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
-    private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
-        => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, this.ProjectionContract(associated, reference ?? qualifier)]);
+    // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference at that receiver (a
+    // bound one, `Indexable<isize>`, or the Contract's own, `Indexable<Key>` inside its declaration): the one identity the former
+    // (FormAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.
+    private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol reference)
+        => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, reference.Type!]);
 
     // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
     // referenced receiver's proved Contract is expanded, so no unbounded chain for recursive associated requirements such as E is
@@ -558,8 +570,9 @@ public sealed partial class Binding
     private BoundType NormalizedProjection(BoundType projection, BindingScope scope, bool applyingOrigins)
         => this.bindingConstraintTypes || applyingOrigins ? projection : this.StatedType(projection, scope);
 
-    // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match (a use's search's,
-    // SearchAssociatedUse), the match's conformance, the classes its premise rows were read in and the form a failed premise rests on.
+    // One associated search (SearchAssociatedUse): the match, its declaring reference at the receiver, a second distinct match, the match's
+    // conformance, the classes its premise rows were read in and the failed input a miss read; a struct's or an enum's clause reads the
+    // classes alone.
     private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes, Koto? Failed)
     {
         // A miss's reading (none found; an ambiguity is a match), which the miss's writer reads (ReadIdentityLimit).
@@ -621,11 +634,11 @@ public sealed partial class Binding
         var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
         if (recovered)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // The head failed (SPEC F.6.2): the specification is judged no further.
+            this.Record(clause, BindingRequirement.InvalidConstraint, this.FailedInput(clause.Left) is { } head ? [head] : []); // The head failed (SPEC F.6.2): the specification is judged no further.
         }
         else if (clause.FormationType is not null)
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
+            this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
         }
 
@@ -649,7 +662,7 @@ public sealed partial class Binding
 
         if (parameters.Length != 0 && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.Fail(clause, BindingFailure.Unsupported, true);
+            this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -660,7 +673,7 @@ public sealed partial class Binding
     // its owner's Self, for every owner kind (BindAssociatedSpecification: a struct's, an enum's, a conditional block's, a Contract's). A
     // selector (`C.X`, `(C).X`, `::C.X`) is looked up once in its own row (UseRow) and names, with its Type arguments (QualifierReference
     // on the reference WrittenReference reads), a direct conformance or an ancestor of the owner, judged on the selector
-    // itself (SelectorQualifies); the Name is found among that Contract's associated Types, an unqualified Name among all available ones;
+    // itself (NamedAncestor); the Name is found among that Contract's associated Types, an unqualified Name among all available ones;
     // the Origin parameters repeat the count. Null after the clause's failure, or with pending set and the clause unfailed when its
     // selector formed no reference for a missing name (PendingReference). A bound reference selecting a conformance of several members
     // (SPEC 8.6.1, 8.9.2) is named by its representative, whose binding is the set's (PrepareAssociatedBindings).
@@ -677,20 +690,26 @@ public sealed partial class Binding
         {
             name = member.Right;
             var selection = this.TypeName(member.Left, scope);
-            if (selection is not { IsContract: true } || WrittenReference(member.Left) is not { } written ||
+            Koto? written = null;
+            if (selection is not { IsContract: true } || (written = WrittenReference(member.Left)) is null ||
                 this.QualifierReference(written, selection, scope) is not { } bound)
             {
                 pending = this.PendingReference(member.Left, selection, scope);
-                return pending ? null : this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                if (pending)
+                {
+                    return null;
+                }
+
+                return this.Record(clause, BindingRequirement.InvalidAssociatedType, this.FailedInput(written) is { } input ? [input] : []); // SPEC 23.1.2
             }
 
-            if (owner.Declaration is ContractKoto && !SelectorQualifies(owner, bound))
+            qualifier = owner.Declaration is ContractKoto ? this.NamedAncestor(owner.Contract!, bound, scope, clause, out _) : bound;
+            if (qualifier is null)
             {
-                return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+                return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
             }
 
-            qualifier = bound;
-            CompleteQualifier(member.Left, selection, bound);
+            CompleteQualifier(member.Left, selection, qualifier);
         }
 
         AssociatedSearch search = default;
@@ -707,18 +726,34 @@ public sealed partial class Binding
             // SPEC 8.5.1 Qualification (O-639 (e) A1b): a struct's or an enum's clause groups every candidate of its name by the reference
             // relation (QualifiedSet over its search's range), never by a use's selection (FindAssociated, SelectConformance). A
             // qualifier names a declared conformance or its ancestor (8.6.2), so a qualified clause's candidates are those of the Type's
-            // conformances of the qualifier's declaration (SelectionMembers, a query by declaration), each searched as its qualifier; an
-            // unqualified clause searches every Contract the Type has. A miss (no candidate) is the shared one below.
+            // conformances of the qualifier's declaration (ConformancesTo); an unqualified clause's, those of every Contract the Type has.
+            // They are the tables' keys, in their Contract's terms, which the paths they specify are read by (DECISIONS R4-M253). A miss (no
+            // candidate) is the shared one below.
             var start = this.associatedCandidates.Count;
             if (qualifier is null)
             {
-                search = this.SearchAssociated(self, scope, spelling, null);
+                search = search with { Classes = this.AddSuppliedAssociated(self, scope, spelling, start, out _) };
+                for (var i = 0; this.ConformancesOf(owner) is { } conformances && i < conformances.Count; i++)
+                {
+                    AddKeys(conformances[i]);
+                }
             }
             else
             {
-                foreach (var identity in new SelectionMembers(this, self, qualifier, null, scope, clause))
+                foreach (var identity in new ConformancesTo(this, self, qualifier.Declaration))
                 {
-                    search = this.SearchAssociated(self, scope, spelling, this.SubstituteRequirementContract(identity.Contract, self));
+                    AddKeys(identity);
+                }
+            }
+
+            void AddKeys(BoundConformance identity)
+            {
+                foreach (var key in identity.Contract.Contract!.AssociatedStorage)
+                {
+                    if (key.Symbol.Name == spelling)
+                    {
+                        this.AddAssociated(key, start);
+                    }
                 }
             }
 
@@ -738,21 +773,20 @@ public sealed partial class Binding
         if (associated is null)
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
-            // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1). A miss
-            // over cut rows is the limit's (SPEC 8.3.3).
-            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.Fail(clause, BindingFailure.InvalidAssociatedType);
+            // this verdict reads (probe q1). A miss over cut rows is the limit's (SPEC 8.3.3).
+            return this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.RecordFirst(clause, BindingRequirement.InvalidAssociatedType);
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
         if (parameters.Length != (applied?.ArgumentNodes.Count ?? 0))
         {
-            return this.Record(clause, BindingFailure.InvalidAssociatedType, []);
+            return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
         }
 
         // SPEC 8.5.1, 8.5.5, 8.6.1: the projection carries the named group's representative's reference (`Iter<S.(HasItem).Item>` for a
         // written `Iter<i32>` under `S.(HasItem).Item is i32`), the requirement its paths have; a held clause's, its qualifier or its first
         // candidate's.
-        var projection = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, this.ProjectionContract(associated, contract)], originArguments: parameters);
+        var projection = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, contract!.Type!], originArguments: parameters);
         HirTables.WriteSymbol(clause, associated);
         HirTables.WriteSymbol(clause.Left, associated);
         HirTables.WriteSymbol(name!, associated);
@@ -795,7 +829,7 @@ public sealed partial class Binding
 
         if (first < 0)
         {
-            this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.5.1: the qualifier names no conformance the search found
+            this.Record(clause, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.5.1: the qualifier names no conformance the search found
             return null;
         }
 
@@ -810,7 +844,7 @@ public sealed partial class Binding
             // SPEC 8.8.1 (AGENTS Diagnostics): a held clause of a conditional block is the located Unsupported_Kd: 8.8.1's test reads the
             // identity a clause names at bind time, and a held clause's is known only after completion. PLAN open issue (A1b's D row): held
             // block clauses, removed by 8.8.1's test over the named candidates at the held clause's judgment.
-            this.Fail(clause, BindingFailure.Unsupported);
+            this.Record(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 
@@ -885,7 +919,7 @@ public sealed partial class Binding
             return null;
         }
 
-        this.Fail(clause, named is null ? BindingFailure.InvalidAssociatedType : BindingFailure.Unsupported);
+        this.Record(clause, named is null ? BindingRequirement.InvalidAssociatedType : BindingRequirement.Unsupported, []);
         return null;
     }
 
@@ -1066,7 +1100,7 @@ public sealed partial class Binding
                 {
                     if (ReferenceEquals(use, held.Clause))
                     {
-                        this.RecordNumbered(use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
+                        this.RecordNumbered(use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(use), (long)AnalysisBound.InferenceStates)]);
                         return true;
                     }
 
@@ -1158,7 +1192,7 @@ public sealed partial class Binding
 
                     if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && !this.IsPathAssociated(path, identity))
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType); // SPEC 8.8.1: a block specifies its conformance's associated Types.
+                        this.Record(clause, BindingRequirement.InvalidAssociatedType, []); // SPEC 8.8.1: a block specifies its conformance's associated Types.
                     }
 
                     Collect(constraint, path);
@@ -1191,19 +1225,21 @@ public sealed partial class Binding
                 var associated = shape.AssociatedTypes[j];
                 // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs), the
                 // stored written Type's included (O-639 (e) U3).
-                var frame = this.BeginConsultation(path.Declaration);
+                var frame = this.BeginSite(path.Declaration);
                 if (this.ResolveAssociated(path, associated).Type is { } result && !this.PendingAssociatedType(result) &&
                     this.StoredBinding(path, associated, result) is { } stored)
                 {
                     path.AssociatedStorage[associated] = stored;
                 }
 
-                this.EndConsultation(path.Declaration, frame);
+                this.EndSite(frame);
             }
         }
 
         void CollectShape(BoundContract shape, BoundConformancePath path)
         {
+            // The conformance is the site here too (IMPL 21.3.2): a clause's Type under its Contract's reference can pass the height limit.
+            var site = this.OpenQuerySite(path.Declaration);
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
                 if (HirTables.Constraint(shape.ClauseStorage[i]) is { } constraint)
@@ -1211,6 +1247,8 @@ public sealed partial class Binding
                     Collect(constraint, path, shape.Symbol);
                 }
             }
+
+            this.CloseQuerySite(site);
         }
 
         void Collect(BoundConstraint constraint, BoundConformancePath path, BindingSymbol? context = null)
@@ -1494,7 +1532,7 @@ public sealed partial class Binding
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
-    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A4.
+    // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until PLAN G3325 (c).
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
 
@@ -1505,7 +1543,7 @@ public sealed partial class Binding
     // answer) is stored as its published value, the fixed head-scope representative (binding.Inferred; O-639 (e) AD); a binding held
     // clauses name, the held arm's atom as written, is stored as resolved. An inherited path's is WrittenBinding's alone, its source's
     // binding at the base clause's instance, and none where that has no Type: a refused instance is no ground, never the resolved Type
-    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a consultation frame or a query site), the site of a
+    // (O-639 (e) A2; DECISIONS R7-M253). Its callers hold the conformance's frame (a query site), the site of a
     // height refusal of the written image (Binding.TypeHeight.cs), and store only a Type. The agreement checks compare the stored Types in
     // the pair's joint head scope (AssociatedTypesAgree); the selection reads FormedBinding, and CheckConformance's access test reads the
     // binding in the conformance scope. Precondition (the inferred arm's `Inferred!`): the callers
@@ -1679,8 +1717,7 @@ public sealed partial class Binding
         {
             if (ReferenceEquals(identity.Symbol, associated))
             {
-                var reference = this.ProjectionContract(associated, identity.Contract);
-                if (qualifier is null || ReferenceEquals(reference, qualifier) || this.NamesReference(reference, receiver, qualifier, scope, site))
+                if (qualifier is null || this.NamesReference(identity.Contract.Type!, receiver, qualifier, scope, site))
                 {
                     if (found is not null)
                     {
@@ -1711,7 +1748,7 @@ public sealed partial class Binding
     // 8.5.5 Completion: a root path's premises prove the clause's).
     private void JoinMembers(BoundConformancePath path, BoundRequirement associated, AssociatedBinding binding)
     {
-        if (!IsBoundContractReference(associated.Contract) || this.ConformancesOf(path.Type) is not { } identities)
+        if (!HasArguments(associated.Contract) || this.ConformancesOf(path.Type) is not { } identities)
         {
             return;
         }
@@ -1777,7 +1814,7 @@ public sealed partial class Binding
     // The binding keyed by an associated identity on a root path, as it was made for that identity.
     private AssociatedBinding? KeyedBinding(BoundConformancePath path, BoundRequirement associated)
     {
-        if (path.AssociatedBindings is { } bindings && this.impls.Admits(path.Type, ImplTable.AdmissionPoint.AssociatedBindings))
+        if (path.AssociatedBindings is { } bindings)
         {
             for (var i = 0; i < bindings.Count; i++)
             {

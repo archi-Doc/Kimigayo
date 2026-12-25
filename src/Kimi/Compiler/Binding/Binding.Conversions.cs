@@ -1,16 +1,13 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
     private NumberLiteralKoto? floatingIntegerLiteral;
-
-    // SPEC 13.5.3: E@copy is bound as the Identity acquisition of a proven-Copy value.
-    internal static bool IsCopyOperation(ConversionKoto conversion)
-        => TargetOperation(ConversionTargetSyntax(conversion)) == Constants.CopyOperation;
 
     // SPEC 13.5: a bare Semantics name or operation directly after @ completes the operation. A grouped target is a Type,
     // so a grouped bare name such as (ref) is bound, and rejected, as a Type; grouping stays transparent for complete targets.
@@ -266,7 +263,7 @@ public sealed partial class Binding
         // Copy alone admits borrow Types, whose normalized targets select Borrow rather than identity.
         if (!this.CanSelectIdentity(type, scope, conversion))
         {
-            return this.Fail(conversion, BindingFailure.UnprovenConstraint);
+            return this.RecordFirst(conversion, BindingRequirement.UnprovenConstraint); // SPEC 23.1.2: rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         }
 
         var fits = this.FitsResult(ConversionBinding.Identity, source, type, conversion.Left, out var failure);
@@ -277,7 +274,7 @@ public sealed partial class Binding
 
         if (this.IsBarePlace(conversion.Left) && this.ProveCopy(type, scope, conversion) is not ConstraintProof.Proven and var copyProof)
         {
-            return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingFailure.TransferRequired, conversion.Left);
+            return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingRequirement.TransferRequired, conversion.Left);
         }
 
         if (!fits)
@@ -300,9 +297,14 @@ public sealed partial class Binding
             return this.FailTake(conversion, conversion.Left);
         }
 
-        if (this.ReceiverOfPart(conversion.Left) is not null && this.ProveCopy(type, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
+        if (this.ReceiverOfPart(conversion.Left) is not null)
         {
-            return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailTake(conversion, conversion.Left);
+            if (this.ProveCopy(type, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
+            {
+                return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailTake(conversion, conversion.Left);
+            }
+
+            this.OweCopy(type, conversion);
         }
 
         // SPEC 11.2: consuming var storage requires its accessible standard setter,
@@ -315,12 +317,12 @@ public sealed partial class Binding
             {
                 if (!property.Setter.IsStandard)
                 {
-                    return this.Record(conversion, BindingFailure.InvalidAssignment, []);
+                    return this.Record(conversion, BindingRequirement.InvalidAssignment, []);
                 }
 
                 if (!this.Accessible(property.Symbol, scope, property.Setter.Access, source is MemberAccessKoto accessed ? HirTables.TypeOf(accessed.Left) : null))
                 {
-                    return this.Fail(conversion, BindingFailure.Access);
+                    return this.Record(conversion, BindingRequirement.Access, []);
                 }
             }
 
@@ -354,7 +356,7 @@ public sealed partial class Binding
             var reference = this.BindNode(conversion.Left, scope);
             if (reference is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             if (ReferenceEquals(reference, BoundType.Never))
@@ -383,7 +385,7 @@ public sealed partial class Binding
                 // SPEC 13.5.5: a pair layer is followed only when its admitted set lies in value or valueborrow.
                 if (this.FollowablePair(reference, scope, out var pairTarget) is not { } admitted)
                 {
-                    return this.Fail(conversion, BindingFailure.UnprovenConstraint);
+                    return this.Record(conversion, BindingRequirement.UnprovenConstraint, []);
                 }
 
                 if (admitted == SemanticsMask.None)
@@ -397,7 +399,7 @@ public sealed partial class Binding
                 return Complete(conversion, pairTarget);
             }
 
-            return this.Fail(conversion, BindingFailure.TypeMismatch);
+            return this.RecordFirst(conversion, BindingRequirement.TypeMismatch); // SPEC 23.1.2: rests on a cut proof's limit where one stands at this node (ReadIdentityLimit).
         }
 
         if (targetOperation == Constants.RawKeyword)
@@ -411,7 +413,7 @@ public sealed partial class Binding
             var actual = this.BindNode(conversion.Left, scope);
             if (pattern is null || actual is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Right, conversion.Left);
             }
 
             if (this.IsNeverValue(conversion.Left, actual))
@@ -501,7 +503,7 @@ public sealed partial class Binding
             var transferred = this.BindNode(conversion.Left, scope);
             if (transferred is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             Complete(conversion.Right, transferred);
@@ -514,15 +516,20 @@ public sealed partial class Binding
             var copied = this.BindNode(conversion.Left, scope);
             if (copied is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             Complete(conversion.Right, copied);
             this.failedCause = null; // The channel is clear before the operand proof, so a cause it holds after it is that proof's (ICheckCause).
-            if (this.ProveCopy(copied, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
+            if (this.ProveCopy(copied, this.ConstraintScope(conversion), this.CopySite(conversion, conversion.Left)) is not ConstraintProof.Proven and var copyProof)
             {
                 return this.ProofRestsOnLimit(conversion, copyProof) ? null
-                    : this.Record(conversion, BindingFailure.NonCopyOperand, copyProof == ConstraintProof.Error && this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
+                    : this.Record(conversion, BindingRequirement.NonCopyOperand, copyProof == ConstraintProof.Error && this.FailedInput(this.TakeFailedCause().Use) is { } input ? [input] : []);
+            }
+
+            if (!this.IsBarePlace(conversion.Left))
+            {
+                this.OweCopy(copied, conversion); // A Place's Copy owes where it is acquired (OweCopies).
             }
 
             HirTables.WriteConversion(conversion, this.IsNeverValue(conversion.Left, copied) ? ConversionBinding.Abrupt : ConversionBinding.Identity);
@@ -539,7 +546,7 @@ public sealed partial class Binding
             var operandType = this.BindNode(conversion.Left, scope, operandExpectation);
             if (operandType is null)
             {
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion, conversion.Left);
             }
 
             if (IsExclusive(semantics))
@@ -606,18 +613,18 @@ public sealed partial class Binding
             if (semantics == SemanticsKind.Owner)
             {
                 Complete(conversion.Right, operandType);
-                return this.Record(conversion, BindingFailure.BareOwningShorthand, []);
+                return this.Record(conversion, BindingRequirement.BareOwningShorthand, []);
             }
 
             // SPEC 13.5.6: @objref and @objuniq borrow an object payload; another operand has none, as for @objref/T.
             if (semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq && !this.IsNeverValue(conversion.Left, operandType))
             {
                 Complete(conversion.Right, operandType);
-                return this.Record(conversion, BindingFailure.InvalidAssignment, []);
+                return this.Record(conversion, BindingRequirement.InvalidAssignment, []);
             }
 
-            this.Fail(conversion.Right, BindingFailure.Unsupported, true);
-            return this.Fail(conversion, BindingFailure.Unsupported, true);
+            this.RecordPending(conversion.Right, BindingRequirement.Unsupported, []);
+            return this.CompleteDependent(conversion, conversion.Right); // SPEC 23.1.2: one limit, the target's.
         }
 
         if (syntax is TypeSemanticsKoto { ConversionOperation: { } operation, Type: GenericsKoto written })
@@ -671,7 +678,7 @@ public sealed partial class Binding
 
         if (source is null || target is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left, conversion.Right);
         }
 
         // A conversion of a Never operand passes it on (Abrupt); its same-Type acquisition of a Place is an Identity (IsNeverValue).
@@ -745,7 +752,7 @@ public sealed partial class Binding
 
         if (!plain)
         {
-            return this.Fail(conversion, BindingFailure.Unsupported, true);
+            return this.RecordPending(conversion, BindingRequirement.Unsupported, []);
         }
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
@@ -799,7 +806,7 @@ public sealed partial class Binding
                     return Complete(conversion, target);
                 }
 
-                return this.Fail(conversion, BindingFailure.Unsupported, true);
+                return this.RecordPending(conversion, BindingRequirement.Unsupported, []);
             }
 
             HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
@@ -825,7 +832,7 @@ public sealed partial class Binding
                 return this.FailMismatch(conversion, conversion, source, target, identity);
 
             default:
-                return this.Fail(conversion, BindingFailure.Unsupported, true);
+                return this.RecordPending(conversion, BindingRequirement.Unsupported, []);
         }
     }
 }

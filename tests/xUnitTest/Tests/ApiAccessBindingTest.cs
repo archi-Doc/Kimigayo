@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -26,7 +27,7 @@ public class ApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -62,7 +63,7 @@ public class ApiAccessBindingTest
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         }
     }
 
@@ -78,7 +79,7 @@ public class ApiAccessBindingTest
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         }
     }
 
@@ -136,7 +137,7 @@ public class ApiAccessBindingTest
     [InlineData("public struct S\n    private struct Y\n        public init() => ()\n    public func make() -> Y => Y.init()\n    public init() => ()", "InaccessibleBinding_Kd", 4)] // w6c
     [InlineData("public open struct C\n    protected struct Y\n        public init() => ()\n    public init() => ()\npublic open struct S: C\n    public init(): base() => ()\n    protected internal func make() -> C.Y => C.Y.init()", "InaccessibleBinding_Kd", 7)] // w7c
     [InlineData("internal struct Secret\n    public init() => ()\npublic open struct S\n    protected func make() -> Secret => Secret.init()\n    public init() => ()", "InaccessibleBinding_Kd", 4)] // w8c
-    [InlineData("contract K<T>\nopen struct Q\n    protected open struct N\n        public init() => ()\n    public init() => ()\nstruct T2\n    public init() => ()\n    func h<X>(self, x: ref/X) -> i32\n        X is K<Q.N>\n        return 1", "InvalidConstraint_Kd", 8)] // w9c
+    [InlineData("contract K<T>\nopen struct Q\n    protected open struct N\n        public init() => ()\n    public init() => ()\nstruct T2\n    public init() => ()\n    func h<X>(self, x: ref/X) -> i32\n        X is K<Q.N>\n        return 1", "InaccessibleBinding_Kd", 9)] // w9c
     [InlineData("contract HasItem\n    associate Item\nopen struct Q\n    protected open struct N\n        public init() => ()\n    public init() => ()\nstruct T: Q\n    Self is HasItem\n    associate HasItem.Item is Q.N\n    public init(): base() => ()", "InaccessibleBinding_Kd", 8)] // w10
     [InlineData("contract HasItem\n    associate Item\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Source.(HasBase).Parent\n        Self is HasItem\n        associate HasItem.Item is Q.N\n        public init(): base() => ()", "InaccessibleBinding_Kd", 18)] // rx1d
     [InlineData("public open struct C\n    private protected struct T\n        public init() => ()\n    public init() => ()\npublic open struct S: C\n    public init(): base() => ()\n    protected func f(t: C.T) => ()", "InaccessibleBinding_Kd", 7)] // x1c
@@ -160,24 +161,36 @@ public class ApiAccessBindingTest
     }
 
     // SPEC 6.2.2, 23.1.2 (PLAN G1141's y3): a sealed base is its clause's record, which stays (2:23); the heir's own record names its failed
-    // clause as its input, so it is derived (G1141-in B1, G1141-13; DECISIONS Q13 class 4: InvalidTypeFormation_Kd at 2:8 -1).
+    // clause as its input, so it is derived (G1141-in B1, G1141-13; DECISIONS Q13 class 4: InvalidTypeFormation_Kd at 2:8 -1). Its two
+    // contradicting clauses are a failure of their own (SPEC 8.2.3), recorded as without the base clause.
     [Fact]
     public void AnHeirOfASealedBaseIsDerivedFromItsClausesRecord()
     {
         const string source = "public struct Base\npublic struct Api<T>: Base\n    T is i32\n    T is not i32\n\npublic func main() => ()\n";
         Assert.Equal(
-            ["InvalidTypeFormation_Kd Base"],
+            ["InvalidConstraint_Kd struct", "InvalidTypeFormation_Kd Base"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + (x.Span is { } at ? source.Substring(at.Start, at.Length) : string.Empty)));
     }
 
     // SPEC 9.4.4, 8.3, 23.1.2 (R7-E2 E2-3b, the Front's y2): a struct's inaccessible constraint clause and its contradicting clauses are two
-    // independent failed requirements, both reported; the owner keeps its own failure beside the clause's record until R7-E5 (no
-    // RestOnPart at an owner with a failure of its own). The twin without the inaccessible clause reports the contradiction alone.
+    // independent failed requirements, both reported: the clause is the cause of the owner's Access record alone, no input of the owner's
+    // other failure (RecordAccessOwner). The twin without the inaccessible clause reports the contradiction alone.
     [Theory]
     [InlineData("internal contract Hidden\npublic struct Box<T>\n    T is Hidden\n    T is i32\n    T is not i32\n", "1*InaccessibleBinding_Kd 1*InvalidConstraint_Kd")]
     [InlineData("public struct Box<T>\n    T is i32\n    T is not i32\n", "1*InvalidConstraint_Kd")]
     public void AnOwnersOwnFailureStaysBesideItsInaccessibleClause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
+
+    // SPEC 9.4.4, 23.1.2: a declaration's requirements are part of its API signature, so a clause that names a less accessible Contract is
+    // one failed requirement, recorded at the clause. Its owner (a struct, a conformance use whose associated binding exposes it, a
+    // Contract) fails only because of it: the owner's record names the clause as its cause and is derived. The twin is valid.
+    [Theory]
+    [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T>\n    T is Source.(Hidden).Item\n    public init() => ()\n", "InaccessibleBinding_Kd 7:5 T is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-384s
+    [InlineData("public contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T>\n    T is Source.(Hidden).Item\n    public init() => ()\n", "")] // acc-384s' twin
+    [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic contract Export\n    associate Element\npublic struct S\n    Self is Export\n    associate Export.Element is Source.(Hidden).Item\n    public init() => ()\n", "InaccessibleBinding_Kd 10:15 Export.Element is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-347
+    [InlineData("internal contract Hidden\npublic contract K<T>\n    T is Hidden\n", "InaccessibleBinding_Kd 3:5 T is Hidden, inaccessible declaration 'Hidden'")] // acc-827
+    public void AnInaccessibleClauseIsItsOwnersOneRecord(string source, string records)
+        => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
 
     // SPEC 9.4.4, 23.1.2, 23.3 (R7-E2 E2-4a): a function's record is located at the part of its own signature that shows the inaccessible
     // Type and relates that Type's declaration (RecordAccess). Two parameters exposing two private Types are two failed requirements, two

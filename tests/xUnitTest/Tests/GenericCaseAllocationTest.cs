@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using Kimi;
 using Verification;
 using Xunit;
 
@@ -10,9 +9,8 @@ namespace XunitTest;
 // retentions and issue maps, so warm rebinding and ownership analysis of the case workload allocate nothing.
 public sealed class GenericCaseAllocationTest
 {
-    // H5's (e) list (the owner, 2026-11-03, 「推奨どおり」, board O-1): the workload is valid in every case (SPEC 8.15), and A5
-    // over-approximates f's uniq case, where `r = h()` carries the Loan of h's capture `[v]`: the MIR rejects it at `v` in `keep(v)`, so
-    // the warm runs analyze a rejected program. PLAN G147 (8) restores the acceptance and the verdict this test asserted before the flip.
+    // The workload is valid in every case (SPEC 8.15): `r = h()` is a T of its own, to which nothing leads from the Loan of h's capture `[v]`
+    // (SPEC 15.6; DECISIONS Q34).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmCaseRunsAllocateNothing()
@@ -20,17 +18,16 @@ public sealed class GenericCaseAllocationTest
         var c = MinimalEmissionTest.Analyze(VerificationWorkloads.PairCaseFamilies);
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         c.Binding.CheckStartup(Kimi.Compiler.OutputKind.Application);
-        Assert.False(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
         var complete = true;
-        var verified = false;
+        var verified = true;
         var bindingBytes = AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete);
         c.Binding.CheckStartup(Kimi.Compiler.OutputKind.Application);
-        var bytes = AllocationMeasurement.Measure(() => verified |= c.Analyze().IsVerified);
+        var bytes = AllocationMeasurement.Measure(() => verified &= c.Analyze().IsVerified);
         Assert.True(complete);
-        Assert.False(verified);
+        Assert.True(verified);
         Assert.Equal(0, bindingBytes);
         Assert.Equal(0, bytes);
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("let kept = keep(v)", "v")));
     }
 
     // SPEC 3.5, 8.15.2 (R6-check (b2)): the owner case of a pair layer plans its target under the enclosing cases, a nested pair layer

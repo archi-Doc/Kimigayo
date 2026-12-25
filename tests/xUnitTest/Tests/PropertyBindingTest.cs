@@ -189,7 +189,7 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(StoredWitnessNamesItsConformance, "clean")]
     [InlineData(ComputedWitnessNamesItsConformance, "clean")]
-    [InlineData(CopiedWitnessNamesItsConformance, "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd 1*UnprovenConstraint_Kd")]
+    [InlineData(CopiedWitnessNamesItsConformance, "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
     [InlineData(WitnessNamesAContractItsTypeLacks, "1*IncompatibleContractImplementation_Kd 1*NoApplicableOverload_Kd 6*UnsatisfiedConstraint_Kd")]
     [InlineData(AccessorOfAFailedProperty, "1*InaccessibleBinding_Kd 1*IncompatibleContractImplementation_Kd")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, dependent): the user of the failed witness rests
     [InlineData(FailedSetterARequirementDoesNotNeed, "1*InaccessibleBinding_Kd")]
@@ -403,6 +403,18 @@ public partial class PropertyBindingTest
         var c = CompilationTestHelper.ParseSuccess($"struct Box<T>\n    Self is Copy when T is Copy\n    var value: T\ncontract C\n    associate E\n    property item: {result} has get\nstruct S<T>\n{constraint}    Self is C\n    associate C.E is Box<T>\n    public var item: Box<T>");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
+
+    // SPEC 8.6.4, 8.15.1, 11.9 (PLAN G2602; the rule at Binding.DeclaredImage): a requirement's accessor takes its Contract reference
+    // `G<B>.K<T.Item>` once, in its declared Type: U is the caller's `T.Item`, whose T the reference's `G<B>` does not make B again, with
+    // and without a premise `T is B` in K (a get, a set), and where the reference is a parent's, the image K2's own gives it (at-ref).
+    [Theory]
+    [InlineData("nx-rpn", "K", "", "get", "let w: @@ = k.p", "T.Item", "i32")]
+    [InlineData("nx-rpo", "K", "        T is B\n", "get", "let w: @@ = k.p", "T.Item", "i32")]
+    [InlineData("nx-rsp", "K", "        T is B\n", "get, set", "k.p = @@", "x@move", "o")]
+    [InlineData("at-ref", "K2", "        T is B\n", "get", "let w: Option<@@> = k.p", "T.Item", "i32")]
+    public void ARequirementsAccessorTakesItsContractReferenceOnce(string id, string reference, string premise, string accessors, string use, string valid, string invalid)
+        => FunctionItemTest.AssertTwins(
+            id, $"struct G<T>\n    T is I\n    public contract K<U>\n{premise}        property p: U has {accessors}\n    public contract K2<U>: G<B>.K<Option<U>>\n        func q(self: ref/Self) -> i32\n    public func go<X>(k: uniq/X, x: T.Item, o: i32)\n        X is G<B>.{reference}<T.Item>\n        {use}\n", valid, invalid, "TypeMismatch");
 
     // SPEC 8.6.1, 11.9.1, 11.9.2 (PLAN G278): a projection-typed Field, own or a base's, is a by-value witness only where its Type is
     // proven Copy, as a parameter-typed one: `W<S>`'s unconditional `Self is Holds` storing `S.Element` holds for every S, so its Copy
@@ -745,7 +757,7 @@ public partial class PropertyBindingTest
         "struct W\n    public var e: E<Source> = .B\n        get() -> E<Source> => storage\n    public init() => ()\n";
 
     // SPEC 23.1.2, 15.1.6 (D-823, PLAN G1076): a match's, `try`'s or `for`'s Subject Place keeps the Type its binding read
-    // (BoundMatch.SubjectType) over a late rest of its Subject, as a local keeps its Type over a late-rested initializer, so each form
+    // (PatternPlan.SubjectType) over a late rest of its Subject, as a local keeps its Type over a late-rested initializer, so each form
     // keeps the records it gave before D-823, the independent records in its arms or body included (MovedPlace_Kd, TransferRequired_Kd
     // of an unrelated owned local `a`; a binding `q` of the Subject at a result), with no InternalInvariant_Kd. The walk rests nothing of a
     // Subject borrowed in place; a Subject held by value (a `try`'s operand, a temporary) rests as an initializer does, the Places built
@@ -779,13 +791,13 @@ public partial class PropertyBindingTest
     [InlineData(NonCopyP + OwnedR + PosGetter + RunWithLocal + "    return match w.pos.o\n        .Some(let n) => n\n        .None => take(a@move) + take(a@move)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage; MovedPlace_Kd a")]
     // c1r, c1rloop (D-1163 R1.6): a plan the late recheck refutes over a late-rested Subject (SPEC 9.4.4: E's Constraint names a
     // non-public contract; 11.1: the getter returns non-Copy storage) is published with its positions' kind and test, and its Subject
-    // Place keeps the Type its binding read (BoundMatch.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
+    // Place keeps the Type its binding read (PatternPlan.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
     // recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's failed clause, is gone: G1321's late form,
     // a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's G1278-1 Q-B (a)): a match never judges its
     // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes. R7-P8b (DECISIONS R7-M194, Q13): `var e`
     // reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
-    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; TransferRequired_Kd storage")]
-    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; TransferRequired_Kd storage")]
+    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd T is Hidden; TransferRequired_Kd storage")]
+    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd T is Hidden; TransferRequired_Kd storage")]
     // The use itself as the Subject, with an unrelated local's record in an arm.
     [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd a")]
     [InlineData(NonCopyP + "struct W\n    public var h: rc/P = P.init()@rc\n        get() -> rc/P => storage\n    public init() => ()\n" + Run + "    return w.h@follow.x\n", "UnsatisfiedConstraint_Kd var h: rc/P = P.init()@rc; TransferRequired_Kd storage")]

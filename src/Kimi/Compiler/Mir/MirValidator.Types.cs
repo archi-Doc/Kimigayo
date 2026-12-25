@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 
 // The Type tier (SPEC 3.2-3.4, 8.2, 8.14, 8.15, 13.2-13.5).
 // - Responsibility: the Types values flow between agree (Agree, by MirTypes.Agrees: MirTypes.Agree, modulo Origins, or as the body's
-//   premises make them); an rvalue's Type agrees with its destination's and each operation admits its operands' Types (Types, Casts, Component,
+//   premises make them); an rvalue's Type agrees with its destination's and each operation admits its operands' Types (Types, Casts,
 //   Adapts; an operator takes its operands in the operator table's domain, Operates; a keyed Storage's key is one whose start is
 //   open by the one rule of the start, MirTypes.StartsAtStorage: Keyed); every Semantics case view resolves each
 //   Adapt and PairAcquire (Views), whose exclusive borrow or Reborrow there is W1 rule 1's (MirValidator.SharedPaths); each view borrows a
@@ -14,7 +14,7 @@ namespace Kimi.Compiler.Mir;
 //   a view, names its raw anchor in the exclusive mode (LendsRawShared, SPEC 5.2.2; the closing check of Binding.LentOrigin's formers,
 //   each borrow's one place in MIR); and the temps whose Type the tier reads as unknown
 //   (Unknown).
-// - Inputs: an rvalue whose arity holds, with its destination's Type, and an aggregate's shape (MirValidator.Rvalues' Shape); operands
+// - Inputs: an rvalue whose arity holds, with its destination's Type, and an aggregate's shape and components (MirFlows); operands
 //   and their Places; the body's case views (MirCases).
 // - Outputs: Type, Operation and SharedPath findings; the case sites for Views (caseSites: the Adapts whose Places and token are in range
 //   and the PairAcquire Uses whose Place is); the unknown mask Unknown gives the checker (a flag per local).
@@ -224,22 +224,6 @@ internal sealed partial class MirValidator
             }
         }
 
-        // The Type of an aggregate's operand, as its shape (Shape) gives it: its element, or the base, then the Fields of its parts.
-        private readonly BoundType? Component(in AggregateShape shape, int index)
-        {
-            if (shape.Element is { } element)
-            {
-                return element;
-            }
-
-            if (shape.Base is null)
-            {
-                return body.ProjectedType(types, shape.Parts, MirProjectionKind.Field, index);
-            }
-
-            return index == 0 ? shape.Base : body.ProjectedType(types, shape.Parts, MirProjectionKind.Field, index - 1);
-        }
-
         // SPEC 8.14: an Adapt acquires its operand by value, a Place's Copy or a temporary's Move, beside the token of Binding's source Type,
         // into its target Type. A Place or a constant out of range is the walk's finding.
         private readonly bool Adapts(in MirRvalue adapt, ReadOnlySpan<MirOperand> operands)
@@ -349,10 +333,10 @@ internal sealed partial class MirValidator
 
             if (rvalue.Kind == MirRvalueKind.Aggregate)
             {
-                var shape = this.Shape(rvalue); // Its Count is the operands' (Rvalue's Arity).
+                var shape = MirFlows.Shape(types, rvalue); // Its Count is the operands' (Rvalue's Arity).
                 for (var i = 0; i < operands.Length; i++)
                 {
-                    this.Agree(this.Component(shape, i), this.TypeOf(operands[i]));
+                    this.Agree(MirFlows.Component(types, body, shape, i), this.TypeOf(operands[i]));
                 }
             }
         }

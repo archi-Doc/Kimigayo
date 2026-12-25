@@ -83,14 +83,12 @@ internal sealed partial class MirBorrows
         this.stamp++;
         this.candidateCount = 0;
         this.Pass(Based);
-        this.Reach(Escaped, scan: true);
-        if (this.slots[0] >= 0)
+        this.Read(state, Reading(Escaped, shared: false), Escaped);
+        foreach (var reading in this.ReadingsOf(this.current[0]))
         {
-            this.Reach(this.slots[0], scan: true);
+            this.Read(state, reading, this.holders[0]);
         }
 
-        this.Drain(state);
-        this.pending.Clear();
         MirDataflow.Grow(ref this.defaulted, this.loanCount);
         MirDataflow.Grow(ref this.defaultHeld, this.loanCount);
         for (var c = 0; c < this.candidateCount; c++)
@@ -110,10 +108,9 @@ internal sealed partial class MirBorrows
         }
 
         this.Work += this.candidateCount;
-        if (this.slots[0] >= 0)
+        foreach (var reading in this.ReadingsOf(this.current[0]))
         {
-            this.DefaultKept(Placed(state[this.slots[0]]));
-            this.DefaultKept(Shared(state[this.slots[0]]));
+            this.DefaultKept(Placed(state[reading >> 1]));
         }
     }
 
@@ -132,7 +129,7 @@ internal sealed partial class MirBorrows
 
     // R26-borrow's place (SPEC 7.2.3: a default that stores a value carrying an inspection Loan into storage the body does not own, "by
     // a write, or by a call or destruction that may store it there", is invalid "with the error at that operation"): in the checks
-    // replay of a template view, the slot-rooted Loans a location's E stores hold (MirBorrows.Flow's eStores: a write's Store, a call's or
+    // replay of a template view, the slot-rooted Loans a location's E stores hold (MirBorrows.Carrying's eStores: a write's Store, a call's or
     // a destruction's Keep), once per Loan; the verdict stays the Returns' (DefaultBorrows).
     private void DefaultStores(int location)
     {
@@ -149,7 +146,7 @@ internal sealed partial class MirBorrows
             if (this.SlotLoan(element) is >= 0 and var loan)
             {
                 this.defaultStores.Add((loan, location));
-                this.defaultHeld[loan] |= this.MarkedIn(placed, loan) ? (byte)(HeldByStore | HeldIndirect) : HeldByStore; // Every arrival of every store.
+                this.defaultHeld[loan] |= HeldByStore; // Every arrival of every store.
             }
         }
     }
@@ -311,8 +308,7 @@ internal sealed partial class MirBorrows
     {
         this.stamp++;
         this.candidateCount = 0;
-        this.BasePass(state);
-        this.pending.Clear();
+        this.BasePass(state, storing: -1);
         for (var c = 0; c < this.candidateCount; c++)
         {
             var loan = this.candidates[c].Loan;

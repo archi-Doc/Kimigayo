@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -66,10 +67,6 @@ public sealed partial class Binding
     // The T of FromEnd<T>, or null for any other Type.
     private BoundType? FromEndOffsetType(BoundType? type)
         => type is { Kind: BoundTypeKind.Constructed, Components.Count: 1 } && ReferenceEquals(type.Symbol, this.Library.FromEnd) ? type.Components[0] : null;
-
-    // Whether the Type is one that prefix ^ or range syntax constructs, so a literal-only expression may fit it.
-    private bool IsSyntaxPositionType(BoundType type)
-        => type.Kind == BoundTypeKind.Constructed && (ReferenceEquals(type.Symbol, this.Library.FromEnd) || ReferenceEquals(type.Symbol, this.Library.Range) || ReferenceEquals(type.Symbol, this.Library.ClosedRange));
 
     // SPEC 12.3: the default Type of a literal-only `^a` or range: i32 boundaries and offsets, Start and End for omitted ones.
     private BoundType? LiteralPositionDefault(Koto node) => node switch
@@ -176,7 +173,7 @@ public sealed partial class Binding
             var direct = this.BindDirectRange(range, scope, out var failed);
             if (failed)
             {
-                result = Complete(source, null);
+                result = this.CompleteUntyped(source, range);
                 return true;
             }
 
@@ -196,8 +193,8 @@ public sealed partial class Binding
             var offset = this.FromEndOffset(fromEnd, scope, null);
             if (offset is null)
             {
-                Complete(fromEnd, null);
-                result = Complete(source, null);
+                this.CompleteUntyped(fromEnd, fromEnd.Operand);
+                result = this.CompleteUntyped(source, fromEnd);
                 return true;
             }
 
@@ -217,7 +214,7 @@ public sealed partial class Binding
 
         if (key is null)
         {
-            result = Complete(source, null);
+            result = this.CompleteUntyped(source, source.Right);
             return true;
         }
 
@@ -231,13 +228,13 @@ public sealed partial class Binding
         if (!resolved && !position && !this.ProvesClosedContract(key, this.Library.PositionRange, scope, source))
         {
             this.RecordMismatch(source.Right, source.Right, key, new(null, MismatchForm.PositionType), ComparisonFailure.Shape);
-            result = Complete(source, null);
+            result = this.CompleteUntyped(source, source.Right);
             return true;
         }
 
         if (!resolved && this.ResolveKeyCall(source, scope, key, !position) is null)
         {
-            result = Complete(source, null);
+            result = this.CompleteUntyped(source, source.Right);
             return true;
         }
 
@@ -297,7 +294,7 @@ public sealed partial class Binding
         failed = false;
         if (range.IsInclusive && range.End is null)
         {
-            this.Fail(range, BindingFailure.TypeMismatch); // SPEC 4.6.2: an inclusive end cannot be omitted.
+            this.Record(range, BindingRequirement.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
             failed = true;
             return false;
         }
@@ -306,7 +303,7 @@ public sealed partial class Binding
         var end = this.DirectBoundary(range.End, scope, range, out var endDirect, out var endFailed);
         if (startFailed || endFailed || (startDirect && endDirect && (!this.FitDirectBoundary(range.Start, scope, end) || !this.FitDirectBoundary(range.End, scope, start))))
         {
-            Complete(range, null);
+            this.CompleteUntyped(range, range.Start, range.End);
             failed = true;
             return false;
         }
@@ -348,6 +345,11 @@ public sealed partial class Binding
         var type = this.BindPositionKey(fromEnd?.Operand ?? boundary, scope);
         if (type is null)
         {
+            if (fromEnd is not null)
+            {
+                this.CompleteUntyped(fromEnd, fromEnd.Operand);
+            }
+
             failed = true;
             return null;
         }
@@ -357,17 +359,12 @@ public sealed partial class Binding
             return null;
         }
 
-        if (this.IsIntegerOperand(type, scope, site))
+        if (fromEnd is null ? this.IsIntegerOperand(type, scope, site) : this.TakesOffset(fromEnd, type, scope, site))
         {
             return type;
         }
 
-        if (fromEnd is not null)
-        {
-            this.Fail(boundary, BindingFailure.TypeMismatch); // SPEC 4.6.1: `^x` needs an integer operand.
-            failed = true;
-        }
-
+        failed = fromEnd is not null;
         direct = false;
         return null;
     }
@@ -382,7 +379,7 @@ public sealed partial class Binding
         if (boundary is FromEndIndexKoto fromEnd)
         {
             var offset = IsUnfittedLiteral(fromEnd.Operand) ? this.RequireType(fromEnd.Operand, scope, other ?? BoundType.I32) : this.BindPositionKey(fromEnd.Operand, scope);
-            Complete(fromEnd, offset is null ? null : ReferenceEquals(offset, BoundType.Never) ? BoundType.Never : this.FromEndType(offset));
+            _ = offset is null ? this.CompleteUntyped(fromEnd, fromEnd.Operand) : Complete(fromEnd, ReferenceEquals(offset, BoundType.Never) ? BoundType.Never : this.FromEndType(offset));
             return offset is not null;
         }
 
@@ -396,7 +393,7 @@ public sealed partial class Binding
     {
         if (range.IsInclusive && range.End is null)
         {
-            return this.Fail(range, BindingFailure.TypeMismatch); // SPEC 4.6.2: an inclusive end cannot be omitted.
+            return this.Record(range, BindingRequirement.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
         }
 
         var shape = range.IsInclusive ? this.Library.ClosedRange : this.Library.Range;
@@ -419,7 +416,7 @@ public sealed partial class Binding
 
         if (rests || start is null || end is null)
         {
-            return Complete(range, null);
+            return this.CompleteUntyped(range, range.Start, range.End);
         }
 
         if (ReferenceEquals(start, BoundType.Never) || ReferenceEquals(end, BoundType.Never))
@@ -434,7 +431,7 @@ public sealed partial class Binding
             : range.Start is not null ? this.PositionSyntaxCall(range, "from", start, null, range.Start, null)
             : range.End is not null ? this.PositionSyntaxCall(range, "to", end, null, range.End, null)
             : this.PositionSyntaxCall(range, "all", null, null, null, null);
-        return this.BindSynthesizedCall(range, call, scope) is null ? Complete(range, null) : Complete(range, type);
+        return this.BindSynthesizedCall(range, call, scope) is null ? this.CompleteUntyped(range, call) : Complete(range, type);
     }
 
     // The Type of a written range boundary, checked against its expected S or E or known on its own, read through references; null
@@ -466,7 +463,7 @@ public sealed partial class Binding
         }
         else if (!this.ProvesClosedContract(type, this.Library.Position, scope, site))
         {
-            this.Fail(boundary, BindingFailure.TypeMismatch); // SPEC 4.6.2: each boundary satisfies Position.
+            this.Record(boundary, ValueMismatch(boundary), []); // SPEC 4.6.2: each boundary satisfies Position.
             failed = true;
             return null;
         }
@@ -488,11 +485,11 @@ public sealed partial class Binding
         var offset = this.FromEndOffset(node, scope, expected);
         if (offset is null || ReferenceEquals(offset, BoundType.Never))
         {
-            return Complete(node, offset);
+            return offset is { } never ? Complete(node, never) : this.CompleteUntyped(node, node.Operand);
         }
 
         var call = this.PositionSyntaxCall(node, "fromEnd", offset, null, node.Operand, null);
-        return this.BindSynthesizedCall(node, call, scope) is null ? Complete(node, null) : Complete(node, this.FromEndType(offset));
+        return this.BindSynthesizedCall(node, call, scope) is null ? this.CompleteUntyped(node, call) : Complete(node, this.FromEndType(offset));
     }
 
     // The T of `^x`: a literal-only operand takes the T of an expected FromEnd<T>, else i32 (SPEC 4.6.2).
@@ -504,7 +501,24 @@ public sealed partial class Binding
         }
 
         var offset = this.BindPositionKey(node.Operand, scope);
-        return offset is null || ReferenceEquals(offset, BoundType.Never) || this.IsIntegerOperand(offset, scope, node) ? offset : this.Fail(node, BindingFailure.TypeMismatch);
+        return offset is null || ReferenceEquals(offset, BoundType.Never) || this.TakesOffset(node, offset, scope, node) ? offset : null;
+    }
+
+    // SPEC 4.6.1: whether `^x` takes its operand's Type, an integer. A proof cut at a limit is no mismatch: the node rests on the limit (SPEC 8.3.3).
+    private bool TakesOffset(FromEndIndexKoto node, BoundType offset, BindingScope scope, QuerySite site)
+    {
+        this.failedCause = null; // What the channel holds after the proof is that proof's (ICheckCause).
+        if (this.IsIntegerOperand(offset, scope, site))
+        {
+            return true;
+        }
+
+        if (!this.ProofRestsOnLimit(node, ConstraintProof.Error))
+        {
+            this.Record(node, BindingRequirement.TypeMismatch, []);
+        }
+
+        return false;
     }
 
     // A synthesized call of the PositionSyntax function `name`, cached per source node, with the Type arguments `firstType`

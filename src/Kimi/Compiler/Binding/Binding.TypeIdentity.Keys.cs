@@ -94,7 +94,7 @@ public sealed partial class Binding
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
-    // unthreaded, as PremiseRefines' (ContractSolver's header), until R7-C2e2 carries Completion through the judgments' answers.
+    // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
     // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
     private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
@@ -111,7 +111,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.MemberOf(type, classes) is { } member)
+        if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
         {
             table = classes;
             return member;
@@ -120,12 +120,6 @@ public sealed partial class Binding
         this.ReadIdentityPremiseError(scope, type); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
         return type;
     }
-
-    // MemberOf in a table already read (`classes`, none: no table), which asks no closure of `type`: its class's Member there where it
-    // stands for a Type (its operand contexts resolved), else null. Its readers: MemberOf, and WellFormedPremises' BoundSubject in the
-    // table a call's instance was formed in (ClassForm's `classes`; PLAN G2227).
-    private BoundType? MemberOf(BoundType type, IdentityClasses? classes)
-        => classes?.Member(type) is { } member && !this.OperandContexts(member).Unresolved ? member : null;
 
     // ClassForm (R7-C2c2 c2-4b; design R4.12, R4.12b, R4.12c with F's ruling 211; SPEC 8.2.3: "all Type checking in the scope treats
     // identical Types as one Type"; an abstract Type "takes the form its binding ... fixes").
@@ -156,7 +150,9 @@ public sealed partial class Binding
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
     //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
-    //   Type parameter as written. J2, the
+    //   Type parameter as written. (ix), SPEC 8.6.3's identification (Binding.Signatures: SignatureRelation; PLAN G2607): a
+    //   requirement's part and an implementation's, in the conformance scope, and the pair that the comparison's solve aligns there
+    //   (CompareCallableContracts). J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
@@ -183,7 +179,7 @@ public sealed partial class Binding
     //   Types, so two sides meet exactly when the view identifies them; (3) a form identifies nothing the view's classes do not: forming
     //   a Contract reference's arguments relates no Types (8.2.3: Contract arguments never decompose), and an erroneous or incomplete
     //   class leaves its Types as written; (4) termination (R4.1, below) and W7. NormalizeProofConstraint meets the Completion (W1);
-    //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until R7-C2e2
+    //   ProveConformance, the walk's root, J4, CallableContractType and (ii) discard it, as MemberOf's readers do, until PLAN G3284
     //   carries Completion through the judgments' answers.
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
     //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
@@ -192,23 +188,17 @@ public sealed partial class Binding
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion) => this.ClassForm(type, scope, out completion, out _);
-
-    // ClassForm with `classes`, the table the form was read in (none where the Type stays as written: no abstract part, no identity premise
-    // or no table), in which a call's result premises read their subjects' Members (WellFormedPremises' input; PLAN G2227).
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
+    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
-        classes = null;
-        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion, out classes) : type;
+        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
     }
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
     // in the view's classes.
-    private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
+    private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        if ((classes = this.ClassesOf(scope, [type], out completion)) is null)
+        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
         {
             return type;
         }

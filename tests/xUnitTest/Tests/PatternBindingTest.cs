@@ -16,7 +16,7 @@ public class PatternBindingTest
     private const string BothMissing = "UnresolvedBinding_Kd missing | UnresolvedBinding_Kd missing2";
     private const string Use = "func h(v: i32) -> i32 => v\nfunc g(o: Option<i32>) -> ()\n";
     private const string OptionMatch = "func (o: Option<i32>) -> i32\n        match o\n            .Some(let n) => return n\n            .None => return 0";
-    private const string CaseMatch = "    public let f = func (o: E) -> i32\n        match o\n            .A(let n) => return n\n            .B => return 0\n";
+    private const string CaseMatch = "    public let f: (E) -> i32 = func (o: E) -> i32\n        match o\n            .A(let n) => return n\n            .B => return 0\n";
 
     [Theory]
     [InlineData("func f(x: Option<i32>) -> i32 => match x\n    .Some(let n) => n\n    .None => 0")]
@@ -41,11 +41,10 @@ public class PatternBindingTest
     [InlineData("func f(x: Option<uniq/i32 during a>) => match x@move\n    .Some(let r) => ()\n    .None => ()")]
     [InlineData("func f(x: Option<Option<i32>>) -> i32 => match x\n    .Some(let inner) => match inner\n        .Some(let n) => n\n        .None => 0\n    .None => 0")]
     [InlineData("func f(x: Option<i32>) -> i32 => match x\n    .Some(let Option) => Option\n    Option<i32>.None => 0")]
-    [InlineData("struct S\n    public let f = " + OptionMatch)]
     [InlineData("struct S\n    public let f: (Option<i32>) -> i32 = " + OptionMatch)]
     [InlineData("func g() -> i32\n    let f = " + OptionMatch + "\n    return f(Option.Some(1))")]
-    [InlineData("struct S\n    public let f = func (o: Option<i32>) -> i32\n        match o\n            .Some(_) => return 1\n            .None => return 0")]
-    [InlineData("struct S\n    public let f = func (o: Option<i32>) -> i32\n        match o\n            .None => return 0\n            _ => return 1")]
+    [InlineData("struct S\n    public let f: (Option<i32>) -> i32 = func (o: Option<i32>) -> i32\n        match o\n            .Some(_) => return 1\n            .None => return 0")]
+    [InlineData("struct S\n    public let f: (Option<i32>) -> i32 = func (o: Option<i32>) -> i32\n        match o\n            .None => return 0\n            _ => return 1")]
     [InlineData("struct S\n" + CaseMatch + "enum E\n    A(i32)\n    B")]
     [InlineData("enum E\n    A(i32)\n    B\nstruct S\n" + CaseMatch)]
     public void SupportedPatternsBindAndCheckFlow(string source)
@@ -393,8 +392,8 @@ public class PatternBindingTest
     [InlineData("nope", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .Nope => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "InvalidPattern_Kd 6:13 | UnresolvedBinding_Kd 6:13")]
     [InlineData("mismatch", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnprovenConstraint_Kd 6:33")] // PLAN G1356, Q13: was TypeMismatch_Kd 6:42 (SPEC 13.3.4: no provider)
     [InlineData("valueloop", "func f(o: Option<i32>) -> i32\n    var total = 0\n    let r: i32 = loop\n        match o\n            .Some(let v) => total += missing\n            .None => exit 0\n    return r + total\n\npublic func main()\n    Console.writeLine(\"\\(f(.None))\")\n", "UnresolvedBinding_Kd 5:38")]
-    [InlineData("min", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    I.Iterator.Item is i64\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 3:5 | InvalidConstraint_Kd 6:15 | InvalidConstraint_Kd 7:33")] // PLAN G1356, B's ruling 6: was TypeMismatch_Kd 7:42
-    [InlineData("nouse", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    I.Iterator.Item is i64\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += 1\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 3:5 | InvalidConstraint_Kd 6:15")]
+    [InlineData("min", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    I.Iterator.Item is i64\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 3:5")] // PLAN G1356, B's ruling 6: was TypeMismatch_Kd 7:42
+    [InlineData("nouse", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    I.Iterator.Item is i64\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += 1\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 3:5")]
     [InlineData("subj", "func sum() -> i32\n    var total = 0\n    loop\n        match missing\n            .Some(let v) => total += v\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 4:15")]
     [InlineData("guard", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) if missing => total += v\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 5:29")]
     [InlineData("guardty", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) if v => total += v\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "TypeMismatch_Kd 5:29")]
@@ -414,17 +413,17 @@ public class PatternBindingTest
     [InlineData("nestnope", "func f(o: Option<Option<i32>>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(.Nope(let x)) => total += x\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 5:19 | InvalidPattern_Kd 5:19")]
     [InlineData("vjinferann", "func f(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        let x: i32 = match o\n            .Some(0) => missing\n            .Some(_) => 1\n            .None => exit\n        total += x\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 5:25")]
     [InlineData("matchinvloop", "struct Box<T>\n    T is i32\nfunc f(value: Option<Box<string>>) -> i32\n    var n = 0\n    loop\n        match value\n            .Some(_) => n += 1\n            .None => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnsatisfiedConstraint_Kd 3:22")]
-    [InlineData("c1t", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nfunc f(value: E<Source>) -> i32\n    return match value\n        .A(let n) => n\n        .B => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 4:8 | InaccessibleBinding_Kd 5:5")]
-    [InlineData("c1tloop", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nfunc f(value: E<Source>) -> i32\n    var total = 0\n    loop\n        match value\n            .A(let n) => total += n\n            .B => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 4:8 | InaccessibleBinding_Kd 5:5")]
-    [InlineData("c1tguard", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nfunc f(value: E<Source>) -> i32\n    var total = 0\n    loop\n        match value\n            .A(let n) if n > 0 => total += n\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 4:8 | InaccessibleBinding_Kd 5:5")]
+    [InlineData("c1t", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nfunc f(value: E<Source>) -> i32\n    return match value\n        .A(let n) => n\n        .B => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5")]
+    [InlineData("c1tloop", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nfunc f(value: E<Source>) -> i32\n    var total = 0\n    loop\n        match value\n            .A(let n) => total += n\n            .B => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5")]
+    [InlineData("c1tguard", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nfunc f(value: E<Source>) -> i32\n    var total = 0\n    loop\n        match value\n            .A(let n) if n > 0 => total += n\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5")]
     [InlineData("casefailloop", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32\n    var n = 0\n    loop\n        match e\n            .A(let x) => n += 1\n            .B(_) => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     [InlineData("casefailsibloop", "enum E\n    A(i32, Missing)\n    B(i32)\nfunc g(e: E) -> i32\n    var total = 0\n    loop\n        match e\n            .A(let n, _) => total += n\n            .B(_) => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:12")]
     [InlineData("casefailguard", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32\n    var n = 0\n    loop\n        match e\n            .A(let x) if x > 0 => n += 1\n            .B(_) => exit\n            _ => n += 2\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     [InlineData("casefailnest2", "enum E\n    A(Missing)\n    B(i32)\nfunc g(o: Option<E>) -> i32\n    var n = 0\n    loop\n        match o\n            .Some(.A(let x)) => n += 1\n            _ => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     [InlineData("casefailmove", "struct R\n    public var n: i32 = 0\n    public init() => ()\nfunc take(r: R) -> i32 => 0\nenum E\n    A(Missing)\n    B(i32)\nfunc g(e: E, a: R) -> i32 => match e\n    .A(_) => take(a@move) + take(a@move)\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 6:7 | MovedPlace_Kd 9:34")]
-    [InlineData("caselatesib", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, Missing)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n\n        _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 4:8 | InaccessibleBinding_Kd 5:5 | UnresolvedBinding_Kd 9:18")]
-    [InlineData("caselatesibtwin", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, i32)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n\n        _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 4:8 | InaccessibleBinding_Kd 5:5")]
-    [InlineData("caselatesibloop", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, Missing)\n    D\nfunc f(v: F) -> i32\n    var total = 0\n    loop\n        match v\n            .C(.A(let n), _) => total += n\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 4:8 | InaccessibleBinding_Kd 5:5 | UnresolvedBinding_Kd 9:18")]
+    [InlineData("caselatesib", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, Missing)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n\n        _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5 | UnresolvedBinding_Kd 9:18")]
+    [InlineData("caselatesibtwin", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, i32)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n\n        _ => 0\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5")]
+    [InlineData("caselatesibloop", "contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, Missing)\n    D\nfunc f(v: F) -> i32\n    var total = 0\n    loop\n        match v\n            .C(.A(let n), _) => total += n\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InaccessibleBinding_Kd 5:5 | UnresolvedBinding_Kd 9:18")]
     [InlineData("casefail", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let x) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     [InlineData("casefailwild", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(_) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     [InlineData("casefailref", "enum E {s}\n    A(ref/i32 during missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(let r) => r@follow\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "MissingOriginBinding_Kd 2:22")]
@@ -687,15 +686,12 @@ public class PatternBindingTest
         Assert.Equal(acquisition, binding.Acquisition);
     }
 
-    // SPEC 6.5.2 (G381): a stored Property's inferred Closure matches Cases, which are prepared before the headers that bind it (the Field
-    // rows above, with their typed and local twins). A group's stored Property is static storage, a located limit for a Closure with or
-    // without its written Type, and that limit is its one record (it was beside a false InvalidPattern_Kd, then a fault).
-    [Theory]
-    [InlineData("")]
-    [InlineData(": (Option<i32>) -> i32")]
-    public void AGroupClosureMatchingCasesKeepsItsStorageLimit(string written)
+    // SPEC 6.5.2 (G381): a Closure in a stored Property's initializer matches Cases (the Field rows above, with their local twins). A group's
+    // stored Property is static storage, a located limit for a Closure, and that limit is its one record.
+    [Fact]
+    public void AGroupClosureMatchingCasesKeepsItsStorageLimit()
     {
-        var record = Assert.Single(RawPointerSyntaxTest.Records("public group G\n    public let f" + written + " = " + OptionMatch));
+        var record = Assert.Single(RawPointerSyntaxTest.Records("public group G\n    public let f: (Option<i32>) -> i32 = " + OptionMatch));
         Assert.StartsWith("Unsupported_Kd: let f", record, StringComparison.Ordinal);
     }
 
@@ -710,7 +706,7 @@ public class PatternBindingTest
 
     private static MatchKoto[] Matches(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MatchKoto>().ToArray();
 
-    private static BoundMatch Plan(Compilation c)
+    private static PatternPlan Plan(Compilation c)
     {
         Assert.True(c.Binding.TryGetMatch(Assert.Single(Matches(c)), out var plan));
         return plan!;

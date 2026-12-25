@@ -155,18 +155,14 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(recursive.Select(static x => x.Name));
     }
 
-    // PLAN G949 S1-r1b (review-s1r1b Part 2, C1; F's ruling 176): rule (a)'s premise (ImplTable). The base keeps one earlier snapshot per
-    // identity and per Type list, exact while every base row registers at point 1 (the Self-clause registrar) or 2 (the conditional
-    // registrar). The inherited registrar registers after point 2 (point 3, and again after BindConstraints and at ConformancesOf's
-    // demand, past every point), so a library struct with a base (SPEC 6.2.2) would give base rows that a pass without the library reads
-    // wrongly at step 1 and never admits after its last point. No library struct names a base today: a tripwire, true today.
+    // A library struct names no base: a program pass's DirectBase of a library struct answers before the clause is asked, so no family of the
+    // frozen module is read. A tripwire, true today.
     [Fact]
     public void TheLibraryDeclaresNoStructWithABase()
     {
         var bases = KotoTree.Walk(Bound(string.Empty).Library.Kotonoha.RootKoto).OfType<StructKoto>().Where(static x => x.BaseClause is not null).Select(static x => Line(x)).ToArray();
-        var build = "A library struct names a base, so rule (a)'s base rows of the inherited registrar register past point 2: before it " +
-            "lands, ImplTable keeps per-point prefixes (an identity's paths, a Type's list and the composed lists' prefix at each point, " +
-            "the inherited registrar's points admitted) in place of the one point-1 snapshot (PointOnePaths, pointOneLists): ";
+        var build = "A library struct names a base: DirectBase's frozen row and its readers in a program pass (Binding.BaseLayers) must be " +
+            "checked before it lands: ";
         Assert.True(bases.Length == 0, build + string.Join(", ", bases));
     }
 
@@ -237,15 +233,14 @@ public partial class KimiLibraryShapeTest
     public void TheLibraryDeclaresNoBoundedCallableClause()
         => Assert.Empty(KotoTree.Walk(Bound(string.Empty).Library.Kotonoha.RootKoto).OfType<IsKoto>().Where(static x => x.EffectBounds.Count != 0).Select(static x => Line(x)));
 
-    // PLAN G949 S1-r1b (v7; s1r1-design M6): the library binds in one run. The empty program's Final Bind leaves no known base and no
-    // second run, so a restart's second run of the library pass (secondRun true) repeats the library's one run (v2's r1b clause:
+    // PLAN G949 S1-r1b (v7; s1r1-design M6): the library binds in one run. The empty program's Final Bind leaves no known base, so no
+    // second run: a restart's second run of the library pass repeats the library's one run (v2's r1b clause:
     // TheLibraryLayerAfterARestartIsTheEmptyPrograms). A precondition, true today; a library base clause that names a projection fails
     // here first.
     [Fact]
     public void TheLibraryBindsInOneRun()
     {
         var c = Bound(string.Empty);
-        Assert.False((bool)typeof(Binding).GetField("secondRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!);
         Assert.False(HirTables.In(c.Library.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext()); // R7-N5 B5a: the kept family's rows.
         Assert.False(HirTables.In(c.Kotonoha.Syntax).Families.KnownBases.Enumerate().MoveNext());
     }

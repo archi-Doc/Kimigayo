@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -19,12 +20,12 @@ public sealed partial class Binding
         => declaringType is null ? type : this.StoredType(type, declaringType);
 
     // SPEC 9.7.1, 8.6.4: the occurrence of the Type declaring a call's candidate, whose components the candidate's container slots
-    // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under (ContractReferenceType, the
-    // owning inverse: a bound reference's Type, a declaration's SelfType); otherwise the callee's published declaring Type, an import's
-    // environment or the owner's own Type; null where none. It is an image of the call, so it is decided in normal form in the caller's
-    // scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring read meet one normal value.
+    // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under; otherwise the callee's
+    // published declaring Type, an import's environment or the owner's own Type; null where none. It is an image of the call, so it is
+    // decided in normal form in the caller's scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring
+    // read meet one normal value.
     private BoundType? CallDeclaringType(in CallEvaluation evaluation, BindingSymbol member, int index)
-        => (evaluation.RequirementContractOf(index) is { } requirementContract ? this.ContractReferenceType(requirementContract)
+        => (evaluation.RequirementContractOf(index) is { } requirementContract ? requirementContract.Type!
             : evaluation.Target.DeclaringType is { } pinnedType ? pinnedType
             : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
             : evaluation.Callee is { } written && this.ImportedContainer(written).Environment is { } environment ? environment
@@ -44,44 +45,44 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        if (this.ReadFailedDeclaration(declaration) is not null || this.ReadFailedDeclaration(member.Declaration) is not null)
+        if ((this.ReadFailedDeclaration(declaration) ?? this.ReadFailedDeclaration(member.Declaration)) is { } failed)
         {
-            return ConstraintProof.Error;
+            return this.ErrorFrom(failed);
         }
 
         declaringType ??= this.SelfType(HirTables.Symbol(member.Scope.Owner)!);
         return this.ProveConditionalPremises((SyntaxFormKoto)declaration.Operands[1], declaringType, scope, site);
     }
 
-    private void ValidateConditionalBlock(SyntaxFormKoto syntax, DeclarationContainerKoto owner)
+    private void ValidateConditionalBlock(SyntaxFormKoto syntax)
     {
         if (!TryConditionalBlock(syntax, out var block))
         {
             return;
         }
 
-        var valid = true;
+        Koto? rejected = null;
         for (var i = 0; i < block.Items.Count; i++)
         {
             var member = block.Items[i];
             var allowed = member switch
             {
                 FunctionKoto f => !f.IsConstructor && !f.IsDestructor && !f.IsSpecialization,
-                PropertyKoto p => owner is StructKoto && p.DeclarationKind == PropertyDeclarationKind.Computed,
+                PropertyKoto p => p.DeclarationKind == PropertyDeclarationKind.Computed,
                 IsKoto { IsAssociatedConstraint: true } => true,
                 EffectBoundKoto => true, // SPEC 8.11.1: its place is the parser's judgment (Parser.ParseEffectItem); it leaves the block valid.
                 _ => false,
             };
             if (!allowed)
             {
-                this.Fail(member, BindingFailure.InvalidConstraint);
-                valid = false;
+                this.Record(member, BindingRequirement.InvalidConstraint, []);
+                rejected ??= member;
             }
         }
 
-        if (!valid)
+        if (rejected is not null)
         {
-            this.Fail(syntax, BindingFailure.InvalidConstraint);
+            this.Record(syntax, BindingRequirement.InvalidConstraint, [this.Cause(rejected)]);
             this.FailFacts(this.scopes[syntax], syntax); // R7-C3: the invalid block's premises fail with its judgment
         }
     }
@@ -110,7 +111,7 @@ public sealed partial class Binding
                     this.BindAssociatedSpecification(clause, scope, HirTables.Symbol(owner)!);
                     if (scope.ConformancePath is null || this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is null)
                     {
-                        this.Fail(clause, BindingFailure.InvalidAssociatedType);
+                        this.RecordFirst(clause, BindingRequirement.InvalidAssociatedType); // SPEC 23.1.2: rests on the specification's own record where it stands at this clause.
                     }
                 }
             }

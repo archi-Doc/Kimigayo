@@ -29,8 +29,8 @@ public class KotoHierarchyTest
 
         Assert.True(structure.IsInstantiable);
         Assert.True(enumeration.IsInstantiable);
-        Assert.True(structure.SupportsGenerics);
-        Assert.True(structure.SupportsOrigins);
+        Assert.True(structure.TakesGenericParameters);
+        Assert.True(structure.TakesOriginHeader);
 
         Assert.False(contract.IsInstantiable);
         Assert.False(contract.HasStaticMembersOnly);
@@ -44,7 +44,7 @@ public class KotoHierarchyTest
 
         compilation.Kotonoha.CreateCodeContext().Parse(
             root,
-            "rootgroup A.B\n    var value = 1");
+            "rootgroup A.B\n    var value: i32 = 1");
 
         Assert.Empty(TestDiagnostics.Of(compilation));
         var groupA = Assert.IsType<GroupKoto>(root.GetOrAddDeclarationContainer("A", TokenKind.Group, default, default));
@@ -165,9 +165,9 @@ public class KotoHierarchyTest
         var root = compilation.Kotonoha.RootKoto;
         var source = """
             group Utilities
-                var before = 1
+                var before: i32 = 1
                 struct Rejected
-                    var nested = 2
+                    var nested: i32 = 2
                 func Run()
                     return
 
@@ -175,12 +175,14 @@ public class KotoHierarchyTest
                 T is Comparable
                 var value: s/T
                 group Rejected
-                    var nested = 3
+                    var nested: i32 = 3
                 func Get() -> s/T
                     return value
 
             enum Choice
-                var ignored = 4
+                computed kept: i32
+                    get() -> i32 => 4
+                var ignored: i32 = 4
 
             extension Target
                 func Ignored()
@@ -189,7 +191,7 @@ public class KotoHierarchyTest
             contract ComparableContract
                 associate A is Comparable
                 associate B is Equatable and Serializable
-                var ignored = 5
+                var ignored: i32 = 5
 
             var rootValue = 6
             """;
@@ -215,7 +217,7 @@ public class KotoHierarchyTest
         Assert.IsType<GroupKoto>(Assert.Single(structure.NestedDeclarationContainers));
 
         var enumeration = Assert.IsType<EnumKoto>(GetDeclarationContainer(root, "Choice"));
-        Assert.Empty(enumeration.Members);
+        Assert.Equal("kept", Assert.IsType<PropertyKoto>(Assert.Single(enumeration.Members)).NameKoto.IdentifierName);
 
         Assert.DoesNotContain(root.NestedDeclarationContainers, static x => x.Name == "Target");
 
@@ -227,7 +229,7 @@ public class KotoHierarchyTest
         Assert.Empty(root.Members);
         var generatedBody = Assert.IsType<CodeBlockKoto>(compilation.Kotonoha.GeneratedFunction?.Body);
         Assert.IsType<FieldKoto>(Assert.Single(generatedBody.Items));
-        // The Properties in the enum and the Contract and the extension declaration are misplaced; an enum without cases is Binding's check.
+        // The stored Properties in the enum and the Contract and the extension declaration are misplaced; an enum without cases is Binding's check.
         var diagnostics = TestDiagnostics.Of(compilation);
         Assert.Equal(3, diagnostics.Length);
         Assert.All(diagnostics, diagnostic => Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), diagnostic.Code));

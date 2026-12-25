@@ -57,6 +57,67 @@ public class IndexableContractTest
     private const string FirstPlace =
         "func firstPlace<S>(items: ref/S) -> ref/S.Element during items\n    S is Indexable<isize>\n    return items[0]@ref\n";
 
+    // An Ix whose conformance maps the i32 key alone, beside an overload that returns a borrow it holds; one whose index is finer than Element.
+    private const string Overloaded =
+        "struct Ix {a}\n    Self is UniqIndexable<i32>\n    associate Indexable<i32>.Element is i32\n    public var n: i32 = 0\n    public var x: Option<ref/i32 during a> = .None\n" +
+        "    public init() => ()\n    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/bool) -> uniq/Option<ref/i32 during a> during self => self.x@uniq\n";
+
+    private const string Finer =
+        "struct Ix {a}\n    Self is UniqIndexable<i32>\n    associate Indexable<i32>.Element is Option<ref/i32 during a>\n    public var x: Option<ref/i32 during a> = .None\n" +
+        "    public let y: Option<ref/i32 during static> = .None\n    public init() => ()\n" +
+        "    public func index(self: ref/Self, key: ref/i32) -> ref/Option<ref/i32 during static> during self => self.y@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/Option<ref/i32 during a> during self => self.x@uniq\n";
+
+    private const string Taken = "func take(e: uniq/Option<ref/i32 during x>) -> Option<ref/i32 during x> => e@follow\n";
+
+    private const string Shown = "match o.x\n    .Some(let r) => Console.writeLine(\"\\(r@follow@follow)\")\n    .None => Console.writeLine(\"none\")\n";
+
+    private const string Pick = "struct Pick\n    public init() => ()\n    Self is Indexable<ref/(ref/i32 during static) during static>\n" +
+        "    associate Indexable<ref/(ref/i32 during static) during static>.Element is ref/i32 during static\n" +
+        "    public func index(self: ref/Self, key: ref/(ref/(ref/i32 during k) during m)) -> ref/(ref/i32 during k) during m => key@follow\n";
+
+    private const string PickWhen = "struct Pick<T>\n    public init() => ()\n    Self is Indexable<ref/(ref/i32 during static) during static> when T is Copy\n" +
+        "        associate Indexable<ref/(ref/i32 during static) during static>.Element is ref/i32 during static\n" +
+        "        public func index(self: ref/Self, key: ref/(ref/(ref/i32 during k) during m)) -> ref/(ref/i32 during k) during m => key@follow\n";
+
+    private const string RefinedElement = "contract RI<T>: Indexable<i32>\n    Self.(Indexable<i32>).Element is (Option<ref/T during static>, ref/i32 during static)\n";
+
+    private const string Held = "contract K<R>\n    associate V\nstruct J {q}\n    Self is K<ref/i32 during q>\n    associate K<ref/i32 during q>.V is i32\n    Self is Copy\n" +
+        "    public let z: ref/i32 during q\n    public init(z: ref/i32 during q) => self.z = z\nstruct W<T> {p}\n    T is K<ref/i32 during p>\n    T is Copy\n" +
+        "    public let x: (Option<ref/T during p>, ref/i32 during p)\n    public let t: T\n    public init(x: ref/i32 during p, t: T)\n        self.x = (.None, x)\n        self.t = t\n";
+
+    private const string HeldIndex = "public func index(self: ref/Self, key: ref/i32) -> ref/(Option<ref/T during p>, ref/i32 during p) during self => self.x@ref\n";
+
+    private const string WhenElement = "    Self is Indexable<i32> when T is Copy\n        associate Indexable<i32>.Element is (Option<ref/T during static>, ref/i32 during static)\n        " + HeldIndex;
+
+    private const string StaticKey = "    Self is Indexable<ref/T during static>\n    associate Indexable<ref/T during static>.Element is ref/i32 during static\n" +
+        "    public func index(self: ref/Self, key: ref/(ref/T during m)) -> ref/(ref/i32 during p) during self => self.x.1@ref\n";
+
+    private const string Wide = "struct Ix\n    Self is UniqIndexable<ref/i32 during static>\n    associate Indexable<ref/i32 during static>.Element is i32\n    public var n: i32 = 7\n" +
+        "    public init() => ()\n    public func index(self: ref/Self, key: ref/(ref/i32 during k)) -> ref/i32 during self => self.n@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/(ref/i32 during k)) -> uniq/i32 during self => self.n@uniq\n";
+
+    private const string WidePair = "struct Px\n    Self is Indexable<(i32, ref/i32 during static)>\n    associate Indexable<(i32, ref/i32 during static)>.Element is i32\n    public let n: i32 = 7\n" +
+        "    public init() => ()\n    public func index(self: ref/Self, key: ref/(i32, ref/i32 during k)) -> ref/i32 during self => self.n@ref\n";
+
+    private const string No = "func no<T>() -> T => $abort(\"no\")\nfunc yes() -> bool => true\n";
+
+    private const string Lookup = "struct Names {a}\n    Self is Indexable<ref/string during a>\n    associate Indexable<ref/string during a>.Element is i32\n    public let first: ref/string during a\n" +
+        "    public let n: i32 = 7\n    public init(first: ref/string during a) => self.first = first\n" +
+        "    public func index(self: ref/Self, key: ref/(ref/string during a)) -> ref/i32 during self => self.n@ref\n";
+
+    private const string Generic = "func f<X>(o: uniq/X, n: ref/i32 during q) -> ()\n    X is UniqIndexable<i32>\n    X.(Indexable<i32>).Element is i32\n    X is Other<Option<ref/i32 during q>>\n";
+
+    // Two references of the premises that `k@ref` fits, two that a literal fits, and one that offers no indexUniq beside one that does.
+    private const string Fits = "func f<X>(o: uniq/X, k: ref/i32 during q, n: ref/i32 during q) -> ()\n    X is Indexable<ref/i32 during q>\n    X is UniqIndexable<i32>\n" +
+        "    X.(Indexable<ref/i32 during q>).Element is Option<ref/i32 during q>\n    X.(Indexable<i32>).Element is Option<ref/i32 during static>\n";
+
+    private const string Numbers = "func f<X>(o: uniq/X) -> ()\n    X is UniqIndexable<i32>\n    X is UniqIndexable<i64>\n    X.(Indexable<i32>).Element is i32\n    X.(Indexable<i64>).Element is i32\n";
+
+    private const string Beside = "func f<X>(o: uniq/X) -> ()\n    X is Indexable<i32>\n    X is UniqIndexable<bool>\n    X.(Indexable<i32>).Element is i32\n    X.(Indexable<bool>).Element is i32\n";
+
     private const string FirstUniq =
         "func firstUniq<S>(items: uniq/S) -> uniq/S.Element during items\n    S is UniqIndexable<isize>\n    return items[0]@uniq\n";
 
@@ -150,7 +211,7 @@ public class IndexableContractTest
     [Theory]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref/U.Element during items\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref/S.Element during items\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
-    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref/S.Element during items\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
+    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref/S.Element during items\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
     // SPEC 4.7.1, 8.2.3 (PLAN G401): any abstract Type indexes through its premise: a pair target, under any restriction of `s`, through a
     // `ref` layer or the pair's original, and a projection; without the premise the index is rejected (and an unrestricted `s` keeps `ref/T`'s
     // role record, 8.1.1).
@@ -166,6 +227,22 @@ public class IndexableContractTest
     {
         var c = MinimalEmissionTest.Check(source + "\n()");
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code).Order()));
+    }
+
+    // SPEC 8.4.3, 4.7.1 (PLAN G2646): S is Keyed entails UniqIndexable<S>, so an update selects S's indexUniq; with Indexable alone it has none.
+    // The conformance is asked by its reference at S (Binding.ReferenceAt), not by Keyed's `UniqIndexable<Self>`.
+    [Theory]
+    [InlineData("S", "Keyed", "")]
+    [InlineData("S<T>", "Keyed", "")]
+    [InlineData("S", "Shared", "SharedPathAccess_Kd")]
+    [InlineData("S<T>", "Shared", "SharedPathAccess_Kd")]
+    public void AnUpdateReadsTheRefinedIndexContractAtTheConformingType(string type, string contract, string codes)
+    {
+        var c = MinimalEmissionTest.Check(
+            "contract Keyed: UniqIndexable<Self>\ncontract Shared: Indexable<Self>\nstruct " + type + "\n    Self is " + contract + "\n    associate Indexable<" + type + ">.Element is i32\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
+            "    public func index(self: ref/Self, key: ref/Self) -> ref/i32 during self => self.n@ref\n    public func indexUniq(self: uniq/Self, key: ref/Self) -> uniq/i32 during self => self.n@uniq\n" +
+            "func go(a: uniq/" + type.Replace("T", "i32", StringComparison.Ordinal) + ", k: ref/" + type.Replace("T", "i32", StringComparison.Ordinal) + ") => a[k] = 5\n()");
+        Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 
     // SPEC 8.4.3, 4.7.1 (G1554): S is Spans entails Spans's Indexable ancestor at S, so a range literal selects it as a Range key: the
@@ -414,6 +491,153 @@ public class IndexableContractTest
         var record = Assert.Single(result.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.SharedPathAccess_Kd), record.Code);
         Assert.StartsWith($"{instance} conforms to UniqIndexable only under a condition that does not hold here", record.Note);
+    }
+
+    // SPEC 4.7.1 step 1, 8.3.3 (PLAN G2927): an index selects its Self's Indexable conformance, so the use proves that conformance at Final,
+    // its condition included, as a written requirement call's does (DECISIONS R7-M557): refuted, unproven in a generic body, and decided
+    // only by a later assignment (`late`: the condition is Owned, and `b` may hold a borrow of `n`). Each row's valid twin differs in the
+    // use alone. On dev 7a1e66423 every invalid row was accepted, but the refuted write, whose one record was the path's.
+    [Theory]
+    [InlineData("refuted, a read", "    let o = Ix.init(Nc.init())\n    let r = o[0]\n", "UnsatisfiedConstraint_Kd: let r = o[0]")]
+    [InlineData("a read", "    let o = Ix.init(1)\n    let r = o[0]\n", "")]
+    [InlineData("refuted, a write", "    var o = Ix.init(Nc.init())\n    o[0] = 5\n", "SharedPathAccess_Kd: o[0] = 5 | UnsatisfiedConstraint_Kd: o[0] = 5")]
+    [InlineData("a write", "    var o = Ix.init(1)\n    o[0] = 5\n", "")]
+    [InlineData("unproven", "    ()\nfunc g<T>(o: ref/Ix<T>) -> i32\n    return o[0]\n", "UnprovenConstraint_Kd: return o[0]")]
+    [InlineData("proven", "    ()\nfunc g<T>(o: ref/Ix<T>) -> i32\n    T is Copy\n    return o[0]\n", "")]
+    public void AnIndexProvesTheConditionOfTheConformanceItSelects(string form, string use, string records)
+    {
+        var program = "struct Nc\n    public let z: i32\n    public init() => self.z = 1\nstruct Ix<T>\n    Self is UniqIndexable<i32> when T is Copy\n" +
+            "        associate Indexable<i32>.Element is i32\n    public var n: i32\n    public let v: T\n" +
+            "    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n" +
+            "    public init(v: T)\n        self.n = 7\n        self.v = v@move\npublic func main()\n" + use;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    [Theory]
+    [InlineData("n", "UnprovenConstraint_Kd: let r = o[0]")]
+    [InlineData("p", "")]
+    public void AnIndexProvesAConditionDecidedByALaterAssignment(string assigned, string records)
+    {
+        var program = "func pick(x: ref/i32 during q, y: Option<ref/i32 during q>) -> ref/i32 during q\n    return match y\n        .Some(let v) => v\n        .None => x\n" +
+            "struct Ix<T>\n    Self is Indexable<i32> when T is Owned\n        associate Indexable<i32>.Element is i32\n    public let n: i32\n    public let v: T\n" +
+            "    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n    public init(v: T)\n        self.n = 7\n        self.v = v@move\n" +
+            "func k(p: ref/i32 during static, n: ref/i32) -> i32\n    var b = p\n    let t = pick(p, .Some(b))\n    let o = Ix.init(t)\n    let r = o[0]\n" +
+            $"    b = {assigned}\n    return r\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"b = {assigned}", program, records);
+    }
+
+    // SPEC 4.7.1 step 3 (PLAN G3032): the index calls the member that the selected conformance maps index or indexUniq to. An overload for
+    // another key implements nothing: its indexUniq need not agree with its index (`Option<ref/i32 during static>` against `during a`), so a
+    // call of it stored a borrow of a local as one of static data and the program read freed memory. In a generic body the requirement of
+    // another Contract is such an overload. On dev 7a1e66423 every invalid row was accepted.
+    [Theory]
+    [InlineData("a shared index", "func f(o: ref/Ix{b}) -> ()\n    let e = o[true]@ref\n", "NoApplicableOverload_Kd: let e = o[true]@ref")]
+    [InlineData("a shared index of its key", "func f(o: ref/Ix{b}) -> ()\n    let e = o[1]@ref\n", "")]
+    [InlineData("the overload called by name", "func f(o: ref/Ix{b}) -> ()\n    let e = o.index(true)\n", "")]
+    [InlineData("a write", "func f(o: uniq/Ix{b}, n: ref/i32 during b.a) -> ()\n    o[true] = .Some(n)\n", "NoApplicableOverload_Kd: o[true] = .Some(n)")]
+    [InlineData("a write at its key", "func f(o: uniq/Ix{b}, n: ref/i32 during b.a) -> ()\n    o[1] = 4\n", "")]
+    [InlineData("an exclusive borrow", "func f(o: uniq/Ix{b}, n: ref/i32 during b.a) -> ()\n    let e = o[true]@uniq\n    e@follow = .Some(n)\n", "NoApplicableOverload_Kd: let e = o[true]@uniq")]
+    [InlineData("an exclusive borrow at its key", "func f(o: uniq/Ix{b}, n: ref/i32 during b.a) -> ()\n    let e = o[1]@uniq\n    e@follow = 3\n", "")]
+    [InlineData("a generic body", Generic + "    o[true] = .Some(n)\n", "NoApplicableOverload_Kd: o[true] = .Some(n)")]
+    [InlineData("a generic body at its key", Generic + "    o[1] = 4\n", "")]
+    [InlineData("a generic body by name", Generic + "    let e = o.indexUniq(true)\n", "")]
+    public void AnIndexCallsOnlyTheMemberItsConformanceNames(string form, string use, string records)
+    {
+        var program = "contract Other<E>\n    func index(self: ref/Self, key: ref/bool) -> ref/E during self\n" +
+            "    func indexUniq(self: uniq/Self, key: ref/bool) -> uniq/Option<ref/i32 during static> during self\n" +
+            "struct Ix {a}\n    Self is UniqIndexable<i32>\n    Self is Other<Option<ref/i32 during a>>\n    associate Indexable<i32>.Element is i32\n" +
+            "    public var n: i32 = 0\n    public var x: Option<ref/i32 during a> = .None\n    public var y: Option<ref/i32 during static> = .None\n    public init() => ()\n" +
+            "    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n" +
+            "    public func index(self: ref/Self, key: ref/bool) -> ref/Option<ref/i32 during a> during self => self.x@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/bool) -> uniq/Option<ref/i32 during static> during self => self.y@uniq\n" +
+            use + "public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // SPEC 4.7.1 steps 1 and 3 (PLAN G3032): the key fits exactly one conformance of an abstract Self too, several being an ambiguity, and
+    // indexUniq is of that one. Ranked by SPEC 10.4, `k@ref` selected index of Indexable<ref/i32> and fitted indexUniq of UniqIndexable<i32>,
+    // so one conformance typed the element that the other lent. On dev ba6f3a4d3 each row that two fit was accepted, but the literal's,
+    // and the read that Indexable alone fits was refused, since no indexUniq fitted its key.
+    [Theory]
+    [InlineData("a write that two fit", Fits + "    o[k@ref] = .Some(n)\n", "AmbiguousBinding_Kd: o[k@ref] = .Some(n)")]
+    [InlineData("an exclusive borrow that two fit", Fits + "    let e = o[k@ref]@uniq\n", "AmbiguousBinding_Kd: let e = o[k@ref]@uniq")]
+    [InlineData("a read that two fit", Fits + "    let e = o[k@ref]@ref\n", "AmbiguousBinding_Kd: let e = o[k@ref]@ref")]
+    [InlineData("a write that one fits", Fits + "    o[0] = .None\n", "")]
+    [InlineData("a literal that two fit", Numbers + "    o[0] = 7\n", "AmbiguousBinding_Kd: o[0] = 7")]
+    [InlineData("a typed literal", Numbers + "    o[0@i64] = 7\n", "")]
+    [InlineData("a read that Indexable alone fits", Beside + "    let e = o[0]\n", "")]
+    [InlineData("a write that Indexable alone fits", Beside + "    o[0] = 7\n", "SharedPathAccess_Kd: o[0] = 7")]
+    [InlineData("a write that UniqIndexable fits", Beside + "    o[true] = 7\n", "")]
+    public void AnAbstractSelfIndexesThroughOneConformance(string form, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, source + "public func main() => ()\n", records);
+
+    // SPEC 4.7.1 (PLAN G3032): the element's stored Type is the conformance's Element, whichever call the use selects. `index` may return a
+    // finer Type (8.6.3), here `during static` for `during a`, which indexUniq does not lend: read at index's own result, an element that
+    // indexUniq lent left as static data. The written call keeps its own result. On dev 7a1e66423 every invalid row was accepted, and the
+    // write refused.
+    [Theory]
+    [InlineData("an exclusive borrow", Finer + "func get(o: uniq/Ix{b}) -> Option<ref/i32 during static>\n    let e = o[0]@uniq\n    return e@follow\n", "UnprovenOriginRelation_Kd: return e@follow")]
+    [InlineData("an exclusive borrow, at Element", Finer + "func get(o: uniq/Ix{b}) -> Option<ref/i32 during b.a>\n    let e = o[0]@uniq\n    return e@follow\n", "")]
+    [InlineData("a Subject", Finer + "func get(o: uniq/Ix{b}) -> Option<ref/i32 during static>\n    match o[0]@uniq\n        .Some(let r) => return .Some(r@follow)\n        .None => return .None\n", "UnprovenOriginRelation_Kd: .Some(let r) => return .Some(r@follow)")]
+    [InlineData("a Subject, at Element", Finer + "func get(o: uniq/Ix{b}) -> Option<ref/i32 during b.a>\n    match o[0]@uniq\n        .Some(let r) => return .Some(r@follow)\n        .None => return .None\n", "")]
+    [InlineData("an argument", Finer + Taken + "func get(o: uniq/Ix{b}) -> Option<ref/i32 during static>\n    return take(o[0]@uniq)\n", "UnprovenOriginRelation_Kd: return take(o[0]@uniq)")]
+    [InlineData("an argument, at Element", Finer + Taken + "func get(o: uniq/Ix{b}) -> Option<ref/i32 during b.a>\n    return take(o[0]@uniq)\n", "")]
+    [InlineData("a bare read", Finer + "func get(o: ref/Ix{b}) -> Option<ref/i32 during static>\n    return o[0]\n", "UnprovenOriginRelation_Kd: return o[0]")]
+    [InlineData("a bare read, at Element", Finer + "func get(o: ref/Ix{b}) -> Option<ref/i32 during b.a>\n    return o[0]\n", "")]
+    [InlineData("the written call", Finer + "func get(o: ref/Ix{b}) -> Option<ref/i32 during static>\n    return o.index(0)@follow\n", "")]
+    [InlineData("a write", Finer + "func get(o: uniq/Ix{b}, n: ref/i32 during b.a) -> ()\n    o[0] = .Some(n)\n", "")]
+    public void AnElementHasTheTypeTheConformanceBinds(string form, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, source + "public func main() => ()\n", records);
+
+    // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves that a member gives the element its conformance states only
+    // for a key that fits Key and where Key and Element are well formed at this Self, so the index owes both, whatever the member's own
+    // signature allows: a wider key, or a finer result. Each row is refused as it stands and valid with its premise. On 7ed66fb8c every row
+    // was accepted without it, and an element that its member lends for less left as static data; 3ed9c136a asked nothing of a key that takes
+    // its position's Type. Dev ba6f3a4d3 accepted the rows whose Element holds no Origin.
+    [Theory]
+    [InlineData("a wider key", Pick + "func get(s: ref/Pick, k: ref/(ref/i32 during z) during y) -> ref/i32 during static", "y outlives static", "return s[k@ref]")]
+    [InlineData("a wider key, in a `when` block", PickWhen + "func get(s: ref/Pick<i32>, k: ref/(ref/i32 during z) during y) -> ref/i32 during static", "y outlives static", "return s[k@ref]")]
+    [InlineData("a key that takes its position's Type", No + Pick + "func get(s: ref/Pick, k: ref/(ref/i32 during z) during y) -> ref/i32 during static", "y outlives static", "return s[if yes() => k@ref else => no()]")]
+    [InlineData("a write, by a key that takes its position's Type", No + Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> ()", "z outlives static", "s[if yes() => k@ref else => no()] = 1")]
+    [InlineData("a literal key", WidePair + "func get(s: ref/Px, k: ref/i32 during z) -> i32", "z outlives static", "return s[(3, k)]")]
+    [InlineData("an Element of a `when` block", Held + WhenElement + "func get(s: ref/W<J{j}>{w}) -> ref/i32 during static\n    origin j.q == w.p", "w.p outlives static", "return s[0].1")]
+    [InlineData("an Element of a Contract", RefinedElement + Held + "    Self is RI<T>\n    " + HeldIndex + "func get(s: ref/W<J{j}>{w}) -> ref/i32 during static\n    origin j.q == w.p", "w.p outlives static", "return s[0].1")]
+    [InlineData("a Key", Held + StaticKey + "func get(s: ref/W<J{j}>{w}, k: ref/J{n} during static) -> ref/i32 during static\n    origin j.q == w.p", "w.p outlives static", "return s[k@ref]")]
+    [InlineData("a read", Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> i32", "z outlives static", "return s[k@ref]")]
+    [InlineData("a match", Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> i32", "z outlives static", "return match s[k@ref]\n        0 => 0\n        _ => 1")]
+    [InlineData("a write", Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> ()", "z outlives static", "s[k@ref] = 1")]
+    [InlineData("a compound assignment", Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> ()", "z outlives static", "s[k@ref] += 1")]
+    [InlineData("an exclusive borrow", Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> i32", "z outlives static", "return s[k@ref]@uniq@follow")]
+    [InlineData("an inherited conformance", "open " + Wide + "struct Dx: Ix\n    public init(): base() => ()\nfunc get(s: ref/Dx, k: ref/i32 during z) -> i32", "z outlives static", "return s[k@ref]")]
+    public void AnIndexOwesWhatItsConformanceStates(string form, string source, string premise, string use)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{source}\n    {use}\npublic func main() => ()\n", $"UnprovenOriginRelation_Kd: {use.Split('\n')[0]}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, proven", $"{source}\n    origin {premise}\n    {use}\npublic func main() => ()\n", string.Empty);
+    }
+
+    // The same where nothing is owed: the key's fit is one by variance, so a key of Key's own Origin and, in a body, one that lives shorter
+    // than the value fit. A written call owes its member's signature alone (15.6.4).
+    [Theory]
+    [InlineData("a key at Key's Origin", Lookup + "func get(s: ref/Names{n}, k: ref/string during n.a) -> i32 => s[k@ref]\npublic func main() => ()\n")]
+    [InlineData("a shorter key in a body", Lookup + "public func main()\n    let t = \"x\"\n    let s = Names.init(t@ref)\n    do\n        let u = \"y\"\n        let k = u@ref\n        Console.writeLine(\"\\(s[k@ref])\")\n    Console.writeLine(\"\\(s.first@follow)\")\n")]
+    [InlineData("a key that diverges", No + Pick + "func get(s: ref/Pick) -> ref/i32 during static => s[no()]\npublic func main() => ()\n")]
+    [InlineData("a literal key with an erased part", "struct Fx\n    Self is Indexable<(i32, () -> i32)>\n    associate Indexable<(i32, () -> i32)>.Element is i32\n    public let n: i32 = 7\n    public init() => ()\n    public func index(self: ref/Self, key: ref/(i32, () -> i32)) -> ref/i32 during self => self.n@ref\nfunc three() -> i32 => 3\nfunc get(s: ref/Fx) -> i32 => s[(3, three)]\npublic func main() => ()\n")]
+    [InlineData("the written call", Pick + "func get(s: ref/Pick, k: ref/(ref/i32 during z) during y) -> ref/i32 during z => s.index(k@ref)@follow\npublic func main() => ()\n")]
+    public void AnIndexWhoseKeyFitsOwesNothing(string form, string source)
+        => CompilationTestHelper.AssertRecordsAtLines(form, source, string.Empty);
+
+    // The native twins of the two leaks: each member called at its own key, and an element that indexUniq lends read while its storage lives.
+    [Fact]
+    public void AnIndexReadsTheElementItsConformanceLends()
+    {
+        const string Member = Overloaded + "func fill(o: uniq/Ix{b}, n: ref/i32 during b.a)\n    o.indexUniq(true)@follow = .Some(n)\n    o[1] = 4\n" +
+            "let v: Array<i32> = [5, 6]\nvar o = Ix.init()\nfill(o@uniq, v[0]@ref)\nrequire o[1] == 4 else => $abort(\"index\")\n" + Shown;
+        const string Element = Finer + "func get(o: uniq/Ix{b}) -> i32\n    let e = o[0]@uniq\n    return match e@follow\n        .Some(let r) => r@follow\n        .None => 0\n" +
+            "let v: Array<i32> = [5, 6]\nvar o = Ix.init()\no.x = .Some(v[0]@ref)\nrequire get(o@uniq) == 5 else => $abort(\"element\")\n" + Shown;
+        ScalarEmissionTest.EmitFixture("IndexConformanceMember", Member, "5\n");
+        ScalarEmissionTest.EmitFixture("IndexConformanceElement", Element, "5\n");
     }
 
     // SPEC 8.5.5, 4.7.1: the reference results of index and indexUniq are evidence for Element like any function result; a written call

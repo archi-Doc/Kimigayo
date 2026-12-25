@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -199,7 +200,7 @@ public sealed partial class Binding
             // restated parameter matched at the original's position (SPEC 8.13.1).
             if (function.GenericArguments.Count == 0 || HasParameterAttributes(function))
             {
-                this.Fail(function, BindingFailure.Unsupported, true);
+                this.RecordPending(function, BindingRequirement.Unsupported, []);
                 continue;
             }
 
@@ -208,7 +209,7 @@ public sealed partial class Binding
             // and its `!` boundary (ParseParameterList).
             if (function.TypeConstraints.Count != 0 || HasParameterDefaults(function))
             {
-                this.Fail(function, BindingFailure.IncompatibleImplementation);
+                this.Record(function, BindingRequirement.IncompatibleImplementation, []);
                 continue;
             }
 
@@ -259,10 +260,11 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: the closedness verdict over an argument that failed to bind.
             }
 
-            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed.
+            // SPEC 23.1.2: a length argument that failed to bind is the verdict's input where every other argument is closed. Numbered: the
+            // receiver's record (a second `self`, or one of another form) may stand at the function.
             if (!closed || failedLength is not null)
             {
-                this.Record(function, BindingFailure.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
+                this.RecordNumbered(function, BindingRequirement.InvalidTypeFormation, closed && this.FailedInput(failedLength) is { } input ? [input] : []);
                 continue;
             }
 
@@ -322,7 +324,7 @@ public sealed partial class Binding
                 // SPEC 8.13.1: no target, an input-structure mismatch and multiple targets are distinct diagnostics.
                 if (!RestsOn(function, failed))
                 {
-                    this.Record(function, matches > 1 ? BindingFailure.Ambiguous : candidates == 0 ? BindingFailure.MissingSpecializationTarget : BindingFailure.SpecializationInputMismatch, []);
+                    this.Record(function, matches > 1 ? BindingRequirement.Ambiguous : candidates == 0 ? BindingRequirement.MissingSpecializationTarget : BindingRequirement.SpecializationInputMismatch, []);
                 }
 
                 continue;
@@ -334,7 +336,7 @@ public sealed partial class Binding
             // function to its original first (TyCtxt.Original), so a specialization has it. Any other Attribute is not inherited yet.
             if (HasUninheritedAttributes(definition) || HasParameterAttributes(definition))
             {
-                this.Fail(function, BindingFailure.Unsupported, true);
+                this.RecordPending(function, BindingRequirement.Unsupported, []);
                 continue;
             }
 
@@ -348,7 +350,7 @@ public sealed partial class Binding
                 // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
                 // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
                 _ = this.TakeUnknownFact();
-                this.Fail(function, BindingFailure.Unsupported);
+                this.Record(function, BindingRequirement.Unsupported, []);
                 continue;
             }
 
@@ -386,7 +388,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.Fail(function, BindingFailure.IncompatibleImplementation);
+                    this.Record(function, BindingRequirement.IncompatibleImplementation, []);
                 }
 
                 continue;
@@ -409,11 +411,13 @@ public sealed partial class Binding
                 entry.Original = original!;
                 this.specializations.Add(function, entry);
                 siblings.Add(function);
+                this.StateConditions(function); // Beside the clauses of the original, which CompleteImplementationOrigins has copied.
             }
         }
 
-        // SPEC 23.1.2: the first failed part of a header syntax that formed no Type; a header verdict reading it rests on its record.
-        Koto? FailedPart(Koto syntax) => HirTables.TypeOf(syntax) is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, IsInvalid) : null;
+        // SPEC 23.1.2: a header syntax that formed no Type and holds its failure, a record of its own or a part's (BindType); a header
+        // verdict reading it rests on it.
+        Koto? FailedPart(Koto syntax) => HirTables.TypeOf(syntax) is null && this.FailureReported(syntax) ? syntax : null;
 
         // SPEC 23.1.2 rule W: the header's verdict over a failed part (its placement Error, or an argument or input that formed no Type)
         // rests on that part and records nothing (RestOnPart: Invalid, no failure).

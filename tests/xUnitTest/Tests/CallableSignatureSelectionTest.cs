@@ -361,6 +361,9 @@ public class CallableSignatureSelectionTest
     [InlineData("na0n-none", NeedNot + "func probe<G>(g: ref/G) -> i32\n    return needNot(g)\n", "UnprovenConstraint_Kd: return needNot(g)")]
     [InlineData("na0rn", PickRef + "func probe<G>(g: ref/G) -> i32\n    return pickr(g)\n", "UnprovenConstraint_Kd: return pickr(g)")]
     [InlineData("nw2i", HolderWithoutClause + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    T is Holder\n    U is T\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "")]
+    // SPEC 8.3.2, 8.10 (PLAN G1399): a premise over a generic recursive Contract supplies the negation at its own Type argument.
+    [InlineData("tw11-gen", "contract GHolder<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i32>\n    let g = t.deep()\n    return noCall(g)\nfunc probeD<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    T.(GHolder<i64>).Next.(GHolder<i64>).F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("tw12-genarg", "contract GHolder<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    let g = t.deep()\n    return noCall(g)\n", "UnprovenConstraint_Kd: return noCall(g)")]
     public void AContractsCallableClauseIsSuppliedAtEveryDepth(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 

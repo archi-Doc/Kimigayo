@@ -452,10 +452,10 @@ public sealed partial class RecursiveContractTest
     // rows as extensible, and the extension proves nothing: the same record in both orders (the Extends entry's invalid twins).
     [InlineData("C2c23a", "o1n2-tree-copy", OrdersHead + "    Self.(Tree).Other is Self.(Tree).Child\n" + OrdersTail + "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias, value: T.(Tree).Child.(Tree).Alias)\n    T is AT2\n    needsTree<T.(Tree).Child.(Tree).Alias>(r)\n    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n", "UnprovenConstraint_Kd: needsCopy<T.(Tree).Child.(Tree).Alias>(r)")]
     [InlineData("C2c23a", "o2n2-copy-tree", OrdersHead + "    Self.(Tree).Other is Self.(Tree).Child\n" + OrdersTail + "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias, value: T.(Tree).Child.(Tree).Alias)\n    T is AT2\n    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n    needsTree<T.(Tree).Child.(Tree).Alias>(r)\n", "UnprovenConstraint_Kd: needsCopy<T.(Tree).Child.(Tree).Alias>(r)")]
-    // SPEC 8.2.3, 8.6.4: the identity clause at depth makes the subject an MT, so Named's `name` is its member: valid. The
-    // implementation's limit (ContractSolver's Extension): name discovery reads the first walk's rows and demands no Contract, so it
-    // never extends and the member is not found, as on base, until R7-C2e2's Closure(scope); without the clause it is no member.
-    [InlineData("C2e2", "dm1-discovery-depth", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT: Tree, Named\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "", Explicit = true)]
+    // SPEC 8.2.3, 8.6.4: the identity clause at depth makes the subject an MT, so Named's `name` is its member: valid, since
+    // name discovery reads Closure(scope) (R7-C2e2; it read the first walk's rows before and did not find the member); without the
+    // clause it is no member.
+    [InlineData("C2e2", "dm1-discovery-depth", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT: Tree, Named\n    Self.(Tree).Child is MT\n    Self.(Tree).Alias is Self.(Tree).Child\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "")]
     [InlineData("guard", "dm1n-discovery-depth", "contract Tree\n    associate Child is Tree\n    associate Alias is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\ncontract MT: Tree, Named\n    Self.(Tree).Child is MT\nfunc probe<T>(v: ref/T.(Tree).Child.(Tree).Alias) -> i32\n    T is MT\n    return v.name()\n", "UnresolvedBinding_Kd: return v.name()")]
     // The group review's twins (q1, q2 are idd1, idd2): premise order under `U is T`, mutual Contracts, demand order, a clause
     // joining a deeper Type to a shallower one (q6, eager at depth 1).
@@ -589,16 +589,16 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "ns0", "func probe<s/T>(value: s/T) -> i32\n    s is not object\n    return 0\n", "")]
     [InlineData("guard", "nsem-c", "contract NS\n    associate Next is NS\n    associate V\n    Self.(NS).V is not object\n    func near(self: ref/Self) -> ref/Self.(NS).V\n    func deep(self: ref/Self) -> ref/Self.(NS).Next.(NS).V\n    func deep3(self: ref/Self) -> ref/Self.(NS).Next.(NS).Next.(NS).V\n", "UnresolvedBinding_Kd: Self.(NS).V is not object | ...")]
     [InlineData("guard", "b1n4-noparent", "contract Tree\n    associate Child is Tree\ncontract PTree: Tree\n    Self.(Tree).Child is PTree\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Child) -> (T.(Tree).Child.(Tree).Child, T.(Tree).Child.(Tree).Child)\n        T is PTree\n        return (value, value)\n", "TransferRequired_Kd: return (value, value)")]
-    [InlineData("guard", "b1-r2-failed", IntTrees + "    bool is PrimitiveInteger\n" + IntTwice, "UnsatisfiedConstraint_Kd: contract IntTree: Tree | UnprovenConstraint_Kd: Self.(Tree).Child is IntTree | UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | InvalidConstraint_Kd: public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)")] // R7-C3 C3-1b (F's C2 rulings 288 (2), 290; DECISIONS Q13, code): `twice`'s premise `T is IntTree` names an invalid declaration (IntTree's closed `bool is PrimitiveInteger` is Refuted; SPEC 8.3.1, 8.2.3), as `caller`'s `T is Marker` does: one record, same site
-    [InlineData("c2-5b2", "twcall", "contract Tree\n    associate Child is Tree\n    associate Value\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract IntTree: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    Self.(Tree).Value is Num\n    bool is PrimitiveInteger\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        let k = value.n()\n        return (value, value)\n", "UnsatisfiedConstraint_Kd: contract IntTree: Tree | UnprovenConstraint_Kd: Self.(Tree).Child is IntTree | UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnprovenConstraint_Kd: Self.(Tree).Value is Num | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | InvalidConstraint_Kd: public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)")]
-    [InlineData("c2-5b2", "p-res1", BadChild + "    let a = needNum(c)\n    return needShow(t)\n", "UnsatisfiedConstraint_Kd: contract Bad: Tree | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: return needShow(t)")]
-    [InlineData("c2-5b2", "p-res1r", BadChild + "    let b = needShow(t)\n    return needNum(c)\n", "UnsatisfiedConstraint_Kd: contract Bad: Tree | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: let b = needShow(t)")]
+    [InlineData("guard", "b1-r2-failed", IntTrees + "    bool is PrimitiveInteger\n" + IntTwice, "UnprovenConstraint_Kd: Self.(Tree).Child is IntTree | UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")] // R7-C3 C3-1b (F's C2 rulings 288 (2), 290; DECISIONS Q13, code): `twice`'s premise `T is IntTree` names an invalid declaration (IntTree's closed `bool is PrimitiveInteger` is Refuted; SPEC 8.3.1, 8.2.3), as `caller`'s `T is Marker` does: one record, same site
+    [InlineData("c2-5b2", "twcall", "contract Tree\n    associate Child is Tree\n    associate Value\ncontract Num\n    func n(self: ref/Self) -> i32\ncontract IntTree: Tree\n    Self.(Tree).Child is IntTree\n    Self.(Tree).Value is PrimitiveInteger\n    Self.(Tree).Value is Num\n    bool is PrimitiveInteger\ngroup H\n    public func twice<T>(value: T.(Tree).Child.(Tree).Value) -> (T.(Tree).Child.(Tree).Value, T.(Tree).Child.(Tree).Value)\n        T is IntTree\n        let k = value.n()\n        return (value, value)\n", "UnprovenConstraint_Kd: Self.(Tree).Child is IntTree | UnprovenConstraint_Kd: Self.(Tree).Value is PrimitiveInteger | UnprovenConstraint_Kd: Self.(Tree).Value is Num | UnsatisfiedConstraint_Kd: bool is PrimitiveInteger")]
+    [InlineData("c2-5b2", "p-res1", BadChild + "    let a = needNum(c)\n    return needShow(t)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: return needShow(t)")]
+    [InlineData("c2-5b2", "p-res1r", BadChild + "    let b = needShow(t)\n    return needNum(c)\n", "UnsatisfiedConstraint_Kd: bool is PrimitiveInteger | UnprovenConstraint_Kd: let b = needShow(t)")]
     // Guard rows (F's CC-29 (4), the Middle's C-570; CC-30 N7, N8, the review's Phase B): rd-other and rd-neg, a failed premise the
     // Copy walk does not read (another subject; a negation supplies only its atom's refutation), keep `TransferRequired_Kd` (rule W's
     // limit, SPEC 23.1.2); rv-nc2-need, a positive use the negated clause at depth refutes, is `NoApplicableOverload_Kd` (SPEC 8.3.2,
     // 10.1; dev `UnprovenConstraint_Kd`); rv-sp-field, a field's Type spelling, is accepted (dev rejects it).
-    [InlineData("guard", "rd-other", "func dup<T, U>(value: ref/T, other: ref/U) -> T\n    U is Missing\n    return value@follow\n", "InvalidConstraint_Kd: func dup<T, U>(value: ref/T, other: ref/U) -> T | TransferRequired_Kd: return value@follow | UnresolvedBinding_Kd: U is Missing")]
-    [InlineData("guard", "rd-neg", "func dup<T>(value: ref/T) -> T\n    T is not Missing\n    return value@follow\n", "InvalidConstraint_Kd: func dup<T>(value: ref/T) -> T | TransferRequired_Kd: return value@follow | UnresolvedBinding_Kd: T is not Missing")]
+    [InlineData("guard", "rd-other", "func dup<T, U>(value: ref/T, other: ref/U) -> T\n    U is Missing\n    return value@follow\n", "TransferRequired_Kd: return value@follow | UnresolvedBinding_Kd: U is Missing")]
+    [InlineData("guard", "rd-neg", "func dup<T>(value: ref/T) -> T\n    T is not Missing\n    return value@follow\n", "TransferRequired_Kd: return value@follow | UnresolvedBinding_Kd: T is not Missing")]
     [InlineData("guard", "rv-nc2-need", NegatedCopies + "func needCopy<V>(v: ref/V) -> i32\n    V is Copy\n    return 0\nfunc probe<T>(t: ref/T) -> i32\n    T is NC\n    let v = t.deep()\n    return needCopy(v)\n", "NoApplicableOverload_Kd: return needCopy(v)")]
     [InlineData("guard", "rv-sp-field", NegatedMarks + NoMark + "struct Box<T>\n    T is NM\n    public var f: T.(NM).Next.(NM).V\nfunc probe<T>(b: ref/Box<T>) -> i32\n    T is NM\n    let v = b.f@ref\n    return noMark(v)\n", "")]
     [InlineData("guard", "b1-r12-userchild", "contract IntP: PrimitiveInteger\nstruct S\n    Self is IntP\n    public var tag: i32 = 0\n", "MissingContractImplementation_Kd: Self is IntP | UnsatisfiedConstraint_Kd: Self is IntP")] // u4-sub's form (S1, Q13): five MissingContractImplementation_Kd beside the kept UnsatisfiedConstraint_Kd (S's Copy and PrimitiveInteger, SPEC 23.1.2)
@@ -792,8 +792,8 @@ public sealed partial class RecursiveContractTest
     // requirement `Self.(K<A>).X is Copy`; the twins' input condition fails at the clause. cc-n1's supplied `i32 is E` is refuted: 8.3.2's
     // Error at the premise, which the function's record relates (an-n1 likewise).
     [InlineData("guard", "cc-v1", "contract E\nstruct S\n    Self is E\n    public var n: i32 = 0\n" + KArgs + "contract CK<A>: K<A>\n    A is E\n    Self.(K<A>).X is Copy\nfunc probe<T>(t: ref/T)\n    T is CK<S>\n    ()\n", "")]
-    [InlineData("guard", "cc-n1", "contract E\n" + KArgs + "contract CK<A>: K<A>\n    A is E\n    Self.(K<A>).X is Copy\nfunc probe<T>(t: ref/T)\n    T is CK<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is CK<i32> | InvalidConstraint_Kd: T is CK<i32>")]
-    [InlineData("guard", "cc-n2", "contract E\ncontract D<U>\n    U is E\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "*: T is D<i32> | ...")]
+    [InlineData("guard", "cc-n1", "contract E\n" + KArgs + "contract CK<A>: K<A>\n    A is E\n    Self.(K<A>).X is Copy\nfunc probe<T>(t: ref/T)\n    T is CK<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is CK<i32>")]
+    [InlineData("guard", "cc-n2", "contract E\ncontract D<U>\n    U is E\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<i32>")]
     // SPEC 6.1.4, 8.2.3 (PLAN G1260's e1t and e1): A's clauses all name its Self, so forming `A<U, i32>` judges none of them; the identity
     // they derive between P and Q is a supplied ground, here U is Option<i32>. In e1 that supply makes U identical with Option<U>: one
     // premise error at its clause and no second record at `A<U, U>`.
@@ -826,7 +826,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "m2-v2", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child.(Tree).Child, i64>(c)\n", "")]
     [InlineData("guard", "m2-n1", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child, i32>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child, i32>(c)")]
     [InlineData("guard", "m2-n2", MarkArgs + Second + "func probe<T>(c: ref/T.(Tree).Child.(Tree).Child)\n    T is MT2<i32, i64>\n    needMark<T.(Tree).Child.(Tree).Child, i32>(c)\n", "UnprovenConstraint_Kd: needMark<T.(Tree).Child.(Tree).Child, i32>(c)")]
-    [InlineData("guard", "rf-n1", "contract R<A>\n    A is R<A>\nfunc probe<T>(t: ref/T)\n    T is R<i32>\n    ()\n", "InvalidConstraint_Kd: T is R<i32> | ...")]
+    [InlineData("guard", "rf-n1", "contract R<A>\n    A is R<A>\nfunc probe<T>(t: ref/T)\n    T is R<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is R<i32>")]
     [InlineData("guard", "rf-v1", "contract R<A>\n    A is R<A>\nfunc probe<T, U>(t: ref/T)\n    U is R<U>\n    T is R<U>\n    ()\n", "")]
     [InlineData("guard", "rf-n2", "contract R<A>\n    A is R<A>\nfunc probe<T, U>(t: ref/T)\n    T is R<U>\n    ()\n", "")]
     [InlineData("guard", "rf-n3", "contract R2<A, B>\n    B is R2<A, B>\nfunc probe<T, Y>(t: ref/T)\n    Y is R2<i64, Y>\n    T is R2<i32, Y>\n    ()\n", "")]
@@ -843,14 +843,14 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "or-v2", Either + "func probe<T, S>(t: ref/T)\n    T is C<S>\n    ()\n", "")]
     [InlineData("guard", "an-v1", Both + "struct S\n    Self is E\n    public var tag: i32 = 0\nfunc probe<T>(t: ref/T)\n    T is C<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
     [InlineData("guard", "an-v2", Both + "func probe<T, S>(t: ref/T)\n    S is E\n    T is C<S>\n    ()\n", "")]
-    [InlineData("guard", "an-n1", Both + "func probe<T>(t: ref/T)\n    T is C<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is C<i32> | InvalidConstraint_Kd: T is C<i32>")]
+    [InlineData("guard", "an-n1", Both + "func probe<T>(t: ref/T)\n    T is C<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is C<i32>")]
     [InlineData("guard", "sc-n1", "contract D<U>\ncontract C\n    i32 is D<i64>\nfunc probe<T>(t: ref/T)\n    T is C\n    ()\n", "*: i32 is D<i64> | ...")]
-    [InlineData("guard", "er-n1", KArgs + "contract C<A>: K<A>\n    Self.(K<A>).X is Missing\nfunc probe<T>(t: ref/T)\n    T is C<i32>\n    ()\n", "InvalidConstraint_Kd: contract C<A>: K<A> | UnresolvedBinding_Kd: Self.(K<A>).X is Missing")]
+    [InlineData("guard", "er-n1", KArgs + "contract C<A>: K<A>\n    Self.(K<A>).X is Missing\nfunc probe<T>(t: ref/T)\n    T is C<i32>\n    ()\n", "UnresolvedBinding_Kd: Self.(K<A>).X is Missing")]
     // B3: a Contract argument written as a completed projection is interpreted at the proof's intake, so the premise and its supply
     // meet the instantiated own reference; dev's collapsed reference read any `R<X>` and hid the gap.
     [InlineData("guard", "sr-alias-v", "contract R<A>\n    A is R<A>\ncontract HasItem\n    associate Item\nstruct Src<V>\n    Self is HasItem\n    associate HasItem.Item is V\n    public var tag: i32 = 0\nfunc probe<T, U>(t: ref/T)\n    T is R<Src<U>.(HasItem).Item>\n    ()\n", "")]
     [InlineData("guard", "rc2-alias-v", MarkTree + Put + SrcItem + "func probe<T, U>(t: ref/T, u: ref/U) -> i32\n    T is MT<i32>\n    U is MT<Src.(HasItem).Item>\n    return t.put(u)\n", "")]
-    [InlineData("guard", "sr-alias-n", "contract R<A>\n    A is R<A>\n" + SrcItem + "func probe<T>(t: ref/T)\n    T is R<Src.(HasItem).Item>\n    ()\n", "InvalidConstraint_Kd: T is R<Src.(HasItem).Item> | ...")]
+    [InlineData("guard", "sr-alias-n", "contract R<A>\n    A is R<A>\n" + SrcItem + "func probe<T>(t: ref/T)\n    T is R<Src.(HasItem).Item>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is R<Src.(HasItem).Item>")]
     [InlineData("guard", "gs2-alias-v", MarkTree + SrcItem + "struct S<T>\n    T is MT<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "")]
     [InlineData("guard", "gs2-alias-n", MarkTree + "contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is i64\n    public var tag: i32 = 0\nstruct S<T>\n    T is MT<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT<i32> | ...")]
     // G1418 (SPEC 6.1.4, 8.3.1-8.3.3): a clause condition's role reads its inputs, a Contract argument's included. `Q is F<U>` in D or H
@@ -858,21 +858,21 @@ public sealed partial class RecursiveContractTest
     // definition, never a closed declaration obligation (V where it is Proven or supplied, I at the formation that refutes it or leaves
     // it Unknown). `or` and `not` are one condition; 8.3.1's `and` split gives each conjunct its role, so a closed conjunct stays the
     // declaration's obligation, never its own premise (mx-st-u). A closed obligation is judged at its declaration, and a use rests on
-    // it (cp-n). A Contract's own premise that feeds itself at a closed subject reaches the implementation limit at the Contract (ex-v,
-    // bl-cyc: 8.3.3's limit report; PLAN G1672). A declaration's premise refuted for every binding (sc-v2, st-x, both-v) waits on
-    // PLAN G1671.
+    // it (cp-n). A Contract's own premise that feeds itself at a closed subject ends at the row limit (Binding.LinkRowLimit, 8.3.3 Limits),
+    // the Contract's record: ex-v has it alone (its Language records wait on PLAN G1672), and bl-cyc's Struct keeps its own. A declaration's
+    // premise refuted for every binding (ex-v, sc-v2, st-x, both-v) waits on PLAN G1671.
     [InlineData("G1418", "cl-v1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
-    [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<i32>")]
     [InlineData("G1418", "or-v", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
-    [InlineData("G1418", "or-n", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "or-n", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<i32>")]
     [InlineData("G1418", "not-v", QIsFs + "contract D<U>\n    Q is not F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "")]
-    [InlineData("G1418", "not-n", QIsFs + "contract D<U>\n    Q is not F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: T is D<S> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "not-n", QIsFs + "contract D<U>\n    Q is not F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<S>")]
     [InlineData("G1418", "nest-v", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<Option<S>>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<Option<U>>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
-    [InlineData("G1418", "nest-n", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<Option<S>>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<Option<U>>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "nest-n", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<Option<S>>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<Option<U>>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) <- T is D<i32>")]
     [InlineData("G1418", "mx-v", QIsFs + "contract D<U>\n    Q is F<U> and F<S>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
-    [InlineData("G1418", "mx-n", QIsFs + "contract D<U>\n    Q is F<U> and F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnsatisfiedConstraint_Kd: Q is F<U> and F<i64> | UnsatisfiedConstraint_Kd: contract D<U>")]
-    [InlineData("G1418", "mx-st-n", QIsFs + "struct H<U>\n    Q is F<U> and F<i64>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Q is F<U> and F<i64> | UnsatisfiedConstraint_Kd: struct H<U>")]
-    [InlineData("G1418", "mx-st-u", "contract F<W>\ncontract E\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    Self is E\n    Q is E\n    public var tag: i32 = 0\nstruct H<U>\n    Q is F<U> and E\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: Q is E | InvalidConstraint_Kd: Q is F<U> and E | InvalidConstraint_Kd: struct H<U> | InvalidConstraint_Kd: struct Q | UnprovenConstraint_Kd: Self is E | UnprovenConstraint_Kd: Self is F<S>")]
+    [InlineData("G1418", "mx-n", QIsFs + "contract D<U>\n    Q is F<U> and F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "UnsatisfiedConstraint_Kd: Q is F<U> and F<i64>")]
+    [InlineData("G1418", "mx-st-n", QIsFs + "struct H<U>\n    Q is F<U> and F<i64>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Q is F<U> and F<i64>")]
+    [InlineData("G1418", "mx-st-u", "contract F<W>\ncontract E\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    Self is E\n    Q is E\n    public var tag: i32 = 0\nstruct H<U>\n    Q is F<U> and E\n    public var tag: i32 = 0\n", "UnprovenConstraint_Kd: Self is E | UnprovenConstraint_Kd: Self is F<S>")]
     [InlineData("G1418", "st-v", QIsFs + "struct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe(h: ref/H<S>)\n    ()\n", "")]
     [InlineData("G1418", "st-n", QIsFs + "struct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe(h: ref/H<i32>)\n    ()\n", "UnsatisfiedConstraint_Kd: func probe(h: ref/H<i32>)")]
     [InlineData("G1418", "sp-v", QIsFs + "contract D<U>\n    Q is F<U>\nstruct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe<T, U>(t: ref/T, h: ref/H<U>)\n    T is D<U>\n    ()\n", "")]
@@ -882,15 +882,15 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "cl-body", QIsFs + "struct H<V>\n    Q is F<V>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<U>\n    func get(self: ref/Self) -> H<U>\n", "")]
     [InlineData("G1418", "cl-body-n", QIsFs + "struct H<V>\n    Q is F<V>\n    public var tag: i32 = 0\ncontract D<U>\n    func get(self: ref/Self) -> H<U>\n", "UnprovenConstraint_Kd: func get(self: ref/Self) -> H<U>")]
     [InlineData("G1418", "cp-v", QIsFs + "contract K\n    associate X\nstruct Q2\n    Self is K\n    associate K.X is i32\n    public var tag: i32 = 0\ncontract D<U>\n    Q2.(K).X is Copy\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
-    [InlineData("G1418", "cp-n", QIsFs + "contract K\n    associate X\nstruct Q2\n    Self is K\n    associate K.X is i32\n    public var tag: i32 = 0\ncontract E\ncontract D<U>\n    Q2.(K).X is E\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnsatisfiedConstraint_Kd: Q2.(K).X is E | UnsatisfiedConstraint_Kd: contract D<U>")]
+    [InlineData("G1418", "cp-n", QIsFs + "contract K\n    associate X\nstruct Q2\n    Self is K\n    associate K.X is i32\n    public var tag: i32 = 0\ncontract E\ncontract D<U>\n    Q2.(K).X is E\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "UnsatisfiedConstraint_Kd: Q2.(K).X is E")]
     [InlineData("G1418", "vo-v", QIsFs + "open struct Base<T, U>\n    public virtual func f(self: objref/Self) -> i32\n        T is F<U>\n        return 0\nstruct Derived<V>: Base<Q, V>\n    override func f(self: objref/Self) -> i32\n        return 0\n", "")]
     [InlineData("G1418", "km-h", "contract F<W>\n    associate Item\n    Self.(F<W>).Item is W\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    associate F<S>.Item is S\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<U>\nstruct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\n    func get<T>(self: ref/Self, t: ref/T) -> i32\n        T is D<U>\n        return 0\n", "")]
     [InlineData("G1418", "both-u", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
     [InlineData("G1418", "both-u-i", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is D<S>")]
-    [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: Self is D<S> | InvalidConstraint_Kd: contract D<U>")]
+    [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: contract D<U> <- Q is F2<Self, U>")]
     [InlineData("G1418", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
-    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "TypeHeightLimit_Kd: contract D<U>")]
-    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "InvalidConstraint_Kd: Self is D<S> | TypeHeightLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "AnalysisLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "AnalysisLimit_Kd: contract D<U>")]
     [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
 
@@ -898,11 +898,11 @@ public sealed partial class RecursiveContractTest
     // conformer and its use (failc-n, r7-cn, r7-cu). Through refinements one interned Error is the condition of each parent's failed
     // clause, and L's environment names the first parent written as its clause: L's record rests on A's syntax record in `L : A, B` and
     // stays in `L : B, A`, a dependent record either way (PLAN G1675: a per-supplier origin column).
-    [InlineData("guard", "failc-n", "contract C\n    Self is Missing\nstruct S\n    Self is C\n", "InvalidConstraint_Kd: Self is C | InvalidConstraint_Kd: Self is Missing | InvalidConstraint_Kd: struct S | UnresolvedBinding_Kd: Self is Missing")]
-    [InlineData("guard", "r7-cn", "contract L<E>\n    associate View is Missing\nstruct S\n    Self is L<i32>\n", "AssociatedTypeInferenceFailed_Kd: Self is L<i32> | InvalidConstraint_Kd: contract L<E> | UnresolvedBinding_Kd: associate View is Missing")]
-    [InlineData("guard", "r7-cu", "contract L<E>\n    associate View is Missing\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "InvalidConstraint_Kd: contract L<E> | UnresolvedBinding_Kd: associate View is Missing")]
-    [InlineData("G1418", "rc-two-anc", "contract L : A, B\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View(a, _) is ref/i32 during a | InvalidConstraint_Kd: contract B | UnresolvedBinding_Kd: associate Item is Missing")]
-    [InlineData("G1418", "rc-two-anc-swap", "contract L : B, A\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View(a, _) is ref/i32 during a | InvalidConstraint_Kd: contract B | InvalidConstraint_Kd: contract L : B, A | UnresolvedBinding_Kd: associate Item is Missing")]
+    [InlineData("guard", "failc-n", "contract C\n    Self is Missing\nstruct S\n    Self is C\n", "InvalidConstraint_Kd: Self is Missing | UnresolvedBinding_Kd: Self is Missing")]
+    [InlineData("guard", "r7-cn", "contract L<E>\n    associate View is Missing\nstruct S\n    Self is L<i32>\n", "AssociatedTypeInferenceFailed_Kd: Self is L<i32> | UnresolvedBinding_Kd: associate View is Missing")]
+    [InlineData("guard", "r7-cu", "contract L<E>\n    associate View is Missing\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "UnresolvedBinding_Kd: associate View is Missing")]
+    [InlineData("G1418", "rc-two-anc", "contract L : A, B\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View(a, _) is ref/i32 during a | UnresolvedBinding_Kd: associate Item is Missing")]
+    [InlineData("G1418", "rc-two-anc-swap", "contract L : B, A\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View(a, _) is ref/i32 during a | UnresolvedBinding_Kd: associate Item is Missing")]
 
     // G1418's publication (SPEC 6.1.4, 8.2.3, 8.5.2, 8.6.1): a struct's, enum's or Contract's input condition `D is Sel<U>` is a premise
     // of its definition. Its subject D names no input and its Contract reference names one (U, or the Origin a), so `D.(Sel<U>).Item`
@@ -968,14 +968,14 @@ public sealed partial class RecursiveContractTest
     // R7-C2a a1's kept rows (SPEC 8.3.2, 8.3.3 Finality, 23.1.2): probe's two calls ask the rows of T in one view, so the second reads
     // what the first kept, and K's declaration state changes inside the capability epoch that kept them (the validation loop fails K
     // on its closed clause, on its ancestor or on a dependent clause's unresolved part). The loop clears the epoch and runs again, so
-    // the records are those of rows walked afresh in either order of the calls: the failed Contract's own, and each function whose
+    // the records are those of rows walked afresh in either order of the calls: the failed Contract's own alone, each function whose
     // premise names it resting on it. A guard row, not a fail-before row: the records are the same without kept rows, and no
     // program with a kept row that differs from a fresh walk is known (ContractSolver's Kept rows gives the argument).
     [Theory]
-    [InlineData("closed-k2k", "contract K\n    Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Missing is Copy")]
-    [InlineData("closed-kk2", "contract K\n    Missing is Copy\n", "    needsK<T>(t)\n    needsK2<T>(t)\n", "InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Missing is Copy")]
-    [InlineData("ancestor", "contract Bad\n    Missing is Copy\ncontract K: Bad\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "InvalidConstraint_Kd: contract K: Bad | InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Missing is Copy")]
-    [InlineData("dependent", "contract K\n    Self.Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "InvalidConstraint_Kd: func needsK<V>(v: ref/V) | InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnresolvedBinding_Kd: Self.Missing is Copy")]
+    [InlineData("closed-k2k", "contract K\n    Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "UnresolvedBinding_Kd: Missing is Copy")]
+    [InlineData("closed-kk2", "contract K\n    Missing is Copy\n", "    needsK<T>(t)\n    needsK2<T>(t)\n", "UnresolvedBinding_Kd: Missing is Copy")]
+    [InlineData("ancestor", "contract Bad\n    Missing is Copy\ncontract K: Bad\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "UnresolvedBinding_Kd: Missing is Copy")]
+    [InlineData("dependent", "contract K\n    Self.Missing is Copy\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "UnresolvedBinding_Kd: Self.Missing is Copy")]
     [InlineData("valid-k2k", "contract K\n", "    needsK2<T>(t)\n    needsK<T>(t)\n", "")]
     [InlineData("valid-kk2", "contract K\n", "    needsK<T>(t)\n    needsK2<T>(t)\n", "")]
     public void ADeclarationStateChangedInsideAnEpochGivesTheRecordsOfEitherCallOrder(string form, string contract, string calls, string records)
@@ -983,11 +983,15 @@ public sealed partial class RecursiveContractTest
 
     // R7-E2 E2-5a (probe c1, labelled from SPEC 8.3 and 23.1.2 first): refinement is acyclic, so the cycle is one failed requirement per
     // member the check fails; a Contract invalid only over its own cycle or a failed refinement rests on them and adds no record of its
-    // own (the slot's first failure until R7-E5, D-924). A regression row for the record E2-5's first prototype published at `contract A`;
+    // own. A regression row for the record E2-5's first prototype published at `contract A`;
     // the twin without the cycle is valid.
     [Theory]
-    [InlineData("c1", "contract A: B\ncontract B: A", "CyclicBinding_Kd: contract A: B | InvalidConstraint_Kd: contract B: A")]
+    [InlineData("c1", "contract A: B\ncontract B: A", "CyclicBinding_Kd: contract A: B")]
     [InlineData("c1t", "contract A: B\ncontract B", "")]
+    [InlineData("ref3", "contract A: B\ncontract B: C\ncontract C: A", "CyclicBinding_Kd: contract A: B")]
+    [InlineData("twice", "contract A: B, C\ncontract B: A\ncontract C: A", "CyclicBinding_Kd: contract A: B, C")]
+    [InlineData("after", "contract A: A\ncontract B: A", "CyclicBinding_Kd: contract A: A")]
+    [InlineData("diamond", "contract D: B, C\ncontract B: A\ncontract C: A\ncontract A\n    func a(self: ref/Self) -> i32\nstruct S\n    Self is D\n    public init() => ()\n    public func a(self: ref/Self) -> i32 => 1", "")]
     public void AContractOverItsOwnCycleAddsNoRecord(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -1004,6 +1008,14 @@ public sealed partial class RecursiveContractTest
         var records = await Task.Run(() => CompilationTestHelper.RecordsAtLines(Conditions + contract + Clauses + probe + "    needs<T.(K).Y>(value)\n()"), TestContext.Current.CancellationToken);
         Assert.True(!records.Any(static x => x.StartsWith("InternalInvariant_Kd", StringComparison.Ordinal)) && (!invalid || records.Length != 0), $"{form}: [{string.Join(" | ", records)}]");
     }
+
+    // SPEC 8.3.3 (R7-C2c3): an identity on the associate beside SPEC's Nested keeps the records of its expanding recursion, and the row limit
+    // of a supply without end (Binding.LinkRowLimit) adds none; its flat twin is valid.
+    [Theory]
+    [InlineData("recursive-nested-i", "contract Nested<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "InvalidConstraint_Kd: contract Nested<A>")]
+    [InlineData("recursive-nested-v", "contract Nested<A>\n    associate Inner is Nested<A>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "")]
+    public void AnIdentityOnAnExpandingAssociateAddsNoLimit(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     // SPEC 8.3.3 Finality: neither the order of the premises nor the order of the declarations changes a result. Each row is one program
     // in two orders whose view is prepared under a parameter identity; normalizing a fact there asks a capability (o-capability: the

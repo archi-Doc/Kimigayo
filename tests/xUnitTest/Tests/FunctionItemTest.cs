@@ -12,14 +12,24 @@ namespace XunitTest;
 
 public class FunctionItemTest
 {
+    // Two Types of `I` with unequal Items: a premise `T is B` makes `T.Item` i32 (SPEC 8.2.3), which the T of another scope need not be.
+    internal const string TwoItems = "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\n    public init() => ()\n" +
+        "struct B\n    Self is I\n    associate Item is i32\n    public init() => ()\n";
+
     private const string Need = "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\n";
 
     // A Container body never sees a document-local function (SPEC 6.1.1, 9.5), so a struct's members reach `need` through a group.
     private const string GroupNeed = "group N\n    public func need<T>(x: T) -> i32\n        T is Owned\n        return 0\n";
 
-    // `S<T>` whose Field `p` is a Closure returning the Item of its nested `pk`, and one whose Field is a captureless Closure.
-    private const string ItemField = GroupNeed + "struct S<T>\n    public let p = func ()\n        func pk() -> i32 => 0\n        return pk\n    public init() => ()\n";
-    private const string ClosureField = GroupNeed + "struct S<T>\n    public let p = func () -> i32 => 0\n    public init() => ()\n";
+    // `S<T>` whose member `pk` is a function of S's own instance.
+    private const string ItemField = GroupNeed + "struct S<T>\n    public func pk() -> i32 => 0\n    public init() => ()\n";
+
+    // `S<T>` whose member `pk` names T in its signature.
+    private const string ItemOfT = GroupNeed + "struct S<T>\n    public func pk(x: T) -> i32 => 0\n    public init() => ()\n";
+
+    // `G`'s member `m` under its own premise `T is B`, and a member of `G` without it.
+    private const string MemberUnderB = "struct G<T>\n    T is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n";
+    private const string Caller = "    public func go(x: Option<T.Item>, o: Option<i32>)\n";
 
     // A Contract nested in an Origin-bearing struct inherits its Origin (SPEC 6.1.3).
     private const string ViewC2 = "struct S {source}\n    public let v: ref/u8 during source\n    public init(v: ref/u8 during source) => self.v = v\n    public contract C2\n        func get(self: ref/Self) -> i32\n";
@@ -202,21 +212,21 @@ public class FunctionItemTest
 
     // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (PLAN G846, G856, G2986; the owner's O-1112 question 1 (A); DECISIONS R7-M595): a nested
     // definition's Type, a Closure Type or the Item of a function declared in a body, carries the instance it was formed in, and its
-    // signature is read through it: a Field Closure and the Item it returns, read through `S<A>`, count A only where the signature names
+    // signature is read through it: a member function's Item, read through `S<A>`, counts A only where the signature names
     // T (n1 to n8, its invalid ones with A not Owned); one that names nothing is Owned, and erased, for every A, in S's own body with
     // S's T and for a captureless Closure in `h<T>` too (k18clo, k19cloera).
     [Theory]
-    [InlineData("w2fieldItemT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let f = s.p()\n        return N.need(f)\n", null)]
-    [InlineData("w4fieldItemTok", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        let f = s.p()\n        return N.need(f)\n", null)]
-    [InlineData("w5fieldItemI32", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let f = s.p()\n        return N.need(f)\n", null)]
-    [InlineData("w6fieldItemErase", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let e: () -> i32 = s.p()\n        return e()\n", null)]
-    [InlineData("w6bfieldItemEraseT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let e: () -> i32 = s.p()\n        return e()\n", null)]
-    [InlineData("w7innerTowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(other.p())\n", null)]
-    [InlineData("w8innerUowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        return N.need(other.p())\n", null)]
-    [InlineData("w9innerself", ItemField + "    public func m(self: ref/Self) -> i32\n        T is Owned\n        return N.need(self.p())\n", null)]
-    [InlineData("w9bselfT", ItemField + "    public func m(self: ref/Self) -> i32\n        return N.need(self.p())\n", null)]
-    [InlineData("w10innererase", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        let e: () -> i32 = other.p()\n        return e()\n", null)]
-    [InlineData("w10binnereraseU", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        let e: () -> i32 = other.p()\n        return e()\n", null)]
+    [InlineData("w2fieldItemT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let f = S<T>.pk\n        return N.need(f)\n", null)]
+    [InlineData("w4fieldItemTok", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        let f = S<T>.pk\n        return N.need(f)\n", null)]
+    [InlineData("w5fieldItemI32", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let f = S<i32>.pk\n        return N.need(f)\n", null)]
+    [InlineData("w6fieldItemErase", ItemField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        let e: () -> i32 = S<i32>.pk\n        return e()\n", null)]
+    [InlineData("w6bfieldItemEraseT", ItemField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let e: () -> i32 = S<T>.pk\n        return e()\n", null)]
+    [InlineData("w7innerTowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(S<U>.pk)\n", null)]
+    [InlineData("w8innerUowned", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        return N.need(S<U>.pk)\n", null)]
+    [InlineData("w9innerself", ItemField + "    public func m(self: ref/Self) -> i32\n        T is Owned\n        return N.need(S<T>.pk)\n", null)]
+    [InlineData("w9bselfT", ItemField + "    public func m(self: ref/Self) -> i32\n        return N.need(S<T>.pk)\n", null)]
+    [InlineData("w10innererase", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        let e: () -> i32 = S<U>.pk\n        return e()\n", null)]
+    [InlineData("w10binnereraseU", ItemField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        let e: () -> i32 = S<U>.pk\n        return e()\n", null)]
     [InlineData("o8eraT", "func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    origin b outlives a\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0\n", null)]
     [InlineData("w3localItem", GroupNeed + "func h<T>(t: T) -> i32\n    T is Owned\n    let f = func ()\n        func pk() -> i32 => 0\n        return pk\n    return N.need(f())\n", null)]
     [InlineData("w3blocalItemT", GroupNeed + "func h<T>(t: T) -> i32\n    let f = func ()\n        func pk() -> i32 => 0\n        return pk\n    return N.need(f())\n", null)]
@@ -225,22 +235,14 @@ public class FunctionItemTest
     [InlineData("B3 k24clonongen", GroupNeed + "func h(t: i32) -> i32\n    let c = func () -> i32 => 0\n    return N.need(c)\n", null)]
     [InlineData("k19cloera", "func h<T>(t: T) -> i32\n    let c = func (v: i32) -> i32 => v\n    let e: (i32) -> i32 = c\n    return e(0)\n", null)]
     [InlineData("k19cloeraok", "func h<T>(t: T) -> i32\n    T is Owned\n    let c = func (v: i32) -> i32 => v\n    let e: (i32) -> i32 = c\n    return e(0)\n", null)]
-    [InlineData("c2fieldclo", ClosureField + "group U\n    public func use(s: ref/S<i32>) -> i32\n        return N.need(s.p)\n", null)]
-    [InlineData("c3fieldcloT", ClosureField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        return N.need(s.p)\n", null)]
-    [InlineData("C9 c3bfieldcloTok", ClosureField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        return N.need(s.p)\n", null)]
-    [InlineData("c4innercloT", ClosureField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(other.p)\n", null)]
-    [InlineData("c4binnercloU", ClosureField + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        U is Owned\n        return N.need(other.p)\n", null)]
-    [InlineData("c5selfclo", ClosureField + "    public func m(self: ref/Self) -> i32\n        return N.need(self.p)\n", null)]
-    [InlineData("C11 c5bselfclook", ClosureField + "    public func m(self: ref/Self) -> i32\n        T is Owned\n        return N.need(self.p)\n", null)]
-    [InlineData("c6fieldcloera", ClosureField + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let e: () -> i32 = s.p\n        return e()\n", null)]
-    [InlineData("n1fieldcloSigT", GroupNeed + "struct S<T>\n    public let p = func (x: T) -> i32 => 0\n    public init() => ()\ngroup U\n    public func use<T>(s: ref/S<T>) -> i32\n        return N.need(s.p)\n", "N.need(s.p)")]
-    [InlineData("n2fieldcloSigTok", GroupNeed + "struct S<T>\n    public let p = func (x: T) -> i32 => 0\n    public init() => ()\ngroup U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        return N.need(s.p)\n", null)]
-    [InlineData("n3fieldcloSigI32", GroupNeed + "struct S<T>\n    public let p = func (x: T) -> i32 => 0\n    public init() => ()\ngroup U\n    public func use(s: ref/S<i32>) -> i32\n        return N.need(s.p)\n", null)]
-    [InlineData("n4fieldcloSigRef", GroupNeed + "struct S<T>\n    public let p = func (x: T) -> i32 => 0\n    public init() => ()\ngroup U\n    public func use(s: ref/S<ref/i32 during a>) -> i32\n        return N.need(s.p)\n", "N.need(s.p)")]
-    [InlineData("n5fieldItemSigT", GroupNeed + "struct S<T>\n    public let p = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    public init() => ()\ngroup U\n    public func use<T>(s: ref/S<T>) -> i32\n        let f = s.p()\n        return N.need(f)\n", "N.need(f)")]
-    [InlineData("n6fieldItemSigTok", GroupNeed + "struct S<T>\n    public let p = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    public init() => ()\ngroup U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        let f = s.p()\n        return N.need(f)\n", null)]
-    [InlineData("n7fieldItemSigRef", GroupNeed + "struct S<T>\n    public let p = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    public init() => ()\ngroup U\n    public func use(s: ref/S<ref/i32 during a>) -> i32\n        let f = s.p()\n        return N.need(f)\n", "N.need(f)")]
-    [InlineData("n8innerSigT", GroupNeed + "struct S<T>\n    public let p = func (x: T) -> i32 => 0\n    public init() => ()\n    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(other.p)\n", "N.need(other.p)")]
+    [InlineData("n1itemSigT", ItemOfT + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        let f = S<T>.pk\n        return N.need(f)\n", "N.need(f)")]
+    [InlineData("n2itemSigTok", ItemOfT + "group U\n    public func use<T>(s: ref/S<T>) -> i32\n        T is Owned\n        let f = S<T>.pk\n        return N.need(f)\n", null)]
+    [InlineData("n3itemSigI32", ItemOfT + "group U\n    public func use(s: ref/S<i32>) -> i32\n        return N.need(S<i32>.pk)\n", null)]
+    [InlineData("n4itemSigRef", ItemOfT + "group U\n    public func use(r: ref/i32 during a) -> i32\n        return N.need(S<ref/i32 during a>.pk)\n", "N.need(S<ref/i32 during a>.pk)")]
+    [InlineData("n5localItemSigT", GroupNeed + "func h<T>(t: T) -> i32\n    let f = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    return N.need(f())\n", "N.need(f())")]
+    [InlineData("n6localItemSigTok", GroupNeed + "func h<T>(t: T) -> i32\n    T is Owned\n    let f = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    return N.need(f())\n", null)]
+    [InlineData("n7cloSigT", GroupNeed + "func h<T>(t: T) -> i32\n    let c = func (x: T) -> i32 => 0\n    return N.need(c)\n", "N.need(c)")]
+    [InlineData("n8innerSigT", ItemOfT + "    public func m<U>(self: ref/Self, other: ref/S<U>) -> i32\n        T is Owned\n        return N.need(S<U>.pk)\n", "N.need(S<U>.pk)")]
     public void ANestedDefinitionsSignatureIsReadThroughItsInstance(string id, string program, string? at)
         => AssertOwnedRecord(id, program + "public func main() -> () => ()\n", at);
 
@@ -248,7 +250,7 @@ public class FunctionItemTest
     // DECISIONS R7-M595): an erased function value counts what it holds, no parameter around it: a comparison held by a generic struct
     // (q1, q2), a function made in a struct with an Origin (q3) or from a Constraint alone (q4). A capture that holds T counts (q5-keeps-i), a
     // captured Function value or Item holds nothing (rev-cap-v, u3-cap-item-v) and a captured Closure what it captures (u3-cap-closure). The one
-    // form lost: `run(t.label)` of a `Table<ref/i32>` is ambiguous between `run` of a Function Type and `run<F>` (SPEC 10.4), as of a
+    // form lost: `run(Table<ref/i32 during r>.label)` is ambiguous between `run` of a Function Type and `run<F>` (SPEC 10.4), as of a
     // `Table<i32>` (ovl-fin); a local of the Function Type chooses the first (ovl-way-v).
     [Theory]
     [InlineData("q1-sorted", "struct Sorted<T>\n    T is Comparable\n    public var items: Array<T>\n    public var order: (ref/T, ref/T) -> i32 = func [] (a: ref/T, b: ref/T) -> i32 => a.compare(b)\n    public init(items: Array<T>) => self.items = items@move\npublic func main() => ()\n", "")]
@@ -264,8 +266,8 @@ public class FunctionItemTest
     [InlineData("u3-cap-closure-v", "func twice<T>(mark: ref/T, n: i32) -> (i32) -> i32\n    let add = func [n] (v: i32) -> i32 => v + n\n    return func [add] (v: i32) -> i32 => add(v) * 2\npublic func main()\n    let k: i32 = 5\n    let f = twice(k@ref, 1)\n    Console.writeLine(\"\\(f(2))\")\n", "")]
     [InlineData("u3-cap-closure-i", "contract Reads\n    func read(self: ref/Self) -> i32\nfunc later<T>(x: ref/T) -> () -> i32\n    T is Reads\n    let read = func [x] () -> i32 => x.read()\n    return func [read] () -> i32 => read()\npublic func main() => ()\n", "UnprovenConstraint_Kd func [read] () -> i32 => read()")]
     [InlineData("u3-cap-item-v", "contract Named\n    func label() -> i32\nstruct Lens {q}\n    Self is Named\n    public let at: ref/i32 during q\n    public init(at: ref/i32 during q) => self.at = at\n    public func label() -> i32 => 4\nfunc labeler<T>(x: ref/T) -> () -> i32\n    T is Named\n    let name = T.label\n    return func [name] () -> i32 => name() + 1\npublic func main()\n    let n: i32 = 7\n    let lens = Lens.init(n@ref)\n    let f = labeler(lens@ref)\n    Console.writeLine(\"\\(f())\")\n", "")]
-    [InlineData("ovl-fin", "group Runs\n    public func run(f: () -> i32) -> i32 => f()\n    public func run<F>(f: F) -> i32\n        F is Callable<() -> i32>\n        return f() + 100\nstruct Table<T>\n    public var pivot: T\n    public let label = func [] () -> i32 => 5\n    public init(pivot: T) => self.pivot = pivot@move\npublic func main()\n    let n: i32 = 7\n    let t = Table.init(n@ref)\n    Console.writeLine(\"\\(Runs.run(t.label))\")\n", "AmbiguousBinding_Kd Runs.run(t.label)")]
-    [InlineData("ovl-way-v", "group Runs\n    public func run(f: () -> i32) -> i32 => f()\n    public func run<F>(f: F) -> i32\n        F is Callable<() -> i32>\n        return f() + 100\nstruct Table<T>\n    public var pivot: T\n    public let label = func [] () -> i32 => 5\n    public init(pivot: T) => self.pivot = pivot@move\npublic func main()\n    let t = Table.init(7)\n    let f: () -> i32 = t.label\n    Console.writeLine(\"\\(Runs.run(f@move))\")\n", "")]
+    [InlineData("ovl-fin", "group Runs\n    public func run(f: () -> i32) -> i32 => f()\n    public func run<F>(f: F) -> i32\n        F is Callable<() -> i32>\n        return f() + 100\nstruct Table<T>\n    public var pivot: T\n    public init(pivot: T) => self.pivot = pivot@move\n    public func label() -> i32 => 5\npublic func main()\n    let n: i32 = 7\n    let r = n@ref\n    let t = Table.init(r)\n    Console.writeLine(\"\\(Runs.run(Table<ref/i32 during r>.label))\")\n", "AmbiguousBinding_Kd Runs.run(Table<ref/i32 during r>.label)")]
+    [InlineData("ovl-way-v", "group Runs\n    public func run(f: () -> i32) -> i32 => f()\n    public func run<F>(f: F) -> i32\n        F is Callable<() -> i32>\n        return f() + 100\nstruct Table<T>\n    public var pivot: T\n    public init(pivot: T) => self.pivot = pivot@move\n    public func label() -> i32 => 5\npublic func main()\n    let n: i32 = 7\n    let r = n@ref\n    let t = Table.init(r)\n    let f: () -> i32 = Table<ref/i32 during r>.label\n    Console.writeLine(\"\\(Runs.run(f@move))\")\n", "")]
     public void AnErasedFunctionValueCountsWhatItHolds(string id, string program, string records)
         => Assert.Equal((id, records), (id, Records(program)));
 
@@ -291,16 +293,17 @@ public class FunctionItemTest
         => Assert.Equal((id, records), (id, Records(program)));
 
     // SPEC 3.2.1 (PLAN G846): the Item of a function declared in a Field initializer's Closure is one Type per instantiation of its
+    // SPEC 3.2.1 (PLAN G846): the Item of a member function is one Type per instantiation of its
     // Container, and its declared signature is read in that instance: through `S<i32>`, `pk(x: T)` takes an i32 (dev reported
     // TypeMismatch_Kd for the valid call), and `S<i64>`'s Item is another Type.
     [Theory]
-    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = s.p()\n        return f(1)\n", null)]
-    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = s.p()\n        return f(true)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
-    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i64>) -> i32\n        var f = a.p()\n        f = b.p()\n        return 0\n", nameof(DiagnosticCode.TypeMismatch_Kd))]
-    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i32>) -> i32\n        var f = a.p()\n        f = b.p()\n        return 0\n", null)]
+    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = S<i32>.pk\n        return f(1)\n", null)]
+    [InlineData("    public func use(s: ref/S<i32>) -> i32\n        let f = S<i32>.pk\n        return f(true)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i64>) -> i32\n        var f = S<i32>.pk\n        f = S<i64>.pk\n        return 0\n", nameof(DiagnosticCode.TypeMismatch_Kd))]
+    [InlineData("    public func use(a: ref/S<i32>, b: ref/S<i32>) -> i32\n        var f = S<i32>.pk\n        f = S<i32>.pk\n        return 0\n", null)]
     public void AnItemsSignatureAndIdentityFollowItsInstance(string use, string? code)
     {
-        var source = "struct S<T>\n    public let p = func ()\n        func pk(x: T) -> i32 => 0\n        return pk\n    public init() => ()\ngroup U\n" + use + "public func main() -> () => ()\n";
+        var source = "struct S<T>\n    public func pk(x: T) -> i32 => 0\n    public init() => ()\ngroup U\n" + use + "public func main() -> () => ()\n";
         Assert.Equal(code is null ? [] : [code], DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code));
     }
 
@@ -350,17 +353,43 @@ public class FunctionItemTest
     public void NestedItemsAreErasedUnderTheEnclosingFunctionsClauses(string body)
         => Assert.Equal(string.Empty, Records("public func main() => ()\n" + body));
 
-    // The invalid twins: without the clause the parameter or the result needs, the record names that relation.
+    // SPEC 8.2.3, 8.15.1, 8.6.4 (PLAN G2602; the rule at Binding.DeclaredImage): a member of G reads the Item of a member of another
+    // instance, `G<B>.m`. The caller's `T.Item` in the Item's arguments stays the caller's: m's premise `T is B` is asked of m's own Types
+    // only, never of the substituted signature, so `x` fits and `o: Option<i32>`, which that premise would make of it, does not. From the
+    // caller's method, a nested struct's, under a container argument, a conditional member's premise, the caller's own `U is B`, a Tuple's
+    // decomposition, a deeper projection; in a receiver, a result, a projection the substitution makes; an Item that a Field holds; and a
+    // requirement's Item, whose Contract states the premise.
+    [Theory]
+    [InlineData("it-own", MemberUnderB + Caller + "        let f = G<B>.m<Option<T.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-nest", MemberUnderB + "    public struct N\n        public func go(x: Option<T.Item>, o: Option<i32>)\n            let f = G<B>.m<Option<T.Item>>\n            let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-cont", "struct G<T, U>\n    T is I\n    public func m(x: U) -> U\n        T is B\n        return x@move\n" + Caller + "        let f = G<B, Option<T.Item>>.m\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-when", "contract C\n    func c(self: ref/Self)\nstruct G<T>\n    T is I\n    Self is C when T is B\n        public func m<W>(x: W) -> W => x@move\n        public func c(self: ref/Self) => ()\n" + Caller + "        let f = G<B>.m<Option<T.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-swap", "struct G<T, U>\n    T is I\n    U is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n" + Caller + "        U is B\n        let f = G<U, T>.m<Option<T.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-dec", "struct G<T, U>\n    U is I\n    public func m<W>(x: W) -> W\n        T is (U, i32)\n        T is (B, i32)\n        return x@move\n    public func go(x: Option<U.Item>, o: Option<i32>)\n        let f = G<(B, i32), B>.m<Option<U.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-deep", "contract J\n    associate Sub is I\nstruct JB\n    Self is J\n    associate Sub is B\nstruct G<T>\n    T is J\n    public func m<W>(x: W) -> W\n        T.Sub is B\n        return x@move\n    public func go(x: Option<T.Sub.Item>, o: Option<i32>)\n        let f = G<JB>.m<Option<T.Sub.Item>>\n        let r = f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("it-self", "struct G<T, U>\n    T is I\n    public func n(self: ref/Self) -> i32\n        T is B\n        return 1\n    public func go(x: ref/G<B, Option<T.Item>>, o: ref/G<B, Option<i32>>)\n        let f = G<B, Option<T.Item>>.n\n        let r = f(@@)\n", "x", "o", "NoApplicableOverload")]
+    [InlineData("it-res", "struct G<T>\n    T is I\n    public func mk<W>() -> Option<W>\n        T is B\n        return .None\n    public func go()\n        let f = G<B>.mk<T.Item>\n        let r: Option<@@> = f()\n", "T.Item", "i32", "TypeMismatch")]
+    [InlineData("as-fnt", "struct G<T>\n    T is I\n    public func tk<X>(x: X.Item) -> X.Item\n        X is I\n        T is B\n        return x@move\n    public func go(x: T.Item, o: i32)\n        let f = G<B>.tk<T>\n        let r = f(@@)\n", "x@move", "o", "NoApplicableOverload")]
+    [InlineData("hd", "struct H<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + MemberUnderB + Caller + "        let h = H.init(G<B>.m<Option<T.Item>>)\n        let r = h.f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("rq-it", "struct G<T>\n    T is I\n    public contract K<U>\n        T is B\n        func r(self: ref/Self, w: U) -> U\n    public func go<X>(k: ref/X, x: Option<T.Item>, o: Option<i32>)\n        X is G<B>.K<Option<T.Item>>\n        let f = X.r\n        let r = f(k, @@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("rq-res", "struct G<T>\n    T is I\n    public contract K<U>\n        T is B\n        func r(self: ref/Self) -> U\n    public func go<X>(k: ref/X)\n        X is G<B>.K<Option<T.Item>>\n        let f = X.r\n        let r: Option<@@> = f(k)\n", "T.Item", "i32", "TypeMismatch")]
+    public void AnItemsSignatureReadsTheCallersTypesInNoPremiseOfItsFunction(string id, string program, string valid, string invalid, string record)
+        => AssertTwins(id, program, valid, invalid, record);
+
+    // The invalid twins: without the clause the parameter or the result needs, the record names that relation. Where the enclosing
+    // function's T is not proven Owned either, both failures are recorded, for the reference and for its Item by way of a local alike
+    // (SPEC 23.1.2: neither check reads the other's verdict); under `T is Owned` the relation alone (Binding.DecideErasure).
     [Theory]
     [InlineData("func h(anchor0: ref/u8 during a, other: ref/u8 during b) -> i32\n    origin a outlives b\n    if true\n        func pk(x: ref/u8 during a) -> i32 => 0\n        let f: (ref/u8 during b) -> i32 = pk\n        return f(other)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
     [InlineData("func h(anchor0: ref/u8 during a, mid: ref/u8 during c, other: ref/u8 during b) -> i32\n    origin b outlives a\n    if true\n        func pk(x: ref/u8 during a) -> ref/u8 during a => x\n        let f: (ref/u8 during b) -> ref/u8 during c = pk\n        let r = f(other)\n        return 0\n    return 0", "UnprovenOriginContract_Kd pk: the result requires a outlives c, which is not proven")]
-    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
+    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0", "UnprovenConstraint_Kd pk:  | UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
+    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let k = pk\n        let f: (ref/T during b) -> i32 = k\n        return f(o)\n    return 0", "UnprovenConstraint_Kd k:  | UnprovenOriginContract_Kd k: the 1st parameter requires b outlives a, which is not proven")]
+    [InlineData("func h<T>(x: ref/T during a, o: ref/T during b) -> i32\n    T is Owned\n    if true\n        func pk(y: ref/T during a) -> i32 => 0\n        let f: (ref/T during b) -> i32 = pk\n        return f(o)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
     [InlineData("func apply(g: (ref/u8 during q) -> i32, r: ref/u8 during q) -> i32 => 0\nfunc h(anchor0: ref/u8 during a, other: ref/u8 during b) -> i32\n    if true\n        func pk(x: ref/u8 during a) -> i32 => 0\n        return apply(pk, other)\n    return 0", "UnprovenOriginContract_Kd pk: the 1st parameter requires b outlives a, which is not proven")]
     public void NestedItemsAreNotErasedWithoutTheEnclosingFunctionsClauses(string body, string record)
     {
         var source = "public func main() => ()\n" + body;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(record, $"{error.Code} {source.Substring(error.Span!.Value.Start, error.Span.Value.Length)}: {error.Label}");
+        Assert.Equal(record, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}: {x.Label}")));
     }
 
     [Trait("Purpose", "Allocation")]
@@ -375,6 +404,14 @@ public class FunctionItemTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
+    }
+
+    // `program` over TwoItems with each text at its `@@`: `valid` is accepted, `invalid` refused with one `record`.
+    internal static void AssertTwins(string id, string program, string valid, string invalid, string record)
+    {
+        Assert.Equal((id, "clean", $"1*{record}_Kd"), (id, Profile(valid), Profile(invalid)));
+
+        string Profile(string text) => DiagnosticCorpus.RecordProfile(TwoItems + program.Replace("@@", text, StringComparison.Ordinal));
     }
 
     // The check's records as (id, code, start), against one UnprovenConstraint_Kd at `at` or none. An id added from the coverage table

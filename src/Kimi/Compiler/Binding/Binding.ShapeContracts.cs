@@ -15,9 +15,6 @@ public sealed partial class Binding
     private readonly List<ShapeContract> shapeContracts = [];
     private readonly List<int> shapeDependencies = [];
     private readonly List<int> shapeSharedSlots = [];
-    private Koto? collisionLeft;
-    private Koto? collisionRight;
-    private bool collisionShared;
     private long shapeJudgmentRuns;
 
     /// <summary>Gets the parameter-shape judgments run so far, one per pair and pass, read by the scaling tests.</summary>

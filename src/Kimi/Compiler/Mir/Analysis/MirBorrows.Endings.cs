@@ -91,7 +91,7 @@ internal sealed partial class MirBorrows
         for (var l = first; l < end; l++)
         {
             ref var loan = ref this.loans[l];
-            loan.Destroying |= loan.Mode == MirRefKind.TwoPhaseUniq && loan.Holder == this.slots[local];
+            loan.Destroying |= loan.Mode == MirRefKind.TwoPhaseUniq && loan.Holder == this.FirstSlot(local);
         }
 
         this.Work += end - first;

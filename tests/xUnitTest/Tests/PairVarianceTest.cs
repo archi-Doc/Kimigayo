@@ -369,7 +369,6 @@ public sealed class PairVarianceTest
     [InlineData("field", FamilyS + HeadH + "    public let x: P.(K).X(a)\n" + ShortenH, true)]
     [InlineData("fn", FamilyS + HeadH + "    public let x: (P.(K).X(a)) -> i32\n" + ShortenH, true)]
     [InlineData("unstored", FamilyS + "struct Mk<T>\n    public let n: i32\n" + HeadH + "    public let x: Mk<P.(K).X(a)>\n" + ShortenH, true)]
-    [InlineData("closure", FamilyS + HeadH + "    public let c = func [] (x: P.(K).X(a)) -> i32 => 0\n" + ShortenH, true)]
     [InlineData("payload", FamilyS + "enum H<P> {a}\n    P is K\n    One(ref/i32 during a)\n    Two(P.(K).X(a))\n" + ShortenH, true)]
     [InlineData("base", FamilyS + "open struct B<P> {b}\n    P is K\n    public let v: ref/i32 during b\n    public let x: Option<P.(K).X(b)>\nstruct H<P> {a}: B<P> during a\n    P is K\n" + ShortenH, true)]
     [InlineData("nested", FamilyS + "struct H<P> {a}\n    P is K\n    public let i: In<P> during a\nstruct In<P> {b}\n    P is K\n    public let v: ref/i32 during b\n    public let x: Option<P.(K).X(b)>\n" + ShortenH, true)]
@@ -380,7 +379,7 @@ public sealed class PairVarianceTest
     [InlineData("two names", FamilyS + "contract K9\n    associate Y(step)\nstruct H<P> {a}\n    P is K and K9\n    P.(K).X(a) is P.(K9).Y(a)\n    public let v: ref/i32 during a\n    public let x: Option<P.(K9).Y(a)>\nfunc k<Q>(h: H<Q> during p) -> H<Q> during q\n    Q is K and K9\n    Q.(K).X(p) is Q.(K9).Y(p)\n    Q.(K).X(q) is Q.(K9).Y(q)\n    origin p outlives q\n    return h@move", true)]
     [InlineData("fixed, contravariant", FixedS + "struct H<P> {a}\n    P is KS\n    public let v: ref/i32 during a\n    public let x: Option<P.(KS).View(a)>\n" + ShortenH, true)]
     [InlineData("fixed, declared last", "contract KS\n    associate View(a) is Snk during a\nstruct S\n    Self is KS\nstruct H<P> {a}\n    P is KS\n    public let v: ref/i32 during a\n    public let x: Option<P.(KS).View(a)>\n" + Snk + ShortenH, true)]
-    [InlineData("fixed, a closure", FixedV + "struct H<P> {a}\n    P is KV\n    public let v: ref/i32 during a\n    public let c = func [] (x: P.(KV).View(a)) -> i32 => 0\n" + ShortenH, true)]
+    [InlineData("fixed, a function", FixedV + "struct H<P> {a}\n    P is KV\n    public let v: ref/i32 during a\n    public let c: (P.(KV).View(a)) -> i32\n" + ShortenH, true)]
     [InlineData("child, contravariant", FamilyK + Snk + "contract K1: K\n    associate K.X(b) is Snk during b\nstruct S\n    Self is K1\nstruct H<P> {a}\n    P is K1\n    public let v: ref/i32 during a\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
     [InlineData("covariant instance", FamilyK + "struct S\n    Self is K\n    associate X(step) is ref/i32 during step\n" + HeadH + "    public let x: Option<P.(K).X(a)>\n" + ShortenH, true)]
     [InlineData("a Contract's argument", "contract K1<E>\n    associate X\nstruct S {z}\n    Self is K1<ref/i32 during z>\n    associate X is (ref/i32 during z) -> i32\n    public let r: ref/i32 during z\nstruct H<P> {a}\n    P is K1<ref/i32 during a>\n    public let v: ref/i32 during a\n    public let x: Option<P.(K1<ref/i32 during a>).X>\nfunc k(h: H<S during p> during p) -> H<S during q> during q\n    origin p outlives q\n    return h@move", true)]
@@ -393,7 +392,7 @@ public sealed class PairVarianceTest
     [InlineData("fixed, alone", FixedV + "struct H<P> {a}\n    P is KV\n    public let x: Option<P.(KV).View(a)>\n" + ShortenH, false)]
     [InlineData("fixed, contravariant, alone", FixedS + "struct H<P> {a}\n    P is KS\n    public let x: Option<P.(KS).View(a)>\n" + LengthenH, false)]
     [InlineData("fixed, nested", FixedV + "struct H<P> {a}\n    P is KV\n    public let i: In<P> during a\nstruct In<P> {b}\n    P is KV\n    public let x: Option<P.(KV).View(b)>\n" + ShortenH, false)]
-    [InlineData("fixed, a closure", FixedV + "struct H<P> {a}\n    P is KV\n    public let d: (ref/i32 during a) -> i32\n    public let c = func [] (x: P.(KV).View(a)) -> i32 => 0\n" + LengthenH, false)]
+    [InlineData("fixed, a function", FixedV + "struct H<P> {a}\n    P is KV\n    public let d: (ref/i32 during a) -> i32\n    public let c: (P.(KV).View(a)) -> i32\n" + LengthenH, false)]
     [InlineData("child", ChildV + "struct H<P> {a}\n    P is K1\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, false)]
     [InlineData("no Origin", "struct Cur\n    Self is Iterator\n    associate Iterator.Item is i32\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct H<P> {a}\n    P is Iterator\n    P is Owned\n    public let v: ref/i32 during a\n    public let x: Option<P.(LendingIterator).LentItem(a)>\nfunc k(h: H<Cur> during p) -> H<Cur> during q\n    origin p outlives q\n    return h@move", false)]
     [InlineData("identity", FamilyK + "struct S\n    Self is K\n    associate X(step) is ref/i32 during step\nstruct H<P> {a}\n    P is K\n    P.(K).X(a) is ref/i32 during a\n    public let v: ref/i32 during a\n    public let x: Option<P.(K).X(a)>\n" + ShortenH, false)]
@@ -407,7 +406,8 @@ public sealed class PairVarianceTest
     }
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
-    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.
+    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and the relation that fails passes no
+    // Loan (SPEC 15.6.5; DECISIONS Q34).
     [Fact]
     public void AnAppliedPairLayerAdmittingUniqKeepsItsTargetInvariant()
     {
@@ -417,7 +417,7 @@ public sealed class PairVarianceTest
             "func caller(keep: ref/i32) -> i32\n    var c = Rh<ref/i32 during keep>.init(keep)\n    leak(P<uniq/i32 during keep>.init(c@uniq), keep)\n    return c.r@follow\n" +
             "public func main() => ()\n";
         Assert.Equal(
-            ["ComparisonLoanConflict_Kd let gone = 2", "UnsatisfiedOriginRelation_Kd gone@ref"],
+            ["UnsatisfiedOriginRelation_Kd gone@ref"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(static x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal));
     }
 
@@ -459,8 +459,7 @@ public sealed class PairVarianceTest
     [InlineData(PremiseN + "func widen(s: N{e}, q: ref/i32) -> N{w}\n    origin e.o outlives q\n    origin w.r == e.r\n    origin w.o == q\n    return s@move", "")] // nest-v
     [InlineData(PremiseP + "    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // pair-i
     [InlineData(PremiseP + "    origin w.r == e.r\n    origin w.o == static\n    return s@move", "")] // pair-v
-    [InlineData("struct HookP {r, o}\n    let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc widen(s: HookP{e}) -> HookP{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hookp-i
-    [InlineData("struct Hook {input}\n    let call = func [] (y: ref/i32 during input) -> i32 => 0\nfunc widen(s: Hook{e}) -> Hook{w}\n    origin w.input == static\n    return s@move", "")] // hook-v
+    [InlineData("struct HookP {r, o}\n    let call: (ref/(ref/i32 during r) during o) -> i32\nfunc widen(s: HookP{e}) -> HookP{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 6:12")] // hookp-i
     [InlineData("struct Callback {input}\n    let call: (ref/i32 during input) -> i32\nfunc widen(s: Callback{e}) -> Callback{w}\n    origin w.input == static\n    return s@move", "")] // cb-v
     [InlineData(PremiseD + PremiseE + PremiseEFit + "    origin w.a == e.a\n    origin w.b == static\n    return s@move", "UnprovenOriginRelation_Kd 12:12")] // dcl-i
     [InlineData(PremiseD + PremiseE + PremiseEFit + "    origin w.a == static\n    origin w.b == e.b\n    return s@move", "")] // dcl-v
@@ -493,11 +492,19 @@ public sealed class PairVarianceTest
     [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo-v
     [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo-meet-v
     [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo-meet-i
-    [InlineData("struct HookP {r, o}\n    public let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 6:9")] // held-i
-    [InlineData("struct HookP {r, o}\n    public let call = func [] (x: ref/(ref/i32 during r) during o) -> i32 => 0\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
-    [InlineData("struct HG<T> {r}\n    public let call = func [] (x: ref/(ref/T during r)) -> i32 => 0\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 6:9")] // heldg-i
-    [InlineData("struct HG<T> {r}\n    public let call = func [] (x: ref/(ref/T during r)) -> i32 => 0\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    origin p == q\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
-    [InlineData("struct PH<s/T> {r, o}\n    s is owner or ref\n    public let call = func [] (x: ref/(s/T during r) during o) -> i32 => 0\nfunc pick(s: ref/(PH<i32>{e}), t: ref/(PH<i32>{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginRelation_Kd 6:13 | UnprovenOriginRelation_Kd 7:9")] // pairh-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(p)\n    return 0", "")] // clo2-v
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during x)) -> i32 => 0\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo2-i
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(s, q)\n    return 0", "")] // clo2m-v
+    [InlineData("func use(p: ref/i32, q: ref/i32, s: ref/i32) -> i32\n    let outer = func (x: ref/i32, z: ref/i32) => func [] () => func [] (y: ref/(ref/i32 during (x and z)) during x) -> i32 => 0\n    var k = outer(p, q)\n    k = outer(p, s)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // clo2m-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] (y: ref/i32 during x) -> Option<ref/i32 during x> => .None\n    var k = outer(p)\n    k = outer(q)\n    return 0", "UnprovenOriginRelation_Kd 3:13")] // m-clomix-i
+    [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let outer = func (x: ref/i32) => func [] () => func [] () -> Option<ref/i32 during x> => .None\n    var k = outer(p)\n    k = outer(q)\n    return 0", "")] // m-clocov-v
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref or uniq\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(p)\n    return 0", "")] // nb-v
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref or uniq\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(q)\n    return 0", "UnprovenOriginRelation_Kd 4:13 | UnprovenOriginRelation_Kd 4:13")] // nb-i
+    [InlineData("func use<s/T>(c: bool, p: ref/i32, q: ref/i32, t: s/T) -> i32\n    s is ref\n    let outer = func (x: ref/i32) => func [] () -> Option<s/(ref/i32 during x) during x> => .None\n    let k = if c => outer(p) else => outer(q)\n    return 0", "")] // nb-cov-v
+    [InlineData("struct HookP {r, o}\n    public let call: (ref/(ref/i32 during r) during o) -> i32\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 6:9")] // held-i
+    [InlineData("struct HookP {r, o}\n    public let call: (ref/(ref/i32 during r) during o) -> i32\nfunc pick(s: ref/(HookP{e}), t: ref/(HookP{f})) -> i32\n    origin e.o == f.o\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // held-v
+    [InlineData("struct HG<T> {r}\n    public let call: (ref/(ref/T during r)) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "UnprovenOriginContract_Kd 6:9")] // heldg-i
+    [InlineData("struct HG<T> {r}\n    public let call: (ref/(ref/T during r)) -> i32\nfunc pick(p: ref/i32, q: ref/i32, s: ref/(HG<ref/i32 during p>{e}), t: ref/(HG<ref/i32 during q>{f})) -> i32\n    origin e.r == f.r\n    origin p == q\n    var c = s@follow.call@ref\n    c = t@follow.call@ref\n    return 0", "")] // heldg-v
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == static\n    origin w.q == e.q\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-r-i
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == static\n    origin w.o == e.o\n    return s@move", "UnprovenOriginRelation_Kd 7:12")] // chain-q-i
     [InlineData("struct L3 {r, q, o}\n    let call: (ref/(ref/(ref/i32 during r) during q) during o) -> i32\nfunc widen(s: L3{e}) -> L3{w}\n    origin w.r == e.r\n    origin w.q == e.q\n    origin w.o == static\n    return s@move", "")] // chain-o-v

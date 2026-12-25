@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -180,7 +181,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 15.4.4, 23.1.2: the explicit specification of an associated identity in the conformance's declaration or its
     // conditional block that fixes its Type, or that did not bind. An identity so specified is never an inference hole, a missing
-    // binding rests on the clause, or on its specified Type when that fails instead (SettleSpecificationLinks), and a binding on an
+    // binding rests on the clause, or on its specified Type when that fails instead (RestOnSpecification names both), and a binding on an
     // inline cycle is reported there (SPEC 6.2, DECISIONS BU-128).
     private IsKoto? SpecificationPart(BoundConformancePath path, BoundRequirement identity)
     {
@@ -218,24 +219,10 @@ public sealed partial class Binding
         IsKoto? Failed(Koto item)
             => item is IsKoto { IsAssociatedConstraint: true } clause && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } named &&
                 this.AssociatedBindingOf(root, named) is { } binding && ReferenceEquals(binding, this.AssociatedBindingOf(root, identity)) &&
-                (clause.BindingFailure != BindingFailure.None || HirTables.State(clause) != BindingState.Resolved ||
+                (this.RecordedFailure(clause) != BindingRequirement.None || HirTables.State(clause) != BindingState.Resolved ||
                     HirTables.Constraint(clause) is null or { Kind: ConstraintKind.Error or ConstraintKind.Unresolved } ||
                     AssociatedIdentityType(HirTables.Constraint(clause)) is not null)
                 ? clause : null;
-    }
-
-    // SPEC 23.1.2: a conformance resting on a specification is derived from what has failed by publication: the clause, or its
-    // specified Type when only that failed or did not resolve, such as a formation proven at the Definition deadline or an unknown name
-    // (PLAN G1405); IsDerived reads whether that part's record, or the record it rests on, is reported.
-    private void SettleSpecificationLinks()
-    {
-        for (var i = 0; this.specificationLinks is { } links && i < links.Count; i++)
-        {
-            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None } clause && HirTables.State(clause) != BindingState.Invalid && clause.Right is { } specified && HirTables.State(specified) != BindingState.Resolved)
-            {
-                this.Rest(links[i], RestRole.Part, specified);
-            }
-        }
     }
 
     // SPEC 8.5.5 Extraction (PLAN G1001): the one walk of an implementation's result, `actual` its normal form paired with the requirement's
@@ -423,8 +410,8 @@ public sealed partial class Binding
     private BoundRequirement? InferenceHoleOf(BoundConformancePath path, BoundType type)
         => this.OwnIdentityOf(path, type) is { } identity && this.InferenceHole(path, identity) ? identity : null;
 
-    // SPEC 8.5.1 Qualification: the identity of `path` that `type` projects from the conforming Type itself, or none (InferenceHoleOf's
-    // and TypeHole's one lookup).
+    // SPEC 8.5.1 Qualification: the identity of `path` that `type` projects from the conforming Type itself, or none (InferenceHoleOf's,
+    // TypeHole's and PublishConformanceConditions' one lookup).
     private BoundRequirement? OwnIdentityOf(BoundConformancePath path, BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(type.Components[0].Symbol, path.Type)
             ? this.AssociatedInPath(path.RootPath, type.Components[0], type.Symbol!, type.Components.Count == 2 ? type.Components[1] : null, path.Scope, path.Use)
@@ -650,7 +637,7 @@ public sealed partial class Binding
     private RequirementMatch IdentifyRequirement(BoundConformancePath path, BoundRequirement identity)
     {
         var identified = path.RequirementMatches ??= new();
-        if (MatchIndex(identified, identity) is var known and >= 0 && identified[known].Match.State != RequirementMatchState.Pending)
+        if (MatchIndex(identified, identity) is var known and >= 0 && identified[known].Match.State is not (RequirementMatchState.Pending or RequirementMatchState.Failed))
         {
             return identified[known].Match;
         }
@@ -662,6 +649,7 @@ public sealed partial class Binding
         var matches = 0;
         var pending = selection.Pending;
         var unknown = false;
+        var failed = false;
         for (var candidate = selection.Member; candidate is not null; candidate = candidate.Next)
         {
             if (candidate.Declaration is not FunctionKoto implementation || !this.Accessible(candidate, path.Scope, receiverType: self))
@@ -671,13 +659,9 @@ public sealed partial class Binding
 
             this.BindHeader(candidate);
             var match = this.MatchesRequirement(requirement, implementation, self, path, selection, out var held);
-            if (match == ConstraintProof.Unknown && IncompleteSignature(implementation) is { } incomplete)
-            {
-                this.Consulted(incomplete); // SPEC 23.1.2: a pending match read the implementation's incomplete signature (IsDerived).
-            }
-
             pending |= match == ConstraintProof.Unknown && !held;
             unknown |= held;
+            failed |= match == ConstraintProof.Error;
             if (match == ConstraintProof.Proven)
             {
                 matches++;
@@ -686,7 +670,7 @@ public sealed partial class Binding
         }
 
         var state = selection.Ambiguous || matches > 1 ? RequirementMatchState.Ambiguous : pending ? RequirementMatchState.Pending
-            : unknown ? RequirementMatchState.Unknown : selected is null ? RequirementMatchState.Missing : RequirementMatchState.Unique;
+            : unknown ? RequirementMatchState.Unknown : failed ? RequirementMatchState.Failed : selected is null ? RequirementMatchState.Missing : RequirementMatchState.Unique;
         var result = new RequirementMatch(state, selected, selection);
         if (this.inferenceRequest >= 0 || state == RequirementMatchState.Unknown)
         {
@@ -718,9 +702,10 @@ public sealed partial class Binding
         }
     }
 
-    // An identification's state, by precedence Ambiguous > Pending > Unknown > Missing or Unique: Pending where a candidate's key is not
-    // decided yet (8.5.5: an associated Type not inferred yet), Unknown where it reads a held part (SPEC 8.6.3, 8.3.3 Finality; R7-C2e2
-    // e2-5b): no evidence, never kept, no inference problem, read as Pending by the conformance's check.
+    // An identification's state, by precedence Ambiguous > Pending > Unknown > Failed > Missing or Unique: Pending where a candidate's key is
+    // not decided yet (8.5.5: an associated Type not inferred yet), Unknown where it reads a held part (SPEC 8.6.3, 8.3.3 Finality; R7-C2e2
+    // e2-5b): no evidence, never kept, no inference problem, read as Pending by the conformance's check. Failed where a candidate's key names
+    // a failed input (SPEC 23.1.2): the check's Error, whose cause each reader's own identification joins, so it is made again as Pending is.
     internal enum RequirementMatchState : byte
     {
         Unique,
@@ -728,6 +713,7 @@ public sealed partial class Binding
         Ambiguous,
         Pending,
         Unknown,
+        Failed,
     }
 
     internal enum InferenceProblem : byte
@@ -801,7 +787,7 @@ public sealed partial class Binding
         internal bool TryGetValue(BindingSymbol type, [NotNullWhen(true)] out AssociatedInference? batch)
             => (batch = Own(type.Declaration.SyntaxOwner is { } table ? HirTables.In(table).Families.AssociatedInference.Get(type.Declaration.SyntaxId) : null, type)) is not null;
 
-        // A declaration's row is its Type symbol's, the one a path names (a container's BoundSymbol): any other symbol of the declaration
+        // A declaration's row is its Type symbol's, the one a path names (a container's symbol row): any other symbol of the declaration
         // reaching it is a broken contract (DECISIONS BU-220's symbol rule).
         private static AssociatedInference? Own(AssociatedInference? batch, BindingSymbol type)
             => batch is null || ReferenceEquals(batch.Type, type) ? batch
@@ -848,7 +834,7 @@ public sealed partial class Binding
 
         internal Dictionary<BindingSymbol, List<AssociatedEvidence>> Evidence { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract, int Hold), (BoundType Image, uint Query)> Normalized { get; } = new();
+        internal Dictionary<(BoundType Type, BindingScope Scope, BoundType? Self, bool Normalize, int Hold), (BoundType Image, uint Query)> Normalized { get; } = new();
 
         internal Dictionary<(BoundConformancePath Path, BoundType Type), bool> Holes { get; } = new();
 

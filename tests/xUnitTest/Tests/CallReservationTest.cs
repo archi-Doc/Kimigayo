@@ -183,21 +183,18 @@ public class CallReservationTest(ITestOutputHelper output)
     // the Borrow (an Array or a Dictionary), and a reservation does not reserve the Loans its target retains: in
     // `drain.reset(values.iterateUniq())`, `values` meets the Loan `drain` keeps, not the reservation of `drain`. A Loan still
     // live at activation is one conflict. Since the MIR decides acceptance (H5, DECISIONS R5-M185) it is A5's Loan conflict at the
-    // receiver (H3b T46: CallActivationConflict_Kd at the call before), relating the receiver's earlier Borrow and the later use of a
-    // value retaining its Loan (`first` keeps the item it took from `drain`), without the implicit acquisition's Note (A6 has no
-    // acquisition fact, PLAN G433).
+    // receiver (H3b T46: CallActivationConflict_Kd at the call before), relating the receiver's earlier Borrow and the next use of a
+    // value retaining its Loan, the call's own use of its reserved receiver included (SPEC 15.6: a call uses its arguments to its end),
+    // without the implicit acquisition's Note (A6 has no acquisition fact, PLAN G433).
     [Theory]
     [InlineData("var values = [1, 2, 3]\nvar it = values.iterateUniq()\nvalues.append(4)\nlet n = it.next()", "values", "values.append(4)", "borrow 7:10 values | loan 9:9 it")]
     [InlineData("var values = [1, 2, 3]\nvar it = values.iterateUniq()\n(values).append(4)\nlet n = it.next()", "(values)", "(values).append(4)", "borrow 7:10 values | loan 9:9 it")]
     [InlineData("var table: Dictionary<i32, i32> = [:]\nvar it = table.iterateUniq()\ntable.clear()\nlet n = it.next()", "table", "table.clear()", "borrow 7:10 table | loan 9:9 it")]
-    [InlineData(Drain + "public func main()\n    var values = [1, 2, 3]\n    var drain = Drain<ArrayUniqIterator<i32>>.init(values.iterateUniq())\n    let first = drain.take()\n    drain.reset(values.iterateUniq())\n    let second = drain.take()\n    match first@move\n        .Some(let item) => item@follow += 1\n        .None => ()", "values", "values.iterateUniq())\n    let second", "borrow 19:52 values | loan 23:11 first")]
+    [InlineData(Drain + "public func main()\n    var values = [1, 2, 3]\n    var drain = Drain<ArrayUniqIterator<i32>>.init(values.iterateUniq())\n    let first = drain.take()\n    drain.reset(values.iterateUniq())\n    let second = drain.take()\n    match first@move\n        .Some(let item) => item@follow += 1\n        .None => ()", "values", "values.iterateUniq())\n    let second", "borrow 19:52 values | loan 22:18 drain")]
     [InlineData(Drain + "var values = [1, 2, 3]\nvar drain = Drain<ArrayUniqIterator<i32>>.init(values.iterateUniq())\ndrain.reset(values.iterateUniq())\nlet second = drain.take()", "values", "values.iterateUniq())\nlet second", "borrow 18:48 values | loan 20:14 drain")]
     [InlineData(Drain + "func replace<J>(drain: uniq/Drain<J>, fresh: J)\n    J is Iterator\n    drain.reset(fresh@move)\nvar values = [1, 2, 3]\nvar drain = Drain<ArrayUniqIterator<i32>>.init(values.iterateUniq())\nreplace(drain@uniq, values.iterateUniq())\nlet second = drain.take()", "values", "values.iterateUniq())\nlet second", "borrow 21:48 values | loan 23:14 drain")]
     [InlineData(Keeper + "var s = Store.init()\nvar keeper = Keeper.init(s.lend())\nkeeper.reset(s.lend())\nlet n = keeper.peek()", "s", "s.lend())\nlet n", "borrow 18:26 s | loan 20:9 keeper")]
-    // The access's one chain runs to the Return with no use of `keeper`'s own slot (`reset` activates a reference formed before it), so
-    // U-T2's condition, no next use in the access's chain, relates `keeper` at its declaration (DIAGNOSTICS A6's `Store` witness; the
-    // U-T2 amendment of DECISIONS R4-M57; R4's verdict, 2026-11-04); H3b T46: CallActivationConflict_Kd at `s.lend()` before.
-    [InlineData(Keeper + "var s = Store.init()\nvar keeper = Keeper.init(s.lend())\nkeeper.reset(s.lend())\nlet z = 1", "s", "s.lend())\nlet z", "borrow 18:26 s | loan 18:1 var keeper = Keeper.init(s.lend())" + Retaining)]
+    [InlineData(Keeper + "var s = Store.init()\nvar keeper = Keeper.init(s.lend())\nkeeper.reset(s.lend())\nlet z = 1", "s", "s.lend())\nlet z", "borrow 18:26 s | loan 19:1 keeper.reset(s.lend())")]
     public void AnImplicitReceiverMeetingARetainedLoanConflictsOnceAtTheInput(string body, string input, string at, string related)
         => this.AssertOneRecord(Cell + body, "ComparisonLoanConflict_Kd", input, LoanConflict, related, at);
 

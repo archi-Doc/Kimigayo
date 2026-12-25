@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -101,7 +102,8 @@ public sealed partial class Binding
         this.candidateTrials++;
         try
         {
-            verdict = kind == PartKind.Call && node is InvocationKoto call && HirTables.Symbol(CheckedCallee(call, out _))?.EnumCase is null
+            verdict = IsNumericOperation(node) ? this.FitOperationAt(node, type, scope)
+                : kind == PartKind.Call && node is InvocationKoto call && HirTables.Symbol(CheckedCallee(call, out _))?.EnumCase is null
                 ? this.SelectCallAt(call, type, scope) : this.FitConstructionAt(node, type, scope);
         }
         finally
@@ -122,6 +124,42 @@ public sealed partial class Binding
         return verdict;
     }
 
+    // SPEC 12.3.1, 13.3.1, 10.5.1: whether a built-in operation none of whose operands has a Type of its own checks at an expected Type,
+    // as a query that writes nothing: at a bare atom it holds and binds nothing; at a built-in numeric Type where its operator is defined,
+    // each operand that takes it (BindOperands: not a shift's count) checks there; at any other Type no operand is reached. Its result is
+    // an owner value.
+    private CheckedVerdict FitOperationAt(Koto operation, BoundType expected, BindingScope scope)
+    {
+        var type = this.ExpectedTypeOf(expected);
+        var verdict = new CheckedVerdict(null, this.CheckedClass(expected, ownerResult: true));
+        if (IsOpenAtom(type))
+        {
+            return verdict;
+        }
+
+        var kind = OperatorKind(operation);
+        if (!this.BuiltinNumeric(type, scope, operation) || this.LeftOperatorApplicability(type, kind, scope, operation).Failure != BindingRequirement.None)
+        {
+            return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: ComponentPath.AtShape);
+        }
+
+        var query = this.BeginSelectionQuery(); // As a Case's payloads (FitConstructionAt): an operand's fit may query its own parts.
+        try
+        {
+            var binary = operation as BinaryKoto;
+            return !Fits(binary?.Left ?? ((UnaryKoto)operation).Operand) ||
+                (binary is not null && kind is not (KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan) && !Fits(binary.Right))
+                ? new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: this.argumentMisfit)
+                : verdict with { Selection = this.UnprovenWaiting() is null ? CallSelection.Selected : CallSelection.Unproven };
+        }
+        finally
+        {
+            this.EndSelectionQuery(query);
+        }
+
+        bool Fits(Koto operand) => this.FitsOperand(operand, type);
+    }
+
     // SPEC 10.6 (ArgFlow ruling 188): an outermost resolution begins where no evaluation is open, its count afresh: a named call's
     // (BindCallCore, around its selection and, on BU-240's split, every run of it, which opens no resolution of its own: SelectAt begins
     // none), or a part checked with no evaluation open (CheckedAt: a construction's payload, a value call's argument, a run of an Item
@@ -139,8 +177,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.6, 23.1.1 (the owner's O-351 (a); ArgFlow ruling 188): where the resolution an entry began ends: past the limit nothing is
-    // selected there; its outermost call or part is refused, a Resource record with its limit as every implementation limit's (Fail,
-    // ImplementationLimit), not a selection's record of parties (RecordSelection), and a call's waiting parts rest on it. True when
+    // selected there; its outermost call or part is refused, a Resource record with its limit as every implementation limit's
+    // (ImplementationLimit), not a selection's record of parties (RecordSelection), and a call's waiting parts rest on it. True when
     // refused; the one reader of resolutionLimited.
     private bool RefusesResolution(Koto site, bool began)
     {
@@ -154,7 +192,7 @@ public sealed partial class Binding
             this.MarkWaitingHeaders(call);
         }
 
-        this.Fail(site, BindingFailure.ResolutionWorkLimit, true);
+        this.RecordPending(site, BindingRequirement.ResolutionWorkLimit, []);
         return true;
     }
 

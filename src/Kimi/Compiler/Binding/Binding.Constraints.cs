@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -31,8 +32,8 @@ public sealed partial class Binding
 
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
     // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
-    // non-intrinsic Contract, read only by PairSlotCases' W. Semantics and NamesContract go at R7-D2 d3 with clausesBindable (DECISIONS
-    // R7-M372).
+    // non-intrinsic Contract, read only by PairSlotCases' W. Semantics and NamesContract stay with clausesBindable (DECISIONS R7-M372,
+    // R7-M640).
     [Flags]
     internal enum ClauseOrder : byte
     {
@@ -88,6 +89,13 @@ public sealed partial class Binding
     // the closed world's Refuted negative, both contradictory evidence (Error). ProveConformance and the capability judge read it.
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
+
+    // SPEC 8.3.3 (an instance repeats no judgment), 8.8.2: the one reading of a condition in an instance, a Type with no abstract part read
+    // after the judgment that proved its use: only a structure that refutes it selects nothing; it holds otherwise. What is left Unknown
+    // there is a relation of Origins that the use proved and the instance does not hold (a body's region, a premise of the calling function,
+    // an Origin of the function around a Closure, DECISIONS R4-M159). It never chooses: a conformance's condition is positive (8.8.1) and
+    // tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Reader: the path of a requirement's witness (WitnessPath).
+    private static ConstraintProof InstanceProof(ConstraintProof proof) => proof == ConstraintProof.Unknown ? ConstraintProof.Proven : proof;
 
     // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
     // elsewhere and is a wildcard, so in a conjunction a Refuted or Unknown operand fails under every repair of it and decides (its own
@@ -168,7 +176,7 @@ public sealed partial class Binding
 
     // A node's clause list, the one BindConstraints' passes bind (they enumerate a function's and a Container's themselves, each kind with
     // its pass filter): a function's or a Container's; none for any other node. The sweep and W read it beside ConditionalPremises, a
-    // conditional conformance's premise list (BindConditionalDeclarations').
+    // conditional conformance's premise list (BindConditionalPremises').
     private static IReadOnlyList<Koto> ClauseList(Koto node)
         => node is FunctionKoto function ? function.TypeConstraints : node is DeclarationContainerKoto container ? container.ConstraintNodes : [];
 
@@ -186,12 +194,10 @@ public sealed partial class Binding
     private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
 
     // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
-    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference (ContractReferenceType, after its Type is
-    // tested as SubstituteConstraint does, so an own reference collapsed to its symbol counts its arguments); the constructor joins its
-    // operands'.
+    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference; the constructor joins its operands'.
     private ConstraintDependence TypeInputs(in ConstraintKey key)
         => (key.Subject?.NamedInputs ?? ConstraintDependence.None) | (key.RequiredType?.NamedInputs ?? ConstraintDependence.None) |
-            (key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract).NamedInputs : ConstraintDependence.None);
+            (key.Contract?.Type?.NamedInputs ?? ConstraintDependence.None);
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
@@ -224,8 +230,10 @@ public sealed partial class Binding
         }
 
         // PLAN G924 AF-3b v3-A (Binding.OpenSlots; SPEC 10.8 Unbound slots, 8.3.2): an operand holding an open atom is an unbound slot's,
-        // so its Constraint is not judged: the prover's one intake guard (UnsolvedSlots keeps a candidate's own Constraints from it).
-        if (proposition.Subject is { ContainsOpenSlot: true } || proposition.RequiredType is { ContainsOpenSlot: true })
+        // so its Constraint is not judged: the prover's one intake guard (UnsolvedSlots keeps a candidate's own Constraints from it). A
+        // Semantics atom asks its subject's outermost layer alone, which no slot inside a subject that is no atom itself can change.
+        if ((proposition.Subject is { ContainsOpenSlot: true } open && (proposition.Kind != ConstraintKind.Semantics || IsOpenAtom(open))) ||
+            proposition.RequiredType is { ContainsOpenSlot: true })
         {
             return ConstraintProof.Unknown;
         }
@@ -254,6 +262,13 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
+                // Two Types whose only inputs are Origins differ where they do without them, whatever these are (as CallableSignatureRefuted).
+                var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
+                if (!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);
@@ -267,11 +282,11 @@ public sealed partial class Binding
         if (proposition.Kind == ConstraintKind.Callable)
         {
             var subject = proposition.Subject!;
-            var closure = BoundClosure.Of(subject);
+            var closure = ClosureDef.Of(subject);
             if (closure is { Signature: null })
             {
                 // A Closure value proved Callable has a Signature; a definition without one (a failed slot) is no value (PLAN G1110).
-                throw new InvalidOperationException("A Callable subject's Closure definition has no Signature (InternalInvariant; BoundClosure.Of).");
+                throw new InvalidOperationException("A Callable subject's Closure definition has no Signature (InternalInvariant; ClosureDef.Of).");
             }
 
             var signature = this.ClosureSignature(subject) ?? this.FunctionItemSignature(subject) ?? (subject.Kind == BoundTypeKind.Function ? subject : null);
@@ -294,9 +309,14 @@ public sealed partial class Binding
                 return ConstraintProof.Refuted;
             }
 
+            if (proposition.RequiredType is null)
+            {
+                return ConstraintProof.Unknown; // SPEC 10.8: S holds an unbound slot; its closed parts are the candidate's (ClosedPartsRefuted).
+            }
+
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
-            // never Refuted (CallableOriginFailure explains it). A required signature over an open region is decided by the per-call
-            // stand-in instead (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
+            // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
+            // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
             // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
@@ -324,13 +344,11 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
-                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
-                // stand-in decides an open region's (PerCallCallables).
-                if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
+                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes.
+                if (this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -415,7 +433,7 @@ public sealed partial class Binding
         {
             if (pass == 2)
             {
-                this.BindConditionalDeclarations(true);
+                this.BindConditionalPremises();
             }
 
             for (var i = 0; i < this.nodes.Count; i++)
@@ -433,7 +451,7 @@ public sealed partial class Binding
                     // SPEC 8.4, Appendix D: a Contract declares Type parameters; Contract-owned Origin parameters are not introduced.
                     if (container is ContractKoto && container.OriginNames.Count != 0)
                     {
-                        this.Record(container, BindingFailure.InvalidConstraint, []);
+                        this.Record(container, BindingRequirement.InvalidConstraint, []);
                     }
 
                     for (var j = 0; j < container.ConstraintNodes.Count; j++)
@@ -451,8 +469,7 @@ public sealed partial class Binding
             {
                 this.RegisterConformances();
                 this.BindCopyDeclarations();
-                this.BindConditionalDeclarations(false);
-                this.impls.Advance(ImplTable.AdmissionPoint.ConditionalClauses); // Point 2 (rule (a)).
+                this.RegisterConditionalConformances();
                 this.RegisterInheritedConformances();
             }
         }
@@ -479,9 +496,8 @@ public sealed partial class Binding
         this.ExpandContractPremises();
         this.PublishSourceStates();
         this.PrepareAssociatedBindings();
-        this.impls.Advance(ImplTable.AdmissionPoint.AssociatedBindings); // Point 3 (rule (a)).
-        // SPEC 8.3.3: after point 3, where the arguments' normalization exists ("normalized under K's premises": a binding is admitted
-        // from here). Uses read the failure through the failed-context read, the states through ValidateConformances' publication.
+        // SPEC 8.3.3: after PrepareAssociatedBindings, where the arguments' normalization exists ("normalized under K's premises"). Uses read
+        // the failure through the failed-context read, the states through VerifyConformances' publication.
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess(0);
@@ -628,11 +644,11 @@ public sealed partial class Binding
     // PLAN G2497's residue (review-f R1 to R3): whether a read of a document-local function's unbound clause comes before the clause's pass
     // (BindsConstraint's: 2 for a clause after the conformances, its DeferredConstraint row) began for its function in its step
     // (constraintPasses). Only a body that a second-half Constraint demands reads such a clause, a second-half function's: the read is its
-    // reader's located limit (CheckConstraints). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
+    // reader's located limit (UnboundClause). A clause whose pass began is in binding (a cycle keeps its path). Once its function's
     // clauses are bound, only a recovery clause or one that failed with its own record is unbound: any other is a broken contract.
     private bool UnreachedClause(FunctionKoto function, IsKoto clause)
     {
-        if (!BodyFunction(function) || IsRecovery(clause, out _) || this.RecordedFailure(clause) != BindingFailure.None)
+        if (!BodyFunction(function) || IsRecovery(clause, out _) || this.RecordedFailure(clause) != BindingRequirement.None)
         {
             return false;
         }
@@ -665,7 +681,7 @@ public sealed partial class Binding
         => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
             ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
 
-    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
+    // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; kept: R7-M640, Q39): the
     // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other
     // clause, so an admitted set read during clause binding (PairSlotCases) holds them whatever the clause order. Every other clause's
     // order is decided on the way, so W reads each NamesContract row before any clause binds; semanticsBound marks the end. A recovery
@@ -683,7 +699,7 @@ public sealed partial class Binding
 
             if (ConditionalPremises(node) is { } premises)
             {
-                var scope = this.GetScope(node, this.scopes[node.Parent!]); // BindConditionalDeclarations' conditional scope
+                var scope = this.GetScope(node, this.scopes[node.Parent!]); // BindConditionalPremises' conditional scope
                 foreach (var premise in premises.Operands)
                 {
                     if (premise is IsKoto condition)
@@ -707,13 +723,12 @@ public sealed partial class Binding
 
     // A clause's pre-binding decisions (ClauseOrder), made once per Bind run before any Constraint binds (BindSemanticsPremises asks every
     // clause first). It waits for the conformances when it names an associated projection (SPEC 8.5, 15.3.1), except a conformance
-    // declaration (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0 (point 1,
-    // ImplTable.Reached). It is a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
+    // declaration (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0. It is
+    // a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
     // else it names a non-intrinsic Contract when a requirement leaf does (NamesContract), never a conformance declaration, which is no
     // premise. Neither is asked of an associate item (a Contract's, whose scope W refuses) or a recovery clause, whose subject
-    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does, and a
-    // lookup through a base clause not ready yet is an early read (TypeName's note) that VerifyEarlyReads evaluates again, running the
-    // declarations once more on a different answer, so the decision cannot disagree with the final names (Binding.BaseLayers).
+    // BindConstraintClause never looks up. The query's TypeName lookups publish import and qualifier facts as every lookup does; the
+    // run that stands read every base as it is (LearnBases), so the decision cannot disagree with the final names.
     private ClauseOrder DeferredConstraint(IsKoto clause, BindingScope scope)
     {
         if (!this.deferredConstraints.TryGetValue(clause, out var order))
@@ -805,7 +820,7 @@ public sealed partial class Binding
                     syntax = path.Left;
                     break;
                 default:
-                    this.Fail(clause, BindingFailure.Internal);
+                    this.Record(clause, BindingRequirement.Internal, []);
                     return true;
             }
         }
@@ -826,7 +841,7 @@ public sealed partial class Binding
         {
             // Every entry path, including conditional premises, depends on the clause's complete syntax.
             HirTables.WriteConstraint(clause, this.InternConstraint(new(ConstraintKind.Error)));
-            this.Record(clause, BindingFailure.InvalidConstraint, []);
+            this.Record(clause, BindingRequirement.InvalidConstraint, []);
             if (IsRecovery(clause.Left, out _))
             {
                 // A rejected subject (SPEC F.6) supplies none, and the requirement's own records stay (SPEC 23.1.2), as a failed selector's below.
@@ -838,7 +853,7 @@ public sealed partial class Binding
 
         if (clause.FormationType is not null && !IsAssociatedRequirement(clause))
         {
-            this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: only a requirement may end with a formation Type.
+            this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: only a requirement may end with a formation Type.
             return;
         }
 
@@ -846,21 +861,21 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
-        clause.Left.BoundSymbol = symbol ?? clause.Left.BoundSymbol;
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left, bindingScope));
+        HirTables.WriteSymbol(clause.Left, symbol ?? HirTables.Symbol(clause.Left));
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
         // SPEC 23.1.2: a subject that formed no Type because of a failure in it, its own or a part's (the published HasFailureCauses),
         // supplies none: the requirement binds against no subject, and a rejecting verdict rests on the subject.
         var failedSubject = subject is null &&
-            (this.RecordedFailure(clause) != BindingFailure.None || this.RecordedState(clause.Left) == BindingState.Invalid || this.HasFailureCauses(clause.Left));
+            (this.RecordedFailure(clause) != BindingRequirement.None || this.RecordedState(clause.Left) == BindingState.Invalid || this.HasFailureCauses(clause.Left));
         // Closed subjects are valid in a struct's, an enum's and, Self apart, a Contract's region.
         var closedScope = scope.Owner is StructKoto or EnumKoto || (scope.Owner is ContractKoto && !IsSelfConstraint(clause));
         // A subject that formed nothing for a missing name is pending when a later source can complete it into a subject valid here,
         // as a formed one is below: its root (RootedInput) is the base its projection chain published (SPEC 7.5, 8.8.1: `T.(D).Item`,
         // D missing), and whether it is closed is not known yet, so any subject is pending where closed subjects are valid. A root no
         // source can make an input (`U is Copy` in a function) is decided now.
-        var pendingRoot = subject is null ? SubjectBase(clause.Left).BoundSymbol : null;
+        var pendingRoot = subject is null ? HirTables.Symbol(SubjectBase(clause.Left)) : null;
         var unresolvedSubject = subject is null && this.HasUnresolvedConstraintSyntax(clause.Left) &&
             (RootedInput(pendingRoot is { IsGenericInput: true }, pendingRoot) || closedScope);
         // A failed selector supplies no subject. Check the independent requirement syntax, then discard the provisional
@@ -868,7 +883,7 @@ public sealed partial class Binding
         var requirement = this.BindRequirement(clause.Right, unresolvedSubject || failedSubject ? BoundType.Unit : subject, semantics, bindingScope);
         if (AssociatedHead(clause) is OriginApplicationKoto && this.HasUnsupportedAssociatedIdentity(requirement))
         {
-            this.Fail(clause, BindingFailure.Unsupported, true);
+            this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return;
         }
 
@@ -921,12 +936,7 @@ public sealed partial class Binding
         if (!validSubject && !unresolvedSubject)
         {
             requirement = this.InternConstraint(new(ConstraintKind.Error));
-            if (failedSubject)
-            {
-                // SPEC 23.1.2: the clause's verdict reads its failed subject directly; the subject's record is the one.
-                this.AddPrerequisite(clause, clause.Left);
-            }
-            else
+            if (!failedSubject)
             {
                 // A projection of the formed subject is proved in the environment this verdict makes invalid: it rests on the clause.
                 for (var i = subjectProjections; i < subjectEnd; i++)
@@ -935,7 +945,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.Record(clause, BindingFailure.InvalidConstraint, []);
+            this.Record(clause, BindingRequirement.InvalidConstraint, failedSubject && this.FailedInput(clause.Left) is { } named ? [named] : []);
         }
         else
         {
@@ -952,7 +962,7 @@ public sealed partial class Binding
             var premise = typeInput && requirement.Kind != ConstraintKind.Error ? this.RolePart(clause, requirement, RoleColumn.Supplied)! : requirement;
             this.AddConstraintFact(environment, premise, origin: requirement.Kind == ConstraintKind.Error ? clause : null); // its origin (R7-E5 c1)
 
-            if (requirement.Kind == ConstraintKind.Error && this.RecordedFailure(clause) != BindingFailure.None)
+            if (requirement.Kind == ConstraintKind.Error && this.RecordedFailure(clause) != BindingRequirement.None)
             {
                 this.AddPrerequisite(scope.Owner, clause);
             }
@@ -964,7 +974,7 @@ public sealed partial class Binding
         // closed subjects are valid (closedScope: never a function).
         bool RootedInput(bool input, BindingSymbol? rootSymbol)
             => input && (scope.Owner is not FunctionKoto member || ReferenceEquals(rootSymbol?.Scope, scope) ||
-                (rootSymbol?.Scope is { Owner: DeclarationContainerKoto } declaring && ReferenceEquals(declaring, member.BoundSymbol?.Scope)));
+                (rootSymbol?.Scope is { Owner: DeclarationContainerKoto } declaring && ReferenceEquals(declaring, HirTables.Symbol(member)?.Scope)));
 
         // Self clauses remain implementation obligations, never assumptions.
     }
@@ -978,8 +988,7 @@ public sealed partial class Binding
             return false;
         }
 
-        this.AddPrerequisite(clause, clause.Right);
-        this.Record(clause, BindingFailure.InvalidConstraint, []);
+        this.Record(clause, BindingRequirement.InvalidConstraint, this.FailedInput(clause.Right) is { } input ? [input] : []);
         return true;
     }
 
@@ -1030,7 +1039,7 @@ public sealed partial class Binding
         // through its input, never as its own premise error: KeepsPremiseErrorContext). The proposition stays as written for every other
         // reader (its capability key, the assumptions that meet it).
         if (normalized.Subject is not null && (this.ContractRestRead(scope, normalized.Subject, normalized.RequiredType) ??
-            (normalized.Contract is { } contract && IsBoundContractReference(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
+            (normalized.Contract is { } contract && HasArguments(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
         {
             this.ScopeReads.Limit ??= rest;
         }
@@ -1063,6 +1072,13 @@ public sealed partial class Binding
         if (structural != ConstraintProof.Error && (positive || negative) && this.OperandContexts(proposition).Unresolved)
         {
             return ConstraintProof.Unknown;
+        }
+
+        if (positive && negative)
+        {
+            // SPEC 8.2.3, 8.3.2, 23.1.2: contradictory evidence is a failure of its own: valid facts give both answers, so it rests on no
+            // failed declaration that this proof read beside them, whatever the order of the premises.
+            this.ScopeReads.Error = null;
         }
 
         var verdict = structural == ConstraintProof.Error || (positive && negative) ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
@@ -1112,7 +1128,7 @@ public sealed partial class Binding
         }
 
         var contract = constraint.Contract;
-        if (contract is not null && IsBoundContractReference(contract))
+        if (contract is not null && HasArguments(contract))
         {
             contract = this.NormalizedContract(contract, scope, out var part);
             completion = Meet(completion, part);
@@ -1149,14 +1165,14 @@ public sealed partial class Binding
             return false;
         }
 
-        this.constraintSyntaxVisitor ??= new();
+        this.constraintSyntaxVisitor ??= new(this);
         this.constraintSyntaxVisitor.Missing = false;
         this.constraintSyntaxVisitor.Invalid = false;
         this.constraintSyntaxVisitor.Visit(node);
         return this.constraintSyntaxVisitor.Missing && !this.constraintSyntaxVisitor.Invalid;
     }
 
-    private sealed class ConstraintSyntaxVisitor : KotoVisitor
+    private sealed class ConstraintSyntaxVisitor(Binding binding) : KotoVisitor
     {
         internal bool Missing { get; set; }
 
@@ -1165,8 +1181,8 @@ public sealed partial class Binding
         public override void Visit(Koto node)
         {
             // A missing name is pending whatever the role excluded (SPEC 9.2, 9.5): a declaration that is no candidate decides nothing.
-            this.Missing |= node.BindingState == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
-            this.Invalid |= node.BindingState == BindingState.Invalid;
+            this.Missing |= HirTables.State(node) == BindingState.Unresolved && binding.RecordedFailure(node) is BindingRequirement.MissingType or BindingRequirement.MissingName;
+            this.Invalid |= HirTables.State(node) == BindingState.Invalid;
             node.VisitChildren(this);
         }
     }
@@ -1209,7 +1225,7 @@ public sealed partial class Binding
     /// <summary>The `deferredConstraints` family's one accessor (DECISIONS BU-220): a pass family, a clause's pre-binding decisions
     /// (DeferredConstraint): its binding order and whether its requirement names a non-intrinsic Contract, kept in its module's NodeColumns
     /// at the clause's SyntaxId as a <see cref="ClauseOrder"/>? (null, all-zero, is no decision). It is decided once per Bind run: every
-    /// write is BindConstraints' and every read is made while it runs (its passes, BindConditionalDeclarations' and PairSlotCases' W),
+    /// write is BindConstraints' and every read is made while it runs (its passes, BindConditionalPremises' and PairSlotCases' W),
     /// which each run's ResetPass precedes, so the pass counter empties it where BindConstraints cleared it. Its members keep the names its
     /// readers use.</summary>
     private readonly struct DeferredConstraintRows(Binding binding)

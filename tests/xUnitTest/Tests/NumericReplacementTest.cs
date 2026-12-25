@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -50,20 +51,6 @@ public class NumericReplacementTest
         Assert.Equal(Literal, number.ToString());
     }
 
-    [Fact]
-    public void NumericReplacementRecomputesInferredPropertyType()
-    {
-        var c = MinimalEmissionTest.Analyze("enum Hidden\n    A\npublic group Api\n    public let item = Hidden.A");
-        Assert.False(c.Binding.Result.IsComplete);
-        var property = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Api").Members.OfType<PropertyKoto>().Single();
-        var donor = MinimalEmissionTest.Analyze("let replacement = 1");
-        var replacement = Variable(donor).InitializerKoto!;
-        ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
-        Assert.True(KotoHelper.Replace(property, property.InitializerKoto!, replacement));
-        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.True(property.SymbolOf()!.Property!.IsVerified);
-    }
-
     [Theory]
     [InlineData("Float", "f64", "2.5", "2.5")]
     [InlineData("RoundedF32", "f32", "16777217", "16777216.0")]
@@ -103,7 +90,7 @@ public class NumericReplacementTest
         var replacement = ParseTestHelper.Detach(Variable(donor).InitializerKoto!, new CodeBlockKoto(variable.CodeContext));
         Assert.True(KotoHelper.Replace(variable, old, replacement));
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidLiteral && x.Node.Span == old.Span);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidLiteral && x.Node.Span == old.Span);
         Assert.False(c.Generate(TextWriter.Null));
     }
 

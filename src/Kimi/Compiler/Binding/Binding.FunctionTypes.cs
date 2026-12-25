@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -10,13 +11,11 @@ namespace Kimi.Compiler;
 //   anonymous function's (FormNestedResult; SPEC 15.3.4, DECISIONS R4-M162); the shape of a signature's per-call inputs (SignatureOwner,
 //   InputOrigins); the erasure of a Closure or Function Item to a common
 //   Function Type (ErasesToFunction, and ErasureSignatureFits, its signature part that applicability reads); and the solved
-//   comparison of a named function's contract with a required signature (ContractFits), of every part but the wildcards its caller
-//   gives (SPEC 23.1.2, DECISIONS Q13 rule W: the parts that failed where written, RefutedSignatureParts), which only a function-group
-//   reference gives, since it reads the candidate's signature verdict itself; an erasure, a requirement Item's fit and a Callable
-//   proof give none and compare every part.
+//   comparison of a named function's contract with a required signature (ContractFits), of every part, one that failed where written
+//   too: none of its readers reads the signature's own verdict (SPEC 23.1.2, DECISIONS Q13 rule W).
 // - Inputs: the Types compared, the use whose premises the comparison reads, the Type relation (Binding.TypeRelations) and, for a
 //   Closure's erasure, its call's retention (TyCtxt.Retains).
-// - Outputs: the verdicts and, for ContractFits, the solved Origins and argument operations.
+// - Outputs: the verdicts.
 // - Invariants: an erasure's Shared receiver (SharedReceiver), the structural part of its signature and its environment
 //   (ErasedArgumentsEnvironment: an Owned part the engine or the forming body refutes, or a result that depends on its receiver,
 //   ReceiverIndependence) decide applicability, and a part decided only once the body is bound (Final) or a retention past its limits is
@@ -172,19 +171,14 @@ public sealed partial class Binding
         return failure.Depth == 0 ? null : member;
     }
 
-    // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
-    // its erasure reported for an unformed split (ErasesToFunction).
-    private static bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
-        => node.BindingFailure == BindingFailure.Unsupported && IsErasure(actual, expected);
-
     // SPEC 7.7.4: whether a value of `actual` at `expected` is an erasure's pair, a Closure or Function Item at a Function Type, whatever
     // its judgment (ErasesToFunction).
     private static bool IsErasure(BoundType actual, BoundType expected)
         => actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && expected.Kind == BoundTypeKind.Function;
 
-    // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (BoundClosure.Receiver, classified with its body);
+    // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (ClosureDef.Receiver, classified with its body);
     // an Item, or a Closure with no signature, has none.
-    private static bool SharedReceiver(BoundType actual) => (BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
+    private static bool SharedReceiver(BoundType actual) => (ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
 
     // SPEC 7.7.4, 17.3: the plan of a try at `use` whose failure path erases its error (ErrorFit (Move, Erasure)), a failure value with
     // no node. The failure path's own check judges that erasure with FailureType withheld, published once it passes (CheckErrorFit at
@@ -194,12 +188,17 @@ public sealed partial class Binding
     private static TryPlan? ErasingFailurePath(Koto use)
         => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
 
+    // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
+    // its erasure reported for an unformed split (ErasesToFunction).
+    private bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
+        => this.RecordedFailure(node) == BindingRequirement.Unsupported && IsErasure(actual, expected);
+
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, its required signature opened (OpenedSignature), without an
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
     // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
     // region conjunct is not proven).
-    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows)
-        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows };
+    private CallableInstance ContractComparison(BoundType required, List<BindingObligation>? rows, BoundType? actual = null)
+        => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its environment is Owned and its result contract does not
@@ -227,7 +226,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
             if (!this.FailErasedOwned(node, actual, expected))
             {
-                _ = this.RecordErasure(node, BindingFailure.Unsupported, [], unresolved: true);
+                _ = this.RecordErasure(node, BindingRequirement.Unsupported, [], unresolved: true);
             }
 
             failure = ComparisonFailure.Shape;
@@ -254,7 +253,8 @@ public sealed partial class Binding
     // before Owned; a held signature (its walk held a rested side and failed nowhere else) waits for Owned's own outcome and is then the
     // Shape part, held. `published` is the join's failure, which a consumer's record passes on (FailMismatch, RestedFit; OE-417): the
     // signature walk's where the erasure failed at its signature (the Condition part, or the Shape part at its failing pair), none where
-    // the signature is held, a Shape at every other part.
+    // the signature is held, a Shape at every other part. A failed condition is recorded beside a failed Owned part, whose outcome it
+    // leaves (SPEC 23.1.2: Owned reads the environment, the condition the signature, neither the other's verdict).
     private bool DecideErasure(Koto node, BoundType actual, BoundType expected, in OwedContract contract, out ComparisonFailure published)
     {
         published = default;
@@ -284,7 +284,7 @@ public sealed partial class Binding
 
         if (independence == ConstraintProof.Error)
         {
-            _ = this.RecordErasure(node, BindingFailure.Unsupported, []); // A retention past its limits decides nothing: the located limit.
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []); // A retention past its limits decides nothing: the located limit.
         }
 
         if (part == ErasurePart.Condition && fits)
@@ -302,13 +302,14 @@ public sealed partial class Binding
             : part != ErasurePart.Shape ? ComparisonFailure.Shape
             : proof == ConstraintProof.Unknown ? default
             : failure.Kind == ComparisonFailureKind.Shape ? failure : ComparisonFailure.Shape;
-        if (part == ErasurePart.Condition)
-        {
-            this.RecordCondition(node, failure);
-        }
-        else if (part == ErasurePart.Owned)
+        if (part == ErasurePart.Owned)
         {
             this.FailOwnedConversion(actual, expected, node, node);
+        }
+
+        if (part == ErasurePart.Condition || (part == ErasurePart.Owned && failure.IsCondition))
+        {
+            this.RecordCondition(node, failure);
         }
 
         return false;
@@ -316,17 +317,17 @@ public sealed partial class Binding
 
     // SPEC 7.7.4, 17.3, 23.1.2 (DECISIONS BU-107, R7-M227): the one recorder of an erasure's value-side failure at its use: a limit
     // (Unsupported; no facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part
-    // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). Where the use's value
+    // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; its cause). Where the use's value
     // is the erased value it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists
     // the use). A try's failure value has no node: while its failure path's own check judges the error's erasure (ErasingFailurePath,
     // FailureType withheld), the try keeps its value, which comes from its operand alone (SPEC 17.3), the failure path fails in its
     // stead (its erasure withdrawn, ErrorFit), and the record is beside the try, a limit located there, a derived failure none.
-    private bool RecordErasure(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
+    private bool RecordErasure(Koto use, BindingRequirement failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
     {
         if (ErasingFailurePath(use) is { FailureType: null } plan)
         {
             plan.ErrorFit = default;
-            if (failure != BindingFailure.InvalidConstraint)
+            if (failure != BindingRequirement.InvalidConstraint)
             {
                 this.RecordBeside(use, failure, facts.IsEmpty ? [LocatedFact(use, use.Span)] : facts);
             }
@@ -334,17 +335,13 @@ public sealed partial class Binding
             return false;
         }
 
-        if (facts.IsEmpty)
-        {
-            this.Fail(use, failure, unresolved);
-        }
-        else if (failure == BindingFailure.OriginContract)
+        if (failure == BindingRequirement.OriginContract)
         {
             this.RecordNumbered(use, failure, facts); // RecordOrigin's record: its node's failure, then the record numbered from 0.
         }
         else
         {
-            this.RecordConstraint(use, failure, facts, BindingState.Invalid);
+            this.RecordConstraint(use, failure, facts, unresolved ? BindingState.Unresolved : BindingState.Invalid);
         }
 
         return true;
@@ -389,7 +386,7 @@ public sealed partial class Binding
     // fit (a declaration, a join, a store, a return) is identity and the conversion's comparison has one judge; otherwise its own.
     private BoundType? ConvertFunctionValue(Koto node, BoundType actual, BoundType expected)
     {
-        if (node.BindingFailure == BindingFailure.OriginContract || RestsOnErasure(node, actual, expected) ||
+        if (this.RecordedFailure(node) == BindingRequirement.OriginContract || this.RestsOnErasure(node, actual, expected) ||
             (HirTables.State(node) == BindingState.Invalid && this.ErasureOf(actual, expected) is { Part: ErasurePart.Owned }))
         {
             return null;
@@ -470,8 +467,6 @@ public sealed partial class Binding
     // result fits the required one, and its conditions are proven for the solution. The implementation's Types are its members within
     // `container` with `arguments` bound, or those of `item`, a Function Item or a Closure (its signature). `comparison` is the query
     // (ContractComparison): the required signature and the row sink that takes the region conjuncts its premises leave unproven.
-    // `wildcards` (SPEC 23.1.2, DECISIONS Q13 rule W) are the implementation's parts its caller does not compare: those that failed where
-    // written (RefutedSignatureParts), given only by a reader that reads the signature's verdict itself; every other caller gives none.
     // The verdict is the comparison's token (ContractRelations.CompareContracts, Unsolved).
     private OwedContract ContractFits(
         Koto use,
@@ -479,16 +474,17 @@ public sealed partial class Binding
         CallableInstance comparison,
         BoundType? container,
         BoundType? item,
-        SlotFrame? frame,
-        Span<BoundArgumentOperation> operations,
-        BoundOrigin[] origins,
-        BoundOrigin[] inputs,
-        ulong wildcards)
+        SlotFrame? frame)
     {
         // PLAN G1082: the comparison's proof requests share one premise environment of its use and comparison (Binding.OriginPremises.cs).
         var session = this.OpenPremiseSession();
         var heldMark = this.heldPairs; // The held sink's mark (RestsOnHeld): a joint check after a held part may rest on it.
         var function = (FunctionKoto)symbol.Declaration;
+        var inputCount = InputOriginCount(function);
+        var origins = this.originScratch.Rent(function.Origins.Count); // The solution.
+        var inputs = this.originScratch.Rent(inputCount);
+        Array.Clear(origins, 0, function.Origins.Count);
+        Array.Clear(inputs, 0, inputCount);
 
         // SPEC 15.3.7, 15.6.1 (PLAN G2224): a comparison made at an anonymous function's own literal judges that function's contract, which is
         // a premise of its body alone (CallableInstance.Literal). A named function's uses keep theirs: one in its own body has the body's premises.
@@ -502,7 +498,6 @@ public sealed partial class Binding
             var required = comparison.Expected!;
             var parameters = required.Components[0];
             var generic = function.GenericArguments.Count;
-            var inputCount = InputOriginCount(function);
             var closure = item is { Kind: BoundTypeKind.Closure } ? this.ClosureSignature(item) : null;
 
             // DECISIONS BU-240 (G812 ruling 103 D1): in a split search each input and the result is a part of the check; a part's structural
@@ -546,8 +541,8 @@ public sealed partial class Binding
             }
 
             // SPEC 10.7, 15.6.1 (RR-1 c2 design 0.1, 2.1, 2.3): the implementation's signature under the solution, each part formed as a part
-            // of its own (DECISIONS BU-240), a part that failed where written (rule W) and a `Never` result (SPEC 10.7: it fits the required
-            // result, which stays a premise) in the required part's place; then the walk's Function arm fits the members and owes the rows
+            // of its own (DECISIONS BU-240), a `Never` result (SPEC 10.7: it fits the required result, which stays a premise) in the
+            // required result's place; then the walk's Function arm fits the members and owes the rows
             // (ContractRelations.Owe): no Origin relation is formed where the structure fails, and every owed row reads the rows of all members.
             var count = function.Parameters.Count;
             var images = this.RentTypes(count);
@@ -562,15 +557,13 @@ public sealed partial class Binding
                         return OwedContract.Rests;
                     }
 
-                    var place = i < count ? parameters.Components[i] : required.Components[1];
-                    image = RefutedPart(wildcards, i) ? place : i < count ? image : CompatibleResult(image, place);
                     if (i < count)
                     {
                         images[i] = image;
                     }
                     else
                     {
-                        result = image;
+                        result = CompatibleResult(image, required.Components[1]);
                     }
                 }
 
@@ -580,15 +573,6 @@ public sealed partial class Binding
                 if (owed.Proof != ConstraintProof.Proven)
                 {
                     BlameMisfit(owed.Failure);
-                    return owed;
-                }
-
-                for (var i = 0; !operations.IsEmpty && i < count; i++)
-                {
-                    // Compare the same substituted contract that established applicability. In particular, independently named per-call
-                    // Origins are fixed to the required signature before ranking. References insert no adaptations and use no defaults;
-                    // results never rank candidates. A wildcard has none.
-                    operations[i] = RefutedPart(wildcards, i) ? default : new(null, null, images[i], ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                 }
 
                 return owed;
@@ -642,11 +626,8 @@ public sealed partial class Binding
                 => declared is null ? null : closure is not null ? this.ContractType(declared, this.ConstraintScope(use)) : Bound(declared);
 
             BoundType? Bound(BoundType type)
-            {
-                var bound = item is not null ? this.ItemType(type, item, function)
-                    : frame is not { } slots ? this.MemberType(type, container) : this.Substitute(type, SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]));
-                return bound is null ? null : this.ContractType(bound, this.ConstraintScope(use));
-            }
+                => item is null ? this.ReferencePart(type, function, container, frame, use)
+                    : this.ItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(use)) : null;
 
             // The solution's images; null where an atom of the function has none (LacksImage).
             BoundType? Substitute(BoundType type)
@@ -656,6 +637,8 @@ public sealed partial class Binding
         finally
         {
             session?.Close();
+            this.originScratch.Return(inputs, clearArray: true);
+            this.originScratch.Return(origins, clearArray: true);
         }
     }
 
@@ -673,7 +656,7 @@ public sealed partial class Binding
     {
         if (result is not null && written is not null && FormedTypeRows.Frame(written) == FormationFrame.Body)
         {
-            this.AddTypeClauseObligations(result, written);
+            this.FormAtSite(result, written, static (binding, type, site) => binding.AddTypeClauseObligations(type, site));
         }
 
         return result;

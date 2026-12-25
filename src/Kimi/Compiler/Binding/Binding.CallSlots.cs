@@ -28,9 +28,8 @@ namespace Kimi.Compiler;
 //   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `evidence` a misfit at a part of S that
 //   names no open slot (NamesOpenSlot over the frame's fixed slots) holds and binds nothing, and one at a part naming an open slot fails
 //   (Infer's Misfit; SPEC 10.8 call-signature matching, PLAN G2824); under `relateLater` or `evidence` an Origin never
-//   fails a structurally equal binding, and a function reference's met bindings stay its Origin conflict or limit: Infer meets
-//   Origins (CommonOriginType) only at a function reference's slot, which no late solve values (SPEC 10.5.3), until a reference's
-//   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). Two seedings leave an own slot open beside
+//   fails a structurally equal binding, a function reference's included, whose recorded bindings its own slot rule reads, since no late
+//   solve values them (SPEC 10.5.3; PlaceReferenceSlots), so Infer meets no Origins. Two seedings leave an own slot open beside
 //   fixed slots: an inferred construction (a structure's `.init` or a Case's qualifier with its own list omitted, SPEC 9.7), and a
 //   method's or a requirement's (its container slots seeded fixed from Declaring after its own slots, SeedDeclaringSlots, and an own
 //   slot that no explicit argument supplies left open beside them); its seeding marks it in the frame where it decides it
@@ -93,7 +92,8 @@ public sealed partial class Binding
     private static DeclarationContainerKoto? DeclaringContainer(Koto binder)
         => binder is FunctionKoto { IsConstructor: false } function && HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto container } ? container : null;
 
-    // The Origin slots a binder binds: a function's, or a declaration's.
+    // The Origins a binder binds, a function's or a declaration's: the width of its solve's Origin span, which every measure and clear of a
+    // candidate's span and every index over it reads (MeasureCandidates, RequireOriginWidths, OriginNameIndex).
     private static int CallOriginCount(Koto binder) => binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
 
     // SPEC 10.8.1, 9.7.1: the slots a declaring Type fixes: its components, an open own slot as its own parameter. The one producer of a
@@ -137,12 +137,20 @@ public sealed partial class Binding
         => inferred && slot < owner.GenericParameterNodes.Count && constructed.Components[slot] is { Kind: BoundTypeKind.Parameter } open &&
             ReferenceEquals(open.Symbol?.Scope.Owner, owner);
 
-    // SPEC 8.1.2, 10.8: what forms the applications of pair slot `slot`'s binder: the slot's binding, else its selector evidence.
+    // SPEC 8.1.2, 10.8: what forms the applications of pair slot `slot`'s binder: the slot's binding, else its selector evidence; none while
+    // the stage that is read holds that evidence back (SlotFrame.Since).
     private static BoundType? Selector(SlotFrame frame, int slot)
-        => slot < frame.Types.Length ? frame.Types[slot] ?? frame.Selectors[slot] : null;
+        => slot < frame.Types.Length && (frame.Selectors[slot] is null || !frame.Holds(slot)) ? PairBinding(frame, slot) ?? frame.Selectors[slot] : null;
 
-    // The slots a source has fixed: bound, or a pair binder known by its selector evidence. A pass that changes it has made progress
-    // (SettleWaiting, InferExpectedResult, InferReferenceSlots).
+    // A pair binder's binding: an outer Type's open slot is none, since it is neither an owner nor a borrow (Binding.OpenSlots), so a layer
+    // of the binder is unformed there, which holds and binds nothing.
+    private static BoundType? PairBinding(SlotFrame frame, int slot) => frame.Types[slot] is { } binding && !IsOpenAtom(binding) ? binding : null;
+
+    // Whether a Type shows its outer Semantics by its form: no open slot, abstract Type or application of a pair.
+    private static bool Tells(BoundType type) => !IsOpenAtom(type) && !type.IsAbstractType && !HasOwnSelector(type);
+
+    // The slots a source has fixed: bound, or a pair binder known by its selector evidence. No reading unbinds one within its solve, so the
+    // count is SettleSources' measure of progress.
     private static int SourcedSlots(SlotFrame frame)
     {
         var count = 0;
@@ -152,6 +160,20 @@ public sealed partial class Binding
         }
 
         return count;
+    }
+
+    // The sources of one solve (SettleSources): of a call or a construction (SlotSolution), of a function reference (ReferenceSources).
+    private interface ISolveSources
+    {
+        SlotFrame Frame { get; }
+
+        int Stages { get; }
+
+        // The first source of `stage`, whose sources end where the next stage's begin.
+        int First(int stage);
+
+        // One reading of a source, in a stage that began with `began` slots fixed; false when it fails. It opens the sources that it finds.
+        bool Read(Binding binding, int source, int began, ref SlotSet open);
     }
 
     // SPEC 10.8 (the owner's readings O-263 (a), O-338 (a), O-340 (a)): whether an application is an exact source of its binder, as an
@@ -189,6 +211,17 @@ public sealed partial class Binding
         => FrameSlot(owner, application.Symbol!) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null &&
             IsExactSource(application, owner, frame);
 
+    // SPEC 8.1.2: a pattern below its pair layers, in its own terms: what it matches where every binder is an owner.
+    private static BoundType BelowLayers(BoundType pattern)
+    {
+        while (pattern is { Kind: BoundTypeKind.SemanticsApplication, Components: [var target] })
+        {
+            pattern = target;
+        }
+
+        return pattern;
+    }
+
     // SPEC 8.1.2: whether a formed pattern is a layer over the callee's `target` (a pair's application or original, a Semantics layer),
     // matched by LayerTarget, rather than a Type matched as it is (an owner binding's target, a family, case by case).
     private static bool IsFormedLayer(BoundType formed, BoundType target)
@@ -206,6 +239,65 @@ public sealed partial class Binding
 
         return TryPairLayer(layer, out var whole, out _) && TryPairLayer(actual, out var supplied, out var target) && ReferenceEquals(whole, supplied)
             ? target : null;
+    }
+
+    // SPEC 10.8 ("Once `s` is bound ... such a layer is formed"; "Traversal order ... never"; the owner's O-263 (a)): the one owner of the
+    // second reading. A source that met an application whose binder nothing has fixed (SlotFrame.OpenLayers) stays in `open` and is read
+    // again while a round fixes a slot (SourcedSlots), stage by stage: a stage is read when those before it are at rest, and one that
+    // fixed a slot sends the settle back to the first. Typed evidence is compared, so its order decides nothing; an own Type (SPEC 10.5.1
+    // bullet 2) binds only what nothing else bound, so its stage reads the binders as the stage found them (SlotFrame.Since), and a layer
+    // that it opens is read by the typed evidence first. What a source is, how it is read and what its failure means are its solve's
+    // (ISolveSources). False at a source that fails, `failed`, which has left `open`, so that the settle can be called again for the others.
+    private bool SettleSources<T>(ref T sources, ref SlotSet open, out int failed)
+        where T : ISolveSources, allows ref struct
+    {
+        failed = -1;
+        if (open.IsEmpty)
+        {
+            return true;
+        }
+
+        var now = SourcedSlots(sources.Frame);
+        for (var stage = 0; stage < sources.Stages;)
+        {
+            var (began, before) = (now, -1);
+            while (now != before)
+            {
+                before = now;
+                var read = false;
+                for (var source = sources.First(stage); source < sources.First(stage + 1); source++)
+                {
+                    if (!open.Contains(source))
+                    {
+                        continue;
+                    }
+
+                    read = true;
+                    open.Remove(failed = source);
+                    var met = sources.Frame.OpenLayers;
+                    if (!sources.Read(this, source, began, ref open))
+                    {
+                        return false;
+                    }
+
+                    if (sources.Frame.OpenLayers != met)
+                    {
+                        open.Add(source);
+                    }
+                }
+
+                if (open.IsEmpty)
+                {
+                    return true;
+                }
+
+                now = read ? SourcedSlots(sources.Frame) : now;
+            }
+
+            stage = stage != 0 && now != began ? 0 : stage + 1;
+        }
+
+        return true;
     }
 
     // SPEC 9.7.1, 15.3.1 (selfcall F1): a member pattern as a call reads it: the declaration Type with its declaring occurrence's Origin
@@ -452,17 +544,18 @@ public sealed partial class Binding
     // Language verdict, no Unformed fact (F's O1 (a)), which only refuses the candidate (refusedOnSplit: never dropped so that another
     // wins, SPEC 10.1, G812 ruling 141, ClassifySelection); a run of a split check compares its case's layer). A slot bound with no
     // selector evidence was fixed before any evidence (explicit Type arguments, a construction's
-    // fixed slots): its binder is not inferred, so nothing is compared. Never supplies no evidence.
+    // fixed slots): its binder is not inferred, so nothing is compared. Never supplies no evidence, nor does an outer Type's
+    // open slot, which is unknown, neither an owner nor a borrow (Binding.OpenSlots).
     private bool IsSource(SlotFrame frame, int slot, BoundType actual, BoundType target)
     {
-        if (ReferenceEquals(actual, BoundType.Never))
+        if (ReferenceEquals(actual, BoundType.Never) || IsOpenAtom(actual))
         {
             return true;
         }
 
         if (frame.Selectors[slot] is not { } evidence)
         {
-            if (frame.Types[slot] is null)
+            if (PairBinding(frame, slot) is null)
             {
                 frame.SetSelector(slot, actual);
             }
@@ -496,20 +589,15 @@ public sealed partial class Binding
     private bool FormedUnder(SlotFrame frame, int slot, BoundType target, BoundOrigin? origin, out BoundType? formed)
     {
         formed = null;
-        if (slot >= frame.Types.Length)
+        if (Selector(frame, slot) is not { } evidence)
         {
             return false;
         }
 
-        if (frame.Types[slot] is { } binding)
+        if (PairBinding(frame, slot) is { } binding)
         {
             formed = this.ApplySemantics(binding, target, origin);
             return true;
-        }
-
-        if (frame.Selectors[slot] is not { } evidence)
-        {
-            return false;
         }
 
         var saved = this.EnterEvidence(frame);
@@ -522,7 +610,7 @@ public sealed partial class Binding
     // exact source (IsExactSource) first stands as one (IsSource; false when it disagrees with the binder's other exact sources); then
     // any application is formed under the binder's binding or, while that is unbound, its selector evidence, which only exact sources
     // give. None: an application whose binder no exact source has fixed yet supplies nothing (a structured one is formed when its
-    // input is inferred again, SettleWaiting and InferExpectedResult; Never with no evidence). The pattern itself for a pair the
+    // source is read again, SettleSources; Never with no evidence). The pattern itself for a pair the
     // callee does not bind (an enclosing declaration's, a fixed layer).
     private bool SourcedLayer(BoundType pattern, BoundType actual, Koto function, SlotFrame frame, out BoundType? formed)
     {
@@ -534,11 +622,13 @@ public sealed partial class Binding
 
         var target = pattern.Components[0];
         formed = null;
-        if (IsExactSource(pattern, function, frame) && !this.IsSource(frame, slot, actual, target))
+        var exact = IsExactSource(pattern, function, frame);
+        if (exact && !this.IsSource(frame, slot, actual, target))
         {
             return false;
         }
 
+        frame = exact ? frame with { Since = 0 } : frame; // An exact source forms its own layer at once.
         return !this.FormedUnder(frame, slot, target, pattern.Origin, out formed) || formed is not null; // Unformed (BU-240): the part fails and the call is Unsupported.
     }
 
@@ -572,12 +662,17 @@ public sealed partial class Binding
     // so Origin evidence never fails a structurally equal slot binding; `polarity` is the position's (ComponentPolarity), 0 below an
     // exclusive layer or an invariant schema slot. `binder` is the solve's binder (SolveBinder): its Declaration's Constraints decide a
     // read Type, and its SlotOwner's slots are the ones bound.
-    private bool Infer(BoundType pattern, BoundType actual, SolveBinder binder, SlotFrame frame, bool inferOrigins = false, bool lengths = false, bool commonOrigins = false, bool structural = false, SignatureEvidence? evidence = null, bool relateLater = false, int polarity = 1)
+    private bool Infer(BoundType pattern, BoundType actual, SolveBinder binder, SlotFrame frame, bool inferOrigins = false, bool lengths = false, bool structural = false, SignatureEvidence? evidence = null, bool relateLater = false, int polarity = 1)
     {
         // R7-C3 (design §3, J4 at the head; D-779): the evidence in its class's form in the solve's view (SlotFrame.View), once per
         // step (the table keeps each form), so every branch below, a decomposition and a first binding included, reads formed evidence.
         actual = this.ClassForm(actual, frame.View, out _);
         var arguments = frame.Types;
+
+        // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
+        // binding too: its first and every later one that differs in its Origins (the reference branch below), so the reference
+        // reads its distinct bindings (PlaceReferenceSlots). A later one of the same normalized Type is that binding (SPEC 10.8).
+        var reference = structural && !relateLater && evidence is null;
         if (pattern.Kind == BoundTypeKind.AssociatedProjection)
         {
             // An associated Type is not an injective constructor: infer its receiver from
@@ -616,8 +711,17 @@ public sealed partial class Binding
                 return false;
             }
 
+            // SPEC 10.5.3 (PLAN G1747): S's part tells a reference the Semantics of a binder that no exact source has told, the part's
+            // own layer or owner; a layer over a layer (`s/(ref/i32)` at `ref/(ref/i32)`) and an abstract Type tell none.
+            if (formed is null && reference && Tells(actual) && Tells(target) && (actual.Kind != BoundTypeKind.Semantics || target.Kind != BoundTypeKind.Semantics))
+            {
+                frame.SetSelector(FrameSlot(binder.SlotOwner, pattern.Symbol!), actual);
+                _ = this.FormedUnder(frame, FrameSlot(binder.SlotOwner, pattern.Symbol!), target, pattern.Origin, out formed);
+            }
+
             if (formed is null)
             {
+                frame.MeetOpenLayer();
                 return true;
             }
 
@@ -634,12 +738,11 @@ public sealed partial class Binding
                     frame,
                     inferOrigins,
                     lengths,
-                    commonOrigins,
                     structural,
                     evidence,
                     relateLater,
-                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : Misfit(pattern)
-                : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
+                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : IsOpenAtom(actual) || Misfit(pattern)
+                : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, structural, evidence, relateLater, polarity);
             if (fits)
             {
                 this.splitCarried = handed;
@@ -652,7 +755,7 @@ public sealed partial class Binding
         // the Scalar's integer argument; the substituted parameter then normalizes to the same Scalar.
         if (actual.IsWrappingInteger && pattern is { Kind: BoundTypeKind.Constructed, Components.Count: 1 } && pattern.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping)
         {
-            return this.Infer(pattern.Components[0], actual.Underlying, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
+            return this.Infer(pattern.Components[0], actual.Underlying, binder, frame, inferOrigins, lengths, structural, evidence, relateLater, polarity);
         }
 
         if (pattern.Kind == BoundTypeKind.Parameter && FrameSlot(binder.SlotOwner, pattern.Symbol!) is var slot && slot >= 0)
@@ -679,7 +782,7 @@ public sealed partial class Binding
                 actual = referent;
             }
 
-            if (evidence is { Binder: FunctionKoto closure } && BoundClosure.Of(closure) is not null && this.HasEnvironmentOrigin(actual, closure))
+            if (evidence is { Binder: FunctionKoto closure } && ClosureDef.Of(closure) is not null && this.HasEnvironmentOrigin(actual, closure))
             {
                 // SPEC 8.10, 7.7.4: a result over the closure's hidden environment receiver satisfies no Callable signature and no
                 // erasure, so that part is no evidence for the slot; the Callable proof or the conversion judges it against the rest.
@@ -690,11 +793,6 @@ public sealed partial class Binding
 
                 return true;
             }
-
-            // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
-            // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit
-            // reads its distinct bindings (VariableReferenceSlot). A later one of the same normalized Type is that binding (SPEC 10.8).
-            var reference = structural && !relateLater && evidence is null;
 
             // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
             // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
@@ -729,17 +827,39 @@ public sealed partial class Binding
 
                 // Binding.OpenSlots (SPEC 10.8 Solving; K's D-1132, ArgFlow ruling 154): the expected result's match fills a slot with
                 // the structure its fills agree in (FillOpenSlots), so no traversal order keeps the first atom met; fills that still meet
-                // an atom against a part agree in none, and the match fails.
-                if (!structural && inferOrigins && !relateLater && evidence is null && (previous.ContainsOpenSlot || actual.ContainsOpenSlot))
+                // an atom against a part agree in none, and the match fails. A function reference's match at an open S fills alike, but
+                // there two distinct atoms hold: no reader keeps its fills, S is only compared, and the reference binds its slots again
+                // from the closed S after selection (SPEC 10.5.3; PLAN G1747).
+                if (inferOrigins && !relateLater && evidence is null && (previous.ContainsOpenSlot || actual.ContainsOpenSlot))
                 {
                     var kept = this.FillOpenSlots(previous, actual);
                     var met = this.FillOpenSlots(actual, previous);
-                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart))
+                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || (apart && !reference)))
                     {
                         return false;
                     }
 
+                    if (reference && frame.FixedTypes[slot] is null)
+                    {
+                        frame.AddBinding(slot, actual, polarity); // As below: its Origins count at an open S as at a closed one (HoldReferenceSlots).
+                    }
+
                     frame.SetType(slot, kept);
+                    return true;
+                }
+
+                // SPEC 10.8, 15.6.1 (PLAN G379 (b)): the parts of S that one slot of a function reference takes agree in structure alone. Each is
+                // recorded, one of the same Type too, whose polarity may be another, and the reference reads them after the match
+                // (PlaceReferenceSlots). A slot fixed before S is matched, by a written argument or its container (InferReferenceSlots), keeps
+                // its Type, which the selected one's erasure or Callable proof judges, and records none.
+                if (reference && this.SameStructuralPart(previous, actual))
+                {
+                    if (frame.FixedTypes[slot] is null)
+                    {
+                        frame.AddBinding(slot, actual, polarity);
+                    }
+
+                    frame.SetType(slot, previous);
                     return true;
                 }
 
@@ -752,24 +872,6 @@ public sealed partial class Binding
                     this.IsSubtype(actual, previous) && this.IsSubtype(previous, actual)))
                 {
                     frame.SetType(slot, previous);
-                    return true;
-                }
-
-                // G1128 (design R1.3 (h), R1.4; the code review's C1, G147 ruling 59): Infer's one merge of Origins outside a call's
-                // solve. Only function references pass `commonOrigins` (InferReferenceSlots and the result's solve; SPEC 10.5.3, no
-                // late solve; G147 ruling 62: a call passes none), so only they reach it: it meets their bindings that differ in covariant
-                // Origins and records each. The met Type is read by the reference's Constraint proof (ReferenceArgumentProof), SPEC 10.6's per-call
-                // rule (PerCallReferenceSlot) and the limit's fixed-Origin test (VariableReferenceSlot's InputOrigins), and the recorded
-                // bindings make a slot that would need variables the located limit. A call records its bindings above. It goes when a
-                // reference's solve owns its bindings and gives those three readers its values (PLAN's R1.3 (h) line).
-                if (commonOrigins && this.CommonOriginType(previous, actual, frame.Node, out _) is { } common)
-                {
-                    if (reference)
-                    {
-                        frame.AddBinding(slot, actual, polarity);
-                    }
-
-                    frame.SetType(slot, common);
                     return true;
                 }
 
@@ -860,7 +962,6 @@ public sealed partial class Binding
                     frame,
                     inferOrigins,
                     lengths,
-                    commonOrigins,
                     structural,
                     evidence,
                     relateLater,
@@ -880,8 +981,9 @@ public sealed partial class Binding
 
         // A local annotation's length hole (a negative Length, above) supplies no evidence for a callee's length slot. SPEC 10.8 Solving,
         // Binding.OpenSlots (ArgFlow rulings 166, 167): a length slot's bindings agree by the Type slot's rule above: the first is kept and an
-        // equal one agrees; evidence held against a fill's atom waits; in the expected result's match a length atom takes the closed length
-        // its fill meets, and two distinct atoms agree in none. InferLength keeps the length-specific forms.
+        // equal one agrees; evidence held against a fill's atom waits; in the expected result's match and a function reference's a length atom
+        // takes the closed length its fill meets, and two distinct atoms agree in none in the first, but hold in the second. InferLength
+        // keeps the length-specific forms.
         bool InferLengthSlot(BoundLength required, BoundLength supplied)
         {
             var holds = this.InferLength(required, supplied, binder.SlotOwner, frame, out var slot);
@@ -901,12 +1003,12 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (structural || !inferOrigins || previous.ContainsOpenSlot == supplied.ContainsOpenSlot)
+            if (!inferOrigins || (previous.ContainsOpenSlot == supplied.ContainsOpenSlot && !(reference && previous.ContainsOpenSlot)))
             {
                 return false;
             }
 
-            if (previous.ContainsOpenSlot)
+            if (!supplied.ContainsOpenSlot)
             {
                 frame.SetLength(slot, supplied);
             }

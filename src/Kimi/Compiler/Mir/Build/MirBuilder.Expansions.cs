@@ -49,7 +49,7 @@ internal sealed partial class MirBuilder
     // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input, its receiver.
     private void For(MirPlace destination, ForKoto loop)
     {
-        var plan = BoundMatch.Of(compilation.Binding, loop)!;
+        var plan = PatternPlan.Of(compilation.Binding, loop)!;
         var entry = CallPlan.Of(compilation.Binding, loop)!;
         var step = CallPlan.Of(compilation.Binding, loop, 1)!;
         var input = entry.Receiver!;
@@ -87,7 +87,7 @@ internal sealed partial class MirBuilder
 
     // SPEC 14.6.1: one iteration, the item's bindings by the plan in a scope of their own, then the body, whose end goes to the next
     // iteration through the iteration's cleanup.
-    private void Iteration(ForKoto loop, BoundMatch plan, int start)
+    private void Iteration(ForKoto loop, PatternPlan plan, int start)
     {
         var outer = this.scope;
         this.scope = this.body.AddScope(outer, MirScopeKind.Lexical, SourceRef.Of(loop));
@@ -112,7 +112,7 @@ internal sealed partial class MirBuilder
         var (target, right) = (node.Left, node.Right);
         var plan = ExpansionPlan.Of(compilation.Binding, node)!.Value;
         var arithmetic = CallPlan.Of(compilation.Binding, node);
-        var derived = HirTables.UndecidedPlacement(node);
+        var derived = HirTables.UndecidedPlacement(compilation.Binding, node);
         var mark = this.located.Count;
         var value = this.Secure(this.Operand(right, expected: null), right);
         // A Property's accessors take its receiver, located once; a static Property's have none. Binding designates the Property through

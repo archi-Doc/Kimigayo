@@ -115,6 +115,7 @@ public class ConcreteClosureTest
     // an enclosing function's Origin (written, through a maker's call, a generic pass, an Option or the result), a Type argument's and a
     // nested or aggregate parameter's Origin are fixed. Each such Closure is UnprovenConstraint_Kd at the use (e's
     // only record is Binding's); the twins (per-call, static, `T is Owned`) and the capture controls (g, i) keep dev's verdicts.
+    // v, vf, vn (R7-M561): a projection at a per-call Origin is judged as the one at `static` that a premise names, one at a fixed Origin is not.
     [Theory]
     [InlineData("j", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
     [InlineData("a", "func host() -> ()\n    let outer = func (r: ref/i32) -> i32\n        let inner = func (y: ref/i32 during r) => ()\n        return need(inner)\n    return", "UnprovenConstraint_Kd: need(inner)")]
@@ -136,20 +137,21 @@ public class ConcreteClosureTest
     [InlineData("q1s", "func f() -> i32\n    let c = func (y: ref/(ref/i32 during static)) => ()\n    return need(c)", null)]
     [InlineData("q2", "struct S {s}\n    public let data: ref/i32 during s\n\nfunc f() -> i32\n    let c = func (v: ref/S) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
     [InlineData("q2s", "struct S {s}\n    public let data: ref/i32 during s\n\nfunc f() -> i32\n    let c = func (v: ref/(S during static)) => ()\n    return need(c)", null)]
+    [InlineData("v", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    T.(K).View(static) is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
+    [InlineData("vf", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(x: ref/T during a) -> i32\n    T is K\n    T is Owned\n    T.(K).View(static) is Owned\n    let c = func () -> Option<T.(K).View(a)> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("vn", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
     public void AClosureIsOwnedWhenItsFixedSignatureOriginsAreStatic(string id, string declarations, string? record)
         => Assert.Equal(record is null ? [id] : [id, record], [id, .. RawPointerSyntaxTest.Records(NeedOwned + declarations)]);
 
-    // DECISIONS BU-73: a warm rebind of Closures' Owned proofs over their call signatures, of an erasure of a Closure's environment and of
-    // stored Properties whose inferred Types hold Closures (SlotPropertyPart's signature walk) reuses its storage.
+    // DECISIONS BU-73: a warm rebind of Closures' Owned proofs over their call signatures and of an erasure of a Closure's environment reuses its
+    // storage.
     [Trait("Purpose", "Allocation")]
     [Fact]
-    public void ClosureSignaturesAndFieldClosuresRebindWithoutAllocating()
+    public void ClosureSignaturesRebindWithoutAllocating()
     {
         var c = MinimalEmissionTest.Analyze(NeedOwned + """
             struct View {source}
                 public let data: ref/i32 during source
-                public let cb = (func (y: ref/i32 during source) => (), 1)
-                public let mk = func () => func (y: ref/i32 during source) => ()
                 public init(data: ref/i32 during source) => self.data = data
 
             func f(r: ref/i32) -> i32
@@ -158,7 +160,7 @@ public class ConcreteClosureTest
                 let g: (ref/i32 during r) -> () = inner
                 let outer = func (x: ref/i32) => func (y: ref/i32 during x) -> i32 => 0
                 let c = outer(r)
-                let k = need(view.cb.0) + need(view.mk)
+                let k = need(view.data@follow)
                 return need(inner) + need(c@move)
 
             func g<T>(v: T) -> i32

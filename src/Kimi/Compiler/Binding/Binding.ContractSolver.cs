@@ -7,11 +7,11 @@
 // the first walk's rows (FirstRows, R7-C2c2 c2-3b: a value call's Callable Constraints, TryCallable and SelectValueCall; the bounds
 // of a Callable premise and of a requirement call, AvailableCallableEffects and AvailableEffectBounds; SPEC 8.3.2's Exact assumption
 // over the leaf rows for every atom and its negation, ExactAssumption, which Supply reads (c2-5b, c2-5b2); the callables a contract hands its body, retention's
-// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until C3 the eager derivation
+// HandedSignatures, R7-C2c2 c2-3c) and, over them, the candidate readers' rows (PremiseRows: name discovery, R7-C2c2 c2-3a); until the phase of repairs the eager derivation
 // too (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises over a Contract premise's supply, ContractSupply)
 // and the availability of a fact (AvailableConstraintFact).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
-// - Outputs: Evidence (Positive, Negative; Invalid, temporary until C3: the chain's Invalid environment, the cause it names);
+// - Outputs: Evidence (Positive, Negative; Invalid, temporary until the phase of repairs: the chain's Invalid environment, the cause it names);
 //   Enumerate's rows, the least set of Contracts `subject is R` closed under: (1) a direct Contract fact of the view stating
 //   the subject or a Type of its identity class, as written and, where its reading can differ from it (a projection in one of its
 //   Types or an identity premise in the view: NormalizeProofConstraint's own test, per fact; R7-C2c2 c2-5c), as the view reads it
@@ -48,12 +48,9 @@
 //   (PremiseRefines, FirstRows) entered from a walk is InternalInvariant.
 //   Enumerate's request tables (memo, pools) live for one outermost request and are keyed by the view value (the scope and its
 //   serial, taken once per request), so a scope re-parented within a request is another view; a preparation that moves its own
-//   view is InternalInvariant. The walk reads the requirement Contract (ContractSupply's rewrites substitute
-//   activeRequirementContract), which is constant over a request (its writers bind calls, reached from no normalization and no
-//   walk): the request tables need no call context in their keys, and the view's index and the kept rows, which outlive a request,
-//   key it (Closure(view) and Kept rows, below). The caller of Reading holds its view's serial: a loop that writes the chain only
-//   through Reading (Supply's, IndexNormalized's) passes its last observation and a formation takes it again; a loop with other
-//   writes (SymbolicCapability's judgments) takes one per fact. A write added to such a loop outside Reading breaks this.
+//   view is InternalInvariant. The caller of Reading holds its view's serial: a loop that writes the chain only through Reading
+//   (Supply's, IndexNormalized's) passes its last observation and a formation takes it again; a loop with other writes
+//   (SymbolicCapability's judgments) takes one per fact. A write added to such a loop outside Reading breaks this.
 //   Rows depend on neither the order of facts or clauses nor on which check asked first (SPEC 8.3.3). Neither does a row's Source
 //   (R7-C2c2 c2-3b): it is the first available derivation's, else the first one's, in this order: the walk's steps (the
 //   Contract's own Self, the facts, the prefixes' supply, then the link's own rows' supply, row by row); the facts innermost scope first and, in one
@@ -91,27 +88,32 @@
 //   the walks of the root's Dec members (row (5), β), a lower key of its own round table restarting it, at most
 //   PremiseClosureLimit rounds and restarts together, one budget that never resets (an entry spends a
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
-//   Limited closure is filed for the publication as a Complete one is. Each reading reads one table, R(A) (Binding.TypeIdentity's
+//   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a Contract
+//   over its own argument, `A is K<Self, Option<B>>`, supplies without end): past it every supply of the request ends, the request walks
+//   once more over the listed facts alone, and the walk refuses its declaration at once, whatever its reader finds, inside a proof or a
+//   candidate trial too (RefuseCut). It is Limited: a reader of rows gets the Limited twin of its table
+//   (CutClasses), so it writes no Language record for a miss, a closure is filed Limited, and nothing formed over the walk is kept
+//   (LinkCuts). Each reading reads one table, R(A) (Binding.TypeIdentity's
 //   ReadingOf: the grounds, the use supply and its asked closures' pair rows and E's rows, G1406-16 B1 as amended by R7-C2c3 Dec), Limited
 //   when an asked closure is: a judgment it leaves unproven is refused (RefuseProof: AnalysisLimit, Resource, at the use whose check
 //   asked, else at the scope's owner), one other evidence proves stands, and a query after the pass keeps Unknown; a kept entry is a
 //   closed root's, and it answers. What it proves reads the use supply bound before it, so it can depend on spelling and the order of
-//   checks: a known limit against SPEC 8.3.3 (STATUS) until R7-C3 removes the syntax-triggered supply (O-413 (a)). A nested request,
-//   walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
+//   checks: a known limit against SPEC 8.3.3 (STATUS, R7-M44) until the phase of repairs removes the syntax-triggered supply (O-1167). A
+//   nested request, walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which
 //   only Reading calls (J1's canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom, which only the reader
 //   normalizes (ExactAssumption: as the proposition's intake reads it, NormalizeProofConstraint);
 //   Enumerate's walk and what it calls never
 //   reach ProveConformance, ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm or RequestCapability
 //   (ArchitectureRulesTest); no mode or bool parameter; no answer kept across requests but a Complete reading and the kept rows,
-//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From C3
-//   (C1 §5), broken until then by the eager derivation moved here: no Binding writes, syntax-triggered supply, DerivedFacts or
+//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From the phase
+//   of repairs (O-1167; C1 §5), broken until then by the eager derivation moved here: no Binding writes, syntax-triggered supply, DerivedFacts or
 //   fallback scan.
 //
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
 // Version, a scope's LinkVersion or the parent's serial does (each counted at its writer). Reading is the one caller of the request
 // boundary's normalization of a fact (NormalizeProofConstraint): in the capability phase, with normalizingAssociated empty, it keeps
-// the reading per (view scope, fact, requirement Contract) under the serial taken before the formation (the caller's, above), for
+// the reading per (view scope, fact) under the serial taken before the formation (the caller's, above), for
 // one publication of the source states (forgotten at the next one's start, ForgetKeptTables; emptied by ResetCapabilities), when its
 // derivation is Complete. Any other request forms its readings itself.
 // - Completion (C1 §5's, without Resource until f): each function of the normalization gives its answer with one; its zero is
@@ -119,7 +121,7 @@
 //   ArchitectureRulesTest): NormalizeProofConstraint (W1); ClassForm (as MemberOf: Complete without an identity
 //   premise in the view, else the view's table's W7; a re-entered build answers the Type itself, Provisional, and keeps nothing; forms
 //   are kept by their table alone; R7-C2c2 c2-4b, whose deletion of SubstituteIdentity and IdentityPremise left W7 for W2 and W3);
-//   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, and
+//   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, InstantiatedType,
 //   InstantiatedContract and the ContractConstraint overload taking a `ref Completion`, each meeting its parts' into it (W4; G1406-31:
 //   the walk's supply memo keeps a Complete supply alone, SupplyOf, from ContractSupply's empty meet);
 //   ProjectionSpecification, ResolveAssociated(receiver), BuiltinArithmeticOutput's and FixedArrayIteratorType's gates (W5);
@@ -132,10 +134,10 @@
 //   publication of the source states (SourceStates resets them at each), so every table kept here lives one publication.
 // - Within a member an unthreaded call counts as Complete, so a member calls only these besides the members above, each pure or
 //   final in the capability phase; each change to a member is reviewed against this list: the view's reads (HasTypeIdentity,
-//   EnclosingContractSelf, ContractEnvironment, a chain environment's sets), FactStates, NegateConstraint, InternConstraint, interning and Type rewriting
+//   EnclosingContractSelf, a chain environment's sets), FactStates, NegateConstraint, InternConstraint, interning and Type rewriting
 //   (TyCtxt.Rebuild, Intern, HeldContext, HeldType, InterpolationBound, WithContext, RentTypes, StoredType and SubstituteType where
 //   they return a Type), the static gates (KimiLibraryCatalog.IsArithmeticContract, WitnessGroup), SubstituteStoredOrigins (declared
-//   Origins), SelectConformance for a query by declaration (final after the InheritedConformances query, Binding.cs's
+//   Origins), ConformancesTo and OnlyConformanceTo (final after the InheritedConformances query, Binding.cs's
 //   RegisterInheritedConformances), and the PrepareTypeStorage memo (per storageVersion); R7-C2c2 c2-4's MemberOf (ContractTypeCore meets its Completion, the
 //   table's), SelectedBindings (declarations, the table and the held agreements, O-639 (e) A1c, and the built-in head rows, static,
 //   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness is its `pending`, the row's through
@@ -149,8 +151,8 @@
 //   through a declaration failure, the failure's own record (Inputs outside the key, below). No Provisional table is known to grow
 //   after the read within a publication.
 //
-// Closure(view) (DECISIONS R7-C2e2-1, R7-C2e2-2): a view's index of its facts by kind and subject is one table, an entry per (view
-// scope, requirement Contract) formed at the view's serial and rebuilt in place when the serial moves, its buckets by (chain scope,
+// Closure(view) (DECISIONS R7-C2e2-1, R7-C2e2-2): a view's index of its facts by kind and subject is one table, an entry per view
+// scope, formed at the view's serial and rebuilt in place when the serial moves, its buckets by (chain scope,
 // kind, SubjectKey).
 // - Rows: a kind has a row when a reader reads it by subject: each row kind (RowKinds: Contract, R7-C2c2 c2-3b's leaf kind
 //   Callable and c2-5b2's Not, every negated atom; Enumerate's walk), TypeIdentity
@@ -186,7 +188,7 @@
 //   Origin "no" while a declaration it read is not complete or the premise environment cannot be rented).
 //
 // Kept rows (DECISIONS R7-C2a1, the owner's O-206 (a)), a column of the view's Kept entry in Closure(view) (R7-C2e2 e2-3a).
-// - What and key: the rows of each link an outermost request walked, in the entry of its (view scope, requirement Contract) at the
+// - What and key: the rows of each link an outermost request walked, in the entry of its view scope at the
 //   entry's serial, per link, with whether that walk recorded an identity row or deferred a mate (c2-2, PLAN G881b: such rows answer
 //   only a refinement among them) and the first proof limit the walk wrote (W6, Not replayed below; a walk that wrote one keeps
 //   its request's subject and key links alone); and, in a table of their own, a Contract's head depth. Rows are kept only in a
@@ -194,8 +196,8 @@
 //   (GroundsEntry) keeps no request's rows: a closure's first walk over it keeps its root's whole walk there (e2-7 (ii), G1406-43
 //   (3): the root's rows and the identity rows the walk recorded, ViewIndex.Walks), which a later walk over the entry replays at its
 //   memo miss on the root (Enumerate).
-// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and both keepers, PremiseRefines and FirstRows, ask
-//   through RowsRequest), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
+// - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for both keepers, PremiseRefines and FirstRows,
+//   ReadKept and PrepareRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete walk: every availability read it made was Complete (W6, W8). Nested demands never read or fill
 //   the rows.
 // - Not pinned by a row (located invariants; R7-C2e2 e2-3a's implementation review and its W-224 merge review): the admission (each
@@ -209,14 +211,14 @@
 //     and cyc1 in both orders; twelve probes) and the Unit's classes: no record and no test differs under either mutation. The
 //     difference exists (under `admit`, ClosedConformancePrerequisiteBindingTest's cap10 with X before R answers `T is Copy` from
 //     the stale rows after R settled; n3b likewise in both orders), but no record moves: Supply's one-level eager derivation answers
-//     the same proposition. That shadow covers PremiseRefines' answers alone; the derivation goes at C3, and from then on the
+//     the same proposition. That shadow covers PremiseRefines' answers alone; the derivation goes with PLAN G3285, and from then on the
 //     admission alone keeps such rows out. Under `w8` no admission changes: a walk that reads a Contract Pending also reads the
 //     derived facts the eager derivation filed from it, not found and so Provisional by W6.
 //   - FirstRows' admission (`nofirstadmit`: its rows kept whatever the walk's Completion): the merge review's six twins (d3a, d3ar,
 //     d3av, d3b, d3br, d3bv) and the refresh's 56 acceptance programs: no difference, and the admission unobserved: the invalid
 //     twins never reach a Provisional FirstRows walk (an environment naming a failed Contract is Invalid, and the walk skips it).
 //     FirstRows' readers (ExactAssumption, the Callable and effect-bound readers, HandedSignatures) read `Available` rows directly,
-//     with no shadow, so a Pending read inside a round by one of them is the case left open; its row is owed with C3's.
+//     with no shadow, so a Pending read inside a round by one of them is the case left open; its row is owed with PLAN G3285's.
 // - Lifetime: the entry's, the publication, in the capability phase (KeepsAcrossRequests, the one phase fact); before it one
 //   outermost request (a Contract's clauses are still being bound, so not even a head depth outlives it).
 // - Inputs outside the key, and what covers a change to each inside a publication: Contract clause storage (HeadDepth,
@@ -240,6 +242,8 @@
 //   subject and key links alone (KeepRows): the subject's own request reads that walk, and the key's walks the key's class, which
 //   covers it, so at most its first cause differs (record selection, Q13). A prefix or mate link is formed again by its own
 //   request: kept with the walk's limit, it would rest an independent record on another link's failure (F's CC-66 B1; P-res1).
+//   A supply whose Type the height limit refuses (W4) is recorded at the asker's site, by the first walk of each scope: a sited
+//   walk's rows answer the scope that asked alone, also over a view it shares (Stating, KeepRows).
 //   So two are left, both records only (Q13): a read outside every proof scope opens and closes its own frame (ReadSourceState at
 //   proofNesting 0), and a context failed after the walk would have been consulted (SPEC 23.1.2), the dependent record of (i) above.
 
@@ -257,15 +261,19 @@ public sealed partial class Binding
 
     // The closure's kept readings (Reading), emptied at each publication's start in the capability phase (ForgetKeptTables) and each
     // pass (ResetCapabilities), capacity kept.
-    private readonly Dictionary<(BindingScope View, BoundConstraint Fact, BindingSymbol? Requirement), (int Serial, BoundConstraint Reading)> readings = new();
+    private readonly Dictionary<(BindingScope View, BoundConstraint Fact), (int Serial, BoundConstraint Reading)> readings = new();
 
     private BoundConstraint[] contractFactScratch = [];
     private int readingFormations;
     private int readingStores;
 
-    // The premises a request reads: the scope its consumer holds. C3 adds the definition whose collection is active and the
-    // inadmissible bindings here, in ViewOf (BU-29); a source's state and its check under way stay on the source (SourceStates, BU-59).
+    // The premises a request reads: the scope its consumer holds. A source's state and its check under way stay on the source
+    // (SourceStates, BU-59).
     internal readonly record struct EvidenceView(BindingScope Premises);
+
+    // A link's kept rows (ViewIndex.Rows): the rows, the first proof limit their walk wrote, and whether that walk was sited (KeepRows): then
+    // they answer the scope that asked alone.
+    internal readonly record struct KeptRows(List<PremiseRow> Rows, ICheckCause? Limit, bool Sited);
 
     // One of Enumerate's rows: a Contract the premises supply for the subject (Symbol), or the proposition of another kind they
     // supply for it (Clause, a leaf row: Symbol is null), and whether its derivation is available (the strongest of its
@@ -379,8 +387,8 @@ public sealed partial class Binding
     }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its head's,
-    // which CompleteHeads filled before, its requirements' premises and its overlaps'), denote their current view, so a later pass's
-    // read of one of their view serials writes nothing.
+    // which CompleteHeads filled before, and its requirements' premises), denote their current view, so a later pass's read of one of
+    // their view serials writes nothing.
     private void SettleViewSerials()
     {
         foreach (var scope in this.scopes.Values.In(this.pass))
@@ -397,11 +405,6 @@ public sealed partial class Binding
             {
                 SerialOf(witnesses[i].Premises);
             }
-
-            for (var i = 0; path.OverlapScopes is { } overlaps && i < overlaps.Count; i++)
-            {
-                SerialOf(overlaps[i].Scope);
-            }
         }
     }
 
@@ -415,7 +418,7 @@ public sealed partial class Binding
     // the phase's first publication forgets.
     private bool KeepsAcrossRequests => this.capabilitiesReady;
 
-    // R7-M20's kept region, the one rule every kept table asks (Reading's readings, PremiseRefines' rows): a table may outlive the
+    // R7-M20's kept region, the one rule every kept table asks (Reading's readings, ReadKept's rows): a table may outlive the
     // request, and no associated normalization is under way (its context is in no key; a ClassForm starts no request, R7-C2c2 c2-4b).
     private bool KeptRegion => this.KeepsAcrossRequests && this.normalizingAssociated.Count == 0;
 
@@ -432,16 +435,17 @@ public sealed partial class Binding
         }
 
         var before = serial ??= SerialOf(scope);
-        var key = (scope, fact, this.activeRequirementContract);
+        var key = (scope, fact);
         if (this.readings.TryGetValue(key, out var kept) && kept.Serial == before)
         {
             return kept.Reading;
         }
 
         this.readingFormations++;
+        var cuts = this.LinkCuts;
         var reading = this.NormalizeProofConstraint(fact, scope, out var completion);
         serial = SerialOf(scope);
-        if (completion == Completion.Complete && serial == before)
+        if (completion == Completion.Complete && serial == before && this.LinkCuts == cuts)
         {
             this.readings[key] = (before, reading);
             this.readingStores++;
@@ -549,7 +553,7 @@ public sealed partial class Binding
                 if (states || refutes || (subject is not null && ((reading.Kind == ConstraintKind.TypeIdentity && ReferenceEquals(reading.Subject, subject)) || DecidesPairLayer(reading, subject))))
                 {
                     (positive, negative) = (positive | states | !refutes, negative | refutes | !states);
-                    failure ??= environment.CauseOf(fact);
+                    failure ??= environment.FailedPremise;
                 }
             }
         }
@@ -622,9 +626,9 @@ public sealed partial class Binding
 
                 if (!this.enumerateMemo.TryGetValue((link, view, serial), out var rows))
                 {
-                    if (index.Walks.TryGetValue(link, out var walk))
+                    if (!this.enumerateCut && index.Walks.TryGetValue(link, out var walk))
                     {
-                        (rows, var limit) = index.Rows[link]; // a closure's kept whole walk from the link (e2-7 (ii))
+                        (rows, var limit, _) = index.Rows[link]; // a closure's kept whole walk from the link (e2-7 (ii))
                         this.ScopeReads.Limit ??= limit;
                         for (var w = 0; w < walk.Count; w++)
                         {
@@ -745,7 +749,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < rows.Count; i++)
         {
-            this.AddSupplyRows(rows, rows[i], subject, subject, view); // Row (2) at the link itself, over its rows as they grow.
+            this.AddSupplyRows(rows, rows[i], subject, subject, view); // Row (2) at the link itself, over its rows as they grow, to LinkRowLimit.
         }
 
         return rows;
@@ -761,7 +765,8 @@ public sealed partial class Binding
     // failure, rule W).
     private void AddSupplyRows(List<PremiseRow> rows, PremiseRow source, BoundType root, BoundType subject, EvidenceView view)
     {
-        if (source.Symbol?.Contract is not { } shape)
+        this.enumerateCut |= rows.Count > LinkRowLimit; // before the leaf test: the own loop's last call sees the link's last row
+        if (this.enumerateCut || source.Symbol?.Contract is not { } shape)
         {
             return;
         }
@@ -1074,17 +1079,16 @@ public sealed partial class Binding
     private bool SameClass(BoundType a, BoundType b)
         => this.enumerateClasses is { } classes && ReferenceEquals(this.ClassKey(a, classes), this.ClassKey(b, classes));
 
-    // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope` under the active requirement
-    // Contract, as a range of enumerateSupplied: ContractSupply's items in its order, each clause instance as its conjuncts
-    // (AddConjuncts, split once), a declaration item one entry with no conjunct. It is a function of (shape, root, scope, requirement)
-    // alone (ContractTypeCore, normalize off, reads the scope chain's ConformancePath, the Self and the requirement), so a Complete one
-    // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal,
-    // the batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link
-    // reads it here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and
-    // their order are ContractSupply's. An unkept range is its reader's to drop (DropSupply).
+    // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope`, as a range of enumerateSupplied:
+    // ContractSupply's items in its order, each clause instance as its conjuncts (AddConjuncts, split once), a declaration item one entry
+    // with no conjunct. It is a function of (shape, root, scope) alone (ContractTypeCore, normalize off, reads the Self), so a Complete one
+    // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal, the
+    // batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link reads it
+    // here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and their order are
+    // ContractSupply's. An unkept range is its reader's to drop (DropSupply).
     private (int Start, int Count, bool Kept) SupplyOf(BoundContract shape, BoundType root, BindingScope scope)
     {
-        var key = (shape, root, scope, this.activeRequirementContract);
+        var key = (shape, root, scope);
         if (this.enumerateSupplies.TryGetValue(key, out var kept))
         {
             return (kept.Start, kept.Count, true);
@@ -1116,6 +1120,10 @@ public sealed partial class Binding
         if (complete)
         {
             this.enumerateSupplies.Add(key, (start, count));
+        }
+        else
+        {
+            this.enumerateSited = true;
         }
 
         return (start, count, complete);
@@ -1192,7 +1200,8 @@ public sealed partial class Binding
 
     // A Contract premise is available when the Contract and each ancestor (the deduplicated transitive closure) are valid sources: its
     // declaration context and its published source state (Binding.SourceStates). W6: the meet of the states it read (W8); a failed or
-    // unresolved context is Provisional. A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
+    // unresolved context is Provisional. A failed source supplies no evidence, so neither read of it is the cause of an Error that the valid
+    // facts give (SPEC 23.1.2). A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
     // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2).
     private bool AvailableContractPremise(BindingSymbol contract, out Completion completion)
     {
@@ -1201,22 +1210,27 @@ public sealed partial class Binding
         for (var i = -1; i < (ancestors?.Count ?? 0); i++)
         {
             var source = i < 0 ? contract : ancestors![i];
-            if (this.InvalidDeclarationContext(source.Declaration) || UnresolvedTypeDeclarationContext(source.Declaration))
+            var error = this.ScopeReads.Error;
+            var (state, read) = (ConstraintProof.Error, Completion.Provisional);
+            if (!this.InvalidDeclarationContext(source.Declaration) && !UnresolvedTypeDeclarationContext(source.Declaration))
             {
-                completion = Completion.Provisional;
-                return false;
+                state = this.ReadSourceState(source, QuerySite.Nested, out read); // The solver answers inside the proof that asks it.
             }
 
-            var state = this.ReadSourceState(source, QuerySite.Nested, out var read); // The solver answers inside the proof that asks it.
+            this.ScopeReads.Error = error;
             completion = Meet(completion, read);
             if (state != ConstraintProof.Proven)
             {
                 // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.1, 23.1.2): a Refuted source is an invalid declaration, read outside its
                 // own check as a failed input: the proof's limit, on the cause SourceStates published (ReadVerdict joins none for
                 // Refuted; an Error's it joins itself). The source's own checks are the failure's sites (ChecksOwnSite).
-                if (state == ConstraintProof.Refuted && !this.ChecksOwnSite(source.Declaration))
+                if (state == ConstraintProof.Refuted)
                 {
-                    this.ScopeReads.Limit ??= HirTables.Symbol((DeclarationContainerKoto)source.Declaration)!.SourceCause; // Published (RefutedCause).
+                    this.enumerateSited = true;
+                    if (!this.ChecksOwnSite(source.Declaration))
+                    {
+                        this.ScopeReads.Limit ??= HirTables.Symbol((DeclarationContainerKoto)source.Declaration)!.SourceCause; // Published (RefutedCause).
+                    }
                 }
 
                 return false;
@@ -1270,7 +1284,7 @@ public sealed partial class Binding
 
         if (environment.IsFailed(fact))
         {
-            this.ScopeReads.Limit ??= environment.CauseOf(fact);
+            this.ScopeReads.Limit ??= environment.FailedPremise;
             return false;
         }
 
@@ -1309,61 +1323,55 @@ public sealed partial class Binding
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not (FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto }))
+            if (this.nodes[n] is FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto })
             {
-                continue;
+                this.ExpandScopeContractPremises(this.scopes[this.nodes[n]]);
             }
-
-            var scope = this.scopes[this.nodes[n]];
-            if (scope.Owner is ContractKoto contract)
-            {
-                // SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one declared directly does. Its frame is
-                // a separate one at the same element as ExpandScopeContractPremises' (the Contract, PLAN G651 a2).
-                var site = this.OpenQuerySite(contract);
-                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
-                this.CloseQuerySite(site);
-            }
-
-            this.ExpandScopeContractPremises(scope);
         }
     }
 
+    // The one former of a scope's supply (SPEC 8.3.2): in a Contract's scope `Self is C` first (SPEC 8.7.3: inside a Contract, an inherited
+    // Self clause holds for its Self, as one declared directly does), then each Contract fact of the scope. PLAN G651 a2 (C1, BU-161;
+    // IMPL 21.3.2): it forms the premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type
+    // past the limit formed there is refused at the owner.
     private void ExpandScopeContractPremises(BindingScope scope)
     {
-        if (scope.Constraints is not { } environment || environment.Facts.Count == 0)
-        {
-            return;
-        }
-
-        var count = environment.Facts.Count;
-        if (this.contractFactScratch.Length < count)
-        {
-            this.contractFactScratch = new BoundConstraint[Math.Max(count, Math.Max(16, this.contractFactScratch.Length * 2))];
-        }
-
-        // Expansion performs no proof or nested scope expansion, so one owned buffer suffices. PLAN G651 a2 (C1, BU-161; IMPL 21.3.2): it
-        // forms the premises in a site frame at the scope's owner where none is open (a caller's frame keeps them), so a Type past the
-        // limit formed there is refused at the owner.
-        var facts = this.contractFactScratch;
-        environment.Facts.CopyTo(facts);
+        var count = 0;
         var site = this.OpenQuerySite(scope.Owner);
         try
         {
+            if (scope.Owner is ContractKoto contract)
+            {
+                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope);
+            }
+
+            if (scope.Constraints is not { Facts.Count: > 0 } environment)
+            {
+                return;
+            }
+
+            count = environment.Facts.Count;
+            if (this.contractFactScratch.Length < count)
+            {
+                this.contractFactScratch = new BoundConstraint[Math.Max(count, Math.Max(16, this.contractFactScratch.Length * 2))];
+            }
+
+            environment.Facts.CopyTo(this.contractFactScratch); // One owned buffer: expansion performs no proof or nested scope expansion.
             for (var i = 0; i < count; i++)
             {
-                if (facts[i] is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
+                if (this.contractFactScratch[i] is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
                 {
                     this.AddContractPremises(shape, subject, scope);
                 }
             }
+
+            environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
         }
         finally
         {
-            Array.Clear(facts, 0, count);
+            Array.Clear(this.contractFactScratch, 0, count);
             this.CloseQuerySite(site);
         }
-
-        environment.MarkDeclared(); // R7-C2c2 c2-4b: what follows is a use's supply (ConstraintEnvironment.Declares)
     }
 
     private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope)

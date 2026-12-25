@@ -44,7 +44,7 @@ public sealed partial class Binding
     {
         var scope = premises ?? (open.AtomRoot ?? open).Symbol!.Scope;
         return open.IsAbstractType && this.ProvenClosedContract(open, scope, QuerySite.Nested) is { } closed &&
-            this.ClosedContractProof(known, closed, scope, QuerySite.Nested) == ConstraintProof.Refuted &&
-            !(this.retentionErased && this.ClosedContractProof(BoundType.U8, closed, scope, QuerySite.Nested) == ConstraintProof.Proven);
+            this.ProveConstraint(known, closed, scope, QuerySite.Nested) == ConstraintProof.Refuted &&
+            !(this.retentionErased && this.ProveConstraint(BoundType.U8, closed, scope, QuerySite.Nested) == ConstraintProof.Proven);
     }
 }

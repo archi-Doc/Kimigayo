@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -148,15 +149,23 @@ public sealed partial class Binding
         return SignatureSymbolBySlot(a.Kind) ? SignatureSlotEquals(a.Symbol, b.Symbol, aBinder, bBinder) : a.Symbol == b.Symbol;
     }
 
-    // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): the identification's relation of a requirement's Type
-    // `a` with an implementation's `b` in the conformance scope `scope` at the conformance's use `site`, SignatureEquals' walk in three
-    // values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
+    // SPEC 8.6.3, 8.8.2 ("with both sides normalized there"), 8.2.3: the one relation of a requirement's Type `a` with an implementation's
+    // `b`, each as its side reads it (RequirementPart, ContractType) and here in its class's form in the conformance scope `scope`
+    // (ClassForm), whose identity premises are the condition's, the declaration's and the requirement's: under `T is B`, `x: T`
+    // implements `x: B`. Read by MatchesRequirement, by CompareCallableContracts and by a stored Field's bridge (MatchPropertyOperation's
+    // storage arms, the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask;
+    // Types that are identical as given form nothing.
+    private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+        => SignatureEquals(a, b, aBinder, bBinder) ? ConstraintProof.Proven
+            : this.FormedRelation(this.ClassForm(a, scope, out _), this.ClassForm(b, scope, out _), aBinder, bBinder, scope, site);
+
+    // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R1.1, R2.3, R2.10 N2 and R3.3.5): SignatureRelation of two formed Types at the
+    // conformance's use `site`, SignatureEquals' walk in three values. At each node a pair identical under the binders (SignatureEquals) is Proven and not descended; a side no evidence decides
     // (R9's HeldSide: a projection that depends on a missing associated Type of the current definition or rests on a value held pending in
     // the run, ProjectionOutcome.Undecided, or a projection rested on a reached limit's record, whose record joins the proof's limit) is
     // Unknown and binds nothing; a differing layer is Refuted; the parts are conjoined (CombineProof), so a mismatched sibling of an
-    // undecided part refutes the pair. Read by MatchesRequirement and by a stored Field's bridge (MatchPropertyOperation's storage arms,
-    // the Field's Type against the required one; O-639 (e) A4-2); SignatureEquals stays the identity its other readers ask.
-    private ConstraintProof SignatureRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
+    // undecided part refutes the pair.
+    private ConstraintProof FormedRelation(BoundType a, BoundType b, Koto aBinder, Koto bBinder, BindingScope scope, QuerySite site)
     {
         if (SignatureEquals(a, b, aBinder, bBinder))
         {
@@ -176,7 +185,7 @@ public sealed partial class Binding
         var proof = ConstraintProof.Proven;
         for (var i = 0; SignaturePartsCompared(a.Kind) && i < a.Components.Count && proof != ConstraintProof.Refuted; i++)
         {
-            proof = CombineProof(proof, this.SignatureRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
+            proof = CombineProof(proof, this.FormedRelation(a.Components[i], b.Components[i], aBinder, bBinder, scope, site), true);
         }
 
         return proof;
@@ -184,9 +193,9 @@ public sealed partial class Binding
 
     private void BindHeader(BindingSymbol symbol)
     {
-        // Resolving is the variable binding's own Running flag (interim until R7-D2 d4, Binding.DeclQuery). While an associated-inference
-        // request is open no header is bound: its runs read the headers bound before it (R7-C4 design R4, ruling 6 (ii)).
-        if (this.inferenceRequest >= 0 || symbol.Declaration is FunctionKoto { IsAnonymous: true } || symbol.Resolving)
+        // While an associated-inference request is open no header is bound: its runs read the headers bound before it (R7-C4 design R4,
+        // ruling 6 (ii)).
+        if (this.inferenceRequest >= 0 || symbol.Declaration is FunctionKoto { IsAnonymous: true })
         {
             // An anonymous header belongs to its fixed expression context, including on a later binding pass.
             return;
@@ -205,9 +214,7 @@ public sealed partial class Binding
         // introduces one of its sets (OriginCandidate's rule, PLAN G2437).
         var (saved, clause) = (this.EnterBody(default), this.bindingConstraintTypes);
         this.bindingConstraintTypes &= !this.clausesBindable;
-        var inferring = this.inferringHeader;
-        this.inferringHeader = symbol.Property is { IsStored: true, Declaration.TypeKoto: null }; // SPEC 11.6's walk (DemandContainedHeaders)
-        var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (DemandContainedHeaders; PLAN G2945):
+        var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (a body's function's header; PLAN G2945):
         var evaluation = (this.candidateTrials, this.resolutionWork, this.resolutionLimited); // its fits record (RecordsFacts), and its resolutions count their own.
         this.candidateTrials = 0;
         try
@@ -234,14 +241,13 @@ public sealed partial class Binding
         finally
         {
             (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
-            this.inferringHeader = inferring;
             (this.candidateTrials, this.resolutionWork, this.resolutionLimited) = evaluation;
             this.ResumeJudge(judge);
         }
     }
 
-    // The Signature kind's re-entry rule (Binding.DeclQuery's row; SPEC 11.6 "Cycles between inferred initializers are errors", SPEC 9):
-    // a demand of a Property's header while it is computed and its Type is not yet formed is CyclicBinding_Kd at the declaration, and the
+    // The Signature kind's re-entry rule (Binding.DeclQuery's row; SPEC 4.2 "cyclic initializers are excluded", SPEC 9): a demand of a
+    // Property's header while it is computed and its Type is not yet formed (its Type names the Property in a length) is CyclicBinding_Kd at the declaration, and the
     // query fails (Error), so a use of the Property in the pass, in the computation the re-entry interrupted too, rests on that record. The
     // cycle is recorded once per pass, at the header that started first (DECISIONS BU-105). Any other header's re-entry reads its output
     // as far as formed and records nothing (SPEC 10.5, 10.8).
@@ -249,7 +255,7 @@ public sealed partial class Binding
     {
         if (symbol.Property is not null && symbol.Type is null)
         {
-            this.Fail(symbol.Declaration, BindingFailure.Cycle, true);
+            this.RecordPending(symbol.Declaration, BindingRequirement.Cycle, []);
             this.FailQuery(symbol, DeclQueryKind.Signature);
         }
     }
@@ -287,8 +293,8 @@ public sealed partial class Binding
                             {
                                 // SPEC 23.1.2: a declaration that already failed, such as one whose receiver forms no Type, keeps its first
                                 // failure, the input this mismatch rests on.
-                                this.Fail(fa, BindingFailure.ReceiverShapeMismatch);
-                                this.Fail(b.Declaration, BindingFailure.ReceiverShapeMismatch);
+                                this.RecordFirst(fa, BindingRequirement.ReceiverShapeMismatch);
+                                this.RecordFirst(b.Declaration, BindingRequirement.ReceiverShapeMismatch);
                             }
                         }
                     }
@@ -354,10 +360,10 @@ public sealed partial class Binding
                     {
                         // SPEC 23.1.2: as a member group's mismatch, a requirement that already failed keeps its first failure, the input
                         // this mismatch rests on.
-                        this.Fail(contract, BindingFailure.ReceiverShapeMismatch);
+                        this.RecordFirst(contract, BindingRequirement.ReceiverShapeMismatch);
                         if (ReferenceEquals(members[i].Symbol.Declaration.Parent, contract))
                         {
-                            this.Fail(members[i].Symbol.Declaration, BindingFailure.ReceiverShapeMismatch);
+                            this.RecordFirst(members[i].Symbol.Declaration, BindingRequirement.ReceiverShapeMismatch);
                         }
                     }
                 }

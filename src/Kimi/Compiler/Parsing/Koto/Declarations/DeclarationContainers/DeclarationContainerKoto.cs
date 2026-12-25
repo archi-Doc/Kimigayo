@@ -28,13 +28,10 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     }
 
     /// <summary>The member state of one Declaration Container body, shared by its directive targets and arms (SPEC 19.4).</summary>
-    /// <param name="parseTypeConstraints">Whether ordinary type constraints are accepted.</param>
     /// <param name="parseDeclarationContainers">Whether nested Declaration Containers are accepted.</param>
     /// <param name="acceptsTypeConstraints">Whether this fragment may still define the container's Constraints.</param>
-    private struct MemberParseState(bool parseTypeConstraints, bool parseDeclarationContainers, bool acceptsTypeConstraints)
+    private struct MemberParseState(bool parseDeclarationContainers, bool acceptsTypeConstraints)
     {
-        public readonly bool ParseTypeConstraints = parseTypeConstraints;
-
         public readonly bool ParseDeclarationContainers = parseDeclarationContainers;
 
         public readonly bool AcceptsTypeConstraints = acceptsTypeConstraints;
@@ -62,14 +59,14 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     /// <summary>Gets a value indicating whether every member is static.</summary>
     public virtual bool HasStaticMembersOnly => false;
 
-    /// <summary>Gets a value indicating whether generic parameters are supported.</summary>
-    public virtual bool SupportsGenerics => false;
+    /// <summary>Gets a value indicating whether the declaration takes <c>GenericParameters</c> after its Name (SPEC F.6.1, F.6.2).</summary>
+    public virtual bool TakesGenericParameters => false;
 
-    /// <summary>Gets a value indicating whether origins are supported.</summary>
-    public virtual bool SupportsOrigins => false;
+    /// <summary>Gets a value indicating whether the declaration takes an <c>OriginHeader</c> (SPEC F.6.1).</summary>
+    public virtual bool TakesOriginHeader => false;
 
-    /// <summary>Gets a value indicating whether type constraints are supported.</summary>
-    public virtual bool SupportsTypeConstraints => false;
+    /// <summary>Gets a value indicating whether the body states Constraints on its own parameters or Self (SPEC 6.1, F.6.1, F.6.2); a group has none.</summary>
+    public virtual bool TakesConstraints => false;
 
     private List<Koto>? kotoList;
 
@@ -201,7 +198,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     /// <param name="constraint">The constraint to add.</param>
     public void AddTypeConstraint(IsKoto constraint)
     {
-        if (!this.SupportsTypeConstraints)
+        if (!this.TakesConstraints)
         {
             return;
         }
@@ -262,7 +259,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         this.hasBindingHeader = true;
         // Synthesized path groups have no header and acquire their first explicit modifiers.
         this.Modifier = modifier;
-        if (this.SupportsGenerics && genericArguments is not null && this.genericArguments is not { Count: > 0 })
+        if (this.TakesGenericParameters && genericArguments is not null && this.genericArguments is not { Count: > 0 })
         {
             if (this.genericArguments is null)
             {
@@ -276,7 +273,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             this.Adopt(genericArguments);
         }
 
-        if (this.SupportsOrigins && origins is not null && this.OriginList is not { Count: > 0 })
+        if (this.TakesOriginHeader && origins is not null && this.OriginList is not { Count: > 0 })
         {
             if (this.OriginList is null)
             {
@@ -659,17 +656,15 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
     /// <summary>Parses the member declarations of a block body.</summary>
     /// <param name="reader">The token reader.</param>
-    /// <param name="parseTypeConstraints">Whether ordinary type constraints are accepted.</param>
     /// <param name="parseDeclarationContainers">Whether nested Declaration Containers are accepted.</param>
-    protected void ParseMembers(ref TokenReader reader, bool parseTypeConstraints, bool parseDeclarationContainers)
+    protected void ParseMembers(ref TokenReader reader, bool parseDeclarationContainers)
     {
         ConsumeBlockStart(ref reader);
         var list = new MemberItems(
             this,
             new MemberParseState(
-                parseTypeConstraints,
                 parseDeclarationContainers,
-                parseTypeConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
+                this.TakesConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
         reader.Depth++; // The members lie one level below their container (DECISIONS BU-112).
         Parser.ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
@@ -807,7 +802,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         {
             if (token.Kind == TokenKind.Property)
             {
-                // A Property requirement takes no access word (SPEC F.6.2 PropertyRequirement), wherever it is written.
+                // A Property requirement takes no access word (SPEC F.7 PropertyRequirement), wherever it is written.
                 Parser.RejectAccessWord(ref reader);
             }
 
@@ -820,7 +815,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             var propertyKoto = Parser.ParseProperty(ref reader, ref token, this);
             if (propertyKoto is not null)
             {
-                if ((this is ContractKoto) != propertyKoto.IsContractRequirement || this is EnumKoto)
+                if ((this is ContractKoto) != propertyKoto.IsContractRequirement || (this is EnumKoto && propertyKoto.DeclarationKind != PropertyDeclarationKind.Computed))
                 {
                     propertyKoto.Unexpected(SyntaxForm.PropertyDeclaration);
                     return true;
@@ -828,9 +823,14 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
                 foreach (var accessor in propertyKoto.Accessors)
                 {
-                    if (accessor.ReceiverType is not null && this is not (StructKoto or ContractKoto))
+                    if (accessor.ReceiverType is not null && this.HasStaticMembersOnly)
                     {
                         accessor.Unexpected(SyntaxForm.ReceiverParameter);
+                    }
+
+                    if (!propertyKoto.IsContractRequirement && !propertyKoto.HasInlineAccessors)
+                    {
+                        Parser.JudgeProtectedPlacement(accessor, this);
                     }
                 }
 
@@ -1069,7 +1069,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             return;
         }
 
-        if (state.ParseTypeConstraints && Parser.IsTypeConstraintStart(ref reader))
+        if (this.TakesConstraints && Parser.IsTypeConstraintStart(ref reader))
         {
             Parser.ReportPendingAttributes(ref reader);
             Parser.RejectAccessWord(ref reader);

@@ -4,7 +4,8 @@
 // - Responsibility: JudgedByDeclaration, whether a judgment reads a Type's declaration or its parts; the two questions a callable is asked,
 //   each with one owner: ErasureSubject, what its value holds (SPEC 7.7.4's environment: its captures), and OwnedForm, what
 //   OwnedOrigins collects of its own Type (SPEC 15.2.3: its captures with their complete Types and its call signature as instantiated),
-//   an Item's signature read from its declaration (ItemForm); EnvironmentTuple, the one form of Type and Origin parts as a Type.
+//   an Item's signature read from its declaration (ItemForm); JudgedForm, which form a judgment over parts reads (IntrinsicContract's
+//   row); EnvironmentTuple, the one form of Type and Origin parts as a Type.
 // - Inputs: complete Types: a judgment's subject, an erasure's callable; an Item's declared header and the clauses its declaration bound.
 // - Outputs: interned Types whose components, and a Tuple's Origin arguments, are the parts to judge; OwnedForm's null where a call
 //   signature is not readable (its header did not bind, or its instance does not form: TyCtxt.ReadableInstance), which each reader answers
@@ -36,9 +37,9 @@ public sealed partial class Binding
 
     // SPEC 7.7.4 (DECISIONS R7-M595): what a callable's value holds, an erasure's one subject: a Closure's captures as a Tuple, capture i its
     // component i, where a captured Function Item or common Function value holds nothing (its own environment was Owned at its erasure) and a
-    // captured Closure holds what its own captures do; Unit for a callable that holds nothing (a scalar
-    // capture is nothing that Owned asks), which no work needs to judge, also before the engine judges (an inferred Field's header, SPEC 11.6). No argument and no Origin that a call signature or the body
-    // names is a part: the required Function Type states the signature.
+    // captured Closure holds what its own captures do; Unit for a callable that holds nothing (a scalar capture is nothing that Owned
+    // asks), which no work needs to judge. No argument and no Origin that a call signature or the body names is a part: the required
+    // Function Type states the signature.
     private BoundType ErasureSubject(BoundType callable)
     {
         if (callable.Kind != BoundTypeKind.Closure)
@@ -72,20 +73,26 @@ public sealed partial class Binding
         }
     }
 
+    // The Type whose components a judgment of `row` reads where no declaration judges `type`: its own form where the judgment asks Origins
+    // (Owned; SPEC 15.2.3), else `type` itself, a Closure by its captures (Copy, SPEC 3.2.1; Transferable, 15.2.4), which a Function Item
+    // has none of. Null where a signature is not readable.
+    private BoundType? JudgedForm(BoundType type, in IntrinsicContract row)
+        => row.StaticOrigins ? this.OwnedForm(type, BoundOrigin.Static) : type.Kind == BoundTypeKind.FunctionItem ? BoundType.Unit : type;
+
     // SPEC 15.2.3 (DECISIONS R7-M595, BU-73): the Type whose parts OwnedOrigins(`type`) collects, for the Owned proof and every walk of
-    // it: a common Function Type is its call signature with its own per-call Origins closed (ClosedSignature), a Closure its captures,
-    // then its closed signature, a Function Item its closed signature (ItemForm); every other Type is itself. Null where a signature is not
-    // readable.
-    private BoundType? OwnedForm(BoundType type)
+    // it: a common Function Type is its call signature with its own per-call Origins closed to `closed` (ClosedSignature: `static` for a
+    // proof, BoundOrigin.Closed for what a layer stores, StoredSignature), a Closure its captures, then its closed signature, a Function
+    // Item its closed signature (ItemForm); every other Type is itself. Null where a signature is not readable.
+    private BoundType? OwnedForm(BoundType type, BoundOrigin closed)
     {
         if (type.Kind == BoundTypeKind.FunctionItem)
         {
-            return this.ItemForm(type);
+            return this.ItemForm(type, closed);
         }
 
         if (type.Kind != BoundTypeKind.Closure)
         {
-            return type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
+            return type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder, closed) : type;
         }
 
         if (this.ClosureSignature(type) is not { } signature)
@@ -102,7 +109,7 @@ public sealed partial class Binding
                 parts[i] = type.Components[i];
             }
 
-            parts[count] = this.ClosedSignature(signature, type.Symbol!.Declaration);
+            parts[count] = this.ClosedSignature(signature, type.Symbol!.Declaration, closed);
             return this.types.Tuple(parts.AsSpan(0, count + 1));
         }
         finally
@@ -112,13 +119,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 15.3.4, 6.1.3 (DECISIONS R7-M595): a Function Item's call signature as OwnedOrigins collects it: its declared input and result
-    // Types and the Origins its own relation clauses name (a condition of an applied associated Type is none, OriginRelation.Domain), as an
-    // environment Tuple. The Origins that the signature itself quantifies are closed to `static` before the Item's arguments are
+    // Types and the Origins its own relation clauses name (a condition with a rule of its own is none, OriginRelation.Rule), as an
+    // environment Tuple. The Origins that the signature itself quantifies are closed to `closed` before the Item's arguments are
     // substituted, since an argument may name the same atoms as fixed Origins (the Item formed in its own body): those its declaration
     // binds, its named and per-call ones and its Constraints' sets', and those of the Containers it is a member of where the Item
     // carries no occurrence of them (ItemDeclaringType; a requirement's reference carries its Contract's). A nested Function Type keeps its own,
     // which its reader closes.
-    private BoundType? ItemForm(BoundType item)
+    private BoundType? ItemForm(BoundType item, BoundOrigin closed)
     {
         var function = (FunctionKoto)item.Symbol!.Declaration;
         if (item.Symbol.Type is not { } result)
@@ -144,7 +151,7 @@ public sealed partial class Binding
             var count = 0;
             foreach (var clause in clauses)
             {
-                if (!clause.Domain)
+                if (clause.Rule is null)
                 {
                     (named[count], named[count + 1]) = (clause.Longer, clause.Shorter);
                     count += 2;
@@ -153,7 +160,7 @@ public sealed partial class Binding
 
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [function.Parameters.Count == 0 ? BoundType.Unit : this.types.Tuple(parameters.AsSpan(0, function.Parameters.Count)), result]);
             var declared = this.EnvironmentTuple([signature], named.AsSpan(0, count));
-            return this.ItemType(this.ClosedDeclaration(declared, function, !function.IsRequirement && ItemDeclaringType(item, function) is null), item, function);
+            return this.ItemType(this.ClosedDeclaration(declared, function, closed, !function.IsRequirement && ItemDeclaringType(item, function) is null), item, function);
         }
         finally
         {
@@ -162,8 +169,8 @@ public sealed partial class Binding
         }
     }
 
-    // ItemForm's closing: `declared` with each Origin that `function`'s signature quantifies as `static`; `open`: its Containers' too.
-    private BoundType ClosedDeclaration(BoundType declared, FunctionKoto function, bool open)
+    // ItemForm's closing: `declared` with each Origin that `function`'s signature quantifies as `closed`; `open`: its Containers' too.
+    private BoundType ClosedDeclaration(BoundType declared, FunctionKoto function, BoundOrigin closed, bool open)
     {
         var summary = this.SummaryOf(declared);
         var bound = summary.Nodes.Length + summary.RawNodes.Length;
@@ -173,14 +180,14 @@ public sealed partial class Binding
         }
 
         var own = this.originScratch.Rent(bound);
-        var closed = this.originScratch.Rent(bound);
+        var images = this.originScratch.Rent(bound);
         try
         {
             var body = EnclosingBody(function);
             var count = Collect(summary.RawNodes, Collect(summary.Nodes, 0));
-            closed.AsSpan(0, count).Fill(BoundOrigin.Static);
+            images.AsSpan(0, count).Fill(closed);
             return count == 0 ? declared
-                : this.SubstituteSignature(declared, function, new PerCallImages([], null, null, own.AsSpan(0, count), closed.AsSpan(0, count)));
+                : this.SubstituteSignature(declared, function, new PerCallImages([], null, null, own.AsSpan(0, count), images.AsSpan(0, count)));
 
             int Collect(BoundOrigin[] nodes, int count)
             {
@@ -198,7 +205,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.originScratch.Return(closed, clearArray: true);
+            this.originScratch.Return(images, clearArray: true);
             this.originScratch.Return(own, clearArray: true);
         }
     }

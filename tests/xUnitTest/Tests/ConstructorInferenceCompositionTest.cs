@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -66,7 +67,7 @@ public class ConstructorInferenceCompositionTest
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(function, original, replacement));
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingFailure.ParameterShapeMismatch);
+        Assert.Contains(c.Binding.Issues, x => x.Failure == BindingRequirement.ParameterShapeMismatch);
         Assert.True(KotoHelper.Replace(function, replacement, original));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);

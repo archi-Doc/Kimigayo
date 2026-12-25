@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -28,21 +29,21 @@ namespace Kimi.Compiler;
 //   required Type pass each projection's qualifier in them (F's G563C-8). The Contract's parameters and each reference's arguments are
 //   read in the Contract's view as a proposition's are (NormalizedForm: SPEC's "normalized under K's premises", a completed projection
 //   interpreted, 8.2.3; F's Q1 (a) and G563C-3: one interpretation). These forms are Complete here: the check runs after
-//   Advance(AssociatedBindings), where every binding they read is admitted (G563C-5), so their Completion is not read. Each supplier's
+//   PrepareAssociatedBindings, where every binding they read is formed (G563C-5), so their Completion is not read. Each supplier's
 //   ground identity facts (G: the direct facts among ConstraintEnvironment.DeclaredIdentityFacts, the grounds its identity tables walk;
 //   a supplied instance repeats one along longer paths) and, where G holds one, its T(G)'s Decomposition (GroundsOf, Final here); a subject's Contracts from Enumerate's rows (FirstRows: rows, not a judgment) and
 //   the refinement row (PremiseRefines). The node registry: a Contract's parameter nodes first, an associated node where a pass first
 //   names it (AssociatedNode), for any Contract; a library Contract with a node is an earlier supplier (expansionEarlier), its own
 //   identity passes read once, since this pass's clauses can close a cycle through them.
 // - Outputs: one InvalidConstraint_Kd at each current-pass Contract that supplies a pass inside a decided growing set (DECISIONS R4-M115:
-//   the 8.3.3 errors use existing codes), after admission point 3, where the arguments' normalization exists (a binding is admitted only
-//   from there; F's G563C-5); else, where it supplies a pass inside an undecided growing set, one located Unsupported_Kd there, no
+//   the 8.3.3 errors use existing codes), after PrepareAssociatedBindings, where the arguments' normalization exists (a program path's
+//   binding exists only from there; F's G563C-5); else, where it supplies a pass inside an undecided growing set, one located Unsupported_Kd there, no
 //   premise failed and no limit (8.3.3 cannot be decided on this graph: AGENTS' Unsupported row, F's G563-3 item 2; removed by PLAN
 //   G563's pushdown-summary item). A decision whose pair loop passes PassPairLimit is Limited (the owner's O-638 b, SPEC 8.3.3 Limits): one
 //   AnalysisLimit_Kd at the least of those suppliers by full name, no premise failed, no InvalidConstraint_Kd and no Unsupported_Kd. An
 //   earlier supplier gets no record: its own cycles were decided in its pass (SPEC 23.1.2). Every use and
 //   refiner reads the failed Contract through the failed-context read (AvailableContractPremise's InvalidDeclarationContext) and rests,
-//   and ValidateConformances' publication carries it into the source states (R7-M46). The window: PrepareAssociatedBindings forms its
+//   and VerifyConformances' publication carries it into the source states (R7-M46). The window: PrepareAssociatedBindings forms its
 //   bindings before an expanding Contract fails, which only a program carrying that Contract's own record can show, so no acceptance
 //   moves and the failed-context read rests every later read. Each premise that forms a pass of such a set failed in the view of the
 //   Contract whose supply holds it (FailPremise), so the adapter's InvalidConstraint row relates the Contract's own clauses among them
@@ -116,7 +117,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3's Expanding recursion and Unbounded Types over the pass's Contracts (the contract above), once per BindConstraints, after
-    // every Contract clause is bound, every Contract view expanded (ExpandContractPremises) and the associated bindings admitted (point 3).
+    // every Contract clause is bound, every Contract view expanded (ExpandContractPremises) and the associated bindings prepared.
     private void CheckExpandingRecursion()
     {
         try
@@ -275,18 +276,17 @@ public sealed partial class Binding
     private void AddReferencePasses(BindingSymbol reference, BindingScope scope, int from, BoundConstraint? premise)
     {
         // The reference's declaration symbol (a bound reference's Type's head, or the declaration's own symbol) keys its nodes. Only a
-        // Contract of the pass with parameters has nodes; any other (a library's, one without parameters and maybe without the schema
-        // ContractReferenceType's SelfType needs) receives no pass, so the test comes before the reference's Type is formed. Its
+        // Contract of the pass with parameters has nodes; any other (a library's, one without parameters) receives no pass. Its
         // qualifiers are walked either way (a declaration's own symbol has only its parameters as arguments, so none).
-        if (this.expansionNodes.TryGetValue((IsBoundContractReference(reference) ? reference.Type!.Symbol! : reference, null), out var to))
+        if (this.expansionNodes.TryGetValue((reference.Type?.Symbol ?? reference, null), out var to))
         {
-            this.AddReferencePasses(this.ContractReferenceType(reference), to, scope, from, premise);
+            this.AddReferencePasses(reference.Type!, to, scope, from, premise);
         }
 
         this.AddQualifierPasses(reference.Type, scope, from, premise);
     }
 
-    // A reference's Type (ContractReferenceType's, or a projection's qualifier, the same representation: ProjectionContract) to the
+    // A reference's Type (a Contract symbol's, or a projection's qualifier, the same representation: ProjectionIdentity) to the
     // Contract whose first node is `to`, its arguments normalized in the supplying Contract's view.
     private void AddReferencePasses(BoundType reference, int to, BindingScope scope, int from, BoundConstraint? premise)
     {
@@ -299,7 +299,7 @@ public sealed partial class Binding
     }
 
     // A Type a supplied element holds (none where it holds none), each part once per element (expansionTypeParts: AddReferencePasses
-    // empties expansionParts per argument): a projection names its Contract reference (SPEC 8.6.1; ProjectionContract's, its second
+    // empties expansionParts per argument): a projection names its Contract reference (SPEC 8.6.1; ProjectionIdentity's, its second
     // component), so a projection whose qualifier is a Contract with nodes is a reference the element holds, and passes as
     // AddReferencePasses' reference does.
     private void AddQualifierPasses(BoundType? part, BindingScope scope, int from, BoundConstraint? premise)
@@ -587,7 +587,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.PremiseRefines(sigma, this.Supplier(this.expansionPasses[q].Supplier).Symbol, this.scopes[this.Supplier(supplier).Symbol.Declaration]);
+        return this.PremiseRefinesDeclaration(sigma, this.Supplier(this.expansionPasses[q].Supplier).Symbol.Declaration, this.scopes[this.Supplier(supplier).Symbol.Declaration]);
     }
 
     // An iterative Tarjan walk from `start` (as IdentityClasses.MarkCycles): a node's sets close when its low link is its own order.
@@ -678,7 +678,7 @@ public sealed partial class Binding
             }
             else if (!limited)
             {
-                this.Record(declaration, this.expansionRecords[c] == 2 ? BindingFailure.InvalidConstraint : BindingFailure.Unsupported, []);
+                this.Record(declaration, this.expansionRecords[c] == 2 ? BindingRequirement.InvalidConstraint : BindingRequirement.Unsupported, []);
             }
             else if (least is null || PrecedesByFullName(declaration, least))
             {
@@ -688,7 +688,7 @@ public sealed partial class Binding
 
         if (least is not null)
         {
-            this.Record(least, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(least), (long)AnalysisBound.PassPairs)]);
+            this.Record(least, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(least), (long)AnalysisBound.PassPairs)]);
         }
     }
 }

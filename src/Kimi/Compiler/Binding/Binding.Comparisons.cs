@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -94,7 +95,10 @@ public sealed partial class Binding
         {
             if (this.CommonOriginType(left, right, binary, out _) is not { } common)
             {
-                return this.FailMismatch(binary, binary.Right, right, left, failure);
+                // The operand the other gave its Type is the one that does not fit. Two that differ in Origins alone are the located limit (SPEC 13.4).
+                var (misfit, actual, other) = ReferenceEquals(decision.ExpectedOperand, binary.Left) ? (binary.Left, left, right) : (binary.Right, right, left);
+                return this.SameStructuralPart(left, right) && this.RestedFit(binary, other, failure) is null ? this.Record(binary, BindingRequirement.Unsupported, [])
+                    : this.FailMismatch(binary, misfit, actual, other, failure);
             }
 
             left = common;
@@ -114,12 +118,12 @@ public sealed partial class Binding
         var name = equality ? "equals" : "compare";
         if (contract.Contract is not { } shape || !shape.MembersByName.TryGetValue(name, out var members) || members.Count != 1)
         {
-            return this.Record(binary, BindingFailure.InvalidConstraint, []);
+            return this.Record(binary, BindingRequirement.InvalidConstraint, []);
         }
 
         var call = this.BindSelectedRequirement(binary, HirTables.ComparisonStorage(binary), [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, null, scope, tupleOperator);
         HirTables.WriteComparisonStorage(binary, call);
         HirTables.WriteComparisonActive(binary, call is not null && this.CallOf(call) is not null);
-        return Complete(binary, HirTables.ComparisonActive(binary) ? BoundType.Boolean : null);
+        return HirTables.ComparisonActive(binary) ? Complete(binary, BoundType.Boolean) : this.CompleteUntyped(binary, call);
     }
 }

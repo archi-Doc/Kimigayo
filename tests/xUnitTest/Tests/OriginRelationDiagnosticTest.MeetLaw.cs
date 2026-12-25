@@ -47,6 +47,25 @@ public partial class OriginRelationDiagnosticTest
     public void ADistinctEndsMeetHasItsRecord(string form, string body, string records)
         => AssertPositions(form, body, records);
 
+    // SPEC 15.3.6, 15.6.1: a comparison's relation to a meet follows from a premise that names the meet, in each of the comparison's readers:
+    // a member's meet as written (meet) and as a region equal to it (region), the meet of two required per-call Origins, which the required
+    // inputs' own well-formedness puts inside the premise's (required), and a requirement's own clause (conformance). Each invalid twin's
+    // premise names another meet. A Callable Constraint's proof reads the well-formedness that the body owes for the result's Type,
+    // `uniq/D{x} during (p and q)`, in the same way (constraint): the value it returns keeps its relations, so the twin has its own record.
+    [Theory]
+    [InlineData("meet-v", "func k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let g: () -> ref/i32 during (a and b) = h@move\n    return 0\n", "")]
+    [InlineData("meet-i", "func k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b and c)\n    let g: () -> ref/i32 during (a and b) = h@move\n    return 0\n", "UnprovenOriginContract@3:45")]
+    [InlineData("region-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let d: Option<D{r}> = .None\n        origin r.s == (a and b)\n    let g: () -> ref/i32 during r.s = h@move\n    return 0\n", "")]
+    [InlineData("region-i", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc k(x: ref/i32, a: ref/i32, b: ref/i32, c: ref/i32, h: () -> ref/i32 during x) -> i32\n    origin x outlives (a and b and c)\n    let d: Option<D{r}> = .None\n        origin r.s == (a and b)\n    let g: () -> ref/i32 during r.s = h@move\n    return 0\n", "UnprovenOriginContract@8:39")]
+    [InlineData("required-v", "func k(x: ref/i32, a: ref/i32, b: ref/i32, h: (ref/(ref/i32 during a), ref/(ref/i32 during b)) -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let g: (ref/(ref/i32 during a), ref/(ref/i32 during b)) -> ref/i32 = h@move\n    return 0\n", "")]
+    [InlineData("required-i", "func k(x: ref/i32, a: ref/i32, b: ref/i32, h: (ref/(ref/i32 during a), ref/(ref/i32 during a)) -> ref/i32 during x) -> i32\n    origin x outlives (a and b)\n    let g: (ref/(ref/i32 during a), ref/(ref/i32 during a)) -> ref/i32 = h@move\n    return 0\n", "UnprovenOriginContract@3:74")]
+    [InlineData("conformance-v", "contract Q\n    func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during (a and b)\n        origin x outlives (a and b)\nstruct S\n    Self is Q\n    public init() => ()\n    public func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during x => x\n", "")]
+    [InlineData("conformance-i", "contract Q\n    func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during (a and b)\n        origin x outlives (a and b and self)\nstruct S\n    Self is Q\n    public init() => ()\n    public func m(self: ref/Self, x: ref/i32, a: ref/i32, b: ref/i32) -> ref/i32 during x => x\n", "IncompatibleContractImplementation@5:5")]
+    [InlineData("constraint-v", "struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pick<T>(a: T, b: Option<T>) -> T => a@move\nfunc run<F, R>(f: F) -> R\n    F is Callable<owner, () -> R>\n    return f@move()\nfunc k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n    origin y outlives hb\n    var v0: D{v} = D.init(hb)\n    let u = v0@uniq\n    let w = pick(run(func [u@move] () => u@move), Option<uniq/D{q}>.None)\n    w@follow = D.init(y)\n    return v0.v\n", "")]
+    [InlineData("constraint-i", "struct D {s}\n    public var v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc pick<T>(a: T, b: Option<T>) -> T => a@move\nfunc run<F, R>(f: F) -> R\n    F is Callable<owner, () -> R>\n    return f@move()\nfunc k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n    var v0: D{v} = D.init(hb)\n    let u = v0@uniq\n    let w = pick(run(func [u@move] () => u@move), Option<uniq/D{q}>.None)\n    w@follow = D.init(y)\n    return v0.v\n", "UnprovenOriginRelation@13:12")]
+    public void APremiseThatNamesAMeetProvesAComparison(string form, string body, string records)
+        => AssertPositions(form, body, records);
+
     // The nested-body limit (`probe-u3a-r/`'s hole family): a Closure's call requires a relation of an enclosing call region, which only
     // the enclosing body's rows decide, so each is the located Unsupported_Kd at the chain's site. hole6_ok and hole9_ok (valid, the
     // owner's (i)) left this theory with J2 (PLAN G936; the owner's O-362 (a): an Origin that evidence binds and a waiting part also
@@ -64,12 +83,12 @@ public partial class OriginRelationDiagnosticTest
     // no call region still forming, so a Closure's chain over it is judged in the Closure as its own record: hole9's inner call needs
     // `a outlives static`, which no premise derives, Unknown at the inner call's argument (artifacts/units/g1862/out-r/census-labels.md),
     // also in a second callee (hole9_mk2) and through a Tuple (hole9_tuple); MirOriginsTest's Hole9 row is the same program at A5's layer.
-    // It is one failure, told where the relation fails, at the inner call's Closure argument over `static`: the inner call's region is its
-    // value from the call's end (PLAN G2334), so `v` states no second relation over that region.
+    // It is one failure, told at the inner call's `v`: "the relation that leads into its last end fails" (SPEC 15.6.5), v's fit, which brings the
+    // bound; the Closure argument over `static` states no second one (blind .65 for the place, 1225dy).
     [Theory]
-    [InlineData("hole9", MirOriginsTest.Hole9, "UnprovenOriginRelation@5:262")]
-    [InlineData("hole9_mk2", "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc mk2(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk2(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@6:263")]
-    [InlineData("hole9_tuple", "func mk(p: (Option<ref/(ref/i32 during a) during b>, Option<ref/(ref/i32 during e) during a>, Option<ref/(ref/i32 during d) during b>), y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk((.None, .None, .None), sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk((.None, .None, .None), s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@5:131")]
+    [InlineData("hole9", MirOriginsTest.Hole9, "UnprovenOriginRelation@5:259")]
+    [InlineData("hole9_mk2", "func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc mk2(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk2(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@6:260")]
+    [InlineData("hole9_tuple", "func mk(p: (Option<ref/(ref/i32 during a) during b>, Option<ref/(ref/i32 during e) during a>, Option<ref/(ref/i32 during d) during b>), y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), g: (ref/i32 during b) -> i32, f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    let sr = short@ref\n    return mk((.None, .None, .None), sr, sr, s, func [] (t: ref/i32) => 0, func [s] (v, c2) => mk((.None, .None, .None), s, s, v, func [] (t: ref/i32 during static) => 0, func [] (v2, c3) => 0))\n", "UnprovenOriginRelation@5:128")]
     public void AnEnclosingCallRegionFixedAtItsCallIsJudgedInTheClosure(string form, string body, string records)
         => AssertPositions(form, body, records);
 
@@ -100,10 +119,10 @@ public partial class OriginRelationDiagnosticTest
 
     // PLAN G2695: the invalid counterparts of OriginProofScalingTest.AChainOfCallsThroughLocalsIsJudgedOncePerCall, four calls each: `short`
     // starts from a borrow of a local, which outlives no fixed Origin, and holds its last result at one; `unheld` holds its last result at an
-    // Origin that p does not outlive. Each place that had a record keeps each of its codes. It has one record per choice, fewer than while a
-    // weaker choice stayed, so the distinct ones are listed.
+    // Origin that p does not outlive. SPEC 15.3.6: each slot takes the value that its call fixed, so in `short` nothing fails before the last
+    // one, whose five ends w1 needs (blind .96, 1225ef); the distinct records are listed.
     [Theory]
-    [InlineData("short", "UnsatisfiedOriginRelation@9:29 UnprovenOriginRelation@11:29 UnsatisfiedOriginRelation@11:29 UnprovenOriginRelation@13:29 UnsatisfiedOriginRelation@13:29 UnprovenOriginRelation@15:29 UnsatisfiedOriginRelation@15:29 UnprovenOriginRelation@16:32 UnsatisfiedOriginRelation@16:32")]
+    [InlineData("short", "UnprovenOriginRelation@16:32 UnsatisfiedOriginRelation@16:32")]
     [InlineData("unheld", "UnprovenOriginRelation@31:33")]
     public void AFailingChainOfCallsKeepsItsRecords(string form, string records)
         => Assert.Equal(records, string.Join(' ', Positions(OriginProofScalingTest.CallChain(form, 4)).Distinct()));

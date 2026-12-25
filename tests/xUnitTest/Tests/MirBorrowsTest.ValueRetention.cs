@@ -177,19 +177,19 @@ public sealed partial class MirBorrowsTest
                 $"    let v = V.mk(values@follow[0]@ref)\n    let k = gc<V>(x, .None, {argument})\n{gone}{(late ? use + write : write + use)}public func main() => ()\n"));
     }
 
-    // The same for `Owned`, SPEC 15.6.4's ownedCapture: a result at any Origin may keep what it borrows of an Owned part, so `t`, whose Type
-    // holds one beside the Loan of `m`, is kept where the callee's clause, the caller's alone, or the caller's at a call of itself states it,
-    // and where a Closure captures the part by `ref` or `uniq`. Without a premise and by value (O-907) nothing is kept. Fail-before on
-    // 58e8f2c98: each row with a record had none.
+    // `Owned` relates no Origin of a part to the result's, so by rule R (SPEC 15.6.4, "Without a relation, nothing is passed"; DECISIONS Q34)
+    // the result keeps nothing of `t`, whose Type holds an Owned part beside the Loan of `m`, where the callee's clause, the caller's alone,
+    // or the caller's at a call of itself states it, and where a Closure captures the part by `ref` or `uniq`; what the result could hold
+    // (the former ownedCapture, O-907) is not asked. Before rule R each row with the clause, but the by-value capture, had a record.
     [Theory]
-    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "ComparisonLoanConflict_Kd U")]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "")]
     [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "")]
     [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@move] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "")]
-    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    var a = z@move\n    let c = func [a@uniq] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "ComparisonLoanConflict_Kd var a = z@move")]
-    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q\n    U is Owned\n    return x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "ComparisonLoanConflict_Kd m@follow = 2")]
-    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "ComparisonLoanConflict_Kd m@follow = 2")]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    var a = z@move\n    let c = func [a@uniq] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "")]
+    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q\n    U is Owned\n    return x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "")]
+    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "")]
     [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\nBODY", "")]
-    [InlineData("func rd<W, U>(b: ref/(Two<W> during c), x: ref/i32 during q, u: U, m: uniq/i32) -> ref/i32 during q\n    U is Owned\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "ComparisonLoanConflict_Kd m@follow = 2")]
+    [InlineData("func rd<W, U>(b: ref/(Two<W> during c), x: ref/i32 during q, u: U, m: uniq/i32) -> ref/i32 during q\n    U is Owned\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
     [InlineData("func rd<W, U>(b: ref/(Two<W> during c), x: ref/i32 during q, u: U, m: uniq/i32) -> ref/i32 during q\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
     public void ACallKeepsWhatAnOwnedPartCarries(string program, string records)
         => Assert.Equal(records, Records(

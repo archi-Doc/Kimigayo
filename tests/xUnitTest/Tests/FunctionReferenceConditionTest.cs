@@ -79,6 +79,10 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     [InlineData("func need<T>(value: T)\n    T is not Copy\n    ()\nlet f: (i32) -> () = need", "T is not Copy", "UnsatisfiedConstraint_Kd")]
     [InlineData("func need<T>(value: T)\n    T is string or bool\n    ()\nlet f = need<i32>", "T is string or bool", "UnsatisfiedConstraint_Kd")]
     [InlineData("func need<T>(value: ref/T)\n    T is Copy or Owned\n    ()\nfunc outer<T>(value: ref/T)\n    _ = need<T>\n()", "T is Copy or Owned", "UnprovenConstraint_Kd")]
+    // A reference judged once its body is bound names its clause as one judged at once does, in one record (PLAN G2331): `t` had a value at
+    // the reference; `b` had none, and of the two clauses the one that stays unproven is told.
+    [InlineData("func need<T>(value: T)\n    T is Owned\n    ()\nfunc id2(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc f(p: ref/i32 during static, n: ref/i32)\n    var b = p\n    let t = id2(.Some(b))\n    let r = need<ref/i32 during t>\n    b = n\n()", "T is Owned", "UnprovenConstraint_Kd")]
+    [InlineData("func need<T, U>(value: T, other: U)\n    T is Owned\n    U is Copy\n    ()\nfunc f<V>(p: ref/i32 during static, w: V)\n    var b = p\n    let r = need<ref/i32 during b, V>\n    b = p\n()", "U is Copy", "UnprovenConstraint_Kd")]
     public void FailedGenericConditionsKeepTheirConcreteObligation(string source, string clause, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -123,7 +127,7 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     [InlineData("<U>(x: U, y: Box<string>) -> i32", "", "    let f: (i32, i32) -> i32 = g<bool>\n    return 0", "UnsatisfiedConstraint_Kd@4:20 | TypeMismatch_Kd@7:32")]
     [InlineData("(x: i32, y: Box<string>) -> i32", "func g(x: bool) -> i32 => 0\n", "    let f: (bool, i32) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:19 | NoApplicableOverload_Kd@8:33")]
     [InlineData("_unused() -> i32", "contract Marker\nfunc g<U>(x: U, y: Box<string>) -> i32\n    U is Marker\n    return 0\n", "    let f: (bool, i32) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@6:20 | UnsatisfiedConstraint_Kd@11:33")]
-    [InlineData("_unused() -> i32", "struct Bad<T>\n    T is Missing\ncontract Marker\nfunc g<U>(x: U, y: Bad<i32>) -> i32\n    U is Marker\n    return 0\n", "    let f: (bool, Bad<i32>) -> i32 = g\n    return 0", "InvalidConstraint_Kd@5:1 | UnresolvedBinding_Kd@6:10 | UnsatisfiedConstraint_Kd@13:38")]
+    [InlineData("_unused() -> i32", "struct Bad<T>\n    T is Missing\ncontract Marker\nfunc g<U>(x: U, y: Bad<i32>) -> i32\n    U is Marker\n    return 0\n", "    let f: (bool, Bad<i32>) -> i32 = g\n    return 0", "UnresolvedBinding_Kd@6:10 | UnsatisfiedConstraint_Kd@13:38")]
     [InlineData("() -> Result<Box<string>, i32>", "", "    let f: () -> Result<i32, bool> = g\n    return 0", "UnsatisfiedConstraint_Kd@4:20 | TypeMismatch_Kd@7:38")]
     [InlineData("() -> Result<i32, Box<string>>", "", "    let f: () -> Result<bool, i32> = g\n    return 0", "UnsatisfiedConstraint_Kd@4:25 | TypeMismatch_Kd@7:38")]
     [InlineData("<U>(x: U, y: Result<Box<string>, i32>) -> i32", "", "    let f: (bool, Result<i32, bool>) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:27 | TypeMismatch_Kd@7:47")]

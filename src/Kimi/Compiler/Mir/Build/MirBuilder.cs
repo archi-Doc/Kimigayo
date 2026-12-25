@@ -2,7 +2,7 @@
 
 // Owns construction and validation of one MIR body per definition or closure.
 // Input: syntax children, published HIR/plans, declaration views, TyCtxt; the compilation's Binding as the reader the plan entries take
-// (CallPlan.Of, ExpansionPlan.Of, BoundMatch.Of, BoundEnumConstruction.Of, PairBinder.Collect, AdtDef.ReceiverType), and one Binding view,
+// (CallPlan.Of, ExpansionPlan.Of, PatternPlan.Of, BoundEnumConstruction.Of, PairBinder.Collect, AdtDef.ReceiverType), and one Binding view,
 // the guessed completion nodes of a require's failure body (Binding.GuessedCompletionNodes, DECISIONS R5-M186). Output: a validated
 // MirProgram: the bodies of a root range built eagerly, and any other body a lookup of the open version demands (Demand, PLAN G951), each
 // with its program pass where it is built.
@@ -43,7 +43,6 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private readonly List<MirOperand> arguments = []; // The evaluated arguments of the calls being built, innermost last.
     private readonly List<int> leastAfter = []; // By argument of the calls being built: the least position of those evaluated after it.
     private readonly List<int> inspections = []; // The pending position of the left operand of each comparison being built, innermost last.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // HoldsRaw's scratch.
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private MirBody body = null!;
     private Koto declaration = null!;
@@ -57,6 +56,18 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private int[] slots = []; // The library walk's definitions' node ids, ascending: a definition's slot is its index here (Library).
     private int slotCount;
     private int templates; // The library's templates, built before its walk: the ordinals before the slots.
+
+    // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
+    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct, its own value, where its Field initializers are the
+    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M364).
+    internal static bool Published(Koto node) => node switch
+    {
+        FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
+        PropertyAccessorKoto accessor => HirTables.Evaluates(node, accessor.Body),
+        PropertyKoto property => HirTables.Evaluates(node, property.InitializerKoto),
+        StructKoto => HirTables.Evaluates(node, node),
+        _ => false,
+    };
 
     /// <summary>Builds and validates the MIR of the latest Binding pass, once per pass (PLAN G951): every module's default templates, the
     /// bodies of the modules below the root range, then each body's program pass, the library segment's before the program segment's,
@@ -173,18 +184,6 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // statement's, its Meaning; none (unknown) for a statement whose value Binding failed, a failed declaration's or an Error's (PLAN G1073).
     private static BoundType? Held(Koto node) => HirTables.PlanOf(node).DiscardedType ?? KnownType(node);
 
-    // Whether the HIR publishes a definition its walk reached and evaluates its value (HirTables.Evaluates): exactly a Body's or a Closure's,
-    // and a closure definition's whatever its creation (DECISIONS R5-M63); a struct, its own value, where its Field initializers are the
-    // layer body Binding published (Binding.LayerOp; DECISIONS R7-M364).
-    private static bool Published(Koto node) => node switch
-    {
-        FunctionKoto function => HirTables.Evaluates(node, (Koto?)function.Body ?? function.ExpressionBody),
-        PropertyAccessorKoto accessor => HirTables.Evaluates(node, accessor.Body),
-        PropertyKoto property => HirTables.Evaluates(node, property.InitializerKoto),
-        StructKoto => HirTables.Evaluates(node, node),
-        _ => false,
-    };
-
     // The one map from a published definition's node to its body's key and Body's arguments, the module walk's and Demand's (G951 N6): a
     // function's Fn body, a #Test function's Test body, a Closure's keyed by its own symbol, a module's top-level statements by the module's
     // ordinal; an accessor's Getter or Setter keyed by the function its calls target (SPEC 11.3); a static's initializer; a struct's Layer
@@ -197,7 +196,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         {
             case null or BindingSymbolKind.Function: // A module's top-level statements have no symbol (SPEC 22.4.1).
                 var function = (FunctionKoto)node;
-                var closure = BoundClosure.Of(function) is not null; // A Closure's definition (DECISIONS R5-M79).
+                var closure = ClosureDef.Of(function) is not null; // A Closure's definition (DECISIONS R5-M79).
                 MirBodyKind kind;
                 if (closure)
                 {
@@ -255,7 +254,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
             foreach (var decl in HirTables.In(table).Defaults!)
             {
-                if (BoundClosure.Of(decl.Function) is null && !this.visited.ContainsKey(decl))
+                if (ClosureDef.Of(decl.Function) is null && !this.visited.ContainsKey(decl))
                 {
                     this.Visit(decl);
                 }
@@ -441,7 +440,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         {
             this.locals[special] = this.ArgumentAt(special.Type, special.Name, declaration, parameters, MirLocalRole.Receiver, -1);
         }
-        else if (key.Kind == MirBodyKind.Closure && BoundClosure.Of((FunctionKoto)declaration) is { EnvironmentType: { } environment } plan)
+        else if (key.Kind == MirBodyKind.Closure && ClosureDef.Of((FunctionKoto)declaration) is { EnvironmentType: { } environment } plan)
         {
             this.receiver = this.Argument(
                 plan.Receiver == SemanticsKind.Owner ? environment : compilation.Types.Reference(plan.Receiver, environment),

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -113,10 +114,10 @@ public sealed partial class Binding
         var conflict = PartsConflict.None;
         var failure = ComparisonFailureKind.None;
         Koto? cause = null;
-        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
+        var common = this.FormPlaces(start, this.positionParts.Count, this.ConstraintScope(join), PlaceAt(join), ref conflict, ref failure, ref cause);
         this.ClosePosition(start);
         var waits = (failure != ComparisonFailureKind.None || (conflict & PartsConflict.Standing) != 0) && this.ConflictWaits(join);
-        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.AtClassifiedPosition(join));
+        rooted = (conflict & PartsConflict.Defaults) != 0 || ((conflict & PartsConflict.Standing) != 0 && !this.UnderArgumentProbe(join) && !this.DecidedLater(join, context));
         if (failure != ComparisonFailureKind.None && !waits)
         {
             context.Conflict(failure);
@@ -185,9 +186,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            // Transitional, R7-E5 (D-924; B's E3a-2 ruling 10, R7-E3 E3c-2): a held part's join conflict is spelled as a failure only
-            // where the part holds none, so its own earlier failure, the input this conflict rests on, keeps its record.
-            if (context.Outcome == JoinOutcome.Conflict && held.BindingFailure == BindingFailure.None)
+            // SPEC 23.1.2 (B's E3a-2 ruling 10, R7-E3 E3c-2): a held part's join conflict is recorded only where the part holds no failure,
+            // so its own earlier failure, the input this conflict rests on, keeps its record.
+            if (context.Outcome == JoinOutcome.Conflict && this.RecordedFailure(held) == BindingRequirement.None)
             {
                 this.FailJoin(held, context.ConflictKind);
             }

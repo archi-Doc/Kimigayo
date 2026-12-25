@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -13,10 +14,6 @@ public sealed partial class Binding
     private readonly List<BoundEnumCase?> storedCases = new();
     private readonly List<BoundType> enumPayloadTypes = new();
     private readonly TypeMemo<BoundType, BoundType?> completedParts = new(); // CompleteProjections' results.
-    private readonly TypeMemo<(BoundType Type, IntrinsicKind Kind), bool> headerParts = new(); // The Types one header walk met, each under a kind (DemandContainedHeaders).
-    private bool inferringHeader; // An inferred stored Property's header is the innermost one being computed (BindHeader).
-
-    internal int HeaderWalkWork { get; private set; } // The Types the header walks visited (TypeDagScalingTest).
 
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
     // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, and on every request before; an
@@ -30,7 +27,7 @@ public sealed partial class Binding
     // instance's HeightLimit set, the cause every reader of the instance reads (Binding's storage walk a limit, Layout its HeightLimit),
     // so no record is made here; each return of a refused instance outside a storage walk is a read answered to the innermost after-run
     // owner (AnswerSite, R3.4), the walk's own reads answering through PrepareTypeStorage (R3.5). During the run the refusal is recorded
-    // at its site, or site-less in a pass not yet framed (a1-a4), and HeightLimit stays false.
+    // at its site, or beside its binder where no site runs (RefuseHeight), and HeightLimit stays false.
     internal AdtDef.InstanceStorage Instance(BoundType type)
     {
         var adt = type.Symbol!.Adt;
@@ -372,8 +369,8 @@ public sealed partial class Binding
         return tuple;
     }
 
-    // SPEC 6.5.2, 15.3.3: an enum's Cases, each Case's ordinal and its payload Types, which need no header, are prepared before every
-    // header: a Field's inferred Type (BindPropertyHeader) may construct a Case (BindEnumConstruction) or match one (CalculateMatchCoverage).
+    // SPEC 6.5.2, 15.3.3: an enum's Cases, each Case's ordinal and its payload Types, which need no header, are prepared before the
+    // formations are published (PublishFormations): a payload's Type is one of them.
     // The Case's sets and clauses bind every payload together, as a Field's bind its Type. As for a Field, a payload Type that failed
     // leaves the clauses unbound, so they add no record derived from that failure. PrepareStorage keeps the parts that need the headers.
     private void PrepareCases()
@@ -446,7 +443,7 @@ public sealed partial class Binding
             // An `open` on an enum is the parser's (ModifierKind.Judged), kept only for recovery: no check here judges it again (SPEC 23.1.2).
             if (container is EnumKoto && (container.Bases.Count != 0 || container.NestedContainers.Count != 0))
             {
-                this.Fail(container, BindingFailure.InvalidTypeFormation);
+                this.RecordNumbered(container, BindingRequirement.InvalidTypeFormation, []);
             }
 
             for (var i = 0; i < container.Bases.Count; i++)
@@ -467,14 +464,14 @@ public sealed partial class Binding
                         shape.DestructorKoto ??= destructor;
                         if (container is EnumKoto)
                         {
-                            this.Fail(member, BindingFailure.InvalidTypeFormation);
+                            this.Record(member, BindingRequirement.InvalidTypeFormation, []);
                         }
                     }
-                    else if (container is EnumKoto && member is not (FunctionKoto { IsConstructor: false, IsDestructor: false } or IsKoto or EffectBoundKoto or
+                    else if (container is EnumKoto && member is not (FunctionKoto { IsConstructor: false, IsDestructor: false } or IsKoto or EffectBoundKoto or PropertyKoto or
                         SyntaxFormKoto { Akind: KotoKind.ConditionalConformance or KotoKind.AssociatedType }))
                     {
                         // An effect item's place is the parser's judgment (Parser.ParseEffectItem); it leaves the enum's formation valid.
-                        this.Fail(member, BindingFailure.InvalidTypeFormation);
+                        this.Record(member, BindingRequirement.InvalidTypeFormation, []);
                     }
 
                     continue;
@@ -484,16 +481,11 @@ public sealed partial class Binding
                 {
                     if (container is EnumKoto)
                     {
-                        this.Fail(member, BindingFailure.InvalidTypeFormation);
+                        this.Record(member, BindingRequirement.InvalidTypeFormation, []);
                     }
 
-                    // SPEC 15.3.2 (DECISIONS R7-M422 L1; PLAN G2426): a written Type is its header's, formed before the formations are
-                    // published; a formation root its header failed is never formed again here, where no publication reads its rows.
-                    if (field.TypeKoto is null)
-                    {
-                        this.BindNode(field, scope);
-                    }
-
+                    // SPEC 15.3.2 (DECISIONS R7-M422 L1; PLAN G2426): its Type is its header's, formed before the formations are published; a
+                    // formation root its header failed is never formed again here, where no publication reads its rows.
                     this.storedFields.Add(field);
                 }
                 else if (HirTables.TypeOf(syntax) is { } type && this.InaccessibleType(type, HirTables.Symbol(container)!, HirTables.Symbol(container)!) is { } inaccessible)
@@ -507,7 +499,7 @@ public sealed partial class Binding
 
             if (container is EnumKoto && shape.Cases.Length == 0)
             {
-                this.Fail(container, BindingFailure.InvalidTypeFormation);
+                this.RecordNumbered(container, BindingRequirement.InvalidTypeFormation, []);
             }
 
             shape.SetFields(this.storedFields);
@@ -518,130 +510,14 @@ public sealed partial class Binding
         this.ValidateEnumProjections();
     }
 
-    // SPEC 11.6 (PLAN G1220; DECISIONS BU-267): a fact request made while an inferred stored Property's header types its initializer
-    // (inferringHeader, which BindHeader sets for that header alone, so a function's or an annotated header's own requests walk nothing)
-    // demands the Signature query of every stored Property the request's Type contains: the parts the capability rows read and its
-    // declaration's storage in its formals (StoredSyntax; the base through DirectBase), each part the leaf rule does not decide. The parts
-    // are StructuralCapability's (OwnedForm for Owned), except that Copy of a declaration-judged instance reads, as NominalCopy does, each conditional opt-in's premises
-    // for the instance's arguments under each premise's own kind (SubstitutedPremise; SPEC 8.8.2), never an argument no premise names. A
-    // demand that meets the running header is its re-entry, whose rule records the cycle (ReenterHeader); the request then answers as
-    // before. Each Type is visited once per kind per walk (headerParts, this walk's own table), a declaration's storage once per instance
-    // and kind; a nested walk, begun by a header a demand binds, keeps its own frame (TypeMemo's contract), so the outer walk skips each
-    // part it met, whose revisit would only demand headers already completed; the walks of a pass stay bounded by the headers times the
-    // parts.
-    // Temporary (DECISIONS BU-267): deleted with its gate when the proof's stored-Type reads demand the Signature query during the headers (R7-D2
-    // d2 / C2 b, PLAN G381's removal).
-    private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope)
-    {
-        var query = this.headerParts.Begin(this.storageVersion);
-        try
-        {
-            this.DemandHeaders(type, kind, scope, query);
-        }
-        finally
-        {
-            this.headerParts.End(query);
-        }
-    }
-
-    private void DemandHeaders(BoundType type, IntrinsicKind kind, BindingScope scope, uint query)
-    {
-        if (this.headerParts.TryGet((type, kind), query, out _) || this.TryLeafCapability(type, kind, out _))
-        {
-            return;
-        }
-
-        this.headerParts.Set((type, kind), query, true);
-        this.HeaderWalkWork++;
-        if (JudgedByDeclaration(type))
-        {
-            var container = (DeclarationContainerKoto)type.Symbol!.Declaration!;
-            this.DemandStoredHeaders(container, kind, scope, query); // Once per instance: its stored Types repeat in formals, met once.
-            if (kind == IntrinsicKind.Copy)
-            {
-                this.DemandPremiseHeaders(container, type, scope, query);
-                return;
-            }
-        }
-
-        var form = kind == IntrinsicKind.Owned ? this.OwnedForm(type) : type;
-        for (var i = 0; i < form?.Components.Count; i++)
-        {
-            this.DemandHeaders(form.Components[i], kind, scope, query);
-        }
-    }
-
-    private void DemandPremiseHeaders(DeclarationContainerKoto container, BoundType type, BindingScope scope, uint query)
-    {
-        if (!this.copyByType.TryGetValue(container, out var copies))
-        {
-            return;
-        }
-
-        for (var i = 0; i < copies.Count; i++)
-        {
-            for (var j = 0; j < (copies[i].Premises?.Operands.Length ?? 0); j++)
-            {
-                this.DemandConditionHeaders(this.SubstitutedPremise((IsKoto)copies[i].Premises!.Operands[j], type, scope), scope, query);
-            }
-        }
-    }
-
-    // A premise's atoms, each under its own kind where the intrinsic table judges it, as JudgeConstraintAtom requests it (SPEC 8.8.1: the
-    // requirements of one clause joined by `and`).
-    private void DemandConditionHeaders(BoundConstraint? premise, BindingScope scope, uint query)
-    {
-        if (premise is { Kind: ConstraintKind.And })
-        {
-            this.DemandConditionHeaders(premise.Left, scope, query);
-            this.DemandConditionHeaders(premise.Right, scope, query);
-        }
-        else if (premise is { Subject: { } subject, Contract: { } contract } && IntrinsicContract.Of(contract.Intrinsic).Judged)
-        {
-            this.DemandHeaders(subject, contract.Intrinsic, scope, query);
-        }
-    }
-
-    private void DemandStoredHeaders(DeclarationContainerKoto container, IntrinsicKind kind, BindingScope scope, uint query)
-    {
-        if (container is StructKoto structure && this.DirectBase(structure) is { } baseSymbol)
-        {
-            this.DemandHeaders(HirTables.TypeOf(structure.BaseClause!) ?? this.SelfType(baseSymbol), kind, scope, query);
-        }
-
-        var members = new StoredSyntax(container);
-        while (members.MoveNext())
-        {
-            if (members.Syntax is not { } syntax)
-            {
-                continue;
-            }
-
-            if (members.Member is PropertyKoto property && HirTables.Symbol(property) is { } field)
-            {
-                this.BindHeader(field);
-            }
-
-            if ((members.Member is PropertyKoto ? HirTables.Symbol(members.Member)?.Type : HirTables.TypeOf(syntax)) is { } stored)
-            {
-                this.DemandHeaders(stored, kind, scope, query);
-            }
-        }
-    }
-
     // SPEC 9.7.2, 15.3.1 (PLAN G425): a declaration's Type at an occurrence of its Type, every Type and declared Origin slot mapped to the
     // occurrence's arguments in one pass (SubstituteType); a clause's form (StoredConstraint) uses the same images.
-    private BoundType? StoredType(BoundType field, BoundType owner)
+    // At a Contract's occurrence, a bound reference, `self` is the conforming Type, its declaration's Self in the same pass.
+    private BoundType? StoredType(BoundType field, BoundType owner, BoundType? self = null)
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
-    }
-
-    // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).
-    private BoundType? StoredType(BoundType field, BoundType owner, uint query)
-    {
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, OccurrenceOrigins(owner, single), query);
+        var binder = owner.Symbol!.Declaration;
+        return this.Substitute(field, new CallSubstitution(binder, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single)) { SlotOwner = binder, Self = self });
     }
 
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet
@@ -674,9 +550,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
-    // argument, a pair's outer Origin `o` (a negative slot) its Type argument's when they are given (SPEC 8.1.1, 8.1.2), an input, a
-    // reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom is substituted is this image's existence, never what
-    // the image names: in the binder's own body an image is often one of the binder's own atoms (PLAN G458).
+    // argument, a pair's outer Origin `o` (a negative slot), the binder's or a container's of it (SPEC 6.1.3), its Type argument's when
+    // they are given (SPEC 8.1.1, 8.1.2), an input, a reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom
+    // is substituted is this image's existence, never what the image names: in the binder's own body an image is often one of the binder's
+    // own atoms (PLAN G458).
     private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
     {
         if (images.Argument(origin) is { } valueArgument)
@@ -694,17 +571,15 @@ public sealed partial class Binding
             return reserved;
         }
 
-        if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder))
+        if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder) &&
+            (uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
         {
-            if ((uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
-            {
-                return argument;
-            }
+            return argument;
+        }
 
-            if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
-            {
-                return image;
-            }
+        if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
+        {
+            return image;
         }
 
         if (origin.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
@@ -939,10 +814,10 @@ public sealed partial class Binding
 
     // A call's images of its callee binder's per-call atoms (SPEC 15.6.4, 15.8.2; DECISIONS R4-M152, R4-M159): its inputs, in parameter-slot
     // order, and its two reserved atoms', the call receiver ρ (a value call's receiver acquisition's Origin, built only where the result
-    // names ρ) and the call result (Owned's closed signature images it to static, DECISIONS BU-73; a value call to its own call result
+    // names ρ) and the call result (a closed signature closes it to its caller's atom, DECISIONS BU-73; a value call to its own call result
     // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
-    // `published`: the image of the fixed Origins that a Closure's inferred result publishes (FixedByResult; ClosedSignature's `static`), but of
+    // `published`: the image of the fixed Origins that a Closure's inferred result publishes (FixedByResult; ClosedSignature closes it), but of
     // a literal's that encloses the binder: the signature names a region of that literal's body, which is fixed for it (SPEC 15.2.3).
     private readonly ref struct PerCallImages(
         ReadOnlySpan<BoundOrigin> inputs,
@@ -989,10 +864,9 @@ public sealed partial class Binding
     }
 
     // A container's members in declaration order with the syntax each stores (SPEC 11.7: layout, Copy derivation and destruction use
-    // only stored Fields and base components; SPEC 15.2.3: the payloads of every Case): a stored Property once, with its annotation or,
-    // inferred, itself; a Case payload once per operand (none for an empty payload); any other member once, storing nothing (Syntax
-    // null). The one enumeration of a container's stored syntax: PrepareStorage forms the shape from it, the header walk demands its Properties
-    // (DemandStoredHeaders). Base clauses are no members.
+    // only stored Fields and base components; SPEC 15.2.3: the payloads of every Case): a stored Property once, with its annotation; a Case
+    // payload once per operand (none for an empty payload); any other member once, storing nothing (Syntax null). PrepareStorage forms the
+    // shape from it. Base clauses are no members.
     private ref struct StoredSyntax(DeclarationContainerKoto container)
     {
         private readonly DeclarationContainerKoto container = container;
@@ -1018,7 +892,7 @@ public sealed partial class Binding
                 this.Member = this.container.Members[this.member];
                 if (this.Member is PropertyKoto field && IsStoredVariable(field))
                 {
-                    this.Syntax = field.TypeKoto ?? field;
+                    this.Syntax = field.TypeKoto!;
                     return true;
                 }
 

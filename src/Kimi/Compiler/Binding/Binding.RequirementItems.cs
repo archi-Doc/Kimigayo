@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -30,14 +31,17 @@ public sealed partial class Binding
                 var member = group.Members[i];
                 if (member.Declaration is not FunctionKoto { GenericArguments.Count: 0 } function || function.Origins.Count != 0)
                 {
-                    return this.Fail(use, BindingFailure.Unsupported);
+                    return this.Record(use, BindingRequirement.Unsupported, []);
                 }
 
                 var contract = group.Contracts[i];
                 var item = this.types.Intern(BoundTypeKind.FunctionItem, member, SemanticsKind.Owner, [group.Self, contract.Type!]);
                 var signature = this.FunctionItemSignature(item);
                 signatures[i] = signature is null ? null : this.ContractType(signature, scope);
-                if (required is not null && (signatures[i] is null || this.DefinitionContractFits(item, required, use, null).Proof != ConstraintProof.Proven))
+
+                // SPEC 10.5.3, 15.6.1: a member applies by its signature's structure; the selected one's Origins are judged by the erasure below,
+                // at an `F` by its Callable proof.
+                if (required is not null && (signatures[i] is null || !this.ErasureSignatureFits(item, required, use)))
                 {
                     continue;
                 }
@@ -45,7 +49,8 @@ public sealed partial class Binding
                 var proof = this.ProveConformance(group.Self, contract, scope, use);
                 if (proof == ConstraintProof.Error)
                 {
-                    return this.Fail(use, BindingFailure.InvalidConstraint);
+                    this.RequireConstraint(use, proof, this.capabilityMode);
+                    return null;
                 }
 
                 pending |= proof == ConstraintProof.Unknown;
@@ -70,7 +75,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.Record(use, pending ? BindingFailure.UnprovenConstraint : matches == 0 ? BindingFailure.NoApplicableCandidate : BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+                this.Record(use, pending ? BindingRequirement.UnprovenConstraint : matches == 0 ? BindingRequirement.NoApplicableCandidate : BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
                 this.candidateFacts.Clear();
                 return null;
             }
@@ -83,7 +88,7 @@ public sealed partial class Binding
 
         if (DirectCallOnly((FunctionKoto)selected!.Symbol!.Declaration))
         {
-            return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
+            return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
         }
 
         if (this.CompleteFunctionItem(use, selected) is null)
@@ -91,18 +96,7 @@ public sealed partial class Binding
             return null; // A requirement member is never `#Unsupported` (KimiLibraryShapeTest L11).
         }
 
-        if (erase && required is not null)
-        {
-            if (!this.ErasesToFunction(use, selected, required, out var failure))
-            {
-                return this.FailMismatch(use, use, selected, required, failure);
-            }
-
-            HirTables.WriteErasedType(use, required);
-            return required;
-        }
-
-        return selected;
+        return !erase || required is null ? selected : this.ErasePart(use, selected, required) ? required : null;
     }
 
     // SPEC 10.5.3, 7.3.4 (R7-M221): whether BindRequirementItem selects among a requirement reference's members by an expected Type
@@ -136,7 +130,7 @@ public sealed partial class Binding
             }
 
             var context = new CallPlan();
-            context.Set(this, item.Symbol!, result, null, [], [], conformingType: self, declaringType: this.ContractReferenceType(contract), inputOrigins: inputs.AsSpan(0, InputOriginCount(function)), operations: operations);
+            context.Set(this, item.Symbol!, result, null, [], [], conformingType: self, declaringType: contract.Type!, inputOrigins: inputs.AsSpan(0, InputOriginCount(function)), operations: operations);
             context.RequirementContract = contract;
             return context;
         }

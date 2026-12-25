@@ -34,7 +34,7 @@ public sealed partial class Binding
     // (DECISIONS BU-55), the clause fact it hands on (G354 (2); none in the declaration walk) and whether its computation read only
     // settled verdicts (a nested per-use call's condition; the declaration walk's entries are read by their own walk only): its proof
     // depends on no obligation open before it began (EndAnswer, R1.1: a decided proof holds whatever the obligation settles to), and
-    // neither ProvisionalReads nor unsettledReads grew over it. Settled goes with ProvisionalReads (removal: R7-C2e2 e2-5b, the answer's
+    // neither ProvisionalReads nor unsettledReads grew over it. Settled goes with ProvisionalReads (removal: PLAN G3284, the answer's
     // Completion). A kept entry is the one recomputing it would give: a settled proof holds whatever the open obligations settle to, an
     // unsettled reuse counts into unsettledReads as a recomputation reading the same open obligation does (ReadPart), and the query
     // nested between a part's store and its reuse, a clause's proof at a deeper obligation, stores nothing in this one (TypeMemo's frames).
@@ -50,7 +50,7 @@ public sealed partial class Binding
     private (BindingScope? Scope, uint Query) openFormation;
 
     // The reads of a part not decided on settled verdicts: a part whose computation read one rests on a provisional verdict through it.
-    // Temporary with Settled and ProvisionalReads; removal: R7-C2e2 e2-5b (a part's Completion meets its parts').
+    // Temporary with Settled and ProvisionalReads; removal: PLAN G3284 (a part's Completion meets its parts').
     private int unsettledReads;
 
     // Whether part `part` is in a set RefutedSignatureParts gave; a part past bit 63 is in none, so it is compared as written.
@@ -143,8 +143,9 @@ public sealed partial class Binding
     // opens with its unresolved declaration context and its Origin clauses; `site` is the walk's (a part's: Nested).
     private ConstraintProof? BeginTypeFormation(BoundType type, BindingScope scope, QuerySite site)
     {
-        if (type.Symbol is { } symbol && this.InvalidDeclarationContext(symbol.Declaration))
+        if (type.Symbol is { } symbol && this.InvalidDeclarationContextCause(symbol.Declaration) is { } failed)
         {
+            this.ErrorFrom(failed);
             return null;
         }
 
@@ -154,8 +155,8 @@ public sealed partial class Binding
 
         // A temporary second judge of a declaration's written Type, beside the declaration judge's roots (ValidateOriginRelations): a
         // pass-level validator forming it in its container's or an accessor's scope (a base, a Property Type's or an enum Case's
-        // projection, an accessor's circular proof of its Field's Type). Removal condition: R7-E5 or G491 D1's owner decision, whichever
-        // comes first; this part then judges only a Type with no written occurrence (PLAN G1459).
+        // projection, an accessor's circular proof of its Field's Type). It goes in the repairs (DECISIONS Q39, PLAN G1459):
+        // this part then judges only a Type with no written occurrence.
         // SPEC 8.5.4 (DECISIONS R7-M422): in a family's formation scope (AssociatedFormationScope, owned by its requirement) the conformance's
         // requirement proof reads its right-hand side's one judge, the specification's, the refinement's or the fixed side's published
         // well-formedness, and judges none of its Origin relations again.
@@ -243,36 +244,10 @@ public sealed partial class Binding
 
     // A callee's declared signature, formed in its own scope by the declaration walk, at a call's candidate evaluation and a function
     // reference. Its Proven is a declaration query (DeclQueryKind.SignatureVerdict; PLAN G375), which leaves nothing to its reader. Any
-    // other answer depends on who asks (a cause written to the channel), so each use computes it in its own scope (PLAN G375, until R7-C2).
-    // A requirement candidate's trial (Prove, the one caller passing `requirement`, the Contract reference it is tried under, SPEC 8.6.4)
-    // forms the declared signature under that reference, outside the query; the `requirement` parameter is removed by R7-C2 (b) (PLAN
-    // G375), when the declared signature is a declaration query read under the call's substitution. A demand before the gate
-    // (contractHeadersReady; DECISIONS BU-120's line, PLAN G949 S1-r2) also forms the signature without entering the row, so no Running
-    // state is set and no Done is read before the gate, for every subject, and it counts as a walk.
-    private ConstraintProof CheckSignatureTypeConstraints(FunctionKoto function, QuerySite site, BindingSymbol? requirement)
+    // other answer depends on who asks (a cause written to the channel), so each use computes it in its own scope until PLAN G375.
+    // A requirement's is its declaration's too, whatever reference a candidate is tried under (SPEC 8.6.4; DeclaredImage's rule).
+    private ConstraintProof CheckSignatureTypeConstraints(FunctionKoto function, QuerySite site)
     {
-        if (requirement is not null || !this.contractHeadersReady)
-        {
-            var enclosing = this.activeRequirementContract;
-            if (requirement is null)
-            {
-                this.signatureWalks++; // A pre-gate demand counts its walk, as the query's did (the S1-r2 note's C4).
-            }
-            else
-            {
-                this.activeRequirementContract = requirement;
-            }
-
-            try
-            {
-                return this.FormSignature(function, site);
-            }
-            finally
-            {
-                this.activeRequirementContract = enclosing;
-            }
-        }
-
         var symbol = HirTables.Symbol(function)!;
         switch (this.BeginQuery(symbol, DeclQueryKind.SignatureVerdict))
         {
@@ -305,7 +280,7 @@ public sealed partial class Binding
     }
 
     // PLAN G949 S1-e: every library function's SignatureVerdict, formed by the last step over the Container declarations, after the gate
-    // (contractHeadersReady, set by ValidateConformances), each in its own proof frame as a call's trial forms it (Solution). A Proven one
+    // (contractHeadersReady, set by BindDeclarations), each in its own proof frame as a call's trial forms it (Solution). A Proven one
     // is kept (Done), so a program's use reads it and computes nothing; any other answer is abandoned, as at a use. The library's are all
     // Proven in a Final pass (KimiLibraryShapeTest). An accessor's execution function, made by the step before, is no node here and is
     // not formed.
@@ -318,16 +293,13 @@ public sealed partial class Binding
                 HirTables.Symbol(function) is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, function))
             {
                 this.BeginProof(function);
-                this.EndProof(this.CheckSignatureTypeConstraints(function, QuerySite.Nested, null));
+                this.EndProof(this.CheckSignatureTypeConstraints(function, QuerySite.Nested));
             }
         }
     }
 
     private ConstraintProof FormSignature(FunctionKoto function, QuerySite site)
     {
-        // The callee's own declaration check, not part of typing a header that calls it (SPEC 11.6, 15.3.5): its requests walk nothing.
-        var inferring = this.inferringHeader;
-        this.inferringHeader = false;
         var scope = this.scopes[function];
         var proof = HirTables.Symbol(function)?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
         for (var i = 0; i < function.Parameters.Count; i++)
@@ -338,7 +310,6 @@ public sealed partial class Binding
                 true);
         }
 
-        this.inferringHeader = inferring;
         return proof;
     }
 
@@ -355,7 +326,7 @@ public sealed partial class Binding
     {
         var parts = 0UL;
         this.BeginProof(QuerySite.Nested);
-        if (this.CheckSignatureTypeConstraints(function, QuerySite.Nested, null) == ConstraintProof.Refuted)
+        if (this.CheckSignatureTypeConstraints(function, QuerySite.Nested) == ConstraintProof.Refuted)
         {
             var scope = this.scopes[function];
             for (var i = 0; i <= function.Parameters.Count && i < 64; i++)

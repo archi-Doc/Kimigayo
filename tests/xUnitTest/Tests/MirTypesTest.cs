@@ -311,7 +311,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal(
             ["Through", "None", "None", "no Loan", "Named", "Through", "no Loan", "no Loan"],
             KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Where(static x => x.IsAnonymous)
-                .Select(x => MirTypes.HoldsLoans(BoundClosure.Of(x)!.EnvironmentType, [], c.Types, seen, []) is { Loan.IsNone: false, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
+                .Select(x => MirTypes.HoldsLoans(ClosureDef.Of(x)!.EnvironmentType, [], c.Types, seen, []) is { Loan.IsNone: false, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
     }
 
     // SPEC 5.7 Calls, 15.6.4 (DECISIONS R4-M147, BU-41): a raw layer a holder stores at any depth below it is read on the instance holding it,
@@ -425,18 +425,6 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             Parameters(body).Select(x => (x.Name, MirTypes.MayNeedDrop(c.Types, x.Type, [], entered))).ToArray());
     }
 
-    // SPEC 8.11.2 (DECISIONS R4-M58): a value holds raw authority where a part is a raw pointer or an rc handle; each Type is walked once
-    // per query, so a repeating recursive Type is not raw-holding for its repeat, and a growing one still reaches the bound.
-    [Fact]
-    public void RawAuthorityWalksEachTypeOnce()
-    {
-        var (body, c) = Probe("func probe(tree: Tree, table: Table, chain: Chain, logged: Logged, raw: raw/i32, nest: Nest<i32>)\n    return\n");
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Assert.Equal(
-            [("tree", false), ("table", false), ("chain", false), ("logged", false), ("raw", true), ("nest", true)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsRaw(c.Types, x.Type, seen))).ToArray());
-    }
-
     // SPEC 15.6.4, 8.10 (β′; DECISIONS R4-M154): the callables a value hands a callee's body that holds it (TyCtxt.HandedCallables) are its
     // Function parts at any depth: a Function value, in a Tuple, an Option, an Array and a struct's Field; Origin-free data holds none, and
     // a growing recursive Type ends at the walk's bound.
@@ -471,7 +459,6 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal((26, 51), (seen.Count, walk.Met)); // P24..P0 and i32; each struct's two Fields met once each.
         Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], new(ReferenceEqualityComparer.Instance)));
         Assert.True(MirTypes.Observation(pairs, [], c.Types, body.Key.Decl, new(ReferenceEqualityComparer.Instance)).IsNone);
-        Assert.False(MirTypes.HoldsRaw(c.Types, pairs, seen));
         Assert.True(MirTypes.HoldsLoans(pairs, [], c.Types, new(), []).Loan.IsNone);
     }
 

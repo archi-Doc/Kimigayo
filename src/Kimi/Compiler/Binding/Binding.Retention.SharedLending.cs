@@ -2,10 +2,11 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains under the same key; G2348 r4 R4.2, DECISIONS
+// SPEC 15.5's one fact of a contract (TyCtxt.SharedLending, memoized beside TyCtxt.Retains by its owner; G2348 r4 R4.2, DECISIONS
 // R7-M418), the rows the declaration check judges (Binding.Origins.SharedLending.cs).
 // Responsibility: per exclusive position of the result or of a storage an input's write reaches that the output gives write access to
 // (reads Exclusive, StorageAt.NoAccess false), each input that lends it only past a shared layer where no input lends it through no shared
@@ -74,7 +75,7 @@ public sealed partial class Binding
     // Place of the layer's Type (PLAN G2490), so a domain reaches the fact only by a Type that applies it outside every nested signature, as
     // before it was a relation (PLAN G2498, G2485). Temporary: Domain leaves this set when G2431 lands (its lender fit reads the Origins, so a
     // written clause excuses no such lender, `ms-lk-x`), and a domain is then read here as a clause is (g2485 `lv-dom-v`, refused until then).
-    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain);
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain).With(OriginPremiseRule.Evidence);
 
     // SPEC 15.5's lending position (the census's one predicate): an exclusive layer (reads Exclusive) that the output gives write access to
     // (StorageAt.NoAccess false), naming an Origin.
@@ -391,13 +392,13 @@ public sealed partial class Binding
     // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),
     // and whether it had taken Binding's height limit before the step.
     private (Koto? At, bool Refused) RunningLimit()
-        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingFailure.TypeHeightLimit) : (null, false);
+        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingRequirement.TypeHeightLimit) : (null, false);
 
     // Whether the step at site `at` took Binding's height limit (its TypeHeightLimit_Kd, the record's one carrier; `refused`: taken before
     // the step), kept once as the fact's Limit there.
     private bool Limited(Koto? at, bool refused)
     {
-        if (at is null || refused || this.RecordedFailure(at) != BindingFailure.TypeHeightLimit)
+        if (at is null || refused || this.RecordedFailure(at) != BindingRequirement.TypeHeightLimit)
         {
             return false;
         }
@@ -416,7 +417,7 @@ public sealed partial class Binding
 
     /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending): its rows, the sites where a walk a judgment needed took
     /// Binding's height limit (each judgment that read it rests, SPEC 23.1.2), which the declaration check fails again on a memo hit, so a
-    /// warm pass keeps the record (Fail is idempotent), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
+    /// warm pass keeps the record (an equal problem is the one kept), and the inputs whose crossing no bound is read for (O-889 (A'), until PLAN
     /// G2415), each the check's located Unsupported_Kd. Immutable.</summary>
     internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits, Koto[] unsupported)
     {

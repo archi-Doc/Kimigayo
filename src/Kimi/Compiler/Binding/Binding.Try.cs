@@ -1,21 +1,22 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
 // A try's binding through its plan (SPEC 17.3; DECISIONS R7-M227).
 // - Responsibility: BindTry binds the operand, checks it, builds and publishes the try plan and checks the failure path
 //   (CheckFailurePath, CheckErrorFit), or, in an anonymous function that still infers its result, lists the try at that function's result
-//   context (ResultContext.FailureReturns) for the check at the decided result (CheckFailureReturns); TryFailure is InvalidTry_Kd's
-//   adapter row.
+//   context (ResultContext.FailureReturns) for the check at the decided result (CheckFailureReturns); ReportTry renders the
+//   records of its three requirements (TryOperand, TryReturnTarget, TryPayload); the error's fit is an ordinary TypeMismatch.
 // - Inputs: the try, its scope, the operand's Type, the failure return's target (TransferTarget) and the Type a written return there is
 //   checked against (ResultTypeOf).
 // - Outputs: the TryPlan in the try's plan row (HirTables.TryPlanOf), which MIR lowers HirOp.Try from (MirBuilder.Try); the try's Type,
 //   the payload T; each check's record at the try's span: the operand's fails the try, the failure path's are beside it (RecordBeside),
 //   since the normal value depends on the operand alone.
 // - Invariants: the plan is reused across rebinds and every field is written at each binding; FailureType null means the failure path
-//   is rejected with its record (RecordTry, an erasure's own record, the failed written or inferred result it rests on, or the lint
+//   is rejected with its record (RecordTry, the error's fit, an erasure's own record, the failed written or inferred result it rests on, or the lint
 //   walk's InvalidJumpTarget_Kd), that it waits for its function's inferred result (for good in a body CheckUnselectedClosure binds),
 //   or, with ErrorFit (Move, Erasure), that its error's erasure is under the failure path's own check (ErasingFailurePath); the
 //   failure path is checked where and against what a written `return .None` / `return .Err(error)` at the try's position is, never
@@ -23,15 +24,6 @@ namespace Kimi.Compiler;
 // - Prohibitions: no synthesized node; no record of a check that reads a failed input of the same try (SPEC 23.1.2).
 public sealed partial class Binding
 {
-    // SPEC 17.3: the try plan's check a problem at a try records (InvalidTry_Kd's adapter row, TryFailure): its operand, its return
-    // target's Type, its error's fit into F. A TypeMismatch at a try without one is its use's (TryPayloadMismatch_Kd).
-    private enum TryCheck : byte
-    {
-        Operand,
-        Return,
-        ErrorFit,
-    }
-
     // SPEC 17.3: a try binds its operand with no expected Type; an owned Option<T> or Result<T, E> gives the plan, published before the
     // failure path is checked (an erasure of the error reads it, ErasingFailurePath), and the try's value is T.
     private BoundType? BindTry(TryKoto attempt, BindingScope scope)
@@ -39,7 +31,7 @@ public sealed partial class Binding
         var operand = this.BindNode(attempt.Expression, scope);
         if (operand is null)
         {
-            return this.Fail(attempt, BindingFailure.Unsupported, true); // SPEC 23.1.2: a failed operand is the try's prerequisite.
+            return this.RecordPending(attempt, BindingRequirement.Unsupported, this.FailedInput(attempt.Expression) is { } input ? [input] : []); // SPEC 23.1.2: a failed operand is the try's input.
         }
 
         var option = operand.Symbol == this.Library.Option;
@@ -47,11 +39,8 @@ public sealed partial class Binding
         {
             return this.Record(
                 attempt,
-                BindingFailure.TypeMismatch,
-                [
-                    this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, this.FactSite(attempt.Expression), operand),
-                    new(ProblemFactKind.Reason, SourceRef.Of(attempt), (long)TryCheck.Operand),
-                ]);
+                BindingRequirement.TryOperand,
+                [this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, this.FactSite(attempt.Expression), operand)]);
         }
 
         var plan = HirTables.TryPlanOf(attempt) ?? new();
@@ -92,12 +81,12 @@ public sealed partial class Binding
             }
             else
             {
-                this.RecordTry(attempt, plan.Operand, null, TryCheck.Return);
+                this.RecordTry(attempt, plan.Operand, null);
             }
         }
         else if (result.Kind != BoundTypeKind.Constructed || result.Semantics != SemanticsKind.Owner || result.Symbol != plan.Operand.Symbol)
         {
-            this.RecordTry(attempt, plan.Operand, result, TryCheck.Return);
+            this.RecordTry(attempt, plan.Operand, result);
         }
         else if (plan.Error is not { } error)
         {
@@ -148,62 +137,56 @@ public sealed partial class Binding
             plan.ErrorFit = default;
             if (this.RestedFit(attempt, expected, failure) is { } rest)
             {
-                this.RecordRead(attempt, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
+                this.Rest(attempt, RestRole.Read, rest); // The fit read a limited input: the failure path rests on its record, beside the try.
             }
             else
             {
-                this.RecordTry(attempt, error, expected, TryCheck.ErrorFit);
+                var site = this.FactSite(attempt);
+                this.RecordBeside(
+                    attempt,
+                    BindingRequirement.TypeMismatch,
+                    [this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, error), this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected)]);
             }
         }
     }
 
-    // A failure-path check's record beside the try (SPEC 17.3; RecordBeside): the Type it read, the Type it was checked against (none
-    // where the target has no result Type) and the check, TryFailure's Reason.
-    private void RecordTry(TryKoto attempt, BoundType actual, BoundType? expected, TryCheck check)
+    // The return target's record beside the try (SPEC 17.3; RecordBeside): the operand's Type, and the result's it cannot return to (none
+    // where the target has no result Type).
+    private void RecordTry(TryKoto attempt, BoundType operand, BoundType? result)
     {
         var site = this.FactSite(attempt.Expression);
-        var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, actual);
-        ProblemFact reason = new(ProblemFactKind.Reason, SourceRef.Of(attempt), (long)check);
-        if (expected is null)
+        var read = this.SideFact(ProblemFactKind.Actual, ProblemFactKind.ActualForm, site, operand);
+        this.RecordBeside(
+            attempt,
+            BindingRequirement.TryReturnTarget,
+            result is null ? [read] : [read, this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, result)]);
+    }
+
+    // The records of the try's own requirements from their facts (SPEC 17.3): the operand's Type, with the result's where the failure path
+    // cannot return to it; the payload's Type from the plan, with the note that forwarding the complete operand may be meant.
+    private void ReportTry(TryKoto attempt, DiagnosticCollection? store, int index, in BindingProblem problem)
+    {
+        object?[]? evidence;
+        string? note = null;
+        if ((BindingRequirement)problem.Requirement.Kind == BindingRequirement.TryPayload)
         {
-            this.RecordBeside(attempt, BindingFailure.TypeMismatch, [read, reason]);
+            var plan = HirTables.TryPlanOf(attempt);
+            evidence = plan is null ? null : [plan.Value.Name];
+            note = plan is not null && ReferenceEquals(plan.FailureType, plan.Operand)
+                ? "Forwarding the complete operand without try is another candidate when it supplies the function result." : null;
         }
         else
         {
-            this.RecordBeside(attempt, BindingFailure.TypeMismatch, [read, this.SideFact(ProblemFactKind.Expected, ProblemFactKind.ExpectedForm, site, expected), reason]);
-        }
-    }
-
-    // SPEC 17: the requirement of try that failed, as one code per requirement with its evidence: the plan's check its problem records
-    // (its Reason), else its use's fit of the payload, with the note that forwarding the complete operand may be meant.
-    private (DiagnosticCode Code, object?[]? Evidence, string? Note) TryFailure(Koto node, int problem)
-    {
-        if (problem >= 0 && this.FactOf(problem, ProblemFactKind.Reason) is { } reason)
-        {
-            var actual = this.FactOf(problem, ProblemFactKind.Actual) is { } read ? this.report.Value(read) : null;
-            var expected = this.FactOf(problem, ProblemFactKind.Expected) is { } fact ? this.report.Value(fact) : null;
-            var check = (TryCheck)reason.Value;
-            if (check == TryCheck.Operand)
-            {
-                return (DiagnosticCode.InvalidTry_Kd, [actual!.Name], null);
-            }
-
-            if (check == TryCheck.Return)
-            {
-                return (DiagnosticCode.InvalidTryReturn_Kd, expected is null ? null : [actual!.Name, expected.Name], null);
-            }
-
-            return (DiagnosticCode.TypeMismatch_Kd, [DiagnosticTypeName(actual!), DiagnosticTypeName(expected!)], null); // TryCheck.ErrorFit.
+            var operand = this.report.Value(this.FactOf(index, ProblemFactKind.Actual)!.Value).Name;
+            evidence = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.TryOperand ? [operand]
+                : this.FactOf(index, ProblemFactKind.Expected) is { } result ? [operand, this.report.Value(result).Name] : null;
         }
 
-        var plan = HirTables.TryPlanOf((TryKoto)node);
-        var note = plan is not null && ReferenceEquals(plan.FailureType, plan.Operand)
-            ? "Forwarding the complete operand without try is another candidate when it supplies the function result." : null;
-        return (DiagnosticCode.TryPayloadMismatch_Kd, plan is null ? null : [plan.Value.Name], note);
+        attempt.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: evidence, condition: problem.Condition);
     }
 }
 
-/// <summary>A try's plan (SPEC 17.3; DECISIONS R7-M&lt;p11e&gt;): what Binding decided for a <c>try</c>, in its plan row
+/// <summary>A try's plan (SPEC 17.3; DECISIONS R7-M227): what Binding decided for a <c>try</c>, in its plan row
 /// (HirTables.TryPlanOf), reused across rebinds and written whole at each binding (Binding.BindTry). The acquisitions are SPEC 17.3's: a
 /// by-case Move of the owned payload into the value, and of the error. MIR lowers HirOp.Try from it (MirBuilder.Try).</summary>
 internal sealed class TryPlan

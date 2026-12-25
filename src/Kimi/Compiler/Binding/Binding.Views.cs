@@ -48,34 +48,26 @@ public sealed partial class Binding
             }
         }
 
-        result = Complete(source, range ? (shared is null ? null : HirTables.TypeOf(shared)) : this.LentElement(shared));
+        result = (range ? (shared is null ? null : HirTables.TypeOf(shared)) : this.LentElement(shared)) is { } viewed ? Complete(source, viewed) : this.CompleteUntyped(source, shared);
         return true;
     }
 
     private InvocationKoto? BindViewCall(IndexKoto source, BindingScope scope, BoundType receiver, BoundType key, bool range, bool exclusive)
     {
-        var found = range ? this.viewRangeCalls.TryGetValue(source, out var call) : this.indexerCalls.TryGetValue((source, exclusive), out call);
-        if (!found || call is null || !ReferenceEquals(HirTables.CallStorage(call)?.Pin?.Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
+        var found = range ? this.viewRangeCalls.TryGetValue(source, out var kept) : this.indexerCalls.TryGetValue((source, exclusive), out kept);
+        var call = IndexCall(source, found ? kept : null);
+        if (range)
         {
-            call = new InvocationKoto(source, [source.Right]);
-            if (range)
-            {
-                this.viewRangeCalls[source] = call;
-            }
-            else
-            {
-                this.indexerCalls[(source, exclusive)] = call;
-            }
+            this.viewRangeCalls[source] = call;
+        }
+        else
+        {
+            this.indexerCalls[(source, exclusive)] = call;
         }
 
         var name = range ? "slice" : exclusive ? "indexPositionUniq" : "indexPosition";
         var member = receiver.Symbol?.Declaration is DeclarationContainerKoto group && this.scopes.TryGetValue(group, out var members) && members.Values.TryGetValue(name, out var selected) ? selected : null;
-        var plan = HirTables.CallStorage(call);
-        if (plan is null)
-        {
-            HirTables.WriteCallStorage(call, plan = new());
-        }
-
+        var plan = HirTables.CallStorage(call)!;
         plan.Pin = new(member, receiver, source.Left, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;

@@ -249,9 +249,9 @@ internal readonly record struct MirProjection(int Prefix, MirProjectionKind Kind
 
 internal readonly record struct MirSwitchCase(long Value, int Target);
 
-/// <summary>A static the body's Places root at: its symbol and Type (none where Binding failed it, as a <see cref="MirLocal"/>'s), whether
-/// it is mutable and whether its value holds a raw pointer, an rc handle or a Weak of one at any depth (SPEC 8.11.2).</summary>
-internal readonly record struct MirStatic(BindingSymbol Symbol, BoundType? Type, bool Mutable, bool RawHolding);
+/// <summary>A static the body's Places root at: its symbol and Type (none where Binding failed it, as a <see cref="MirLocal"/>'s) and whether
+/// it is mutable. Whether its Type is Transferable is <see cref="TyCtxt.Transferable"/>'s answer, never kept here.</summary>
+internal readonly record struct MirStatic(BindingSymbol Symbol, BoundType? Type, bool Mutable);
 
 /// <summary>The site of an Opaque value: the syntax it replaces and the uses of that syntax, <see cref="Count"/> Places of
 /// <see cref="MirBody.OpaqueUses"/> from <see cref="Start"/> (plan 5.4), each undecided (DECISIONS Z17): reported with the Opaque row's

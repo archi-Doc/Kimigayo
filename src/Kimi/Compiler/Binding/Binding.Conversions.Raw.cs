@@ -24,7 +24,7 @@ public sealed partial class Binding
         var stored = this.BindNode(conversion.Left, scope);
         if (stored is null)
         {
-            return Complete(conversion, null);
+            return this.CompleteUntyped(conversion, conversion.Left);
         }
 
         if (this.IsNeverValue(conversion.Left, stored))
@@ -80,7 +80,7 @@ public sealed partial class Binding
             case null:
                 throw new InvalidOperationException("A pointer conversion forms no Borrow (InternalInvariant).");
             case false:
-                return Complete(conversion, null);
+                return this.CompleteUntyped(conversion);
         }
 
         HirTables.WriteConversion(conversion, operation);

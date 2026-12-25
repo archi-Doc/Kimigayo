@@ -112,7 +112,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
    differ in owning component or representation; the design departs from a DECISIONS or SETTLED entry; the sites sharing the cause
    span several components. The planning session states the reason in the design. Otherwise the one review before completion covers
    the design (DECISIONS Q5).
-   Every design review, and where none is held the one review, checks the coverage table against the SPEC text it cites, searches
+   The first design review, and where none is held the one review, checks the coverage table against the SPEC text it cites, searches
    for another component that decides each listed decision, probes the touched paths for exposure programs, and reads each reading
    against its sentence. Blocking besides [Review](#review)'s list: an exposure program without a decision, and a disputed reading.
    A disputed reading goes to the owner before the implementation continues ([Owner decisions](#owner-decisions)), except one about
@@ -123,13 +123,23 @@ This document owns who plans, designs, reviews, implements and lands a change. P
 
 - Implement the design, or for a Minor change the fix its cause requires, with focused tests.
 - An implementer who finds the design wrong stops and reports to the planning session.
-- **Revision rounds** (the owner, 2026-12-13). A revision of a change already built (after a review finding, a failed check or
-  a stop) is a diff-only round by the same implementer, resumed: it reads the findings and its own state file, changes only what they
-  require, and measures each candidate on the unit's family set, the programs that moved and the test classes of the changed files. The
-  unit's full checks (its related classes, its program sets and the planning session's gate) run once, on the chosen head, and the gate
-  only after the review accepts. A fresh implementer, briefed from the state file, takes over only when the agent no longer exists (a
-  session or app restart) or its context nears auto-compaction; after an owner answer the same implementer is resumed. The reviewer
-  stays a separate agent ([Repeated reviews](#repeated-reviews)).
+- **Repairs: first from zero, then by difference** (the owner, 2026-12-13 and 2026-12-23; DECISIONS Q33). It holds for every session.
+  1. **First round.** The unit's design and implementation are done once, from zero, with its coverage table, its family sweep, its one
+     review, its one attack where it has one, and its unit checks.
+  2. **Every repair after that**, whatever asks for it (a finding, a failed check, a stop, an owner answer, a merge), is a revision round
+     on the difference only:
+     - **design:** the lines of the design that the repair changes, never the design again. Where AGENTS asks to redo an analysis (a
+       symptom fix, a second fix of a related symptom), it is the analysis of that one decision, not of the unit;
+     - **implementation:** the difference, by the same implementer, resumed, from the findings and its own state file;
+     - **review and attack:** the same reviewer and the same attacker read the difference since the head they saw, the functions it
+       changes, their direct callers and the contracts it changes ([Repeated reviews](#repeated-reviews)); no fresh reviewer, attacker or table of places;
+     - **tests, where possible:** what the difference can move, that is the test classes of the changed files, the unit's must-close and
+       must-keep programs and the finding's twins. No whole suite, oracle, gate or long program list runs for a repair; the results of
+       the first round stand for the rest.
+  3. **The whole is checked once,** in the joint test before landing ([Windows](#windows), Run). A failure found there is again a repair.
+
+  A fresh agent, briefed from the state file, takes over only when the agent no longer exists (a session or app restart) or its context
+  nears auto-compaction. The reviewer stays a separate agent.
 
 ## Working-time limit
 
@@ -158,7 +168,7 @@ each hour (DECISIONS Q29).
   record lists each version and the programs that broke it.
 - **Split plan.** From the record, the planning session writes a plan of small, verifiable units.
   - After a revision stop, the first unit writes the design anew from the required meaning ([Design](#design) step 3), not from the
-    last version; the programs that broke earlier versions become coverage rows.
+    last version (no version was accepted, so this is still the first round); the programs that broke earlier versions become coverage rows.
   - Each unit is classified anew and sized so that each of its phases fits within one hour.
   - Each unit has one owning component and stated completion conditions. A behavior change has tests that fail before it and pass
     after it. A behavior-preserving restructuring shows unchanged results
@@ -182,6 +192,7 @@ step 1) left without a decision; other findings become open issues. The reviewer
 for a blocking finding, the cause it traces it to (the decision and the input on which it goes wrong), so no other agent traces it
 again; it writes no fix, so it never becomes an author of the design or the implementation.
 
+- **Rule R and RegionSolution (DECISIONS Q34, until RegionSolution has landed):** only a failing build or test blocks their landing; every other finding of this section is a PLAN row by name.
 - A finding that is not blocking (a note or a condition) gets no repeated review when the implementer applies it only to
   comments, names or document wording, in the unit's last commit, and lists it there. Such a fix re-runs only the test classes
   whose files it touches; the unit's other results on its head (the whole suite, the A5 oracle, the Middle's consent run, the O2
@@ -230,7 +241,8 @@ blocking findings above stand:
 - The reviewer first runs the coverage table ([Design](#design) step 4). It reports each missing row with its programs and label,
   and the implementer adds the row to the table and the tests in the same unit; a missing row blocks only when the change gets its
   program wrong. Then the reviewer probes beyond the table.
-- Each review presents together every blocking finding it can check. On a defect fix it attacks the family set ([Design](#design)
+- The first review presents together every blocking finding it can check; a repeated one does so within its difference. On a defect fix
+  the first review attacks the family set ([Design](#design)
   step 1) on every input the decision reads; a member outside the set is reported in that round with the axis it adds and every twin
   of that axis the change gets wrong, and those twins join the set. A blocking defect found later is still reported, marked as
   missed earlier, introduced by a fix, a departure from the design, or a newly established fact (such as a constraint the
@@ -243,7 +255,7 @@ blocking findings above stand:
 - Each repeated review identifies the reviewed version (a commit or a diff snapshot) and its diff from the previous one, and checks:
   1. the previous findings are resolved;
   2. the diff;
-  3. the contracts and use sites the diff affects, including unchanged callers and consumers;
+  3. the functions it changes, their direct callers and the contracts it changes;
   4. no fix is a symptom fix;
   5. after a design revision, the earlier judgments it invalidated.
 - Reviews count per unit, separately for design reviews and implementation reviews, and accumulate: revising the design, returning
@@ -291,8 +303,8 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 1. The completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires, the Middle's consent run and the O2
    kernel A/B where required start on the unit's head together with its first implementation review, not after its ACCEPT (DECISIONS
-   Q31). A fix after a review or a failed check gets a diff review and is a revision round ([Implementation](#implementation)), which
-   states when the checks it invalidates run again; a fix to comments, names or wording only follows [Review](#review).
+   Q31). A fix after a review or a failed check is a repair and is reviewed and checked as its difference
+   ([Implementation](#implementation), Repairs); a fix to comments, names or wording only follows [Review](#review).
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
 3. The commit states the root cause, the concept changed, the sites sharing the cause, the deletions, the rejected options and what
@@ -312,11 +324,13 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   built strictly and passing the unit's Unit check classes and the ratchet, enters as that merge, and a conflict, a failed check or
   a near hunk returns the unit to its session. A unit that changes runtime code or code generation also names its O2 kernel A/B, and
   a unit that moves A5's verdicts or acceptance its A5 oracle, each against the newest dev
-  ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24).
+  ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24). A repaired unit enters on its first round's results with
+  the checks of its difference (DECISIONS Q33).
 - **Moves.** A unit moves acceptance when a program it changes goes from rejected to accepted or back; it moves records when only
   the records of programs that stay rejected change.
 - **Size.** At most five units that move records or acceptance, and at most one unit that moves acceptance per area (Front,
-  Middle, Back), or two when each names its expected moves from its own A5 oracle on the newest dev, their files meet "Files"
+  Middle, Back), or two when each names its expected moves from its own A5 oracle on the newest dev (a repaired unit: its first
+  round's oracle and its difference's programs), their files meet "Files"
   below, and the union of their Unit check classes passed on their merge before the window; a record difference the window's G-O
   attributes to neither unit (INTERACTION) takes the later-Ready unit out, and the window runs again (DECISIONS Q18, Q32).
   Documentation-only, test-only and behavior-preserving units fill the window up to eight units.
@@ -327,8 +341,10 @@ A window merges queued units onto dev, verifies them once and lands them togethe
 - **Run.** The Coordinator merges the units onto dev, builds the solution with warnings as errors and runs the heavy set once: the
   default Session with the diagnostic snapshot against the shared base and every native fixture (a fixture whose inputs match the
   base's passed result within 72 hours is reused, VERIFICATION), the milestones, the CLI harnesses (`test-cli` only when the
-  window changes the command line's paths, DECISIONS Q24) and a semantic write. The
-  window's opening line names each unit's expected moves; any other snapshot difference fails the window.
+  window changes the command line's paths, DECISIONS Q24) and a semantic write, and beside them each unit's gates and long program
+  lists on the merge (DECISIONS Q33). The window's opening line names each unit's expected moves. Another
+  difference is attributed first: a move that a unit's design states is added to its line; any other is a repair of that unit or takes
+  it out (Failure).
 - **Failure.** A failing unit leaves the window and the window runs again. When a failure names no unit, the units are split in
   halves until it does.
 - **Close.** The Coordinator associates the evidence with `scripts/verify-commit.ps1`, pushes dev, seeds the shared base and closes

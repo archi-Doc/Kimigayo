@@ -11,8 +11,8 @@ public sealed partial class Binding
     private readonly List<BoundType> adaptedPartTypes = new();
 
     // SPEC 10.5.1 bullet 2 (PLAN G1266): the own Types of OwnTypeSteps' call step that the late walk met, each with its position's
-    // pattern and its call argument (SolveLate's index; -1 for a payload), per pass: InferGathered infers those since the pass's mark at
-    // its end (OwnTypeSteps' order), and the pass removes them, as `wholes`.
+    // pattern and its argument (SlotSolution.Reading): the argument's reading gathers them, InferGathered infers them after every literal
+    // (OwnTypeSteps' order), and the solve removes them at its end, as `wholes`.
     private readonly List<(BoundType Pattern, Koto Part, int Argument)> ownTypes = new();
 
     // SPEC 10.5.1, 10.3, 15.6.4 step 3 (DECISIONS R4-M164): what a filled slot's position contributes to its selected call, which
@@ -41,12 +41,13 @@ public sealed partial class Binding
     // (its form, IsLiteralForm, or its record: control flow whose sources are literals) takes its position's Type, also where it
     // materializes a temporary (SPEC 10.2 row 2: the temporary stores its position's Type U, below its own Place Origin), an aggregate
     // (ClassifyPart) contributes by its child positions (G216 (a) U2.2 U2, ComposePositionRows; `[]` has none), and a part recorded as
-    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A receiver is Evidence; a default is
-    // a Signature position.
+    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A part of Type Never fits its
+    // position (NeverFits) without being an instance of its Type, so it proves nothing either (DECISIONS R7-M599). A receiver is Evidence;
+    // a default is a Signature position.
     private Contribution OwnContribution(Koto part)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) ? Contribution.Signature : this.RecordedPart(core).Kind switch
+        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) || (BoundTypeOf(core) is { } own && NeverFits(own)) ? Contribution.Signature : this.RecordedPart(core).Kind switch
         {
             PartKind.Typed or PartKind.Aggregate or PartKind.Join => Contribution.Evidence,
             _ => Contribution.Signature,
@@ -60,8 +61,62 @@ public sealed partial class Binding
     // its parts at their positions, and at a bare slot only when every part is; a mixed range by its range typing (SPEC 4.6.2). The early
     // pass takes typed parts and written headers; the late pass, after the expected result, the defaults and range typing. Each
     // argument's contribution to the call (Contribution) is this walk's fact, written to its root row (PositionRow, Contribute).
-    private ref partial struct SlotSolution
+    private ref partial struct SlotSolution : ISolveSources
     {
+        readonly SlotFrame ISolveSources.Frame => this.Frame;
+
+        readonly int ISolveSources.Stages => 5;
+
+        // SPEC 10.8, 10.1 steps 3 and 4: the sources of a solve of n arguments, in stages (SettleSources): four of argument i, by kind (kind * n
+        // + i): its typed parts and headers (0) and its known call signature (1), one stage; in the late step its literals and the parts that
+        // await their position (2), a stage, and the nested calls' own Types that their reading gathers (3), the next (SPEC 10.5.1 bullet
+        // 2). Then the literals and joins that slots take whole (4n), which an argument's reading opens; then the expected result (4n + 1),
+        // which fills only what the others leave unbound.
+        public readonly int First(int stage)
+            => stage == 0 ? 0 : stage < 3 ? (stage + 1) * this.Mapping.Length : (4 * this.Mapping.Length) + stage - 3;
+
+        public bool Read(Binding binding, int source, int began, ref SlotSet open)
+        {
+            this.Start = binding.EvidenceMark;
+            if (source < this.First(3))
+            {
+                var (kind, i) = Math.DivRem(source, this.Mapping.Length);
+                this.Frame = this.Frame with { Since = kind < 2 ? 0 : began + 1 };
+                var read = kind switch
+                {
+                    1 => this.InferCallableSignature(i),
+                    3 => this.InferGathered(i),
+                    _ => this.InferArgument(i, late: kind == 2, ref open),
+                };
+                this.Frame = this.Frame with { Since = 0 };
+                return read;
+            }
+
+            if (source == this.First(3))
+            {
+                // An argument that stays open records its wholes at each reading: their misfit is reported once.
+                var reported = this.WholesMisfit;
+                this.WholesMisfit |= !this.BindWholes();
+                return reported || !this.WholesMisfit;
+            }
+
+            this.InferExpectedResult();
+            return true;
+        }
+
+        // Opens the sources of `kind` (First), but for the arguments that `closed` names and for one that has no parameter, or whose parameter
+        // Type failed to bind (a wildcard, rule W; TryCandidate reads it at the verdict).
+        internal readonly void OpenArguments(ref SlotSet open, int kind, in SlotSet closed)
+        {
+            for (var i = 0; i < this.Mapping.Length; i++)
+            {
+                if (!closed.Contains(i) && this.Mapping[i] >= 0 && this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not null)
+                {
+                    open.Add((kind * this.Mapping.Length) + i);
+                }
+            }
+        }
+
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
         // (Pattern), the pattern's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
         // function of the part, so every run of the candidate writes the same contribution (DECISIONS BU-99). A literal's temporary is a
@@ -92,6 +147,35 @@ public sealed partial class Binding
             return inferred;
         }
 
+        // SPEC 10.8, 10.5.1: one reading of argument i, which opens the wholes and the own Types that it finds; the own Types of its last reading
+        // are gathered anew.
+        internal bool InferArgument(int i, bool late, ref SlotSet open)
+        {
+            var (wholes, ownTypes) = (this.Binding.wholes, this.Binding.ownTypes);
+            for (var p = ownTypes.Count - 1; late && p >= this.OwnTypesFrom; p--)
+            {
+                if (ownTypes[p].Argument == i)
+                {
+                    ownTypes.RemoveAt(p);
+                }
+            }
+
+            var before = (wholes.Count, ownTypes.Count);
+            this.Reading = i;
+            var inferred = this.InferArgument(this.Pattern(this.Binding.ParameterOf(this.Signature, this.Mapping[i])!), PartAt(this.Call, i), late);
+            if (wholes.Count != before.Item1)
+            {
+                open.Add(this.First(3));
+            }
+
+            if (ownTypes.Count != before.Item2)
+            {
+                open.Add((3 * this.Mapping.Length) + i);
+            }
+
+            return inferred;
+        }
+
         // SPEC 10.8: an argument's (or the receiver's) Type as evidence for the slots of its parameter's declared Type.
         internal bool InferInput(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
             => this.Pattern(pattern) is { } member && this.InferAdapted(member, actual, source, path, receiver);
@@ -99,11 +183,8 @@ public sealed partial class Binding
         // SPEC 10.5.4: the parameter and result Types an anonymous function's header writes are evidence for the slots of the call signature
         // of its position's pattern, where it has one. SPEC 10.8, 15.3.5 (G147 ruling 52): each is a binding at its position's polarity in
         // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
-        // lower bound), the result at 1. SPEC 10.5.4 ("Header arity and Types may filter candidates"), 10.8 ("header Types need only be
-        // compatible"), 10.7: at F, `ref/F` or `uniq/F` (a pattern that is no Function Type) the written parts at the parts of S the solve
-        // has closed are then judged by 10.7's refutation (HeaderRefuted): Refuted refuses the header; any other difference is the Callable
-        // Constraint's, proven on the bound Closure after selection. At a common Function Type the erasure's own fit judges them
-        // (ClosureSignatureFits, FitArgumentPart), never this.
+        // lower bound), the result at 1. The parts of S the solve closes are judged after the last source (WrittenHeaders), those of a
+        // common Function Type by the erasure's own fit (ClosureSignatureFits, FitArgumentPart).
         internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
         {
             var binding = this.Binding;
@@ -142,15 +223,8 @@ public sealed partial class Binding
 
             var last = binding.EvidenceMark;
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
-                binding.Infer(memberSignature.Components[1], result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
-            fits = binding.AtPlace(last, returns) && fits;
-            if (!fits || pattern.Kind == BoundTypeKind.Function)
-            {
-                return fits;
-            }
-
-            var refutation = binding.EvidenceMark;
-            return binding.AtPlace(refutation, !this.HeaderRefuted(memberSignature, literal, headerScope));
+                binding.Infer(RequiredResult(result, memberSignature.Components[1]), result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
+            return binding.AtPlace(last, returns) && fits;
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -159,64 +233,161 @@ public sealed partial class Binding
         // CollectSignaturePremises). A call signature missed at a parameter over a Limited
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
         // CallableRead the argument's known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2,
-        // G1406-68). It takes the arguments from `next` on; false at one whose signature misfits, `next` then the one after it.
-        internal bool InferCallableSignatures(ref int next, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
+        // G1406-68). It takes argument `i`, whose misfit is false.
+        internal bool InferCallableSignature(int i)
         {
-            if (next == 0)
+            var binding = this.Binding;
+            var source = PartAt(this.Call, i);
+            if (this.Mapping[i] < 0 || binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) || binding.ArgumentTypeAt(source) is not { } actual)
             {
-                (row.CallableRead, row.RequiredRead) = (null, null);
+                return true;
             }
 
-            var binding = this.Binding;
-            while (next < PartCount(this.Call))
+            if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
             {
-                var i = next++;
-                var source = PartAt(this.Call, i);
-                if (this.Mapping[i] < 0 || this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
-                    binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) ||
-                    this.Binding.ArgumentTypeAt(source) is not { } actual)
-                {
-                    continue;
-                }
+                this.Row.RequiredRead ??= miss is { Limited: true } ? miss : null;
+                return true;
+            }
 
-                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _, out _))
-                {
-                    row.RequiredRead ??= miss is { Limited: true } ? miss : null;
-                    continue;
-                }
+            if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
+            {
+                this.Row.CallableRead ??= miss is { Limited: true } ? miss : null;
+                return true;
+            }
 
-                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _, out _))
-                {
-                    row.CallableRead ??= miss is { Limited: true } ? miss : null;
-                    continue;
-                }
+            // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
+            // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
+            // Type for is no write of this trial (unformedWrites is put back).
+            var memberSignature = this.Pattern(requiredSignature);
+            var mark = binding.unformedWrites;
+            var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
+            binding.unformedWrites = mark;
+            var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
+            var met = this.Frame.OpenLayers;
+            if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
+            {
+                this.Operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                return false;
+            }
 
-                if (this.Pattern(requiredSignature) is not { } memberSignature)
-                {
-                    return false;
-                }
-
-                // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
-                // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
-                // Type for is no write of this trial (unformedWrites is put back).
-                var mark = binding.unformedWrites;
-                var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
-                binding.unformedWrites = mark;
-                var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
-                if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
-                {
-                    operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
-                    return false;
-                }
-
+            if (this.Frame.OpenLayers == met)
+            {
                 this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
             }
 
             return true;
         }
 
+        // SPEC 10.1 step 4, 10.8 ("only when no evidence binds it"), 10.2.2 item 2 ("never changes an established Type"), 15.6.1, R7-M442: one
+        // reading of the expected result: its structure fills the slots still unbound, and a misfit is kept (ResultMisfits). A binder that
+        // another source fixed is no source of the expected result: its layers are formed before the walk (FormedApplication), so the walk
+        // compares (IsSource) only the binders the result itself fills. A layer that forms no Type (BU-240) misfits. The slots it fills are
+        // published in Filled and in the frame (SetExpectedType; SPEC 10.5.1, 7.4.4). After a misfit it reads no more.
+        internal void InferExpectedResult()
+        {
+            if (this.ResultMisfits)
+            {
+                return;
+            }
+
+            var (binding, count) = (this.Binding, CallSlotCount(this.Binder));
+            for (var g = 0; g < count; g++)
+            {
+                if (this.Types[g] is null)
+                {
+                    this.Filled.Add(g);
+                }
+            }
+
+            this.ResultMisfits = binding.FormedApplication(this.ResultPattern!, this.SlotOwner, this.Frame) is not { } read ||
+                !binding.Infer(read, this.Expected!, this.Solve, this.Frame, inferOrigins: true, lengths: true);
+            for (var g = 0; g < count; g++)
+            {
+                if (this.Types[g] is not { } given)
+                {
+                    this.Filled.Remove(g);
+                }
+                else if (this.Filled.Contains(g))
+                {
+                    this.Frame.SetExpectedType(g, given);
+                }
+            }
+        }
+
+        // SPEC 10.8 (Unbound slots): whether S's closed parts refute the own signature of a typed callable argument at F (ClosedPartsRefuted)
+        // while S, F's call signature, keeps a slot unbound, so that F's Constraint judges its receiver mode alone (JudgeConstraintAtom).
+        // An abstract Type's signature is its premises': no known difference (8.3.2, 8.10), so it refutes nothing and the candidate stays
+        // (10.1).
+        internal readonly bool OpenSignatureRefuted(BoundType pattern, in ArgumentPart source, ref BoundArgumentOperation operation)
+        {
+            var binding = this.Binding;
+            if (this.CallableSlot(pattern) is not { } slot || binding.ArgumentTypeAt(source) is not { } actual || CallableCore(actual) is not { IsAbstractType: false } ||
+                this.CallSignature(slot) is not { } required || this.FrameType(required) is not null ||
+                !binding.TryCallable(actual, this.Scope, out var signature, out _) || !this.ClosedPartsRefuted(required, null, signature))
+            {
+                return false;
+            }
+
+            operation = new(source.Node, signature, FixedPattern.Of(binding, required, this.Fixed, default).Type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+            return true;
+        }
+
+        // S, the call signature of a slot F, in the solution's terms; null where F has none.
+        internal readonly BoundType? CallSignature(BoundType slot)
+            => this.Binding.TryCallable(slot, this.Binding.ConstraintScope(this.Binder), out var stated, out _) ? this.Pattern(stated) : null;
+
+        // The refutation of a known call signature at S (SPEC 10.8, 10.7, 8.2.3), an argument's own or the parts `literal`'s header writes,
+        // read after the last source, so that no argument's place decides it: whether its arity, or its parts, each beside the part of S the
+        // solve has closed there, form a signature Refuted against those parts (CallableSignatureRefuted; a part omitted or open is not
+        // compared, such a result Unit on both sides). The reading writes nothing of the trial (unformedWrites is put back), and an Unknown
+        // records no limit: the Callable judge reads its own on the bound Closure.
+        internal readonly bool ClosedPartsRefuted(BoundType required, FunctionKoto? literal, BoundType? signature)
+        {
+            var binding = this.Binding;
+            var inputs = required.Components[0].Components;
+            var count = inputs.Count;
+            if ((literal?.Parameters.Count ?? signature!.Components[0].Components.Count) != count)
+            {
+                return true;
+            }
+
+            var scope = literal is null ? this.Scope : binding.ClosureHeaderScope(literal);
+            var writes = binding.unformedWrites;
+            var parts = binding.RentTypes(2 * count);
+            try
+            {
+                var compared = 0;
+                var result = literal is null ? signature!.Components[1] : literal.ReturnType is { } returned ? binding.BindType(returned, scope) : null;
+                var closedResult = result is null ? null : this.Type(required.Components[1]);
+                var differs = closedResult is not null && !TyCtxt.StorageMatches(closedResult, result);
+                for (var i = 0; i < count; i++)
+                {
+                    var part = literal is null ? signature!.Components[0].Components[i]
+                        : literal.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } ? null : binding.BindType(literal.Parameters[i].Type, scope);
+                    if (part is { } known && this.Type(inputs[i]) is { } closed)
+                    {
+                        differs |= !TyCtxt.StorageMatches(closed, known);
+                        (parts[compared], parts[count + compared]) = (known, closed);
+                        compared++;
+                    }
+                }
+
+                return differs && binding.CallableSignatureRefuted(
+                    binding.HeaderSignature(parts.AsSpan(0, compared), closedResult is null ? BoundType.Unit : result!),
+                    binding.HeaderSignature(parts.AsSpan(count, compared), closedResult ?? BoundType.Unit),
+                    this.Scope,
+                    out _);
+            }
+            finally
+            {
+                binding.unformedWrites = writes;
+                binding.typeScratch.Return(parts, clearArray: true);
+            }
+        }
+
         // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter or at a Callable bound (InferFrom,
-        // InferCallableSignatures) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
+        // InferCallableSignature) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
         // (its definition premise, the use's obligation), so their premises bound those variables as a call's inputs' do (q <= p for
         // `-> ref/(.. during p) during q`). None where the instantiation changes nothing (Instantiates).
         internal void CollectSignaturePremises(BoundType instantiated)
@@ -252,6 +423,12 @@ public sealed partial class Binding
             inference.SlotVariableCount = Math.Max(inference.SlotVariableCount, this.Binding.EvidenceVariableCount(this.Frame.Node));
             return inference;
         }
+
+        // SPEC 10.8, 4.3.1 Places (PLAN G1421): the place of a position whose first part is `first` in the call's evidence, its variables the call's solve's
+        // (PlaceEvidence), which is begun where no evidence has begun it; KeepPlace keeps it so once the place's Type is formed, if the place has a variable.
+        internal readonly PlaceSite EvidencePlace(Koto first) => new(first, first, 0, this.OriginInference ?? this.Binding.BeginOriginInference(this.KeptInference()));
+
+        internal void KeepPlace(PlaceSite place) => this.OriginInference ??= place.Solve is { SlotVariableCount: > 0 } solve ? solve : null;
 
         // SPEC 10.5.1, 10.2.1: before its default applies, a Literal fits a position that holds an unbound slot only by the slot-free
         // structure its default would have; it binds no slot, and it is no evidence, so it meets the position as its default will
@@ -291,12 +468,12 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.2.1, 10.5.1 (the owner's O-341 (a), O-408 (a)): after selection, one step of OwnTypeSteps: each part of `kind` at a
+        // SPEC 10.2.1, 10.5.1 (the owner's O-341 (a), O-408 (a)): after selection, one step of OwnTypeSteps: each part of `row` at a
         // position that holds a slot still unsolved takes its own Type (OwnType: a Literal its default, SPEC 12.3, and 4.6.2 rule 3 for a
         // literal-only range boundary; a waiting nested call its resolution), recorded for the candidate's checks to run once more. Each
         // part that its default does not fit is bound at it for its own record (SPEC 23.1.2), and one of them is returned; `applied`
         // tells whether any own Type applied.
-        internal readonly Koto? DefaultArguments(PartKind kind, out bool applied)
+        internal readonly Koto? DefaultArguments(OwnTypeRow row, out bool applied)
         {
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
@@ -307,7 +484,7 @@ public sealed partial class Binding
                 for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i])!;
-                    misfit = this.DefaultPart(PartAt(this.Call, i), pattern, unsolved, kind, ref applied) ?? misfit;
+                    misfit = this.DefaultPart(PartAt(this.Call, i), pattern, unsolved, row, ref applied) ?? misfit;
                 }
 
                 return misfit;
@@ -318,13 +495,20 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.5.1 bullet 2 (PLAN G1266, the owner's O-408 (a)): the gathered own Type `index` (ownTypes) at the end of its pass
-        // (OwnTypeSteps' order): evidence for the slots still unbound at its position (InferOwnType); `argument` is its call argument.
-        internal bool InferGathered(int index, out int argument)
+        // SPEC 10.5.1 bullet 2 (PLAN G1266, the owner's O-408 (a)): the own Types gathered from argument i (ownTypes; OwnTypeSteps' order):
+        // evidence for the slots still unbound at their positions (InferOwnType).
+        internal bool InferGathered(int i)
         {
-            var (pattern, part, at) = this.Binding.ownTypes[index];
-            argument = at;
-            return this.FrameType(pattern) is not null || this.InferOwnType(pattern, part);
+            for (var p = this.OwnTypesFrom; p < this.Binding.ownTypes.Count; p++)
+            {
+                var (pattern, part, argument) = this.Binding.ownTypes[p];
+                if (argument == i && this.FrameType(pattern) is null && !this.InferOwnType(pattern, part))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // SPEC 3.1.1 (the owner's O-737 (A)): an integer literal fits Wrapping<U> for every integer U, so its default's integer shape meets
@@ -376,7 +560,7 @@ public sealed partial class Binding
                 case PartKind.Typed when binding.DefaultOf(core) is not null:
                     if (late)
                     {
-                        binding.ownTypes.Add((pattern, core.Node!, -1)); // SPEC 10.5.1 bullet 2: after every literal's default (InferGathered).
+                        binding.ownTypes.Add((pattern, core.Node!, this.Reading)); // SPEC 10.5.1 bullet 2: after every literal's default (InferGathered).
                     }
 
                     return true;
@@ -401,69 +585,6 @@ public sealed partial class Binding
             => (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
                 this.InferClosureHeader(pattern, closure);
 
-        // InferClosureHeader's refutation (SPEC 10.7, 8.2.3): whether the written parts, each beside the part of S the solve has closed there
-        // (ClosedPart), form a signature Refuted against those parts (CallableSignatureRefuted; an uncompared result is Unit on both
-        // sides). Nothing is formed where every compared pair's storage matches. The reading writes nothing of the trial (unformedWrites
-        // is put back), and an Unknown records no limit: the Callable judge reads its own on the bound Closure.
-        private readonly bool HeaderRefuted(BoundType memberSignature, FunctionKoto literal, BindingScope headerScope)
-        {
-            var binding = this.Binding;
-            var count = literal.Parameters.Count;
-            var writes = binding.unformedWrites;
-            var differs = false;
-            for (var i = 0; i <= count && !differs; i++)
-            {
-                differs = this.ClosedPart(memberSignature, literal, headerScope, i, out var written) is { } closed && !TyCtxt.StorageMatches(closed, written);
-            }
-
-            if (!differs)
-            {
-                binding.unformedWrites = writes;
-                return false;
-            }
-
-            var parts = binding.RentTypes(2 * count);
-            try
-            {
-                var compared = 0;
-                var (headerResult, closedResult) = (BoundType.Unit, BoundType.Unit);
-                for (var i = 0; i <= count; i++)
-                {
-                    if (this.ClosedPart(memberSignature, literal, headerScope, i, out var written) is not { } closed)
-                    {
-                        continue;
-                    }
-
-                    if (i == count)
-                    {
-                        (headerResult, closedResult) = (written!, closed);
-                        continue;
-                    }
-
-                    (parts[compared], parts[count + compared]) = (written!, closed);
-                    compared++;
-                }
-
-                return binding.CallableSignatureRefuted(
-                    binding.HeaderSignature(parts.AsSpan(0, compared), headerResult), binding.HeaderSignature(parts.AsSpan(count, compared), closedResult), this.Scope, out _);
-            }
-            finally
-            {
-                binding.unformedWrites = writes;
-                binding.typeScratch.Return(parts, clearArray: true);
-            }
-        }
-
-        // The pair HeaderRefuted compares at parameter `i` (the result at `i` == the literal's parameter count): the part of S the solve has
-        // closed there, with the written part (`written`); null where the literal omits the part (S's own) or S leaves it open (the match's).
-        private readonly BoundType? ClosedPart(BoundType memberSignature, FunctionKoto literal, BindingScope headerScope, int i, out BoundType? written)
-        {
-            var result = i == literal.Parameters.Count;
-            var syntax = result ? literal.ReturnType : literal.Parameters[i].Type;
-            written = syntax is null or SyntaxFormKoto { Akind: KotoKind.InferredType } ? null : this.Binding.BindType(syntax, headerScope);
-            return written is null ? null : this.Type(result ? memberSignature.Components[1] : memberSignature.Components[0].Components[i]);
-        }
-
         // SPEC 10.8, 10.2: a Type at the pattern of its position, through the common adaptation.
         private bool InferAdapted(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
             => this.AdaptPart(pattern, actual, source, path, receiver) is { } adapted &&
@@ -473,10 +594,22 @@ public sealed partial class Binding
         // evidence binds stays a slot, so no argument's adaptation follows another's Type binding. Null where it does not adapt.
         private readonly BoundType? AdaptPart(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
         {
+            if (this.AwaitsLayer(pattern))
+            {
+                return actual;
+            }
+
             return this.AdaptationPattern(pattern, source) is { } fit && this.Binding.AdaptInput(
                 source, fit, actual, this.Scope, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
                 ? adapted : null;
         }
+
+        // SPEC 10.8, 10.2: whether the outermost layer of a part's position is an application that is formed only once another source fixes its
+        // binder (no exact source, IsExactSource, which fixes it itself). A part adapts at the formed layer alone, which may lend what no
+        // layer would acquire, so until then it keeps its own Type and gives no evidence (Infer), and its source is read again.
+        private readonly bool AwaitsLayer(BoundType pattern)
+            => pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair } && FrameSlot(this.SlotOwner, pair) is >= 0 and var slot &&
+                Selector(this.Frame, slot) is null && !IsExactSource(pattern, this.SlotOwner, this.Frame);
 
         // SPEC 10.2, 10.8, 6.5.2 step 2: the pattern a part adapts at: under the bindings fixed before any evidence (FixedPattern), with each
         // structured application of its outer layers formed under the binder its sources fixed (FittedPattern; the owner's O-283 (a)), and
@@ -500,15 +633,21 @@ public sealed partial class Binding
         // typed parts have no common Type below a slot the candidate does not fix (InferParts), is one control-flow argument whose
         // sources are its parts. Each typed part (those PositionType takes; a part awaiting its call has no supplied Type, so none is
         // deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type (SelectCommonType,
-        // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan. Where the adapted
-        // parts differ only in Origins (Position or Limit), the first is the evidence and the trial is OriginsAlone; where they have no
-        // common Type, none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a slot the candidate does not fix (NamesOpenSlot),
+        // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan, and an Origin in which
+        // the parts differ at a contravariant position is a variable of the call's solve (PlaceEvidence). Where they have no
+        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a slot the candidate does not fix (NamesOpenSlot),
         // which takes the position's Type whole, a literal beside them makes it the read Type their references reach (BesideLiterals, as
         // PositionType forms it; SPEC 4.3.1, 10.5.1: `consume([n, 1])` binds `T = i32`; PLAN G858's call form, G2551); a fixed slot, an
         // explicit Type argument or the receiver's, keeps its Type and each part is fitted to it (10.8, 10.5.1 ¶2).
         private bool InferAdaptedParts(BoundType pattern, int start, int end)
         {
             var binding = this.Binding;
+            if (this.AwaitsLayer(pattern))
+            {
+                this.Frame.MeetOpenLayer(); // The parts may have a common Type only at the formed layer.
+                return true;
+            }
+
             var adapted = binding.adaptedPartTypes;
             adapted.Clear();
             var literal = false;
@@ -528,17 +667,12 @@ public sealed partial class Binding
                 }
             }
 
-            var (scope, site) = (binding.ConstraintScope(binding.positionParts[start].Location), binding.positionParts[start].Location);
-            var common = binding.SelectCommonType(adapted, scope, site, out var failure);
-            if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
-            {
-                common = FirstSource(adapted); // SPEC 15.6.1 (C1): the first adapted part is the evidence by structure; Origins unknown.
-                this.OriginsAlone = true;
-            }
-
+            var (scope, place) = (binding.ConstraintScope(binding.positionParts[start].Location), this.EvidencePlace(binding.positionParts[start].Node!));
+            var common = binding.SelectCommonType(adapted, scope, place, out _);
+            this.KeepPlace(place);
             adapted.Clear();
             common = literal && pattern.Kind == BoundTypeKind.Parameter && binding.NamesOpenSlot(pattern, this.Fixed, default)
-                ? binding.BesideLiterals(common, scope, site) : common;
+                ? binding.BesideLiterals(common, scope, place.Site) : common;
             return common is not null && this.InferFrom(pattern, common, new(null, Relations: false));
         }
 
@@ -583,7 +717,10 @@ public sealed partial class Binding
                 }
             }
 
-            pattern = binding.SubstituteStoredOrigins(pattern, binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());
+            // SPEC 10.8, 10.7, 3.8: an erasure is matched as its fit relates it (ErasureSignatureFits), at the pattern's own Function Type (BelowLayers),
+            // never at `formed`, whose caller's terms Infer would form again (FormedApplication); a value of a common Function Type by subtyping,
+            // its result Never a Type like any other.
+            pattern = binding.SubstituteStoredOrigins(IsErasure(callee, formed) ? binding.CompatibleSignature(actual, BelowLayers(pattern)) : pattern, binder, this.Origins.Slice(0, this.OriginCount), this.InputSpan());
             if (part.Relations)
             {
                 return true;
@@ -605,9 +742,9 @@ public sealed partial class Binding
         // SPEC 10.5.1 (the owner, 2026-10-26; O-408 (a)), 14.9.2: a join's position of several parts is evidence once, by its kind: a
         // Typed one by its typed parts each adapted at the pattern (InferAdaptedParts), in the early pass, and so a Call one whose typed
         // parts have no common Type (U1.6g (a): `typed`) where the pattern names a slot the candidate does not fix (NamesOpenSlot):
-        // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable and parts
-        // that meet by structure alone give OriginsAlone (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
-        // the fit fits each part. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
+        // their meet, not each part's Type, is the evidence there, so parts that do not meet make the candidate inapplicable
+        // (SPEC 10.5.1 ¶2, 4.3.1; PLAN G1841), while at a pattern the candidate fixes
+        // the fit fits each part, so each bounds the pattern's Origins (SPEC 15.3.6) and none decides the candidate here. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
         // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
         // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
         // In the late pass each literal beside a Typed one's typed parts is fitted to the complete Type they bound, which its own Type
@@ -632,6 +769,16 @@ public sealed partial class Binding
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
                     return this.InferAdaptedParts(pattern, start, end) &&
                         (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
+                case PartKind.Call when typed && !late:
+                    for (var i = start; i < end; i++)
+                    {
+                        if (binding.TypedPositionPart(binding.positionParts[i].Node!) is { } actual && this.AdaptPart(pattern, actual, binding.positionParts[i]) is { } adapted)
+                        {
+                            _ = this.InferFrom(pattern, adapted, new(null, Relations: false));
+                        }
+                    }
+
+                    return binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
                 case PartKind.Typed when type is not null && this.FrameType(pattern) is not null:
                     for (var i = start; i < end; i++)
                     {
@@ -876,11 +1023,18 @@ public sealed partial class Binding
         }
 
         // SPEC 8.1.2, 10.8: the pattern an input's Origins are matched at: formed (FormedApplication), or null while it still holds an
-        // open application (an input that does is inferred again after every source of its binders, SettleWaiting). InferAdapted,
-        // InferParts and range boundaries read it.
+        // open application, which withholds them until the source is read again (MeetOpenLayer), also of a nested call that supplies
+        // relations alone. InferAdapted, InferParts and range boundaries read it.
         private readonly BoundType? OriginPattern(BoundType pattern)
-            => this.Binding.HasOpenApplication(pattern, this.SlotOwner, this.Frame)
-                ? null : this.Binding.FormedApplication(pattern, this.SlotOwner, this.Frame);
+        {
+            if (!this.Binding.HasOpenApplication(pattern, this.SlotOwner, this.Frame))
+            {
+                return this.Binding.FormedApplication(pattern, this.SlotOwner, this.Frame);
+            }
+
+            this.Frame.MeetOpenLayer();
+            return null;
+        }
 
         // SPEC 4.6.2: in the late pass, a literal-only boundary whose S or E no other evidence fixed takes the other boundary's integer
         // Type (rule 2), or its default once DefaultArguments applied it to the selected candidate.
@@ -892,17 +1046,17 @@ public sealed partial class Binding
         // The own Types of a part's leaves of `kind` at the positions that hold an unsolved slot: the part itself, the elements of a
         // Tuple or array literal (a whole a slot takes included: its place is a hole until every part has one, BindWholes) and the
         // literal-only boundary of a mixed range.
-        private readonly Koto? DefaultPart(in ArgumentPart part, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultPart(in ArgumentPart part, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var start = this.Binding.OpenPosition(part);
-            var misfit = this.DefaultPosition(start, pattern, unsolved, kind, ref applied);
+            var misfit = this.DefaultPosition(start, pattern, unsolved, row, ref applied);
             this.Binding.ClosePosition(start);
             return misfit;
         }
 
-        // `kind` is OwnTypeSteps' row, a filter of the parts that take their own Types now; the rows are a closed order of two (a
+        // `row` is OwnTypeSteps' row, a filter of the parts that take their own Types now (TakesOwnType); the rows are of two kinds (a
         // literal's default, then a waiting nested call's own Type; O-408 (a)), so the single-part case below names both.
-        private readonly Koto? DefaultPosition(int start, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultPosition(int start, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             var end = binding.positionParts.Count;
@@ -913,20 +1067,20 @@ public sealed partial class Binding
 
             if (end - start != 1)
             {
-                return this.DefaultParts(start, end, pattern, unsolved, kind, ref applied);
+                return this.DefaultParts(start, end, pattern, unsolved, row, ref applied);
             }
 
             var source = Core(binding.positionParts[start]);
             var own = binding.KindOf(source);
             if (own is PartKind.Literal or PartKind.Call)
             {
-                return own == kind ? this.Default(source.Node!, binding.OwnType(source.Node!, this.Scope), ref applied) : null;
+                return binding.TakesOwnType(source.Node!, row) ? this.Default(source.Node!, binding.OwnType(source.Node!, this.Scope), ref applied) : null;
             }
 
             if (own == PartKind.Aggregate && source.Node! is RangeKoto range && IsMixedRange(range))
             {
                 // SPEC 4.6.2: a literal-only boundary is a Literal part; a waiting boundary takes no own Type.
-                if (kind != PartKind.Literal)
+                if (row.Kind != PartKind.Literal)
                 {
                     return null;
                 }
@@ -937,7 +1091,7 @@ public sealed partial class Binding
                     range.End, range.Start, ranged ? pattern.Components[1] : pattern, binding.StartType, unsolved, ref applied) ?? misfit;
             }
 
-            return this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied);
+            return this.DefaultChildren(start, end, pattern, unsolved, row, ref applied);
         }
 
         // SPEC 10.5.1, 10.2.1 (the owner, 2026-10-26; O-341 (a), O-408 (a)): one join rule for literals: in the literal step a position's
@@ -945,7 +1099,7 @@ public sealed partial class Binding
         // parts with them, SPEC 14.9.2 step 3) and at one that waits for its call beside its literals alike; in the call step each
         // waiting nested call at a waiting position takes its own Type (OwnType); an Aggregate position goes by its child positions, and
         // so, in both steps, a waiting one with no typed part where no part failed (InferParts; PLAN G2551); the others take none.
-        private readonly Koto? DefaultParts(int start, int end, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultParts(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             Koto? misfit = null;
@@ -954,10 +1108,10 @@ public sealed partial class Binding
             var places = position == PartKind.Call && !typed && !failed && binding.PartsShape(start, end) is not null;
             switch (position)
             {
-                case PartKind.Literal or PartKind.Call when kind == PartKind.Literal:
+                case PartKind.Literal or PartKind.Call when row.Kind == PartKind.Literal:
                     if (binding.FirstLiteral(start, end) is not { } first)
                     {
-                        return places ? this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied) :
+                        return places ? this.DefaultChildren(start, end, pattern, unsolved, row, ref applied) :
                             position == PartKind.Call ? null : throw new InvalidOperationException("A Literal position holds a literal (InternalInvariant).");
                     }
 
@@ -972,23 +1126,23 @@ public sealed partial class Binding
 
                     return misfit;
                 case PartKind.Aggregate:
-                    return this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied);
+                    return this.DefaultChildren(start, end, pattern, unsolved, row, ref applied);
                 case PartKind.Call:
                     for (var i = start; i < end; i++)
                     {
-                        if (binding.KindOf(binding.positionParts[i]) == PartKind.Call)
+                        if (binding.TakesOwnType(binding.positionParts[i].Node!, row))
                         {
                             misfit = this.Default(binding.positionParts[i].Node!, binding.OwnType(binding.positionParts[i].Node!, this.Scope), ref applied) ?? misfit;
                         }
                     }
 
-                    return places ? this.DefaultChildren(start, end, pattern, unsolved, kind, ref applied) ?? misfit : misfit;
+                    return places ? this.DefaultChildren(start, end, pattern, unsolved, row, ref applied) ?? misfit : misfit;
                 default:
                     return null;
             }
         }
 
-        private readonly Koto? DefaultChildren(int start, int end, BoundType pattern, SlotSet unsolved, PartKind kind, ref bool applied)
+        private readonly Koto? DefaultChildren(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             Koto? misfit = null;
@@ -996,7 +1150,7 @@ public sealed partial class Binding
             {
                 var child = binding.positionParts.Count;
                 var element = binding.AddChildPosition(start, end, i, pattern) ?? pattern;
-                misfit = this.DefaultPosition(child, element, unsolved, kind, ref applied) ?? misfit;
+                misfit = this.DefaultPosition(child, element, unsolved, row, ref applied) ?? misfit;
                 binding.ClosePosition(child);
             }
 
@@ -1059,8 +1213,8 @@ public sealed partial class Binding
     // (ErasesToFunction). Any other Type, or any Type at another pattern, as it is.
     private BoundType SignatureAtFunction(BoundType pattern, BoundType actual)
         => pattern.Kind != BoundTypeKind.Function ? actual
-            : this.FunctionItemSignature(actual) ?? (BoundClosure.Of(actual) is { } closure ? closure.Signature ?? throw new InvalidOperationException(
-                "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).") : actual);
+            : this.FunctionItemSignature(actual) ?? (ClosureDef.Of(actual) is { } closure ? closure.Signature ?? throw new InvalidOperationException(
+                "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (ClosureDef.Of).") : actual);
 
     // What an adapted Type's evidence reads of the part it comes from (SlotSolution.InferFrom): the node whose known call signature binds
     // a Function pattern (none for a position of several parts) and whether it only supplies relations (a nested call checked against

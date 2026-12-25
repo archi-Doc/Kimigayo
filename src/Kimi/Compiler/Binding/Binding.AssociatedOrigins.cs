@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -169,8 +170,7 @@ public sealed partial class Binding
                     // The parser's recovery parameter keeps the family's count (ValidateAssociatedParameters); its unnamed atom keeps the
                     // family's Origin arguments complete, no name resolves to it, and the binder rests on the rejected parameter.
                     parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i);
-                    this.AddPrerequisite(node, syntax);
-                    this.Record(node, BindingFailure.InvalidOrigin, []);
+                    this.Record(node, BindingRequirement.InvalidOrigin, this.FailedInput(syntax) is { } input ? [input] : []);
                     continue;
                 }
 
@@ -182,14 +182,14 @@ public sealed partial class Binding
                         enclosing.OriginSets?.ContainsKey(name.IdentifierName) == true ||
                         this.originDeclarations.GetValueOrDefault(enclosing.Owner)?.Set(name.IdentifierName) is not null)
                     {
-                        this.Fail(node, BindingFailure.Duplicate);
+                        this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                     }
                 }
 
                 scope.Origins ??= new(StringComparer.Ordinal);
                 if (!scope.Origins.TryAdd(name.IdentifierName, origin))
                 {
-                    this.Fail(node, BindingFailure.Duplicate);
+                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
 
                 Complete(syntax, BoundType.Unit);
@@ -204,15 +204,16 @@ public sealed partial class Binding
     private BoundType? BindAssociatedApplication(OriginApplicationKoto application, BindingScope scope)
     {
         var target = UnwrapTransparentType(application.Type)!;
-        var frame = this.BeginConsultation(target);
+        var frame = this.BeginSite(target);
+        Koto? recorded = null;
         BoundType? projection;
         try
         {
-            projection = target is MemberAccessKoto member ? this.BindAssociatedProjection(member, scope, out _, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
+            projection = target is MemberAccessKoto member ? this.FormAssociatedProjection(member, scope, out recorded, applyingOrigins: true) : this.BindTypeStructure(target, scope, this.TypeContext(application, scope), applyingOrigins: true);
         }
         finally
         {
-            this.EndConsultation(target, frame);
+            this.EndSite(frame);
         }
 
         var count = application.ArgumentNodes.Count;
@@ -232,15 +233,15 @@ public sealed partial class Binding
                 }
             }
 
-            if (projection is null && this.HasFailureCauses(target))
+            if (projection is null && (this.FailedRead(recorded) ?? this.FailedRead(target) ?? this.UntypedPart(target)) is { } untyped)
             {
-                return this.CompleteDependent(application, target);
+                return this.CompleteDependent(application, untyped);
             }
 
             if (projection?.Kind != BoundTypeKind.AssociatedProjection || projection.Symbol is not { } associated ||
                 this.AssociatedParameters(associated.Declaration).Length != count || count == 0)
             {
-                return this.Fail(application, BindingFailure.InvalidAssociatedType);
+                return this.Record(application, BindingRequirement.InvalidAssociatedType, []);
             }
 
             if (failedArgument is not null)
@@ -250,7 +251,11 @@ public sealed partial class Binding
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
             this.associatedApplications.Add((application, projection, this.formingBody));
-            this.FormApplicationRows(projection, application, scope);
+            if (this.formingBody.IsBody)
+            {
+                this.FormAtSite(projection, target, static (binding, applied, site) => binding.FormApplicationRows(applied, site));
+            }
+
             HirTables.WriteSymbol(target, associated);
             HirTables.WriteSymbol(application, associated);
             Complete(target, projection);
@@ -267,15 +272,23 @@ public sealed partial class Binding
     // (AppliedFormation) need of the body are rows at the application, a layer's by the layer's one formation (RetainLayerOutlives; one that
     // CompleteOrigins forms here too is the same obligation), and the proof at the pass's end leaves them (ValidateAssociatedApplications).
     // A signature's input, and a named function's result, is its premise and an obligation of each call, as a written Type there is.
-    private void FormApplicationRows(BoundType projection, OriginApplicationKoto application, BindingScope scope)
+    // `target` is the application's projection, which holds `projection`, a transparent wrapper between the two or not (FormAtSite).
+    private void FormApplicationRows(BoundType projection, Koto target)
     {
+        var application = target.Parent!;
+        while (application is not OriginApplicationKoto)
+        {
+            application = application.Parent!;
+        }
+
+        var scope = this.ConstraintScope(application);
         var context = this.TypeContext(application, scope);
-        if (!this.formingBody.IsBody || context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
+        if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
             return;
         }
 
-        this.FormOwnClauses(projection, application);
+        this.FormOwnClauses(projection, application, stated: true);
         if (this.AppliedFormation(projection, scope) is { } formation)
         {
             Form(formation);
@@ -283,7 +296,7 @@ public sealed partial class Binding
 
         void Form(BoundType type)
         {
-            this.FormOwnClauses(type, application);
+            this.FormOwnClauses(type, application, stated: true);
             this.RetainLayerOutlives(type, application, OriginDischarge.Judgment);
             for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
             {
@@ -325,11 +338,8 @@ public sealed partial class Binding
                 }
                 else if (formed == OriginEntailment.Unproven)
                 {
-                    this.Record(node, BindingFailure.InvalidOrigin, []);
-                    if (node is IsKoto { Right: { } specified })
-                    {
-                        this.Rest(node, RestRole.Part, specified); // Derived when the specified occurrence's own formation fails (IsDerived).
-                    }
+                    this.Record(node, BindingRequirement.InvalidOrigin, []);
+                    // Derived when the specified occurrence's own formation fails, at the Definition deadline (UnformedInput).
                 }
             }
         }
@@ -348,7 +358,7 @@ public sealed partial class Binding
             }
             else if (formed == OriginEntailment.Unproven)
             {
-                this.Record(use, BindingFailure.InvalidOrigin, []);
+                this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
         }
     }

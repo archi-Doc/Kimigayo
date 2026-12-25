@@ -78,7 +78,7 @@ internal sealed partial class MirValidator
 
         // A Fn call of a declared function, not a default template's (Compared's is one), and the two facts a Loan would otherwise carry: the
         // parameter is not `during static`, an Origin bound that TyCtxt.Retains does not judge, and the call keeps nothing of the input, by that
-        // fact, A5's own. A Value callee has no declaration to read, a default template's call no contract and an intrinsic an operand beyond
+        // fact, the old record (PLAN G3008; A5 follows Loans by Binding.ContractFlow). A Value callee has no declaration to read, a default template's call no contract and an intrinsic an operand beyond
         // its declaration (its row's Retained), and nothing is built with a record at a Requirement or Virtual call.
         private readonly bool Clears(in MirCallee callee, int position)
             => callee is { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } function } && MirCallee.Slot(function, position) is var slot &&

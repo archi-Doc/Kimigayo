@@ -173,9 +173,10 @@ public sealed partial class Binding
                 for (var p = 0; p < this.impls.PathsOf(conformance).Count; p++)
                 {
                     var path = this.impls.PathsOf(conformance)[p];
-                    if (path.IsVerified && this.ProveConformanceConditions(path, conforming, scope, QuerySite.AfterPass) == ConstraintProof.Proven)
+                    if (path.IsVerified && this.ProveConformanceConditions(path, conforming, scope, QuerySite.AfterPass) == ConstraintProof.Proven &&
+                        this.ReferenceAt(conformance.Contract, conforming, conforming) is { } reached)
                     {
-                        Add(this.SubstituteRequirementContract(conformance.Contract, conforming).Contract!, type.Declaration, null, path.Declaration);
+                        Add(reached.Contract!, type.Declaration, null, path.Declaration);
                     }
                 }
             }
@@ -244,7 +245,7 @@ public sealed partial class Binding
     // computed at its first demand in the pass); a bound Contract reference keeps none and reads its declaration's. Every shape's
     // declaration is the ContractKoto bound to the declaration's own symbol, which holds the shape (PrepareContracts, KimiLibrary's judged
     // Contracts, BoundContractReference's copy of the Declaration), so this reads it, through the declaration's Symbols column
-    // (Koto.BoundSymbol), with `!`, never a fallback.
+    // (HirTables.Symbol), with `!`, never a fallback.
     private BoundContract EffectTable(BoundContract shape)
     {
         var declared = HirTables.Symbol(shape.Symbol.Declaration)!.Contract!;
@@ -269,7 +270,7 @@ public sealed partial class Binding
         }
 
         this.callableEffectClauses.Clear();
-        this.PrepareCallableEffects(DeclarationRank, InferredRank); // The document-local clauses after their ranks (BindDocumentLocalDeclarations).
+        this.PrepareCallableEffects(DeclarationRank, DeclarationRank); // The document-local clauses after their ranks (BindDocumentLocalDeclarations).
         this.PrepareVirtualEffectBounds();
     }
 
@@ -387,7 +388,7 @@ public sealed partial class Binding
     {
         foreach (var function in this.virtualDeclarations)
         {
-            if (!function.IsVirtual || function.BindingFailure != BindingFailure.None)
+            if (!function.IsVirtual || this.RecordedFailure(function) != BindingRequirement.None)
             {
                 continue;
             }
@@ -435,10 +436,10 @@ public sealed partial class Binding
     // SPEC F.6.2, 8.4.3, 9.7, 23.1.2 (R7-M150): an effect item's ContractSelector: one lookup in its own row (UseRow), the reference
     // WrittenReference reads (a group holds a NamedReference, so `((A))` names no Contract) and the one former (arity, own and outer Type
     // arguments). Its written Type arguments bind whatever the head. A head that names no Contract, and a reference the former refuses
-    // itself (its record at the reference), are the item's own faults; a reference that failed only in its arguments leaves the item
-    // resting on the first failed one, with no fault and no reference. It reads no position, so a misplaced item judges it too. The
-    // arguments are indexed and publish their own records (Binding.Indexing's Selector context); the selector's other nodes complete
-    // with the item.
+    // itself (its record at the reference) or leaves resting on a failed qualifier, are the item's own faults; a reference that failed
+    // only in its arguments leaves the item resting on the first failed one, with no fault and no reference. It reads no position, so a
+    // misplaced item judges it too. The arguments are indexed and publish their own records (Binding.Indexing's Selector context); the
+    // selector's other nodes complete with the item.
     private EffectBoundRejection? SelectorReference(EffectBoundKoto effect, BindingScope scope, out BindingSymbol named, out BindingSymbol? reference)
     {
         named = null!;
@@ -453,7 +454,7 @@ public sealed partial class Binding
         named = found;
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
-            if (this.RecordedFailure(syntax) == BindingFailure.None && ContractApplication(syntax) is { } written)
+            if (this.RecordedFailure(syntax) == BindingRequirement.None && ContractApplication(syntax) is { } written)
             {
                 for (var i = 0; i < written.TypeArguments.Count; i++)
                 {
@@ -493,19 +494,7 @@ public sealed partial class Binding
         }
 
         var declaration = named.Declaration;
-        BindingSymbol? ancestor = null;
-        var matches = 0;
-        for (var i = 0; i < shape.Ancestors.Count; i++)
-        {
-            var candidate = shape.Ancestors[i];
-            if (ReferenceEquals(candidate, reference) || (IsBoundContractReference(candidate) && IsBoundContractReference(reference) && this.SameConformanceType(candidate.Type, reference.Type, scope, effect)))
-            {
-                ancestor = candidate;
-                matches++;
-            }
-        }
-
-        if (ancestor is null || matches > 1)
+        if (this.NamedAncestor(shape, reference, scope, effect, out var matches) is not { } ancestor)
         {
             var kind = matches > 1 ? EffectRejection.AmbiguousAncestor : ReferenceEquals(declaration, shape.Symbol.Declaration) ? EffectRejection.OwnContract : EffectRejection.NotAncestor;
             // The Contract the cause names (none for OwnContract, whose cause is the selector itself).
@@ -529,7 +518,7 @@ public sealed partial class Binding
                 name = null;
                 break;
             default:
-                this.Fail(effect, BindingFailure.Internal);
+                this.Record(effect, BindingRequirement.Internal, []);
                 return null;
         }
 
@@ -573,13 +562,13 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: the selector's reference reads no position, so a misplaced item's selector is judged on its own, its own problem
             // beside the parser's record of the place. No verdict of the item reads that judgment, so it runs with no frame open
-            // (SuspendConsultation), as an applying item's and a Callable list's do: nothing it reads (a syntax Error among its Type
+            // (SuspendSite), as an applying item's and a Callable list's do: nothing it reads (a syntax Error among its Type
             // arguments) becomes the item's prerequisite.
             if (effect.Selector is { } written && !SelectorRestsOnParsing(written))
             {
-                var frame = this.SuspendConsultation();
+                var frame = this.SuspendSite();
                 own = this.SelectorReference(effect, this.ConstraintScope(effect), out _, out _);
-                this.ResumeConsultation(frame);
+                this.EndSite(frame);
             }
         }
 
@@ -600,7 +589,7 @@ public sealed partial class Binding
                 this.RecordEffectRejection(effect, fault);
             }
 
-            return Complete(effect, null);
+            return this.CompleteUntyped(effect);
         }
 
         if (!this.effectBoundRejections.TryGetValue(effect, out var rejection))
@@ -640,7 +629,7 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Count, SourceRef.Of(effect), rejection.Count);
         }
 
-        this.Record(effect, BindingFailure.InvalidEffectBound, facts[..count]);
+        this.Record(effect, BindingRequirement.InvalidEffectBound, facts[..count]);
     }
 
     // SPEC 8.11.1: a rejection's record from its problem's facts: the Reason names the cause, the Note its path and the related locations

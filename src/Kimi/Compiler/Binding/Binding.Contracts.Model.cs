@@ -61,7 +61,7 @@ public sealed class BoundContract
     internal bool HoldsIdentity { get; set; }
 
     /// <summary>Gets or sets a value indicating whether a premise <c>A is K</c> supplies <c>A is Owned</c> in one step (SPEC 8.3.2 Contract
-    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M&lt;q&gt;): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
+    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M424): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
     /// whose supplied part is <c>Self is Owned</c> with the declaring Contract's own Self. Published once per pass by
     /// Binding.PublishIdentityClauses, beside HoldsIdentity, with no round, before any supply or premise reader; its one reader is an
     /// environment's Owned premise (Binding.AddConstraintPremises), which never asks the judge. It never reads a requirement member's
@@ -74,7 +74,9 @@ public sealed class BoundContract
 
     internal Dictionary<string, List<BoundRequirement>> MembersByName { get; } = new(StringComparer.Ordinal);
 
-    internal byte State { get; set; }
+    /// <summary>Gets or sets the pass whose formation filled a bound Contract reference's shape (Binding.BoundContractReference; read through
+    /// Binding.Current), Frozen from the library's freeze; 0 on a Contract declaration's own shape, whose state is DeclQueryKind.Refinement.</summary>
+    internal ulong Version { get; set; }
 
     internal bool HasUnresolvedParents { get; set; }
 
@@ -84,6 +86,22 @@ public sealed class BoundContract
     /// <param name="identity">An identity of this Contract's requirement or associated-Type table.</param>
     /// <returns>True if this Contract declares it.</returns>
     internal bool Declares(BoundRequirement identity) => ReferenceEquals(identity.Contract, this.Symbol);
+
+    /// <summary>Tests whether this Contract has an associated Type <paramref name="name"/>, its own or an inherited one.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>True if its table has one.</returns>
+    internal bool HasAssociated(string name)
+    {
+        for (var i = 0; i < this.AssociatedStorage.Count; i++)
+        {
+            if (this.AssociatedStorage[i].Symbol.Name == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Gets the first requirement this Contract declares itself, the one its built-in target executes (Equatable's equals);
     /// null for a Contract that declares none.</summary>
@@ -159,15 +177,6 @@ public sealed class BoundConformance
     // finds one by its declaring clause and root Contract, ImplTable.Sweep compacts it.
     internal List<BoundConformancePath> NamedPaths { get; } = new();
 
-    // Rule (a) (ImplTable): the point of the identity's first path and of its last, and, for a base identity, its paths before the last
-    // later point's join (its paths at point 1 while every base row registers at point 1 or 2: ImplTable's premise); written by the pass
-    // that registers it.
-    internal ImplTable.AdmissionPoint Point { get; private set; }
-
-    internal ImplTable.AdmissionPoint LastPoint { get; private set; }
-
-    internal List<BoundConformancePath>? PointOnePaths { get; private set; }
-
     internal IsKoto? DirectClause { get; set; }
 
     internal bool Invalid { get; set; }
@@ -214,25 +223,6 @@ public sealed class BoundConformance
         this.DirectClause = null;
         this.PathStorage.Clear();
         this.Listed = false;
-        (this.Point, this.LastPoint) = (ImplTable.AdmissionPoint.PassStart, ImplTable.AdmissionPoint.PassStart);
-        this.PointOnePaths?.Clear();
-    }
-
-    // A path joins the identity at its registration (ImplTable.Register), at its registrar step's point (rule (a)).
-    internal void AddPath(BoundConformancePath path, ImplTable.AdmissionPoint point)
-    {
-        if (this.PathStorage.Count == 0)
-        {
-            this.Point = point;
-        }
-        else if (point > this.LastPoint && this.store.IsBase)
-        {
-            (this.PointOnePaths ??= new()).Clear(); // Only a pass without the library reads it (ImplTable.PathsOf), and only for a base row.
-            this.PointOnePaths.AddRange(this.PathStorage);
-        }
-
-        this.LastPoint = point;
-        this.PathStorage.Add(path);
     }
 
     // A pooled identity taken for a new key; stale, so its first access resets the rest.
@@ -362,8 +352,14 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal List<BoundAssociatedTypeEvidence> InferenceStorage { get; } = new();
 
-    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published conditions, `Longer outlives Shorter` over its Type's own Origins (Binding.ConformanceConditions).
-    internal List<(BoundOrigin Longer, BoundOrigin Shorter)> OriginConditions { get; } = new();
+    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published well-formedness: its conditions, those of the conformances that its
+    // Types' formation uses as evidence included, each `Longer outlives Shorter` over its Type's own Origins in its Semantics cases with
+    // the clause that publishes it (Binding.ConformanceConditions).
+    internal List<Binding.OriginRelation> OriginConditions { get; } = new();
+
+    // SPEC 8.5.4, 8.6.1 (PLAN G3021): those that name another Origin than its Type's, each with the place that proves it: the requirement, in its
+    // comparison with the implementation (Binding.Owe), or a family's (Binding.ProvePlaced); null until its column is read (PublishColumns, the one writer).
+    internal List<(Koto At, Binding.OriginRelation Row)>? PlacedConditions { get; set; }
 
     internal Koto Use { get; set; } = null!;
 
@@ -374,9 +370,6 @@ public sealed class BoundConformancePath : ICheckCause
     // (RegisterConformanceDeclaration); read on a direct root path only (ContractAgreement's DuplicateClauses).
     internal bool Repeated { get; set; }
 
-    // Rule (a) (ImplTable): the registrar step's point at the path's registration.
-    internal ImplTable.AdmissionPoint Point { get; set; }
-
     internal bool Invalid { get; set; }
 
     // The pass of the last reset of the per-pass state (ResetPass).
@@ -384,7 +377,7 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal bool Current => this.Stamp == this.store.Pass;
 
-    // Whether the path is the program part's (ImplTable's overlay, by its store rule), the part ValidateConformances' final pass judges
+    // Whether the path is the program part's (ImplTable's overlay, by its store rule), the part ValidateConformances judges
     // again (Binding.ResolveConformance reads it, R7-E3 E3e ruling 20).
     internal bool InProgram => !this.store.IsBase;
 
@@ -398,9 +391,6 @@ public sealed class BoundConformancePath : ICheckCause
 
     // Binding.PropertyMatching: a non-standard Property operation's input and Origin bindings (OperationOrigins).
     internal List<(BoundAccessor Requirement, BoundOrigin[] Inputs, BoundOrigin[] Origins)>? PropertyWitnessOrigins { get; set; }
-
-    // Binding.ContractAgreement: the overlap scope of this path, the pair's left, with each right path (VerifyConformanceAgreement).
-    internal List<(BoundConformancePath Right, BindingScope Scope)>? OverlapScopes { get; set; }
 
     // Binding.AssociatedTypes.Specification: the joint head scopes of this path, the pair's left, one per right path and associated
     // requirement (each agreement's own reading of the pair's joint head, JointHeadScope; O-639 (e) A1a, A1c). The path's own head is its
@@ -499,6 +489,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
         this.OriginConditions.Clear();
+        this.PlacedConditions?.Clear();
         this.RequirementMatches?.Clear();
         this.InferencePublished = false;
         if (this.AssociatedBindings is { } bindings)
@@ -510,7 +501,6 @@ public sealed class BoundConformancePath : ICheckCause
         }
 
         this.Scope.Reset();
-        this.Point = ImplTable.AdmissionPoint.PassStart;
     }
 
     // The Front's RR2: a pooled path taken for a new key, emptied of every fact of its earlier conformance (the kept satellites, the
@@ -525,7 +515,6 @@ public sealed class BoundConformancePath : ICheckCause
         this.FunctionWitnesses?.Clear();
         this.WitnessScopes?.Clear();
         this.PropertyWitnessOrigins?.Clear();
-        this.OverlapScopes?.Clear();
         this.JointHeadScopes?.Clear();
         this.KeyHeads?.Clear();
         this.InferenceConsumers?.Clear();

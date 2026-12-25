@@ -37,12 +37,12 @@ public sealed partial class OriginRowsTest
         => Assert.Equal(["Fn:f Declared Finite Fixed"], Recorded(LocalClause, [$"{Unsatisfied} H.init(local@ref)"], "H.init(local@ref)"));
 
     // A fit with a body chain and a fixed-fixed chain (BU's `mixed`): every position of the fit is a row, the fixed-fixed one included, and
-    // A5 records both chains at the value, and the Loan conflict at `local`'s end that the Tuple `t` keeps (F-H1-1's aggregate class).
+    // A5 records both chains at the value; the relation that fails passes no Loan (SPEC 15.6.5; DECISIONS Q34), so `local`'s end has no record.
     [Fact]
     public void AMixedFitsPositionsAreAllRows()
         => Assert.Equal(
             ["Fn:f Fit Finite Fixed", "Fn:f Fit Fixed Fixed"],
-            Recorded("func f(x: ref/i32, y: ref/i32) -> (ref/i32 during x, ref/i32 during x)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t", $"{nameof(DiagnosticCode.ComparisonLoanConflict_Kd)} let local = 1"], "t"));
+            Recorded("func f(x: ref/i32, y: ref/i32) -> (ref/i32 during x, ref/i32 during x)\n    let local = 1\n    let t = (local@ref, y)\n    return t\n", [$"{Unsatisfied} t", $"{Unproven} t"], "t"));
 
     // A fixed-fixed relation the premises do not prove is a row like any other (R7-O1 H; it was Binding's to judge, A3 §7 until R7, with
     // no row), at a fit and at a clause, the clause's at the initializer that supplies its end (H11b D5).

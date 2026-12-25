@@ -351,7 +351,7 @@ public sealed partial class Binding
     // binding failed (RestSlots), the call rests on such a part instead (SPEC 23.1.2; DECISIONS U1.6h-1): its record is that part's.
     // Otherwise the record names the first slot that does not rest (`boundary`): a slot at a failed part's position is no independent fact.
     // The record is the selection's (RecordSelection), so a call that already failed keeps its first failure. Where the candidate's
-    // callable evidence missed a call signature over a Limited reading (its row's two, InferCallableSignatures), the slot that
+    // callable evidence missed a call signature over a Limited reading (its row's two, InferCallableSignature), the slot that
     // signature could bind is the limit's instead (ReadIdentityLimit; SPEC 8.3.3, G1406-65 12a (ii)): the argument's known call
     // signature's (`callableRead`, the call's scope, which crosses only the caller's Constraints), else S's (`requiredRead`, the
     // callee's scope) only where S could bind a slot of `boundary` (JudgedSignatureNames; G1406-72: p4-inferred, b-pfx, t1; G1406-74:
@@ -379,7 +379,7 @@ public sealed partial class Binding
 
             if (failed is not null && boundary.IsEmpty)
             {
-                return this.CompleteDependent(call, failed);
+                return this.CompleteDependent(call, this.RestInput(failed));
             }
 
             var first = boundary.First();
@@ -433,7 +433,7 @@ public sealed partial class Binding
                 this.candidateFacts.Add(new(ProblemFactKind.Related, this.FactSite(waiting), 1));
             }
 
-            return this.RecordSelection(call, BindingFailure.UnboundTypeArgument);
+            return this.RecordSelection(call, BindingRequirement.UnboundTypeArgument);
         }
         finally
         {
@@ -452,6 +452,10 @@ public sealed partial class Binding
             if (parameter.Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
             {
                 this.CompleteDependent(inferred, cause);
+                if (this.SlotProblem(inferred) is >= 0 and var missing)
+                {
+                    this.report.AddCause(missing, this.FactSite(cause)); // A probe without the expectation recorded it first.
+                }
             }
         }
     }

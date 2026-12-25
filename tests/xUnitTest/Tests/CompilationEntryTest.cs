@@ -231,10 +231,11 @@ public sealed class CompilationEntryTest
     }
 
     // R6-check H5 (DECISIONS R5-M185): the MIR decides acceptance. A program it rejects fails Analysis, its problem in Problems and
-    // published by ReportAnalysis, where the old analysis accepted it (A5 P1's part borrow); a program it accepts is verified with no
-    // problem, where the old analysis rejected it (`f()`'s result keeps no Loan live, PLAN G147 (7)).
+    // published by ReportAnalysis (`x` is the reference in `item.0`); a program it accepts is verified with no problem: `x` borrows the i32
+    // beside the reference (SPEC 15.6; DECISIONS Q34), and `f()`'s result keeps no Loan live (PLAN G147 (7)).
     [Theory]
-    [InlineData("var n = 7\nlet item = (n@ref, 5)\nlet x = item.1@ref\nn = 9\nrequire x == 5 else => $abort(\"part\")", "n = 9")]
+    [InlineData("var n = 7\nlet item = (n@ref, 5)\nlet x = item.0\nn = 9\nrequire x == 7 else => $abort(\"part\")", "n = 9")]
+    [InlineData("var n = 7\nlet item = (n@ref, 5)\nlet x = item.1@ref\nn = 9\nrequire x == 5 else => $abort(\"part\")", null)]
     [InlineData("func use(x: uniq/i32, f: ref/(() -> ref/i32 during x)) -> i32\n    var old = x@follow@ref\n    let view = f()\n    x@follow = 9\n    return view@follow\npublic func main() => ()", null)]
     public void TheMirDecidesAcceptance(string source, string? conflict)
     {

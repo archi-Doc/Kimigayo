@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -10,7 +11,6 @@ namespace Kimi.Compiler;
 // Prohibitions: the subject is judged by BindConstraint, never here.
 public sealed partial class Binding
 {
-    [Transitional("R7", Reason = "Its cause-less Error Fail keeps the node's first failure, which may be BindType's record of the complete Type at this node, until R7-E5 b2's InvalidConstraint family records the requirement's own problem (Binding.Diagnostics.Report's fact-less InvalidConstraint arm).")]
     private BoundConstraint BindRequirement(Koto node, BoundType? subject, bool semantics, BindingScope scope)
     {
         BoundConstraint result;
@@ -19,6 +19,13 @@ public sealed partial class Binding
         {
             case ParenthesizedKoto parentheses:
                 result = this.BindRequirement(parentheses.Operand, subject, semantics, scope);
+                if (result.Kind == ConstraintKind.Error && !IsRecovery(node, out _))
+                {
+                    // A group is the requirement it wraps: it rests on its operand, whose bind recorded the failure or rests itself (rule W).
+                    this.CompleteDependent(node, parentheses.Operand);
+                    return result;
+                }
+
                 break;
             case UnaryKoto { Akind: KotoKind.Not } not:
                 result = this.NegateConstraint(this.BindRequirement(not.Operand, subject, semantics, scope));
@@ -62,7 +69,7 @@ public sealed partial class Binding
                         var bound = this.BindContractReference(node, target, scope);
                         if (bound is null && !this.PendingReference(node, target, scope))
                         {
-                            return this.InternConstraint(new(ConstraintKind.Error)); // The reference's located failure is the record.
+                            return this.InternConstraint(new(ConstraintKind.Error)); // The reference holds its failure (BindContractReference).
                         }
 
                         // A reference that formed nothing for a missing name, a Type argument's (`C<M>`, SPEC 8.6.1, 9.7.1), is pending
@@ -87,22 +94,16 @@ public sealed partial class Binding
             // The parser's guess of a rejected form: its operands were checked on their own, above, and its combination is not
             // (DIAGNOSTICS.md §4.3). The Error keeps the guess for what it names (InaccessibleConstraint).
             result = this.InternConstraint(new(ConstraintKind.Error, left: result));
-            this.Fail(node, BindingFailure.InvalidConstraint);
+            this.Record(node, BindingRequirement.InvalidConstraint, []);
         }
         else if (result.Kind == ConstraintKind.Error)
         {
-            // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure rests on that node; one that failed already
-            // keeps its own record, whatever wraps it. A failure whose check named the part it rests on records that cause; the cause-less
-            // Fail keeps the node's first failure, which may be the node's own earlier verdict (BindType's record of the complete Type above,
-            // at this node), until R7-E5's per-problem inputs (Transitional on BindRequirement, E2-5's O2).
-            cause ??= this.UnsupportedPart(node);
-            if (cause is null)
+            // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure is that node's; where that node failed
+            // already or rests on a reported record (`S<Missing>`, BindType's rest), its own check is the input, and this one records nothing.
+            var stated = UnwrapTransparentType(node)!;
+            if (HirTables.State(stated) != BindingState.Invalid && !this.FailureReported(stated))
             {
-                this.Fail(UnwrapTransparentType(node)!, BindingFailure.InvalidConstraint);
-            }
-            else
-            {
-                this.RecordConstraint(UnwrapTransparentType(node)!, ConstraintProof.Error, [new(ProblemFactKind.Cause, this.FactSite(cause), -1)], BindingState.Invalid);
+                this.FailConstraint(stated, cause ?? this.UnsupportedPart(node));
             }
         }
         else if (result.HasUnresolved && HirTables.State(node) != BindingState.Invalid)

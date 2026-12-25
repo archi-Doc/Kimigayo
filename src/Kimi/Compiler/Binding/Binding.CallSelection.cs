@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -27,7 +28,6 @@ public sealed partial class Binding
         FailedSignature,
         Unproven,
         UnformedSplit,
-        OriginsAlone, // P7-F14 2 (temporary, removed with G443's unit): a selection resting on Origins alone, one located Unsupported_Kd.
         IncompleteSignature,
         NoneApplicable,
         Ambiguous,
@@ -38,7 +38,7 @@ public sealed partial class Binding
     // shortfall is a broken contract, never a dropped slot.
     private static void RequireOriginWidths(FunctionKoto function, int originSlots, int inputSlots)
     {
-        if ((originSlots | inputSlots) != 0 && (function.Origins.Count > originSlots || InputOriginCount(function) > inputSlots))
+        if ((originSlots | inputSlots) != 0 && (CallOriginCount(function) > originSlots || InputOriginCount(function) > inputSlots))
         {
             throw new InvalidOperationException($"`{HirTables.Symbol(function)?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
         }
@@ -91,21 +91,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
-    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
-    private static Koto? FailedShapeMember(in CallEvaluation evaluation)
-    {
-        for (var i = 0; i < evaluation.Count; i++)
-        {
-            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto { BindingFailure: BindingFailure.ParameterShapeMismatch or BindingFailure.ReceiverShapeMismatch } failed)
-            {
-                return failed;
-            }
-        }
-
-        return null;
-    }
-
     // The callee a call's probe resolved and published its group on (BindCallCore): the method through parentheses, a generic's
     // identifier, with that generic.
     private static Koto CheckedCallee(InvocationKoto call, out GenericsKoto? generic)
@@ -113,6 +98,21 @@ public sealed partial class Binding
         var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: ProbeSelection takes a pin first, and an argument part is written.
         generic = inner as GenericsKoto;
         return generic?.Identifier ?? inner;
+    }
+
+    // SPEC 7.4, 23.1.2 (rule W; G812 ruling 141): a candidate whose group failed its shape (KeepsSignature's ParameterShapeMismatch or
+    // ReceiverShapeMismatch), on which a selection the split leaves open rests: that rest reads the failed group, so it is dependent.
+    private Koto? FailedShapeMember(in CallEvaluation evaluation)
+    {
+        for (var i = 0; i < evaluation.Count; i++)
+        {
+            if (evaluation.Evaluated[i].Symbol?.Declaration is FunctionKoto failed && this.RecordedFailure(failed) is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch)
+            {
+                return failed;
+            }
+        }
+
+        return null;
     }
 
     // The scratch sizes a candidate set needs, read from its rows (RentCandidates, which binds the accessible candidates' headers first),
@@ -127,7 +127,7 @@ public sealed partial class Binding
             var function = row.Signature.Function!;
             shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
             shape.Generics = Math.Max(shape.Generics, FrameWidth(function));
-            shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
+            shape.Origins = Math.Max(shape.Origins, CallOriginCount(function));
             shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
             shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol!.Type is { } resultPattern && resultPattern.CarriesOrigin);
             for (var p = 0; !shape.SolveOrigins && p < function.Parameters.Count; p++)
@@ -211,13 +211,12 @@ public sealed partial class Binding
 
     // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
     // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
-    // deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement reference each candidate sets (null inside: the
-    // arguments are the caller's expressions, as in BindCall), an enclosing trial's facts and the proofs' single-slot facts, which a trial
-    // replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own above them:
-    // waitingBase).
+    // deferred acquisition and failed cause EvaluateCallCandidates clears, an enclosing trial's facts and the proofs' single-slot facts,
+    // which a trial replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own
+    // above them: waitingBase).
     private JudgeState SuspendJudge()
     {
-        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract)
+        var state = new JudgeState(this.querying, this.acquisitionFailure, this.failedCause)
         {
             TrialUnknown = this.trialUnknown,
             TrialClause = this.trialClause,
@@ -230,14 +229,13 @@ public sealed partial class Binding
             Waiting = (this.waitingBase, this.waitingParts.Count),
         };
         this.querying = false;
-        this.activeRequirementContract = null;
         this.waitingBase = this.waitingParts.Count;
         return state;
     }
 
     private void ResumeJudge(in JudgeState state)
     {
-        (this.querying, this.acquisitionFailure, this.failedCause, this.activeRequirementContract) = (state.Querying, state.Acquisition, state.Cause, state.Contract);
+        (this.querying, this.acquisitionFailure, this.failedCause) = (state.Querying, state.Acquisition, state.Cause);
         (this.trialUnknown, this.trialClause, this.trialPending, this.trialRefusal, this.trialChecked) = (state.TrialUnknown, state.TrialClause, state.TrialPending, state.TrialRefusal, state.TrialChecked);
         (this.failedUnknown, this.failedClause) = (state.FailedUnknown, state.FailedClause);
         this.ClosePosition(state.PositionParts);
@@ -263,7 +261,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.1, 9.4.1: a candidate set's rows, rented before the set is measured. Each candidate's accessibility is decided once, into
-    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a built-in operation's helper, named by no use,
+    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a target that a form's rule fixes and no use names,
     // SPEC 9.4) is accessible without a judgment. Each accessible candidate's header is bound here, so the set is measured once, after
     // every header fact MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a
     // candidate. The caller returns the rows; `count` is how many it wrote, one per function candidate.
@@ -297,8 +295,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.5 (Completion: the ordinary checks read a complete Type), 10.1; DECISIONS BU-79 (rule W), R7-M37: a declared input as it is published: its
-    // signature's (FnSig.Parameter; a function view's Input at the same position), or null while it holds a pending projection (the probe is memoized), a Type
-    // BindType never publishes on the parameter's node (PublishType); a node withheld only for a part (Withheld) keeps its formed value here. A trial reads null
+    // signature's (FnSig.Parameter; a function view's Input at the same position), or null while it holds a pending projection (the probe is memoized), where the
+    // parameter's node shows its rested form (RestedForm); a node withheld only for a part (Withheld) keeps its formed value here. A trial reads null
     // as no evidence (it fits every argument, as a failed input does: BU-79, G206), a declaration-side check (a default, a signature's formation, a reference's
     // fit, the Origin inheritance and requirements, the elision Note) as no fact. No parameter Type is published before the probe's gate opens:
     // BindDeclarations' header loop runs after PrepareCases (Binding.cs).
@@ -319,6 +317,7 @@ public sealed partial class Binding
         var evaluation = new CallEvaluation
         {
             Call = call,
+            Site = call,
             Callee = callee,
             Generic = generic,
             Target = target,
@@ -487,11 +486,15 @@ public sealed partial class Binding
         row.StableConstruction = function.IsConstructor && StableConstructionPremises(state, row.Unsolved, declaringType, operations);
         row.PremiseReadsMark = this.premiseReadsSplit && HoldsMark(evaluation.Frames[index].Types); // DECISIONS BU-240 (G812 ruling 159)
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
+        if (state == CandidateApplicability.Inapplicable && GuessedArgument(in evaluation, index) is not null)
+        {
+            row.HeadFits = !this.FailsAsWritten(in evaluation, index, function, declaringType);
+        }
+
         // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that
         // rests on it (Pending; TryCandidate's verdict), as an environment result.
         var judgment = this.TakeTrialPending(call);
         evaluation.Unformed |= state == CandidateApplicability.Pending && judgment is { Kind: PendingJudgmentKind.UnformedSplit };
-        evaluation.OriginsAlone |= state == CandidateApplicability.Pending && judgment is { Kind: PendingJudgmentKind.OriginsAlone };
         evaluation.PremiseReadsSplit |= state == CandidateApplicability.Pending && this.premiseReadsSplit;
         evaluation.RefusedOnSplit |= state == CandidateApplicability.Inapplicable && this.refusedOnSplit;
         evaluation.Pending |= state == CandidateApplicability.Pending;
@@ -503,7 +506,7 @@ public sealed partial class Binding
 
             // SPEC 8.3, 15.6.1: a Callable proof that is Unknown only in its Origin part is explained by its Constraint record.
             evaluation.PendingCount++;
-            evaluation.PremisesOnly &= row.UnknownBeyondStructure;
+            evaluation.PremisesOnly &= row.PremiseUnknown;
             var limit = false;
             evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, mapping, row.ConstraintFailure, out limit) : null;
             evaluation.CallableLimits += limit ? 1 : 0;
@@ -523,13 +526,37 @@ public sealed partial class Binding
         evaluation.Winner = index;
     }
 
+    // SPEC 7.5, 10.1 steps 1 and 5: whether a clause fails the candidate over what the call fixes beside its arguments, the written Type
+    // arguments and the declaring Type, so no argument decides it: refuted, or unproven, which the mended call would owe. One on a failed
+    // declaration is an Error (EndProof); one on a refused limit is unproven here, since a selection settles no refusal (JoinOrSettle). A
+    // slot that the arguments infer is open: a clause over it is not judged (SPEC 10.8). A trial that ended at an argument never read its
+    // clauses (EvaluatedCandidate.HeadFits).
+    private bool FailsAsWritten(in CallEvaluation evaluation, int candidate, FunctionKoto function, BoundType? declaringType)
+    {
+        if (function.IsConstructor && this.InfersConstruction(evaluation.Call))
+        {
+            return false;
+        }
+
+        var query = this.BeginSelectionQuery();
+        try
+        {
+            var solution = this.Solution(evaluation, candidate, function, declaringType) with { Site = QuerySite.Nested };
+            var own = CallOwnSlots(function).Count;
+            var open = !function.IsConstructor && evaluation.ExplicitCount != own;
+            return solution.Prove(open ? new BoundType?[own] : solution.Frame.Types[..own], incomplete: true, open ? this.AllSlots(own) : default)
+                is ConstraintProof.Refuted or ConstraintProof.Unknown;
+        }
+        finally
+        {
+            this.EndSelectionQuery(query);
+        }
+    }
+
     // The selection the evaluated candidates determine. A failed candidate declaration or signature leaves the selection resting on
     // that failure (SPEC 23.1.2); an Unknown premise defers it only when it can affect it (SPEC 8.3.3). A candidate unproven through an
     // unformed split (DECISIONS BU-240, temporary, PLAN G886: never premise-only, unrankable) makes the selection UnformedSplit: the call is
-    // one located Unsupported_Kd, however many are pending (FailUnformedCall). A candidate Pending on Origins alone (P7-F14 2, P7-F15
-    // Q2; temporary until G443) is ranked as the applicable candidate it would be, its structure formed (SPEC 10.1, 15.6.1); where it
-    // can affect the selection, the selection is OriginsAlone, judged before UnformedSplit: the call is one located Unsupported_Kd. An
-    // applicable candidate that leaves the call not independently typable under the argument probe (DeferredCandidate) is never
+    // one located Unsupported_Kd, however many are pending (FailUnformedCall). An applicable candidate that leaves the call not independently typable under the argument probe (DeferredCandidate) is never
     // ranked, nor premised: SolveSelected defers the call.
     private (CallSelection Kind, int Winner) ClassifySelection(ref CallEvaluation evaluation)
     {
@@ -543,7 +570,6 @@ public sealed partial class Binding
             (DeferredCandidate(candidates) < 0 && !this.PremisesCannotAffect(evaluation.Call, candidates, evaluation.Operations, evaluation.OperationStride))))
         {
             return (evaluation.FailedPendingSignature is not null ? CallSelection.FailedSignature
-                : evaluation.OriginsAlone ? CallSelection.OriginsAlone
                 : evaluation.Unformed ? CallSelection.UnformedSplit : CallSelection.Unproven, -1);
         }
 
@@ -567,6 +593,13 @@ public sealed partial class Binding
             return (CallSelection.Selected, deferred); // SPEC 10.5.1 (ArgFlow ruling 171 C2): unranked; SolveSelected defers the call.
         }
 
+        if (evaluation.Target.Requirements is not null)
+        {
+            // SPEC 4.7.1 step 1: an index's key fits exactly one conformance of its Self, and several are an ambiguity; 10.4 ranks the
+            // candidates of a Name. A pinned requirement's candidates are the references that supply it, each a conformance.
+            return (CallSelection.Ambiguous, -1);
+        }
+
         var comparable = true;
         foreach (ref readonly var candidate in candidates)
         {
@@ -586,9 +619,8 @@ public sealed partial class Binding
     }
 
     // DECISIONS BU-240 (temporary, PLAN G886), SPEC 23.1.2 (C-359 C2): a call whose selection rests on an unformed split is one located
-    // Unsupported_Kd. The selection is first judged in each combination of split
-    // cases (SelectionOnSplit, G812 ruling 139): where it fails in every one the call keeps its own record, the canonical run's
-    // classification, as BindCall records it with no evaluation to explain it (FailWaitingSelection). Each part awaiting the call is
+    // Unsupported_Kd. The selection is first judged in each combination of split cases (SelectionOnSplit, G812 ruling 139): where it
+    // fails in every one the call keeps its own record, the canonical run's classification, as BindCall records it with no evaluation to explain it (FailWaitingSelection). Each part awaiting the call is
     // judged and completed as a value call's part on the split is (CompleteNamedPartOnSplit; G812 rulings 134, 136, 143, 156), at the
     // parameter the first evaluation of the candidate the canonical run selects forms from its own columns, as SlotSolution.Type forms
     // a parameter: in each case of the bindings it reads, then in the canonical case, marked open where a split binding decides it
@@ -599,7 +631,7 @@ public sealed partial class Binding
         if (fails)
         {
             return canonical.Kind == CallSelection.Ambiguous ? this.FailAmbiguous(in evaluation, canonical.Applied)
-                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.NoApplicableCandidate);
+                : this.FailWaitingSelection(call, canonical.Kind == CallSelection.Unproven ? BindingRequirement.UnprovenConstraint : BindingRequirement.NoApplicableCandidate);
         }
 
         // The canonical run's winner indexes this evaluation's candidates: both evaluate the call's one group (GroupOf) in RentCandidates'
@@ -619,7 +651,8 @@ public sealed partial class Binding
             }
         }
 
-        return (FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed) : this.Fail(call, BindingFailure.Unsupported, true);
+        return (this.FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
+            : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
     }
 
     // DECISIONS BU-240 with rule W (G812 rulings 143, 156; SPEC 23.1.2): argument `a` of a named call on the split, awaiting the call, at the
@@ -695,7 +728,7 @@ public sealed partial class Binding
     private readonly record struct SelectionQuery(JudgeState Judge, (long, long, long) Counters);
 
     // What SuspendJudge sets aside (see there).
-    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause, BindingSymbol? Contract)
+    private readonly record struct JudgeState(bool Querying, AcquisitionFailure? Acquisition, ICheckCause? Cause)
     {
         internal CallableUnknown? TrialUnknown { get; init; }
 
@@ -729,6 +762,9 @@ public sealed partial class Binding
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
+        // SPEC 10.1, 8.3.3 (PLAN G2331): where its trials' clauses are asked. The publishing call's selection owes what they answer (its winner's
+        // clauses, CheckCallObligation; each that dropped a candidate, OweRefutations: SelectFromGroup); a query's owes nothing (RentEvaluation).
+        internal QuerySite Site;
         internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;
         internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
@@ -766,7 +802,6 @@ public sealed partial class Binding
         internal bool PremisesOnly;
         internal bool Error;
         internal bool Unformed; // DECISIONS BU-240: a candidate rests on a Type formed under an unrepresented split (PendingJudgmentKind.UnformedSplit).
-        internal bool OriginsAlone; // P7-F14 2 (until G443): a candidate rests on Origins alone (PendingJudgmentKind.OriginsAlone).
         internal bool PremiseReadsSplit; // DECISIONS BU-240 (G812 ruling 141, L2): a Pending candidate's Unknown premise reads the split.
         internal bool RefusedOnSplit; // DECISIONS BU-240 (G812 ruling 141, L1): a candidate refused only through the split (IsSource).
         internal CallableConstraintFact? CallableFailure;
@@ -799,5 +834,9 @@ public sealed partial class Binding
         // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
         // (a pinned call's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
         internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
+
+        // SPEC 8.6.1: the conformance a call of candidate `index` rests on, as its plan publishes it (CallPlan.Rests).
+        internal readonly (BoundType Self, BindingSymbol Contract)? RestsOf(int index)
+            => this.RequirementContractOf(index) is { } contract && this.Self is { } self ? (self, contract) : this.Target.Rests;
     }
 }

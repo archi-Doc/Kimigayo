@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Verification;
 using Xunit;
 
@@ -63,11 +64,11 @@ public class ConstructorInferenceReuseTest
     }
 
     [Theory]
-    [InlineData("ambiguous", nameof(BindingFailure.Ambiguous))]
-    [InlineData("unbound", nameof(BindingFailure.UnboundTypeArgument))]
-    [InlineData("conflict", nameof(BindingFailure.NoApplicableCandidate))]
-    [InlineData("correlation", nameof(BindingFailure.UnprovenAcquisitionCorrelation))]
-    [InlineData("selection", nameof(BindingFailure.ConstructorSelectionChanged))]
+    [InlineData("ambiguous", nameof(BindingRequirement.Ambiguous))]
+    [InlineData("unbound", nameof(BindingRequirement.UnboundTypeArgument))]
+    [InlineData("conflict", nameof(BindingRequirement.NoApplicableCandidate))]
+    [InlineData("correlation", nameof(BindingRequirement.UnprovenAcquisitionCorrelation))]
+    [InlineData("selection", nameof(BindingRequirement.ConstructorSelectionChanged))]
     public void FailureWorkloadsKeepTheirIndependentExpectedOutcome(string axis, string expected)
     {
         var c = CompilationTestHelper.Parse(ConstructorInferenceWorkloads.Create(axis, 1));

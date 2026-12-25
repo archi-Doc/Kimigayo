@@ -6,12 +6,12 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // The publication of Binding's diagnostics (ReportDiagnostics), after the final analysis.
-// - Responsibility: each direct issue reported with the facts its check recorded (ReportProblem or ReportIssue; at most one explanation
-//   table answers for a node's first failure), each derived issue with its prerequisite keys, the non-failing records and SPEC 23.2.2's fallback for an incomplete pass without an Error.
+// - Responsibility: each direct issue reported with the facts its check recorded (ReportProblem), each derived issue with its
+//   prerequisite keys, the non-failing records and SPEC 23.2.2's fallback for an incomplete pass without an Error.
 // - Inputs: the latest pass's issues, derived issues and explanation tables; a refused library's refusal (LibraryLayer.Refusal), which
 //   Core publishes. Outputs: the Binding partition's records. The library's freeze reports the library pass's records through
 //   the same per-record steps (ReportFailures, ReportNonFailingRecords) while its tables stand.
-// - Invariants: invoked after final analysis, not between Mods; each call replaces the partition's records. R7-E5 deletes ReportIssue's chain.
+// - Invariants: invoked after final analysis, not between Mods; each call replaces the partition's records.
 // - Prohibitions: no failure is decided and no node's binding state is written here; a query's memo of a final fact
 //   (ReachedThroughBorrow) may be filled.
 public sealed partial class Binding
@@ -36,7 +36,7 @@ public sealed partial class Binding
             if (!this.Result.IsComplete && !diagnostics.HasErrorsThrough(DiagnosticPartition.Binding) && this.FirstIncompleteNode() is { } first)
             {
                 var failure = this.RecordedFailure(first);
-                first.ReportDerivedIn(this.compilation.StoreOf(first), DiagnosticRequirement.Binding(failure == BindingFailure.None ? BindingFailure.MissingType : failure), [DiagnosticKey.Unresolved]);
+                first.ReportDerivedIn(this.compilation.StoreOf(first), DiagnosticRequirement.Binding(failure == BindingRequirement.None ? BindingRequirement.MissingType : failure), [DiagnosticKey.Unresolved]);
             }
         }
     }
@@ -49,23 +49,22 @@ public sealed partial class Binding
         => receiver switch { SemanticsKind.Ref => "Shared calls only", SemanticsKind.Uniq => "Shared and Exclusive calls only", _ => "every call" };
 
     // The limit a Resource record of Binding names (SPEC 8.3.3 Limits, 23.1.1): each implementation limit Binding records at a node is a row;
-    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument. A
-    // failure without facts is the premise closure's (RefuseProof's, the identity table's Limit class); a problem names its bound by its
-    // Reason fact (ReportProblem).
-    private static (long Limit, string? Bound)? ImplementationLimit(BindingFailure failure)
+    // AnalysisLimit_Kd, OQ1's one shared analysis-limit record (the owner's O-484 (3 ii)), names its bound as its second argument: a
+    // problem's Reason fact names it, and one without facts is the premise closure's (RefuseProof's, the identity table's Limit class).
+    private static (long Limit, string? Bound) ImplementationLimit(BindingRequirement failure)
         => failure switch
         {
-            BindingFailure.TypeHeightLimit => (TypeHeightLimit, null),
-            BindingFailure.AnalysisLimit => AnalysisLimitOf(AnalysisBound.PremiseClosure),
-            BindingFailure.ResolutionWorkLimit => (ResolutionWorkLimit, null),
-            _ => null,
+            BindingRequirement.TypeHeightLimit => (TypeHeightLimit, null),
+            BindingRequirement.AnalysisLimit => AnalysisLimitOf(AnalysisBound.PremiseClosure),
+            BindingRequirement.ResolutionWorkLimit => (ResolutionWorkLimit, null),
+            _ => throw new InvalidOperationException("An implementation limit without a row of ImplementationLimit (InternalInvariant)."),
         };
 
     // Each analysis limit under AnalysisLimit_Kd: its bound and the text naming it.
     private static (long Limit, string? Bound) AnalysisLimitOf(AnalysisBound bound)
         => bound switch
         {
-            AnalysisBound.PremiseClosure => (PremiseClosureLimit, "rounds of the premises' closure (a request's extension rounds, or one associated-Type binding's uses along a chain of completed bindings)"),
+            AnalysisBound.PremiseClosure => (PremiseClosureLimit, $"rounds of the premises' closure, or {LinkRowLimit} premises supplied at one Type"),
             AnalysisBound.InferenceStates => (InferenceStateLimit, "held states of one component of associated-Type inference"),
             AnalysisBound.PassPairs => (PassPairLimit, "pass pairs and their follow tests of one decision on expanding recursion among Contracts"),
             _ => throw new InvalidOperationException("An analysis bound without a row of AnalysisLimitOf (InternalInvariant)."),
@@ -115,7 +114,7 @@ public sealed partial class Binding
         var entry = this.compilation.SyntaxOf(this.FactOf(index, ProblemFactKind.Related)!.Value.Site);
         var subject = this.report.Constraint(this.FactOf(index, ProblemFactKind.Constraint)!.Value).Subject!;
         var name = HirTables.Symbol(entry)!.Name;
-        var evidence = (BindingFailure)problem.Requirement.Kind == BindingFailure.UnsatisfiedConstraint
+        var evidence = (BindingRequirement)problem.Requirement.Kind == BindingRequirement.UnsatisfiedConstraint
             ? new object?[] { DiagnosticTypeName(subject), name, DiagnosticTypeName(subject.Components[0]), DiagnosticTypeName(subject.Components[1]) } : null;
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: evidence, related: [("entry", entry, name)], condition: problem.Condition);
     }
@@ -135,73 +134,19 @@ public sealed partial class Binding
         return null;
     }
 
-    // Publishes one direct failure with the facts its check recorded (ReportProblem).
-    private void ReportIssue(BindingIssue issue)
-    {
-        var requirement = DiagnosticRequirement.Binding(issue.Failure);
-        var store = this.compilation.StoreOf(issue.Node); // Core's store decision (PLAN G949 Stage 2 U3-3): a library node's record is this compilation's.
-        if (issue.Problem >= 0 && this.ReportProblem(issue.Node, store, issue.Problem))
-        {
-            // Its facts are the record (Binding.Problems).
-        }
-        else if (issue.Failure == BindingFailure.Unsupported)
-        {
-            // SPEC 23.1.1: a form outside the implemented subset is located only: at the part its check recorded, a function at its
-            // signature.
-            var span = this.LocatedPart(issue.Problem) ??
-                (issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : (SourceSpan?)null);
-            issue.Node.ReportIn(store, requirement, issue.Code, condition: this.ConditionOf(issue.Problem), span: span);
-        }
-        else if (ImplementationLimit(issue.Failure) is { } limit)
-        {
-            issue.Node.ReportIn(store, requirement, issue.Code, limit.Limit, limit.Bound);
-        }
-        else if (issue.Code == DiagnosticCode.InvalidTry_Kd)
-        {
-            var (code, evidence, note) = this.TryFailure(issue.Node, issue.Problem);
-            issue.Node.ReportIn(store, requirement, code, condition: this.ConditionOf(issue.Problem), note: note, evidence: evidence);
-        }
-        else if (issue.Code == DiagnosticCode.DuplicateBinding_Kd && issue.Node is TypeSemanticsKoto { BindingSetName: { } reusedSet } bindingSet)
-        {
-            this.ReportDuplicateBindingSet(bindingSet, store, reusedSet, requirement, issue.Code);
-        }
-        else if (issue.Code == DiagnosticCode.TypeMismatch_Kd && issue.Problem >= 0)
-        {
-            // The subject stays the failed node; the location is the syntax that shows the two Types.
-            var mismatch = this.Mismatch(issue.Problem);
-            issue.Node.ReportIn(store, requirement, issue.Code, at: mismatch.At, evidence: [DiagnosticTypeName(mismatch.Actual), DiagnosticTypeName(mismatch.Expected)], condition: this.ConditionOf(issue.Problem));
-        }
-        else if (issue.Failure == BindingFailure.InvalidConstraint)
-        {
-            // A plain Fail(node, InvalidConstraint) keeps no problem until its site records one (R7-E3's call sites; until R7-E5,
-            // Constraints.Requirements' cause-less branch and Contracts' invalid Contract, which read the node's own earlier failure or a
-            // failed part); it reaches the adapter's one InvalidConstraint row (F's C2 ruling 306).
-            this.ReportConstraint(issue.Node, store, requirement, issue.Code, 0);
-        }
-        else
-        {
-            issue.Node.ReportIn(store, requirement, issue.Code, evidence: issue.Code is DiagnosticCode.SharedPathAccess_Kd or DiagnosticCode.TransferRequired_Kd ? [issue.Node.ToString()] : null);
-        }
-    }
-
-    // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived), and the pass's siteless height
-    // refusal: ReportDiagnostics over the composed views, and the library's freeze over the library pass's own lists while its
-    // explanation tables stand (PLAN G949 Stage 2 U2a, C1). Generic, so a composed view is read without boxing.
+    // Each failure record of a pass's lists through its per-record step (ReportProblem, ReportDerived): ReportDiagnostics over the
+    // composed views, and the library's freeze over the library pass's own lists while its explanation tables stand (PLAN G949 Stage 2
+    // U2a, C1). Generic, so a composed view is read without boxing.
     private void ReportFailures<TIssues, TDerived>(TIssues issues, TDerived derivedIssues)
         where TIssues : IReadOnlyList<BindingIssue>
         where TDerived : IReadOnlyList<BindingIssue>
     {
-        if (this.sitelessHeightRefusal)
-        {
-            this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input); // Binding.TypeHeight.cs
-        }
-
         for (var i = 0; i < issues.Count; i++)
         {
-            this.ReportIssue(issues[i]);
+            var issue = issues[i];
+            this.ReportProblem(issue.Node, this.compilation.StoreOf(issue.Node), issue.Problem); // Core's store decision (PLAN G949 Stage 2 U3-3): a library node's record is this compilation's.
         }
 
-        this.ReportOutsideIssues();
         for (var i = 0; i < derivedIssues.Count; i++)
         {
             this.ReportDerived(derivedIssues[i]);
@@ -209,8 +154,8 @@ public sealed partial class Binding
     }
 
     // Publishes one derived failure (SPEC 23.1.2) into Core's store decision for the node: a problem IsDerived derives, with the keys it
-    // rests on (DerivedKeys). They answer here as IsDerived did at CollectProblem: no Binding write runs between CountStates and
-    // ReportDiagnostics (Binding.Check's and this file's contracts), as ReportOutsideIssues' report-time IsDerived also relies.
+    // rests on (DerivedKeys). They answer here as IsDerived did at CollectIssues: no Binding write runs between CountStates and
+    // ReportDiagnostics (Binding.Check's and this file's contracts).
     private void ReportDerived(BindingIssue issue)
-        => issue.Node.ReportDerivedIn(this.compilation.StoreOf(issue.Node), DiagnosticRequirement.Binding(issue.Failure), this.DerivedKeys(issue), this.ConditionOf(issue.Problem));
+        => issue.Node.ReportDerivedIn(this.compilation.StoreOf(issue.Node), DiagnosticRequirement.Binding(issue.Failure), this.DerivedKeys(issue), this.report.Problem(issue.Problem).Condition);
 }

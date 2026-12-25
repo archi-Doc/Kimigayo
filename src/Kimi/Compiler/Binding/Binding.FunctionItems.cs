@@ -20,7 +20,7 @@ public sealed partial class Binding
         Unfixed,
     }
 
-    internal readonly record struct ReferenceConstraintFailure(IsKoto Clause, BoundConstraint Constraint, ConstraintProof Proof, BindingSymbol? Declaration = null, BoundConformance? Conformance = null, ulong Cases = 0);
+    internal readonly record struct ReferenceConstraintFailure(IsKoto Clause, BoundConstraint Constraint, ConstraintProof Proof, BindingSymbol? Declaration = null, BoundConformance? Conformance = null, ulong Cases = 0, bool SoFar = false);
 
     // ClassifyItemReference's one outcome: the reference's kind with its witness, a Requirement's group (Requirements), a BoundMethod's
     // stating candidate or an Independent reference's one closed declaration (Found); none for the other kinds.
@@ -182,21 +182,19 @@ public sealed partial class Binding
 
     // Components hold Type slots followed by a generic member's declaring Type; LengthArguments retain declaration-slot
     // positions. Substitution uses the same aligned argument lists as an ordinary call; per-call Origins stay in place.
+    // A requirement Item's declaring Type is its Contract reference (RequirementItems), a conforming Self beside it. The image is what an
+    // ordinary selected call's signature reads (DeclaredImage), for the signature's consumers and the entry's ABI.
     private BoundType? ItemType(BoundType type, BoundType item, FunctionKoto function)
-        // Substitution can close an associated projection. Signature consumers and entry ABI
-        // preparation must see the same normalized Type as an ordinary selected call.
-        => this.SubstitutedItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(function)) : null;
-
-    private BoundType? SubstitutedItemType(BoundType type, BoundType item, FunctionKoto function)
     {
+        var reader = this.ModuleScope(function); // No use: DeclaredImage.
         if (function.IsRequirement && item.Components is [var self, var reference])
         {
-            return this.ContractType(this.SubstituteContractReference(type, this.BoundContractReference(reference), out _), this.ConstraintScope(function), self);
+            return this.DeclaredImage(type, OccurrenceOf(reference, [BoundOrigin.Static]), reader, self);
         }
 
         if (item.Components.Count == 0 && item.LengthArguments.Length == 0 && item.InstanceContext is null)
         {
-            return type;
+            return this.ContractType(type, this.ConstraintScope(function)); // No argument: as declared; a generic function's too, where a reference leaves a slot unbound (SPEC 10.5.3).
         }
 
         // PLAN G457 (b): the item's own arguments and its declaring occurrence's in one pass, as a call's (CallSubstitution), so an
@@ -205,7 +203,7 @@ public sealed partial class Binding
         try
         {
             CopyItemArguments(item, function, arguments);
-            return this.Substitute(type, SubstitutionOf(function, ItemDeclaringType(item, function), arguments.AsSpan(0, function.GenericArguments.Count), item.LengthArguments));
+            return this.DeclaredImage(type, SubstitutionOf(function, ItemDeclaringType(item, function), arguments.AsSpan(0, function.GenericArguments.Count), item.LengthArguments), reader);
         }
         finally
         {
@@ -253,8 +251,8 @@ public sealed partial class Binding
     // SPEC 7.3.4: the family's one record (R7-E3 E3c-2), the method the value names as Related role 0, whose declaration shows the receiver
     // it would need; fact-less when no method is at hand. B1 none at each site: each returns at once, and BoundMethodReference fails nothing.
     private BoundType? FailBoundMethodValue(Koto use, Koto? method)
-        => method is FunctionKoto declaration ? this.Record(use, BindingFailure.BoundMethodValue, [new(ProblemFactKind.Related, this.FactSite(declaration), 0)])
-            : this.Record(use, BindingFailure.BoundMethodValue, []);
+        => method is FunctionKoto declaration ? this.Record(use, BindingRequirement.BoundMethodValue, [new(ProblemFactKind.Related, this.FactSite(declaration), 0)])
+            : this.Record(use, BindingRequirement.BoundMethodValue, []);
 
     // SPEC 10.5.3: the one closed declaration of a group whose reference needs no S, or none.
     private BindingSymbol? IndependentFunctionItem(Koto use, BindingSymbol? head)
@@ -320,18 +318,43 @@ public sealed partial class Binding
                 return this.FailUnfixedReference(use, symbol);
         }
 
-        var single = reference.Found!; // Independent: the group's one closed declaration.
-        var container = this.ReferenceContainer(use, single);
+        return this.FormFunctionItem(use, reference.Found!, [], [], scope); // Independent: the group's one closed declaration.
+    }
+
+    // SPEC 10.5, 8.3.3 Finality, 15.3.6: the Item of a reference whose declaration is known, its declared signature and its Constraints
+    // proven over the bound arguments. While a body is bound, an Unknown that read a region with no answer yet (ValueIn's deferral fact) is
+    // no verdict, as an erasure's Owned part is none (DecideErasure): the Item stands, and the reference that waits owes its obligation
+    // whatever its Type names (AddRow keeps one), so its arguments are judged once every body is bound (JudgeErasedOwned,
+    // ProveItemArguments; PLAN G2331). That judgment leaves its own facts, so this one's are dropped.
+    private BoundType? FormFunctionItem(Koto use, BindingSymbol symbol, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, BindingScope scope)
+    {
+        var (function, container) = ((FunctionKoto)symbol.Declaration, this.ReferenceContainer(use, symbol));
         this.failedCause = null;
-        var function = (FunctionKoto)single.Declaration;
-        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use, null), this.ReferenceArgumentProof(function, [], scope, container, use), true);
-        if (proof != ConstraintProof.Proven)
+        var proof = this.CheckSignatureTypeConstraints(function, use);
+        var signed = proof == ConstraintProof.Proven;
+        var held = this.readsUnboundedRegion;
+        this.readsUnboundedRegion = false;
+        proof = CombineProof(proof, this.ReferenceArgumentProof(function, arguments, scope, container, use, lengths), true);
+        var waits = signed && proof == ConstraintProof.Unknown && this.readsUnboundedRegion && this.formingBody.IsBody;
+        this.readsUnboundedRegion = held;
+        if (waits)
+        {
+            _ = this.TakeClauseFact(use);
+            _ = this.TakeUnknownFact();
+        }
+        else if (proof != ConstraintProof.Proven)
         {
             this.RequireClauses(use, proof, this.capabilityMode);
             return null;
         }
 
-        return this.CompleteFunctionItem(use, single, default, container);
+        var item = this.CompleteFunctionItem(use, symbol, arguments, container, lengths);
+        if (waits && item is not null)
+        {
+            this.AddObligation(new(BindingObligationKind.Owned, KotoHelper.UnwrapParentheses(use), BindingDeadline.BodyOrigins, item));
+        }
+
+        return item;
     }
 
     // SPEC 10.5: without a fixed expected call signature, a reference is a value only when one candidate remains and that
@@ -343,7 +366,7 @@ public sealed partial class Binding
         var group = this.GroupOf(use, symbol);
         if (UnsupportedGroup(group, unbound, declaring))
         {
-            return this.Fail(use, BindingFailure.Unsupported); // No later context makes the form a value (SPEC 23.1.1).
+            return this.Record(use, BindingRequirement.Unsupported, []); // No later context makes the form a value (SPEC 23.1.1).
         }
 
         var count = 0;
@@ -354,7 +377,7 @@ public sealed partial class Binding
             var function = (FunctionKoto)candidate.Declaration;
             if (function.GenericArguments.Count == 0 && function.TypeConstraints.Count != 0 && !ContainerBound(candidate, declaring))
             {
-                return this.Fail(use, BindingFailure.Unsupported, true);
+                return this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
 
             (only, count) = (function, count + 1);
@@ -364,8 +387,8 @@ public sealed partial class Binding
         {
             // SPEC 10.5: its first Type parameter is the slot nothing binds (role 0), as at a call (FailUnboundSlots).
             return only!.GenericArguments.Count != 0
-                ? this.Record(use, BindingFailure.UnboundTypeArgument, [new(ProblemFactKind.Related, this.FactSite(only.GenericArguments[0]), 0)])
-                : this.Record(use, BindingFailure.UnboundTypeArgument, []);
+                ? this.Record(use, BindingRequirement.UnboundTypeArgument, [new(ProblemFactKind.Related, this.FactSite(only.GenericArguments[0]), 0)])
+                : this.Record(use, BindingRequirement.UnboundTypeArgument, []);
         }
 
         // A reference use, no call: each earlier failure returns, so the record is always written (R7-E3 E3b delta 2.4).
@@ -375,7 +398,7 @@ public sealed partial class Binding
             this.CandidateFacts((FunctionKoto)candidate.Declaration, null, CandidateFlags.UnfixedReference, this.FunctionItemSignature(item) is { } signature ? (use, signature, null) : null);
         }
 
-        this.Record(use, BindingFailure.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
+        this.Record(use, BindingRequirement.Ambiguous, CollectionsMarshal.AsSpan(this.candidateFacts));
         this.candidateFacts.Clear();
         return null;
     }
@@ -422,7 +445,7 @@ public sealed partial class Binding
 
             if (UnsupportedReference(candidate, unbound, declaring))
             {
-                return this.Fail(use, BindingFailure.Unsupported);
+                return this.Record(use, BindingRequirement.Unsupported, []);
             }
 
             selected = candidate;
@@ -431,13 +454,13 @@ public sealed partial class Binding
 
         if (candidates != 1)
         {
-            return this.Record(use, candidates == 0 ? BindingFailure.NoApplicableCandidate : BindingFailure.Ambiguous, []);
+            return this.Record(use, candidates == 0 ? BindingRequirement.NoApplicableCandidate : BindingRequirement.Ambiguous, []);
         }
 
         var target = (FunctionKoto)selected!.Declaration;
         if (DirectCallOnly(target))
         {
-            return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
+            return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
         }
 
         var arguments = this.typeScratch.Rent(count);
@@ -446,19 +469,10 @@ public sealed partial class Binding
         {
             if (!this.ExplicitReferenceArguments(explicitReference, target, scope, arguments, lengths))
             {
-                return this.RecordPending(use, BindingFailure.NoApplicableCandidate, []);
+                return this.RecordPending(use, BindingRequirement.NoApplicableCandidate, []);
             }
 
-            var container = this.ReferenceContainer(use, selected);
-            this.failedCause = null;
-            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use, null), this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
-            if (proof != ConstraintProof.Proven)
-            {
-                this.RequireClauses(use, proof, this.capabilityMode);
-                return null;
-            }
-
-            return this.CompleteFunctionItem(use, selected, arguments.AsSpan(0, count), container, lengths.AsSpan(0, count));
+            return this.FormFunctionItem(use, selected, arguments.AsSpan(0, count), lengths.AsSpan(0, count), scope);
         }
         finally
         {
@@ -544,15 +558,15 @@ public sealed partial class Binding
             var scope = this.ConstraintScope(use);
             var substitution = this.SubstitutionOf(bound);
             this.RequireWhereTypes(use, function, substitution, scope, null);
-            this.OweEvidence(function.TypeConstraints, substitution, scope, use);
-            this.OweMemberEvidence(symbol, ItemDeclaringType(type, function), scope, use);
+            this.OweMemberEvidence(symbol, substitution, ItemDeclaringType(type, function), scope, use);
         }
 
         return type;
     }
 
     // SPEC 10.5, 8.3.3, 15.3.6 (PLAN G2297): the Constraints of a referenced function over its Item's bound arguments, judged again once
-    // every body is bound (JudgeErasedOwned), as a call's are (RequireCallVerdicts): a later line may bound a region an argument names.
+    // every body is bound (JudgeErasedOwned), as a call's are (RequireCallVerdicts): a later line may bound a region an argument names. It is
+    // the first verdict of a reference that waited (FormFunctionItem).
     private ConstraintProof ProveItemArguments(BoundType item, Koto use)
     {
         var function = (FunctionKoto)item.Symbol!.Declaration;

@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -51,7 +52,7 @@ public class ConstantLengthBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, issue => issue.Node.FailureOf() == BindingFailure.InvalidTypeFormation);
+        Assert.Contains(c.Binding.Issues, issue => issue.Node.FailureOf() == BindingRequirement.InvalidTypeFormation);
         using var writer = new StringWriter();
         Assert.False(c.Generate(writer));
         Assert.Empty(writer.ToString());
@@ -59,7 +60,7 @@ public class ConstantLengthBindingTest
 
     [Theory]
     [InlineData("let row: [N of u8]\nlet N = 4", "N", "UnresolvedBinding_Kd")]
-    [InlineData("group Dimensions\n    private let N = 4\nfunc f(row: [Dimensions.N of u8]) => ()", "Dimensions.N", "InaccessibleBinding_Kd")]
+    [InlineData("group Dimensions\n    private let N: isize = 4\nfunc f(row: [Dimensions.N of u8]) => ()", "Dimensions.N", "InaccessibleBinding_Kd")]
     [InlineData("group Dimensions\n    public let N: i32 = 4\n        private get\nfunc f(row: [Dimensions.N of u8]) => ()", "Dimensions.N", "InaccessibleBinding_Kd")]
     [InlineData("struct S\n    let N: i32\n    func f(self: ref/Self)\n        let row: [N of u8]", "N", "QualificationRequired_Kd")]
     public void UnavailableLengthNamesKeepTheLookupCause(string source, string text, string code)
@@ -142,7 +143,7 @@ public class ConstantLengthBindingTest
         {
             var invalid = MinimalEmissionTest.Analyze(declaration + $"let row: [({expression}) of u8]");
             Assert.False(invalid.Binding.Result.IsComplete);
-            Assert.Contains(invalid.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.InvalidTypeFormation);
+            Assert.Contains(invalid.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.InvalidTypeFormation);
         }
     }
 

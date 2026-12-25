@@ -1,0 +1,579 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Runtime.InteropServices;
+
+namespace Kimi.Compiler.Mir;
+
+// A5's door to what a callee's contract allows (SPEC 15.6.4, 8.13.2; PLAN G3008): the graph of each call and `drop` body that the view reaches
+// (CallFlow), formed once in the pre-pass, and what a declared contract keeps for the implementation bound's markers (MirBorrows.Inputs).
+// Input: the contract's row (MirContracts), the Types of the call's operands and result in the view, and, for a callee that the call does not
+// see, this body's relations (MirOrigins.Reaches) with what its nested bodies form (MirContracts.AddFormed).
+// Output: per graph its number for Flow; its spans are read until the next one is formed.
+// Invariants: a graph's positions are those of the contract's numbered Types, or of a destroyed part's; which of the operand's stand there is
+// AddStands' and AddStanding's alone.
+// Must not: hold a Loan, or be asked for the graph of a call that is Broken.
+internal sealed partial class MirBorrows
+{
+    private readonly MirContracts contracts = new(types);
+    private readonly List<GraphEnd> graphEnds = [default]; // Where the parts of each graph end in the lists below; those of none first.
+    private readonly List<int> graphStarts = [];
+    private readonly List<short> graphNodes = [];
+    private readonly List<(bool Exit, bool Many)> graphBits = [];
+    private readonly List<(short From, short To)> graphEdges = [];
+    private readonly List<FlowTie> graphTies = [];
+    private readonly List<short> graphStands = [];
+    private readonly List<int> graphStanding = [];
+    private readonly List<(short From, short To)> unseenPairs = []; // What this body lets the callables of one graph relate that no one sees.
+    private readonly List<short> meeting = []; // The nodes of one group, or of one graph, each once.
+    private readonly List<FlowTie> ties = [];
+    private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
+    private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
+    private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
+    private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
+    private bool formedRead;
+
+    // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).
+    private FlowState BoundState => this.bound!.Abstract switch
+    {
+        { IsUnsupported: false, IsLimit: true } or { IsDeep: true } => FlowState.Deep,
+        { IsLimit: true } => FlowState.Limited,
+        _ => FlowState.Whole,
+    };
+
+    /// <summary>Forgets the graphs of the last view, before one of this view is formed; their storage stays.</summary>
+    internal void BeginGraphs()
+    {
+        this.graphEnds.RemoveRange(1, this.graphEnds.Count - 1);
+        this.graphStarts.Clear();
+        this.graphNodes.Clear();
+        this.graphBits.Clear();
+        this.graphEdges.Clear();
+        this.graphTies.Clear();
+        this.graphStands.Clear();
+        this.graphStanding.Clear();
+        this.formedPairs.Clear();
+        this.formedRead = false;
+        (this.namingAt, this.slotsRead) = (null, false);
+    }
+
+    /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
+    /// places are one group; a group of a known one is decided so too, for a number says nothing of this body.</summary>
+    /// <param name="drop">The `drop`; null for an erased destruction.</param>
+    /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it.</param>
+    /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
+    /// <param name="site">The Drop's site.</param>
+    /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
+    internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
+    {
+        var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
+        var row = this.contracts.Flow(this.program, contract);
+        var first = this.graphNodes.Count;
+        var places = types.Positions(part);
+        var behind = contract.Origins.IsEmpty ? default : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
+        if (!contract.Origins.IsEmpty && behind.Count != places.Length)
+        {
+            throw Unlike(part, contract.Type(0), site);
+        }
+
+        this.graphStanding.Add(0);
+        for (var p = 0; p < places.Length; p++)
+        {
+            var origin = types.PlaceOrigin(places[p]);
+            var node = drop is null ? this.FirstAt(places, origin) : (short)-1;
+            if (!contract.Origins.IsEmpty)
+            {
+                node = contract.Nodes(0)[behind.Of(p)[0]];
+            }
+
+            this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
+            this.graphBits.Add((places[p].Written, places[p].Many));
+            this.AddStanding(origin, whole);
+        }
+
+        this.graphStarts.Add(0);
+        this.graphStarts.Add(places.Length);
+        this.graphStarts.Add(places.Length); // No result.
+        this.unseenPairs.Clear();
+        for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
+        {
+            this.GatherGroup(row.Unseen.Slice(start, contract.Words));
+            foreach (var from in this.meeting)
+            {
+                this.AddUnseenPairs(from, row, start);
+            }
+        }
+
+        if (drop is null)
+        {
+            this.GatherNodes(first);
+            this.AddPairs(this.graphEdges);
+        }
+        else
+        {
+            this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs), first);
+        }
+
+        // No tie: a `drop` relates by its Type's premises alone, which each call that gives such a value has too and ties at its result.
+        return this.EndGraph(row.State);
+    }
+
+    /// <summary>Forms the graph of a call, which is not Broken. A default copy borrows what its contract is given and ties none of it: the call that
+    /// it is a copy for does.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="site">Its site.</param>
+    /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
+    internal int FormFlow(in MirTerminator call, SourceRef site)
+    {
+        var contract = MirContracts.Contract(types, cases, this.body, call) ?? ContractFlow.None;
+        var row = this.contracts.Flow(this.program, contract);
+        var lent = MirFlows.Template(call.Callee) >= 0;
+        var first = this.graphNodes.Count;
+        var starts = this.graphStarts.Count;
+        this.graphStarts.Add(0);
+        this.graphStanding.Add(0);
+        for (var i = call.Start; i < call.Start + call.Count; i++)
+        {
+            this.AddEnd(contract, MirContracts.Input(contract, call, i), cases.KnownTypeOf(this.body.Operands[i]), lent);
+        }
+
+        if (call.Callee.Kind == MirCalleeKind.Value)
+        {
+            this.AddEnd(contract, MirContracts.Input(contract, call, -1), cases.KnownTypeOf(call.Operand), lent: false);
+        }
+
+        this.AddEnd(contract, MirContracts.Output(call), call.Target >= 0 ? cases.KnownTypeOf(call.Place) : null, lent: false);
+        this.unseenPairs.Clear();
+        this.AddUnseen(row, call, site);
+        var rows = this.contracts.Decide(row, this.unseenPairs);
+        this.AddEdges(contract, rows, first);
+        if (!lent)
+        {
+            this.AddTies(row, call, rows, starts);
+        }
+
+        this.AddRetained(contract, call, first, starts);
+        return this.EndGraph(row.State);
+    }
+
+    /// <summary>Gets a graph by its number; its spans are read until the next one is formed.</summary>
+    /// <param name="index">The number.</param>
+    /// <returns>The graph.</returns>
+    internal CallFlow Flow(int index)
+    {
+        var from = this.graphEnds[index];
+        var to = this.graphEnds[index + 1];
+        return new(
+            to.State,
+            CollectionsMarshal.AsSpan(this.graphStarts)[from.Starts..to.Starts],
+            CollectionsMarshal.AsSpan(this.graphNodes)[from.Nodes..to.Nodes],
+            CollectionsMarshal.AsSpan(this.graphBits)[from.Nodes..to.Nodes],
+            CollectionsMarshal.AsSpan(this.graphEdges)[from.Edges..to.Edges],
+            CollectionsMarshal.AsSpan(this.graphTies)[from.Ties..to.Ties],
+            CollectionsMarshal.AsSpan(this.graphStands)[from.Stands..to.Stands],
+            CollectionsMarshal.AsSpan(this.graphStanding)[from.Standing..to.Standing]);
+    }
+
+    // Whether an Origin of a part stands at one of the whole: it is that one, or an operand of it is. A hidden part stands wherever the whole has its
+    // root, or a part of that root: the fact by which Positions gives a projection all the positions of its argument.
+    private static bool StandsAt(BoundOrigin there, BoundOrigin origin)
+    {
+        var stands = ReferenceEquals(there, origin) || (origin.OwnedType?.AtomRoot is { } root && ReferenceEquals(there.OwnedType?.AtomRoot, root));
+        for (var i = 0; !stands && i < origin.Operands.Count; i++)
+        {
+            stands = ReferenceEquals(there, origin.Operands[i]);
+        }
+
+        return stands;
+    }
+
+    private static InvalidOperationException Unlike(BoundType? type, BoundType input, SourceRef site)
+        => new($"`{type}` stands for the contract's `{input}` at {site} with positions of another number (InternalInvariant).");
+
+    private int EndGraph(FlowState state)
+    {
+        this.graphEnds.Add(new(state, this.graphStarts.Count, this.graphNodes.Count, this.graphEdges.Count, this.graphTies.Count, this.graphStands.Count, this.graphStanding.Count));
+        return this.graphEnds.Count - 2;
+    }
+
+    // One end of a call: at each position of the contract's input or result its node, -1 where no Loan can stand, and what of the caller's Type stands
+    // there. A default copy borrows what its contract is given (`lent`), and writes nothing through that. An operand that the contract does not name has the
+    // positions of its own Type, for AddRetained.
+    private void AddEnd(ContractFlow contract, int? input, BoundType? type, bool lent)
+    {
+        if (type is not null && input is { } at && !contract.Origins.IsEmpty)
+        {
+            var named = at < contract.Inputs;
+            var own = named ? contract.Type(at) : type;
+            var places = types.Positions(own);
+            for (var p = 0; p < places.Length; p++)
+            {
+                var node = named ? contract.Nodes(at)[p] : (short)-1;
+                this.graphNodes.Add(node >= 0 && this.Stays(contract.Origins[node]) ? node : (short)-1);
+                this.graphBits.Add((named && !lent && contract.Exit(at, p), places[p].Many));
+            }
+
+            this.AddStands(own, type, lent);
+        }
+
+        this.graphStarts.Add(this.graphNodes.Count - this.graphEnds[^1].Nodes);
+    }
+
+    // The positions of a caller's Type, or of what it is a reference to (`lent`), that stand at each one of the contract's; all of them where the two are
+    // not one form, as a premise may give one of them (Binding.Pair).
+    private void AddStands(BoundType own, BoundType type, bool lent)
+    {
+        this.standPairs.Clear();
+        var agree = types.PairPositions(own, type, lent, this.standPairs);
+        this.standPairs.Sort(static (a, b) => a.Given != b.Given ? a.Given.CompareTo(b.Given) : a.Taken.CompareTo(b.Taken));
+        var next = 0;
+        for (var p = 0; p < types.Positions(own).Length; p++)
+        {
+            for (; agree && next < this.standPairs.Count && this.standPairs[next].Given == p; next++)
+            {
+                if (next == 0 || this.standPairs[next] != this.standPairs[next - 1])
+                {
+                    this.graphStands.Add((short)this.standPairs[next].Taken);
+                }
+            }
+
+            this.EndStanding(agree ? null : type);
+        }
+    }
+
+    // Ends the run of what stands at one position of a graph; with every position of `whole` where nothing shows which.
+    private void EndStanding(BoundType? whole)
+    {
+        for (var q = 0; q < types.Positions(whole).Length; q++)
+        {
+            this.graphStands.Add((short)q);
+        }
+
+        this.graphStanding.Add(this.graphStands.Count - this.graphEnds[^1].Stands);
+    }
+
+    // Whether a Loan that ends can stand at an Origin in this body: not at an abstract part that its premises prove Owned (TyCtxt.Carries).
+    private bool Stays(BoundOrigin origin) => origin.OwnedType is not { } hidden || types.Carries(hidden, this.body.Key.Decl);
+
+    // The first of the places at an Origin, which stands for them all; -1 for none.
+    private short FirstAt(ReadOnlySpan<OriginPlace> places, BoundOrigin? origin)
+    {
+        for (var p = 0; origin is { Kind: not OriginKind.Static } && p < places.Length; p++)
+        {
+            if (ReferenceEquals(types.PlaceOrigin(places[p]), origin))
+            {
+                return (short)p;
+            }
+        }
+
+        return -1;
+    }
+
+    // The positions of a destroyed Place at which an Origin of the part stands (StandsAt); all of them where the whole shows none, so that no Loan is
+    // missed.
+    private void AddStanding(BoundOrigin? origin, BoundType whole)
+    {
+        var places = types.Positions(whole);
+        var first = this.graphStands.Count;
+        for (var q = 0; origin is not null && q < places.Length; q++)
+        {
+            if (types.PlaceOrigin(places[q]) is { } there && StandsAt(there, origin))
+            {
+                this.graphStands.Add((short)q);
+            }
+        }
+
+        this.EndStanding(this.graphStands.Count > first || origin is null or { Kind: OriginKind.Static } ? null : whole);
+    }
+
+    // SPEC 15.6.4, a body that the call does not see: what this body lets each group of the call's contract relate, one node to another each.
+    private void AddUnseen(ContractRow row, in MirTerminator call, SourceRef site)
+    {
+        if (row.Unseen.IsEmpty)
+        {
+            return;
+        }
+
+        if (!this.formedRead)
+        {
+            this.formedRead = true;
+            this.contracts.AddFormed(this.program, this.body, this.view, this.formedPairs);
+            this.origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);
+        }
+
+        var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
+        var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
+        var nodes = row.Premises.Origins;
+        foreach (var node in nodes)
+        {
+            this.namingAt = types.NamedOrigins(node.OwnedType).IsEmpty ? this.namingAt : site;
+        }
+
+        var (words, size) = (row.Premises.Words, row.Premises.GroupWords);
+        for (var start = 0; start < row.Unseen.Length;)
+        {
+            var group = row.Unseen.Slice(start, words);
+            this.groupEnds.Clear();
+            this.GatherGroup(group);
+            foreach (var node in this.meeting)
+            {
+                this.AddGroupEnds(node, this.groupEnds.Count, nodes[node], behind);
+            }
+
+            var first = start;
+            for (; start < row.Unseen.Length && row.Unseen.Slice(start, words).SequenceEqual(group); start += size)
+            {
+                var taker = (short)~((start - first) / size);
+                this.GatherGroup(row.Unseen.Slice(start + words, words));
+                foreach (var node in this.meeting)
+                {
+                    this.AddGroupEnds(taker, 0, nodes[node], behind);
+                }
+
+                if (this.meeting.Count == 0)
+                {
+                    this.groupEnds.Add((taker, 0, null));
+                }
+            }
+
+            this.groupPairs.Clear();
+            this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
+            foreach (var (from, to) in this.groupPairs)
+            {
+                this.AddUnseenPairs((short)from, row, first + (~to * size));
+            }
+        }
+    }
+
+    // A node of a group with each other node that a Loan comes to by the entry that begins at `start` (ContractFlow.StatedUnseen).
+    private void AddUnseenPairs(short from, ContractRow row, int start)
+    {
+        var into = row.Unseen.Slice(start + (2 * row.Premises.Words), row.Premises.Words);
+        for (short to = 0; to < into.Length << 6; to++)
+        {
+            if (from != to && (into[to >> 6] & (1UL << to)) != 0)
+            {
+                this.unseenPairs.Add((from, to));
+            }
+        }
+    }
+
+    // What a node of a contract stands for in this body: each operand of a meet; a hidden part's Origins are fixed here, as `static` is; null for an
+    // Origin that the call leaves its callee, which may be any: one for which the call gives nothing, so that the node stands for itself. A hidden
+    // part's Origins may also be any of those that its Type names, a projection's subject and arguments (SPEC 15.2.3): in the naming run each of them is
+    // another choice.
+    private void AddGroupEnds(short node, int choice, BoundOrigin origin, in (BoundType? Closure, Subst? Subst) behind)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            this.AddGroupEnds(node, choice, origin.Operands[i], behind);
+        }
+
+        if (origin.Operands.Count == 0)
+        {
+            var given = types.OriginBehind(origin, behind) ?? BoundOrigin.Static;
+            if (ReferenceEquals(given, origin) && types.IsCalleeOrigin(given, null, this.body.Key.Body))
+            {
+                this.groupEnds.Add((node, choice, null));
+            }
+            else
+            {
+                this.AddGiven(node, choice, given);
+            }
+        }
+
+        foreach (var named in this.naming ? types.NamedOrigins(origin.OwnedType) : default)
+        {
+            this.AddGroupEnds(node, this.groupEnds.Count, named, behind);
+        }
+    }
+
+    // What the call gives a node. An Origin there that another callable chooses at each call of its own, as for a result without a source (SPEC 15.8.2),
+    // is none of this body: no relation here leads to it (15.6.4), so it is no end, and a meet that names one has its other operands as its ends.
+    private void AddGiven(short node, int choice, BoundOrigin given)
+    {
+        if (!types.IsCalleeOrigin(given, null, this.body.Key.Body))
+        {
+            this.groupEnds.Add((node, choice, given));
+            return;
+        }
+
+        for (var i = 0; i < given.Operands.Count; i++)
+        {
+            this.AddGiven(node, choice, given.Operands[i]);
+        }
+    }
+
+    // The nodes of a group, a bit for each.
+    private void GatherGroup(ReadOnlySpan<ulong> group)
+    {
+        this.meeting.Clear();
+        for (var node = 0; node < group.Length << 6; node++)
+        {
+            if ((group[node >> 6] & (1UL << node)) != 0)
+            {
+                this.meeting.Add((short)node);
+            }
+        }
+    }
+
+    // The nodes at the positions of a graph from `first` on.
+    private void GatherNodes(int first)
+    {
+        this.meeting.Clear();
+        foreach (var node in CollectionsMarshal.AsSpan(this.graphNodes)[first..])
+        {
+            if (node >= 0 && !this.meeting.Contains(node))
+            {
+                this.meeting.Add(node);
+            }
+        }
+    }
+
+    private void AddPairs(List<(short From, short To)> pairs)
+    {
+        foreach (var to in this.meeting)
+        {
+            foreach (var from in this.meeting)
+            {
+                if (from != to)
+                {
+                    pairs.Add((from, to));
+                }
+            }
+        }
+    }
+
+    // The edges between the nodes that stand in the graph whose positions begin at `first`, those that lead to one node one after another.
+    private void AddEdges(ContractFlow contract, ReadOnlySpan<ulong> rows, int first)
+    {
+        this.GatherNodes(first);
+        foreach (var to in this.meeting)
+        {
+            foreach (var from in this.meeting)
+            {
+                if (from != to && contract.Has(rows, from, to))
+                {
+                    this.graphEdges.Add((from, to));
+                }
+            }
+        }
+    }
+
+    // What the call ties, by its operands: the row's own where no group added a pair; none at a position without a node, as a part has that the caller
+    // proves Owned (Stays).
+    private void AddTies(ContractRow row, in MirTerminator call, ReadOnlySpan<ulong> rows, int startsAt)
+    {
+        var tied = row.Tied;
+        if (this.unseenPairs.Count > 0)
+        {
+            this.ties.Clear();
+            row.Premises.Tie(rows, this.ties);
+            tied = CollectionsMarshal.AsSpan(this.ties);
+        }
+
+        foreach (var tie in tied)
+        {
+            var left = MirContracts.Operand(row.Premises, call, tie.LeftInput);
+            var right = MirContracts.Operand(row.Premises, call, tie.RightInput);
+            if (this.HasNode(startsAt, left, tie.LeftPosition) && this.HasNode(startsAt, right, tie.RightPosition))
+            {
+                this.graphTies.Add(tie with { LeftInput = left, RightInput = right });
+            }
+        }
+    }
+
+    // Whether the graph being formed, whose runs begin at `startsAt`, has a node at a position of an input or of the result, which come last.
+    private bool HasNode(int startsAt, int input, int position)
+    {
+        var starts = CollectionsMarshal.AsSpan(this.graphStarts)[startsAt..];
+        var run = input < 0 ? starts.Length - 2 : input;
+        var at = starts[run] + position;
+        return at < starts[run + 1] && this.graphNodes[this.graphEnds[^1].Nodes + at] >= 0;
+    }
+
+    // An operand that an intrinsic's result retains beside its declaration (MirDescriptors.Retained): each of its places is a node of its own, which
+    // leads where MirContracts.Retained puts it in the result, and on from there; to every place where the two elements are not one form (AddStands).
+    private void AddRetained(ContractFlow contract, in MirTerminator call, int first, int startsAt)
+    {
+        if (call.Callee.Kind != MirCalleeKind.Intrinsic || MirDescriptors.Of((IntrinsicId)call.Callee.Arg).Retained is not (>= 0 and var retained))
+        {
+            return;
+        }
+
+        var starts = CollectionsMarshal.AsSpan(this.graphStarts)[startsAt..];
+        var nodes = CollectionsMarshal.AsSpan(this.graphNodes)[first..];
+        var given = nodes[starts[retained]..starts[retained + 1]];
+        var taken = nodes[starts[^2]..];
+        if (given.IsEmpty || taken.IsEmpty || cases.KnownTypeOf(this.body.Operands[call.Start + retained]) is not { } held)
+        {
+            return;
+        }
+
+        for (var p = 0; p < given.Length; p++)
+        {
+            given[p] = (short)(contract.Origins.Length + p);
+        }
+
+        var slice = contract.Type(ContractFlow.Result);
+        var sequence = MirContracts.Retained(held);
+        var closed = this.graphEdges.Count;
+        this.Lead(given[0], taken[0], closed);
+        this.standPairs.Clear();
+        if (types.PairPositions(sequence.Components[0], slice.Components[0], behind: false, this.standPairs))
+        {
+            var elements = types.ComponentPositions(sequence, 0);
+            var behind = ReferenceEquals(sequence, held) ? types.OwnPositions(held) : types.ComponentPositions(held, 0);
+            var slots = types.ComponentPositions(slice, 0);
+            foreach (var (one, other) in this.standPairs)
+            {
+                this.Lead(given[behind.Of(elements.Of(one)[0])[0]], taken[slots.Of(other)[0]], closed);
+            }
+
+            return;
+        }
+
+        foreach (var one in given)
+        {
+            foreach (var other in taken)
+            {
+                this.Lead(one, other, closed);
+            }
+        }
+    }
+
+    // Adds an edge to a node, and to each one that the graph's edges below `closed` lead to from there, each once.
+    private void Lead(short from, short to, int closed)
+    {
+        if (to < 0 || this.graphEdges.IndexOf((from, to), closed) >= 0)
+        {
+            return;
+        }
+
+        this.graphEdges.Add((from, to));
+        for (var i = this.graphEnds[^1].Edges; i < closed; i++)
+        {
+            if (this.graphEdges[i].From == to)
+            {
+                this.Lead(from, this.graphEdges[i].To, closed);
+            }
+        }
+    }
+
+    // How a function's declared contract, its slots abstract, keeps an input at an output (SPEC 8.13.2): Permitted as a value, Refused nowhere; both
+    // where it depends on a pair or a limit, or is what a read through the input carries, which the record does not tell from an Origin alone.
+    private byte Kept(BindingSymbol function, int slot, int output)
+    {
+        var record = types.OwnRetains(function);
+        var (kinds, paired) = record.IsLimit || record.IsDeep ? (RetentionKind.None, true) : record.At(slot, output);
+        var read = (kinds & RetentionKind.Content) != 0 && !(types.StatedSignature(function, slot) is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } && Binding.HoldsNoLoan(to));
+        if ((kinds & (RetentionKind.Value | RetentionKind.Chain)) != 0)
+        {
+            return Permitted;
+        }
+
+        return paired || read ? Undecided : Refused;
+    }
+
+    // What a graph is worth, and where its parts end.
+    private readonly record struct GraphEnd(FlowState State, int Starts, int Nodes, int Edges, int Ties, int Stands, int Standing);
+}

@@ -119,7 +119,7 @@ public sealed partial class Binding
             {
                 return this.TargetCases(type, scope, default) == SemanticsMask.Owner ||
                     this.RequestCapability(type, this.Library.ObjectPayload, scope, site) == ConstraintProof.Proven ||
-                    this.ProveSealed(type, scope, site) == ConstraintProof.Proven ||
+                    this.RequestCapability(type, this.Library.Sealed, scope, site) == ConstraintProof.Proven ||
                     this.RequestCapability(type, this.Library.PrimitiveInteger, scope, site) == ConstraintProof.Proven
                     ? SemanticsMask.Owner : this.AdmittedSemantics(type, scope);
             }
@@ -810,7 +810,7 @@ public sealed partial class Binding
     {
         // A slot the slot owner's own or chain column does not bind is the declaring Type's (CallSubstitution.Slot), whose occurrence then
         // takes each case in turn.
-        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(family.Symbol!, out _)) ? null : substitution.Declaring;
+        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(family.Symbol!)) ? null : substitution.Declaring;
         var slots = declaring is null ? substitution.Types : (BoundType[])declaring.Components;
         var children = this.RentTypes(whole.Components.Count);
         var caseArguments = this.typeScratch.Rent(slots.Length);

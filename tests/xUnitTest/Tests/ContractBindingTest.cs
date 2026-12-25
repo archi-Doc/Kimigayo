@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Collections;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Kimi;
@@ -13,6 +14,7 @@ namespace XunitTest;
 public class ContractBindingTest
 {
     private const string Labels = "    func f(self: ref/Self, x: i32) -> i32\n    func f(self: ref/Self, y: i32) -> i32\n";
+    private const string OuterC = "struct Outer<T>\n    public contract C\n        associate X\n";
     private const string Projected = "Self is Iter<S.(HasItem).Item>\n    associate Tag is bool";
     private const string Uses = "func f(a: ref/B<SrcI>, b: ref/B<Src>) -> ()\n    use(a)\n    use(b)";
     private const string NameKey = "struct Name\n    Self is Copy\n    public let id: isize\n    public init(id: isize) => self.id = id\n";
@@ -172,7 +174,7 @@ public class ContractBindingTest
     [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(1)\n", "clean")] // c1-req
     [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(true)\n", "1*NoApplicableOverload_Kd")] // c1-reqx
     [InlineData("contract Keyed<K>\n    Self is Copy\n    K is Copy\n    func key(self: ref/Self) -> K\nstruct Box\n    Self is Copy\n    Self is Keyed<i32>\n    var v: i32\n    public func key(self: ref/Self) -> i32 => self.v\nfunc keyOf<M>(m: ref/M) -> i32\n    M is Keyed<i32>\n    return m.key()\n", "clean")] // c1-reqform
-    [InlineData("contract Tag\n    func tag(self: ref/Self) -> i32\ncontract Keyed<K>\n    K is Tag\n    func key(self: ref/Self) -> K\nstruct Plain\n    var v: i32\nfunc keyOf<M>(m: ref/M) -> Plain\n    M is Keyed<Plain>\n    return m.key()\n", "2*InvalidConstraint_Kd")] // c1-reqformx
+    [InlineData("contract Tag\n    func tag(self: ref/Self) -> i32\ncontract Keyed<K>\n    K is Tag\n    func key(self: ref/Self) -> K\nstruct Plain\n    var v: i32\nfunc keyOf<M>(m: ref/M) -> Plain\n    M is Keyed<Plain>\n    return m.key()\n", "1*InvalidConstraint_Kd")] // c1-reqformx
     [InlineData("contract Source\n    associate Item\n    func take(self: ref/Self, x: Self.Item) -> i32\nfunc pick<S>(s: ref/S) -> i32\n    S is Source\n    S.(Source).Item is i32\n    let i: i32 = 1\n    return s.take(i) + s.take(1)\n", "clean")] // c1-reqassoc
     [InlineData("contract ResetA\n    func reset(self: uniq/Self)\nstruct Counter\n    Self is ResetA\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func reset(self: uniq/Self) => self.n = 0\nfunc resetA<T>(x: uniq/T)\n    T is ResetA\n    x.reset()\nfunc run() -> i32\n    var c = Counter.init(3)\n    resetA(c@uniq)\n    return c.n\n", "clean")] // S8a
     [InlineData("func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    return a.equals(b)\nfunc check() -> bool\n    let x: i32 = 1\n    return same(x, x)\n", "clean")] // S8b
@@ -206,14 +208,29 @@ public class ContractBindingTest
 
     // R7-E2 E2-5a (the Front's B1; probes a1, a2, q1, labelled from SPEC first): a refinement's reference without its Type arguments
     // (9.7.1) and a specification's Name ambiguous among its owner's conformances (8.5.2) are each one failed requirement at that node;
-    // its verdict that nothing was formed rests on it and adds no record (the slot's first failure until R7-E5, D-924). Regression rows
-    // for the records E2-5a's first commit published there, as `Code: span`; a2 keeps dev's records, a dependent one at `K<i32>` among them
-    // (D-924's E5 row); the twins are valid. q1-held: the same Name ambiguity on a held clause, judged after completion, is that one
-    // record; the bindings it would name rest on it (rule W).
+    // its verdict that nothing was formed rests on it and adds no record. Regression rows
+    // for the records E2-5a's first commit published there, as `Code: span`; the twins are valid. q1-held: the same Name ambiguity on a
+    // held clause, judged after completion, is that one record; the bindings it would name rest on it (rule W).
+    // R7-E5 W3 (SPEC 9.7.1, 9.7.3): a reference failed by a part holds that part's failure in every position, and neither it nor the
+    // projection, parent, requirement or specification over it adds a record: failed Type arguments (arg), below a root name (root), a
+    // failed qualifier (qual), a member path that resolves both ways (amb), each beside its valid twin.
     [Theory]
-    [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "InvalidConstraint_Kd: contract | TypeMismatch_Kd: K")]
+    [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "TypeMismatch_Kd: K")]
     [InlineData("a1t", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "")]
-    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "InvalidConstraint_Kd: K<i32> | InvalidConstraint_Kd: contract | TypeMismatch_Kd: K<i32>")]
+    [InlineData("a2", "contract K\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "TypeMismatch_Kd: K<i32>")]
+    [InlineData("parent-arg", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<Missing>", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("parent-qual", OuterC + "contract D: Outer<Missing>.C", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-arg", "contract C<V, W>\n    associate X\nfunc f<T>(x: T.(C<Missing1, Missing2>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing1 | UnresolvedBinding_Kd: Missing2")]
+    [InlineData("projection-root", "contract C<V>\n    associate X\nfunc f<T>(x: T.(::C<Missing>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-qual", OuterC + "func f<T>(x: T.(Outer<Missing>.C).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("projection-qual-v", OuterC + "func f<T>(x: T.(Outer<i32>.C).X) -> i32\n    T is Outer<i32>.C\n    return 0", "")]
+    [InlineData("projection-amb", "contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "AmbiguousBinding_Kd: S.Item")]
+    [InlineData("projection-amb-v", "struct S\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    T is S.Item<i32>\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "")]
+    [InlineData("requirement-qual", OuterC + "struct S<U>\n    U is Outer<Missing>.C", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-arity", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | TypeMismatch_Kd: C")]
+    [InlineData("specification-arg", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-qual", OuterC + "struct S\n    Self is Outer<i32>.C\n    associate Outer<Missing>.C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is Outer<i32>.C | UnresolvedBinding_Kd: Missing")]
+    [InlineData("specification-when", "contract C<V>\n    associate X\nstruct W<T>\n    Self is C<i32> when T is Copy\n        associate C<Missing>.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | UnresolvedBinding_Kd: Missing")]
     [InlineData("q1", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    Self is C<i64>\n    associate Item is i32", "AmbiguousBinding_Kd: Item | AssociatedTypeInferenceFailed_Kd: Self is C<i32> | AssociatedTypeInferenceFailed_Kd: Self is C<i64>")]
     [InlineData("q1t", "contract C<E>\n    associate Item\nstruct S\n    Self is C<i32>\n    associate Item is i32", "")]
     [InlineData("q1-held", "contract HasItem\n    associate Item\nstruct Vi\n    Self is HasItem\n    associate HasItem.Item is i32\ncontract C<E>\n    associate X\nstruct S\n    Self is C<Vi.(HasItem).Item>\n    Self is C<u8>\n    associate X is bool", "AmbiguousBinding_Kd: X")]
@@ -232,7 +249,7 @@ public class ContractBindingTest
     [Theory]
     [InlineData("k1", "contract B\n    func b(self: ref/Self) -> i32\npublic contract A: B\n" + Labels, "DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InaccessibleBinding_Kd: public contract A: B | InvalidConstraint_Kd: public contract A: B")]
     [InlineData("k1t", "public contract B\n    func b(self: ref/Self) -> i32\npublic contract A: B\n" + Labels, "DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InvalidConstraint_Kd: public contract A: B")]
-    [InlineData("k2", "contract A: B\n" + Labels + "contract B: A", "CyclicBinding_Kd: contract A: B | DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InvalidConstraint_Kd: contract A: B | InvalidConstraint_Kd: contract B: A")]
+    [InlineData("k2", "contract A: B\n" + Labels + "contract B: A", "CyclicBinding_Kd: contract A: B | DuplicateBinding_Kd: func f(self: ref/Self, y: i32) -> i32 | InvalidConstraint_Kd: contract A: B")]
     public void AContractsLabelConflictIsItsOwnRecordBesideAnotherFailure(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -763,14 +780,15 @@ public class ContractBindingTest
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.AmbiguousBinding_Kd);
     }
 
-    // SPEC 23.1.2: the cyclic specifications are invalid, and the conformance's completeness rests on them (G34-8).
+    // SPEC 8.5.5, 23.1.2: the cyclic specifications are invalid; the conformance's completeness names them and they rest on it, so the
+    // cycle keeps its first record, the conformance's, on which every use rests (G34-8; R7-E5 c2-rw).
     [Fact]
     public void AssociatedIdentityCyclesCannotValidateAnImplementation()
     {
         var c = CompilationTestHelper.ParseSuccess("contract C\n    associate E\n    associate F\nstruct S\n    Self is C\n    associate C.E is S.(C).F\n    associate C.F is S.(C).E");
         Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidConstraint_Kd && x.Node.ToString() == "associate C.E is S.(C).F");
-        Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.InvalidAssociatedType_Kd);
+        var issue = Assert.Single(c.Binding.Issues);
+        Assert.Equal((DiagnosticCode.InvalidAssociatedType_Kd, "Self is C"), (issue.Code, issue.Node.ToString()));
     }
 
     [Fact]
@@ -811,29 +829,29 @@ public class ContractBindingTest
     // (C-405 C1, probes x5, x2g with their Type-position twins x5t, x2gt): a walk at its failing qualifier step, a generic at its Name.
     // The site is read from the use's published lookup (R7-N1 e3, F's ruling N1-13 B1, PLAN G1298): a generic whose walk fails at a
     // qualifier records there too, as its plain twin (g2 as x5, g1 as x5t, g3 at `Missing`; before, each at its Name `G.Missing.P` or
-    // `Missing.P`), and a requirement too (r1, r1g; before, r1g at `G.Missing.P`), whose Constraint keeps its record over the failed
-    // requirement (one dependent InvalidConstraint_Kd at it, Q13).
+    // `Missing.P`), and a requirement too (r1, r1g; before, r1g at `G.Missing.P`), whose owner keeps its record over the failed
+    // requirement, which rests on the miss (R7-E5 b2-sel, Q13).
     // The resolver's other outcomes keep their own records (C-405 C2): an inherited Contract reached without its qualifier is
     // QualificationRequired_Kd relating the base clause and the declaration (x6; SPEC 9.5, before E2-4b InvalidConstraint_Kd), and an
     // ambiguity is AmbiguousBinding_Kd alone (x7; its dependent InvalidConstraint_Kd went, M2). The qualified twins are valid.
     [Theory]
-    [InlineData("group G\n    contract P\ncontract A: G.P\n", "InvalidConstraint_Kd 3:1 contract|InaccessibleBinding_Kd 3:13 G.P, inaccessible declaration 'P'")] // x1
-    [InlineData("group G\n    struct S\ncontract A: G.S\n", "InvalidConstraint_Kd 3:1 contract|InaccessibleBinding_Kd 3:13 G.S, inaccessible declaration 'S'")] // x1s
+    [InlineData("group G\n    contract P\ncontract A: G.P\n", "InaccessibleBinding_Kd 3:13 G.P, inaccessible declaration 'P'")] // x1
+    [InlineData("group G\n    struct S\ncontract A: G.S\n", "InaccessibleBinding_Kd 3:13 G.S, inaccessible declaration 'S'")] // x1s
     [InlineData("group G\n    public contract P\ncontract A: G.P\n", "")] // x1t
-    [InlineData("contract A: Nope\n", "InvalidConstraint_Kd 1:1 contract|UnresolvedBinding_Kd 1:13 Nope")] // x2
-    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P\n", "InvalidConstraint_Kd 3:1 contract|UnresolvedBinding_Kd 3:13 G.Missing")] // x5
+    [InlineData("contract A: Nope\n", "UnresolvedBinding_Kd 1:13 Nope")] // x2
+    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P\n", "UnresolvedBinding_Kd 3:13 G.Missing")] // x5
     [InlineData("group G\n    public contract Q\nfunc f(x: ref/G.Missing.P) -> () => ()\n", "UnresolvedBinding_Kd 3:15 G.Missing")] // x5t
-    [InlineData("contract A: Nope<i32>\n", "InvalidConstraint_Kd 1:1 contract|UnresolvedBinding_Kd 1:13 Nope")] // x2g
+    [InlineData("contract A: Nope<i32>\n", "UnresolvedBinding_Kd 1:13 Nope")] // x2g
     [InlineData("func f(x: ref/Nope<i32>) -> () => ()\n", "UnresolvedBinding_Kd 1:15 Nope")] // x2gt
-    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P<i32>\n", "InvalidConstraint_Kd 3:1 contract|UnresolvedBinding_Kd 3:13 G.Missing")] // g2
+    [InlineData("group G\n    public contract Q\ncontract A: G.Missing.P<i32>\n", "UnresolvedBinding_Kd 3:13 G.Missing")] // g2
     [InlineData("group G\n    public contract P<T>\ncontract A: G.P<i32>\n", "")] // g2t
     [InlineData("group G\n    public contract Q\nfunc f(x: ref/G.Missing.P<i32>) -> () => ()\n", "UnresolvedBinding_Kd 3:15 G.Missing")] // g1
     [InlineData("func f(x: ref/Missing.P<i32>) -> () => ()\n", "UnresolvedBinding_Kd 1:15 Missing")] // g3
-    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P\n", "InvalidConstraint_Kd 3:1 struct, the premise that linked the error|UnresolvedBinding_Kd 4:10 G.Missing|InvalidConstraint_Kd 4:10 G.Missing.P")] // r1
-    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P<i32>\n", "InvalidConstraint_Kd 3:1 struct, the premise that linked the error|UnresolvedBinding_Kd 4:10 G.Missing|InvalidConstraint_Kd 4:10 G.Missing.P<i32>")] // r1g
-    [InlineData("open struct B\n    public contract P\n    public init() => ()\nstruct D: B\n    contract A: P\n    public init(): base() => ()\n", "InvalidConstraint_Kd 5:5 contract|QualificationRequired_Kd 5:17 P, base clause of D, inherited declaration")] // x6
+    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P\n", "UnresolvedBinding_Kd 4:10 G.Missing")] // r1
+    [InlineData("group G\n    public contract Q\nstruct S<T>\n    T is G.Missing.P<i32>\n", "UnresolvedBinding_Kd 4:10 G.Missing")] // r1g
+    [InlineData("open struct B\n    public contract P\n    public init() => ()\nstruct D: B\n    contract A: P\n    public init(): base() => ()\n", "QualificationRequired_Kd 5:17 P, base clause of D, inherited declaration")] // x6
     [InlineData("open struct B\n    public contract P\n    public init() => ()\nstruct D: B\n    contract A: B.P\n    public init(): base() => ()\n", "")] // x6t
-    [InlineData("alias G1\nalias G2\ngroup G1\n    public contract P\ngroup G2\n    public contract P\ncontract A: P\n", "InvalidConstraint_Kd 7:1 contract|AmbiguousBinding_Kd 7:13 P")] // x7
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public contract P\ngroup G2\n    public contract P\ncontract A: P\n", "AmbiguousBinding_Kd 7:13 P")] // x7
     [InlineData("alias G1\nalias G2\ngroup G1\n    public contract P\ngroup G2\n    public contract P\ncontract A: G1.P\n", "")] // x7t
     public void AParentNoLookupSelectsIsTheResolversMiss(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
@@ -1004,7 +1022,7 @@ public class ContractBindingTest
     [InlineData("contract C: Callable", "InvalidConstraint_Kd")] // SPEC 8.7.1: Callable is written only as Callable<r, S> or Callable<S> in a Constraint.
     [InlineData("contract C: Callable<(i32) -> i32>", "InvalidConstraint_Kd")]
     [InlineData("func f<F>(g: F) -> F\n    F is Callable\n    return g@move", "InvalidConstraint_Kd")]
-    [InlineData("contract C: PrimitiveInteger, Nope", "InvalidConstraint_Kd UnresolvedBinding_Kd")] // Nope: the resolver's miss (SPEC 9.5; PLAN G1207)
+    [InlineData("contract C: PrimitiveInteger, Nope", "UnresolvedBinding_Kd")] // Nope: the resolver's miss (SPEC 9.5; PLAN G1207)
     [InlineData("contract C: Copy\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract C\n    Self is Copy\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract B: Copy\ncontract C: B\nenum E\n    Self is C\n    A", "UnsatisfiedConstraint_Kd")]
@@ -1039,7 +1057,7 @@ public class ContractBindingTest
     // intrinsic ancestor (c1-k-m: Copy, 8.7.1, 3.5.2), a Contract clause (c1-cl-m: `i32 is Marker`, 8.4.3), a refuted Contract requirement
     // `associate Item is Marker` (c1-assoc-m: `i32 is Marker`, 8.5.1) and a specification, the specification arm (c1-spec-m: `associate C.Item
     // is i32 and Marker`, 8.5.1). A refuted part alone keeps its clause's record (c1-k, c1-assoc, c1-cl, c1-spec); a Copy the Type opts into is
-    // not refuted (c1-k-m-copy; its InvalidConstraint_Kd at `Self is Copy` is pre-existing).
+    // not refuted (c1-k-m-copy).
     [Theory]
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-k-m
     [InlineData("contract Marker\ncontract C\n    associate Item\n    Self.(C).Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32", "MissingContractImplementation_Kd UnsatisfiedConstraint_Kd")] // c1-cl-m
@@ -1049,7 +1067,7 @@ public class ContractBindingTest
     [InlineData("contract Marker\ncontract C\n    associate Item\n    Self.(C).Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-cl
     [InlineData("contract Marker\ncontract C\n    associate Item is Marker\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-assoc
     [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-spec
-    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "InvalidConstraint_Kd MissingContractImplementation_Kd")] // c1-k-m-copy
+    [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.3.2, 8.6.4, 9.6: a member call gathers the requirements of every Contract the premises supply for its receiver, a clause row
@@ -1097,9 +1115,9 @@ public class ContractBindingTest
 
     // PLAN G949 S1-r2 (s1r1-design 1.4; review-s1r2 C1): ImplTable's pass view lists only the stores of the pass's modules. Begun again
     // at the overlay's own value (the run's, so no row goes stale) with the source modules alone, it lists the program's paths,
-    // identities and Type lists and no library one; at the pass's last registrar step the composed lists are that view, then the base's
+    // identities and Type lists and no library one; the composed lists are that view, then the base's
     // rows, each a library Type's, and they equal the composed lists after the Bind. PLAN G949 S1-1 (B6; ruling 203 (3b)): no pass
-    // begins the frozen base again (its Begin clears the base's admission points, a write to the frozen layer), so the base's rows are
+    // begins the frozen base again (a write to the frozen layer), so the base's rows are
     // read through a program pass's composed lists, not a library-only view.
     [Fact]
     public void ThePassViewListsOnlyThePassModulesStores()
@@ -1114,7 +1132,6 @@ public class ContractBindingTest
         Assert.All(impls.InPass.Identities, static x => Assert.False(Library(x.Type)));
         Assert.All(impls.InPass.ByType, static x => Assert.All(x, static y => Assert.False(Library(y.Type))));
         var (programPaths, programIdentities) = (impls.InPass.Paths.ToList(), impls.InPass.Identities.ToList());
-        impls.Advance(ImplTable.AdmissionPoint.AssociatedBindings);
         var (libraryPaths, libraryIdentities) = (impls.Paths.Skip(programPaths.Count).ToList(), impls.Identities.Skip(programIdentities.Count).ToList());
         Assert.NotEmpty(libraryPaths);
         Assert.All(libraryPaths, static x => Assert.True(Library(x.Type)));
@@ -1246,77 +1263,20 @@ public class ContractBindingTest
         Assert.Same(path, path.Scope.ConformancePath);
     }
 
-    // PLAN G949 S1-r1b, rule (a) (F's rulings 169 and 170; the S1-r2 note's v6: R5, R6, R10; SPEC 8.6.1, 8.5.2, 9.6): a program pass reads a
-    // library Type's conformances as registered only from its own registrar's step. A Self clause binds before the program's conformance
-    // declarations register (pass 0), so a projection over a library Type there finds no associated Type yet; it is an early read judged
-    // again at point 1 (VerifyEarlyProjections, G621: a member it finds then rests on its location-only Unsupported_Kd, R5, R6), and a
-    // conditional conformance (Range's Iterable when S is PrimitiveInteger) is not registered at point 1 either (R10: no IteratorType).
-    // These are today's records; from the split the library pass registers the base before the program pass, and a program pass that read
-    // the base from its start would find Array's Element at once (R5 and R6 lose their Unsupported_Kd) and Range's IteratorType at point 1
-    // (R10 moves: on the trial split it read three InvalidConstraint_Kd and an AmbiguousBinding_Kd). Each clause's InvalidConstraint_Kd
-    // rests on that missing information (R7-M62), a derived issue since R7-E5 c2-0.
+    // SPEC 8.3.3 Finality, 8.5.2, 8.6.1 (R7-D2 d3; DECISIONS R7-M640): a program pass reads a library Type's conformances from its start, so an
+    // unqualified projection over a library Type in a conformance declaration (R5, R6) or a Contract's header (R7) finds its associated Type,
+    // as its qualified twin does, and its value counts: it breaks the Contract's own Constraint (bound), or makes two references one (two). A
+    // Name that no Contract of the Type declares is missing (R5n); one that three declare is ambiguous (R10).
     [Theory]
-    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Element>", "Unsupported_Kd")]
-    [InlineData("contract K<T>\nstruct V\n    Self is K<i32>\nstruct W\n    Self is K<Kimi.Dictionary<i32, i32>.Element>", "Unsupported_Kd")]
-    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Range<i32, i32>.IteratorType>", "UnresolvedBinding_Kd")]
-    public void ALibraryConformanceIsReadFromItsRegistrarsStep(string source, string codes) => AssertBindingCodes(source, codes);
-
-    // PLAN G949 S1-r1b, rule (a) at ImplTable's lookups (F's ruling 170 condition (2), and g9 of the S1-r2 note's C7): a reader that does not
-    // bind the library reads a library identity with the paths of the registrar steps it reached. OwningIterator's and BorrowingIterator's
-    // LendingIterator identity has its direct path from the Self-clause registrar (point 1) and the ancestor path of `Self is Iterator when
-    // I is Iterator` from the conditional registrar (point 2): one path at point 1, two at point 2. Range's Iterable is conditional only: not
-    // found and not in Range's list at point 1, found with its path at point 2. The reader's step is set on the compilation's overlay after a
-    // Bind (the one pass binds the library, so its own reads are every row's).
-    [Fact]
-    public void ALibraryIdentityReadsThePathsOfTheStepsItsReaderReached()
-    {
-        var c = CompilationTestHelper.ParseSuccess(string.Empty);
-        Assert.True(c.Bind().IsComplete);
-        var impls = Impls(c);
-        var identities = impls.Identities.ToArray();
-        var (owning, lending) = Named("OwningIterator", "LendingIterator");
-        var (borrowing, _) = Named("BorrowingIterator", "LendingIterator");
-        var (range, iterable) = Named("Range", "Iterable");
-        var direct = impls.PathsOf(impls.Find(owning, lending)!)[0];
-        var all = (impls.Paths.Count, impls.Identities.Count, impls.ByType.Count);
-        typeof(ImplTable).GetField("holdsBase", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(impls, false);
-        var counts = new List<(int, int, int)>();
-        foreach (var point in Enum.GetValues<ImplTable.AdmissionPoint>())
-        {
-            // Every step (review-s1r1b Part 2, N1): the composed lists' base parts are their prefixes at the step, and a path is found
-            // by its key from its point on.
-            typeof(ImplTable).GetField("step", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(impls, point);
-            counts.Add((impls.Paths.Count, impls.Identities.Count, impls.ByType.Count));
-            Assert.Equal(point != ImplTable.AdmissionPoint.PassStart, impls.TryPath(direct.Type, direct.Contract, direct.Declaration, direct.RootContract) is not null);
-            if (point is ImplTable.AdmissionPoint.PassStart or ImplTable.AdmissionPoint.AssociatedBindings)
-            {
-                Assert.Equal(point == ImplTable.AdmissionPoint.PassStart, impls.Find(owning, lending) is null);
-                Assert.Equal(point == ImplTable.AdmissionPoint.PassStart, impls.OfType(range) is not { Count: not 0 });
-                continue;
-            }
-
-            var first = point == ImplTable.AdmissionPoint.SelfClauses;
-            foreach (var adapter in (BindingSymbol[])[owning, borrowing])
-            {
-                var identity = impls.Find(adapter, lending);
-                Assert.NotNull(identity);
-                Assert.Equal(first ? 1 : 2, impls.PathsOf(identity).Count);
-            }
-
-            var conditional = impls.Find(range, iterable);
-            Assert.Equal(first, conditional is null);
-            Assert.Equal(first ? 0 : 1, conditional is null ? 0 : impls.PathsOf(conditional).Count);
-            Assert.Equal(!first, impls.OfType(range)?.Exists(x => ReferenceEquals(x.Contract, iterable)) == true);
-        }
-
-        Assert.Equal((0, 0, 0), counts[0]);
-        Assert.Equal(all, counts[^1]);
-        Assert.All(counts.Zip(counts.Skip(1)), x => Assert.True(x.First.Item1 <= x.Second.Item1 && x.First.Item2 <= x.Second.Item2 && x.First.Item3 <= x.Second.Item3, string.Join(", ", counts)));
-        Assert.True(counts[1].Item1 < counts[2].Item1, $"point 2 adds paths: {string.Join(", ", counts)}");
-
-        (BindingSymbol Type, BindingSymbol Contract) Named(string type, string contract)
-            => identities.Where(x => x.Type.Name == type && x.Contract.Name == contract).Select(static x => (x.Type, x.Contract)).Single();
-    }
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Element>", "")]
+    [InlineData("contract K<T>\nstruct V\n    Self is K<i32>\nstruct W\n    Self is K<Kimi.Dictionary<i32, i32>.Element>", "")]
+    [InlineData("contract K<T>\ncontract Sub: K<Kimi.Array<i32>.Element>", "")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Nope>", "UnresolvedBinding_Kd")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Range<i32, i32>.IteratorType>", "AmbiguousBinding_Kd")]
+    [InlineData("contract K<T>\n    T is PrimitiveInteger\nstruct W\n    Self is K<Kimi.Array<string>.Element>", "UnsatisfiedConstraint_Kd")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<i32>\n    Self is K<Kimi.Array<i32>.Element>", "DuplicateBinding_Kd")]
+    [InlineData("contract K<T>\n    T is PrimitiveInteger\ncontract Sub: K<Kimi.Array<string>.Element>", "InvalidConstraint_Kd")]
+    public void ALibraryConformanceIsReadFromThePassStart(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.4-8.6, 22.4.5: Binding verifies the conformance of the Kernel's Board (Hello.kimi's body beside Board.kimi) to the
     // library's Platform, hosted or freestanding; without `terminate`, Binding's issues are the clause's one missing-requirement record
@@ -1346,6 +1306,242 @@ public class ContractBindingTest
         var issue = Assert.Single(c.Binding.Issues);
         Assert.Equal((code, "Self is Platform"), (issue.Code.ToString(), issue.Node.ToString()));
     }
+
+    // SPEC 8.4.1, 8.6.1, 8.6.3, 9.7.1 (PLAN G2607; the rule at Binding.RequirementPart): K is nested in G<T>, so under `Self is G<B>.K` its
+    // T, a B, and the implementation's T are one Type. The reference maps a requirement's declared part alone, once: an implementation's
+    // own T and G's Self stay, beside K's T too.
+    [Theory]
+    [InlineData("func r(self: ref/Self, x: T) -> i32", "public func r(self: ref/Self, x: @@) -> i32 => 1", "B", "T", "MissingContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self) -> Option<T>", "public func r(self: ref/Self) -> Option<@@> => .None", "B", "T", "IncompatibleContractImplementation_Kd")]
+    [InlineData("func r<length N, s/W>(self: ref/Self, x: [N of T], y: s/W) -> i32", "public func r<length N, s/W>(self: ref/Self, x: [N of @@], y: s/W) -> i32 => 1", "B", "T", "MissingContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self, x: T) -> Option<Self>", "public func r(self: ref/Self, x: B) -> Option<@@> => .None", "G<T>", "G<B>", "IncompatibleContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self, x: ref/Self) -> i32", "public func r(self: ref/Self, x: ref/@@) -> i32 => 1", "G<T>", "G<B>", "MissingContractImplementation_Kd")]
+    [InlineData("func r<W>(self: ref/Self, x: W) -> i32\n            W is P<T>", "public func r<W>(self: ref/Self, x: W) -> i32\n        W is P<@@>\n        return 1", "B", "T", "UnprovenConstraint_Kd")]
+    [InlineData("func r<W>(self: ref/Self, x: W) -> i32\n            W is P<Self>", "public func r<W>(self: ref/Self, x: W) -> i32\n        W is P<@@>\n        return 1", "G<T>", "G<B>", "UnprovenConstraint_Kd")]
+    [InlineData("associate Out is P<T>", "associate Out is Q<@@>", "B", "T", "UnprovenConstraint_Kd")]
+    [InlineData("associate Out is P<Self>", "associate Out is Q<@@>", "G<T>", "G<B>", "UnprovenConstraint_Kd")]
+    [InlineData("associate Out\n        func r(self: ref/Self, x: Self.Out, y: T) -> i32", "associate Out is Option<T>\n    public func r(self: ref/Self, x: Option<@@>, y: B) -> i32 => 1", "T", "B", "MissingContractImplementation_Kd")]
+    [InlineData("property p: Option<T> has get", "public computed p: Option<@@>\n        get() -> Option<@@> => .None", "B", "T", "IncompatibleContractImplementation_Kd")]
+    public void ABoundReferenceToANestedContractMapsTheRequirementsPartsAlone(string requirement, string implementation, string valid, string invalid, string codes)
+        => AssertBindingTwins(
+            "contract P<V>\nstruct Q<X>\n    Self is P<X>\nstruct B\nstruct G<T>\n    Self is G<B>.K\n    public contract K\n        " + requirement + "\n    " + implementation + "\n", valid, invalid, codes);
+
+    // SPEC 8.6.3, 8.8.2 ("with both sides normalized there"), 8.2.3 (PLAN G2607; the rule at Binding.SignatureRelation): a requirement's part and
+    // its implementation's are compared in the conformance's scope, so where the path's condition or the declaration's clause makes two
+    // spellings one Type each implements the other, whole or inside a part, for K outside G and nested in it.
+    [Theory]
+    [InlineData("func r(self: ref/Self, x: @) -> i32", "public func r(self: ref/Self, x: @) -> i32 => 1", "MissingContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self, x: Option<@>) -> i32", "public func r(self: ref/Self, x: Option<@>) -> i32 => 1", "MissingContractImplementation_Kd")]
+    [InlineData("func r<Q>(self: ref/Self, q: Q, x: @) -> i32", "public func r<P>(self: ref/Self, q: P, x: @) -> i32 => 1", "MissingContractImplementation_Kd")]
+    [InlineData("func r(self: ref/Self) -> Option<@>", "public func r(self: ref/Self) -> Option<@> => .None", "IncompatibleContractImplementation_Kd")]
+    [InlineData("property p: i32\n        get() -> i32\n        set(value: @) -> ()", "public computed p: i32\n        get() -> i32 => 1\n        set(value: @) -> () => ()", "IncompatibleContractImplementation_Kd")]
+    public void ARequirementsPartIsItsImplementationsWhereTheConformanceMakesThemOneType(string requirement, string implementation, string codes)
+    {
+        foreach (var (asked, written) in new[] { ("B", "T"), ("T", "B") })
+        {
+            var (required, member) = (requirement.Replace("@", "X", StringComparison.Ordinal), "    " + implementation.Replace("@", written, StringComparison.Ordinal) + "\n");
+            foreach (var (outside, inside, reference) in new[]
+            {
+                ("contract K<X>\n    " + required + "\n", string.Empty, "K<" + asked + ">"),
+                (string.Empty, "    public contract K\n        " + required.Replace("\n", "\n    ", StringComparison.Ordinal).Replace("X", "T", StringComparison.Ordinal) + "\n", "G<" + asked + ">.K"),
+            })
+            {
+                AssertBindingTwins("struct B\nstruct C\n" + outside + "struct G<T>\n" + inside + "    Self is " + reference + " when T is @@\n" + member, "B", "C", codes);
+                AssertBindingTwins("struct B\nstruct C\n" + outside + "struct G<T>\n    T is @@\n    Self is " + reference + "\n" + inside + member, "B", "C", codes + (reference == "G<B>.K" ? " UnsatisfiedConstraint_Kd" : string.Empty)); // G<B> where T is C.
+            }
+        }
+    }
+
+    // The same rule for a stored Field, for a projection, and for a condition whose Type names an Origin: `x: T` takes `ref/i32 during a`, so an
+    // implementation's `during b` needs `a outlives b`.
+    [Theory]
+    [InlineData("contract K<X>\n    property p: X\n        get() -> X\n        set(value: X) -> ()\nstruct G<T>\n    T is Copy\n    public var p: T\n    Self is K<i32> when T is @@\n    public init(p: T) => self.p = p\n", "i32", "i64", "IncompatibleContractImplementation_Kd")]
+    [InlineData("contract I\n    associate Item\ncontract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T>\n    T is I\n    Self is K<i32> when T.Item is @@\n    public func r(self: ref/Self, x: T.Item) -> i32 => 1\n", "i32", "i64", "MissingContractImplementation_Kd")]
+    [InlineData("contract K<X>\n    func r(self: ref/Self, x: X) -> i32\nstruct G<T> {a, b}\n    origin @@\n    Self is K<T> when T is ref/i32 during a\n    public func r(self: ref/Self, x: ref/i32 during b) -> i32 => 1\n", "a outlives b", "b outlives a", "IncompatibleContractImplementation_Kd")]
+    public void AFieldsAProjectionsAndABorrowsPartIsReadInTheConformancesScope(string program, string valid, string invalid, string codes)
+        => AssertBindingTwins(program, valid, invalid, codes);
+
+    // SPEC 8.4.3, 8.6.3, 15.3.7, 15.6.1, 8.5.4 (PLAN G2607; the rule at ComparedRequirement): a requirement's premises are premises of its
+    // implementation's comparison at the bound reference alone. Under `z.a == b`, `z.b == a` what K says of its a and b is said of the
+    // conforming declaration's b and a, so `during a`, where K's `during a` is `during b`, needs K to state `b outlives a`; as written that
+    // would be `a outlives b` of G's, and the other way round. Each part that states it: an input, its Type's clause, the assumed result, a where Type, a
+    // clause, one beside an equality, a domain, the last three rows' getter, stored Field and nested comparison (which needs the converse);
+    // for G itself, a struct beside K and one outside.
+    [Theory]
+    [InlineData("func f(self: ref/Self, w: Option<ref/(ref/i32 during {0}) during {1}>) -> ref/i32 during a", "public func f(self: ref/Self, w: Option<ref/(ref/i32 during {1}) during {0}>) -> ref/i32 during a => self.x")]
+    [InlineData("func f(self: ref/Self, w: Option<Ordered{{k}}>) -> ref/i32 during a\n    origin k.p == {0}\n    origin k.q == {1}", "public func f(self: ref/Self, w: Option<Ordered{{k}}>) -> ref/i32 during a\n    origin k.p == {1}\n    origin k.q == {0}\n    return self.x")]
+    [InlineData("func f(self: ref/Self) -> (Option<ref/(ref/i32 during {0}) during {1}>, ref/i32 during a)", "public func f(self: ref/Self) -> (Option<ref/(ref/i32 during {1}) during {0}>, ref/i32 during a) => (.None, self.x)")]
+    [InlineData("func f<M>(self: ref/Self, m: M) -> ref/i32 during a\n    M is Mark<ref/(ref/i32 during {0}) during {1}>", "public func f<M>(self: ref/Self, m: M) -> ref/i32 during a => self.x")]
+    [InlineData("func f(self: ref/Self) -> ref/i32 during a\n    origin {0} outlives {1}", "public func f(self: ref/Self) -> ref/i32 during a => self.x")]
+    [InlineData("func f(self: ref/Self, w: ref/i32 during o) -> ref/i32 during a\n    origin o == {0}\n    origin o outlives {1}", "public func f(self: ref/Self, w: ref/i32 during o) -> ref/i32 during a => self.x")]
+    [InlineData("func f<X>(self: ref/Self, w: Option<X.(KV).View({0}, {1})>) -> ref/i32 during a\n    X is KV", "public func f<X>(self: ref/Self, w: Option<X.(KV).View({1}, {0})>) -> ref/i32 during a\n    X is KV\n    return self.x")]
+    [InlineData("property p: (Option<ref/(ref/i32 during {0}) during {1}>, ref/i32 during a) has get", "public computed p: (Option<ref/(ref/i32 during {1}) during {0}>, ref/i32 during a)\n    get() -> (Option<ref/(ref/i32 during {1}) during {0}>, ref/i32 during a) => (.None, self.x)")]
+    [InlineData("property p: (Option<ref/(ref/i32 during {0}) during {1}>, ref/i32 during a) has get", "public let p: (Option<ref/(ref/i32 during {1}) during {0}>, ref/i32 during a) = (.None, $abort(\"p\"))")]
+    [InlineData("func f(self: ref/Self, g: (i32) -> ref/i32 during a) -> i32\n    origin {1} outlives {0}", "public func f(self: ref/Self, g: (i32) -> ref/i32 during a) -> i32 => 0")]
+    public void ARequirementsPremisesAreReadAtItsBoundReference(string requirement, string implementation)
+    {
+        const string Before = "contract Mark<E>\ncontract KV\n    associate View(a, b)\n        origin a outlives b\nstruct Ordered {p, q}\n    origin p outlives q\n    public let v: ref/i32 during p\n    public let w: ref/i32 during q\n    public init(v: ref/i32 during p, w: ref/i32 during q)\n        self.v = v\n        self.w = w\n";
+        const string Conforming = "    origin z.a == b\n    origin z.b == a\n    Self is (G{z}).K\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n";
+        foreach (var (longer, shorter, records) in new[] { ("b", "a", "clean"), ("a", "b", "1*IncompatibleContractImplementation_Kd") })
+        {
+            var contract = "    public contract K\n" + Indented(requirement, 2);
+            var conforming = Conforming + Indented(implementation, 1);
+            Assert.Equal(records, DiagnosticCorpus.RecordProfile(Before + "struct G {a, b}\n" + Conforming + contract + Indented(implementation, 1)));
+            Assert.Equal(records, DiagnosticCorpus.RecordProfile(Before + "struct G {a, b}\n" + contract + "    public struct N\n" + Nested(conforming)));
+            Assert.Equal(records, DiagnosticCorpus.RecordProfile(Before + "struct G {a, b}\n" + contract + "struct S {a, b}\n" + conforming));
+
+            string Indented(string text, int depth)
+                => Nested(string.Format(CultureInfo.InvariantCulture, text, longer, shorter) + "\n", depth);
+        }
+
+        static string Nested(string text, int depth = 1)
+            => string.Concat(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => new string(' ', 4 * depth) + x + "\n"));
+    }
+
+    // SPEC 8.6.1, 8.6.3, 8.8.2, 15.6.5 (PLAN G2607): the comparison is made at the conformance: the conforming Type's own clauses are premises of it
+    // where the requirement names no Self, and its pair binder and the requirement's are two, so what holds where s is a borrow says
+    // nothing of where t is one.
+    [Theory]
+    [InlineData("contract K<B>\n    func mk() -> Option<B>\nstruct S {a, b}\n    origin @@\n    Self is K<ref/i32 during b>\n    public func mk() -> Option<ref/i32 during a> => .None\n", "a outlives b", "b outlives a")]
+    [InlineData("struct G {b}\n    public contract K\n        func f<t/V>(self: ref/Self, v: t/V) -> Option<t/i32 during b>\n            t is ref or owner\nstruct S<s/T> {a, b}\n    s is ref or owner\n    T is Owned\n    Self is (G during b).K\n    public let m: Option<@@/(ref/i32 during a) during b>\n    public init() => self.m = .None\n    public func f<t/V>(self: ref/Self, v: t/V) -> Option<t/i32 during a>\n        t is ref or owner\n        return .None\n", "ref", "s")]
+    public void AConformancesComparisonIsMadeAtTheConformance(string program, string valid, string invalid)
+        => AssertBindingTwins(program, valid, invalid, "IncompatibleContractImplementation_Kd");
+
+    // SPEC 8.6.1 (PLAN G2242): a condition of a conformance in a case of the conforming Type's own pair, which a binding states, is a
+    // premise of its comparison, and each use as evidence owes it where the Type there has the case (blind batch 1225au).
+    [Theory]
+    [InlineData("contract K\n    associate Item\n    func mk() -> Self.Item\nstruct S<s/T> {a, b}\n    s is ref or owner\n    Self is K\n    public let z: Option<s/T>\n    public func mk() -> Option<s/(ref/i32 during a) during b> => .None\nfunc g<T>(t: ref/T) -> ()\n    T is K\nfunc k(p: ref/i32, q: ref/i32, s: ref/S<ref/i32 during q>{t}) -> ()\n    origin t.a == p\n    origin t.b == q\n    origin @@\n    g(s)\n", "p outlives q", "q outlives p")]
+    [InlineData("contract K\n    associate Item\n    func mk() -> Self.Item\nstruct S<s/T> {a, b}\n    s is ref or owner\n    Self is K\n    public let z: Option<s/T>\n    public func mk() -> Option<s/(ref/i32 during a) during b> => .None\nfunc g<T>(t: ref/T) -> ()\n    T is K\nfunc k(p: ref/i32, q: ref/i32, s: ref/S<@@>{t}) -> ()\n    origin t.a == p\n    origin t.b == q\n    g(s)\n", "i32", "ref/i32 during q")]
+    public void AConformancesConditionInAPairsCaseIsOwedAtEachUse(string program, string valid, string invalid)
+    {
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(program.Replace("@@", valid, StringComparison.Ordinal)));
+        Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(program.Replace("@@", invalid, StringComparison.Ordinal)));
+    }
+
+    // SPEC 8.6.1 (PLAN G2602): a call of the implementing member on the concrete Type is no use of the conformance, so the condition that the
+    // conformance's reference states in a case of the Type's own pair (`a outlives b` where s is a borrow) is not asked there. The requirement
+    // reads the reference in a parameter, its result alone, and a clause of its own.
+    [Theory]
+    [InlineData("(self: ref/Self, w: @@) -> @@", " => .None")]
+    [InlineData("(self: ref/Self) -> @@", " => .None")]
+    [InlineData("<M>(self: ref/Self, m: M) -> @@\n        M is Mark<@@>", "\n        return .None")]
+    public void ACallOnTheConcreteTypeIsNoUseOfItsConformance(string header, string body)
+    {
+        const string Bound = "Option<s/(ref/i32 during a) during b>";
+        AssertBindingCodes(
+            "contract Mark<X>\n    func mark(self: ref/Self) -> i32\ncontract K<B>\n    func mk" + header.Replace("@@", "B", StringComparison.Ordinal) +
+            "\n    func num(self: ref/Self) -> i32\nstruct Pc<s/T> {a, b}\n    s is ref or owner\n    Self is K<" + Bound +
+            ">\n    public let z: Option<s/T>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public func mk" +
+            header.Replace("@@", Bound, StringComparison.Ordinal) + body +
+            "\n    public func num(self: ref/Self) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, s: ref/Pc<ref/i32 during q>{t}) -> i32\n    origin t.a == p\n    origin t.b == q\n    return s.num()\n",
+            string.Empty);
+    }
+
+    // SPEC 9.7.1, 8.9 (PLAN G2607, G837): the K that G<T> writes is `G<T>.K`, so `G<B>.K2` refines `G<B>.K`, whose parts read T as B: the
+    // parent by its name or in full, K2 one level deeper, and a conditional conformance, each with a parameter, a result, a Property and an
+    // associated Type.
+    [Theory]
+    [InlineData("    Self is G<B>.K2\n", "    public contract K2: K\n", "")]
+    [InlineData("    Self is G<B>.K2\n", "    public contract K2: G<T>.K\n", "")]
+    [InlineData("    Self is G<B>.N<A>.K2\n", "    public struct N<U>\n        public contract K2: K\n", "    ")]
+    [InlineData("    Self is G<B>.K2 when T is Copy\n", "    public contract K2: K\n", "")]
+    public void ANestedContractsOwnReferenceIsBoundAlongRefinement(string clause, string refinement, string nesting)
+    {
+        (string Requirement, string Implementation, string Codes)[] parts =
+        [
+            ("func r(self: ref/Self, x: T) -> i32", "public func r(self: ref/Self, x: @@) -> i32 => 1", "MissingContractImplementation_Kd"),
+            ("func r(self: ref/Self) -> Option<T>", "public func r(self: ref/Self) -> Option<@@> => .None", "IncompatibleContractImplementation_Kd"),
+            ("property p: Option<T> has get", "public computed p: Option<@@>\n        get() -> Option<@@> => .None", "IncompatibleContractImplementation_Kd"),
+            ("associate Out is Option<T>", "associate Out is Option<@@>", "InvalidAssociatedType_Kd"),
+        ];
+        foreach (var (requirement, implementation, codes) in parts)
+        {
+            var written = "    " + implementation + "\n    public func q(self: ref/Self) -> i32 => 1\n";
+            var inside = clause.Contains(" when ", StringComparison.Ordinal) ? written.Replace("\n", "\n    ", StringComparison.Ordinal).Insert(0, "    ").TrimEnd(' ') : written;
+            AssertBindingTwins(
+                "struct A\nstruct B\nstruct G<T>\n    public contract K\n        " + requirement + "\n" + refinement + nesting + "        func q(self: ref/Self) -> i32\n" + clause + inside, "B", "T", codes);
+        }
+    }
+
+    // SPEC 9.7.1, 8.6.1, 8.3.1 (PLAN G2646; the rule at Binding.BoundContractReference): the K that a member of G<T> writes is `G<T>.K`, so a
+    // question by it is answered by a conformance to that reference alone: N, which conforms to `G<B>.K`, answers at G<B> (the question
+    // asked there) or where `T is B` makes the two one reference. Each position that asks, a premise as evidence, and a refinement.
+    [Theory]
+    [InlineData("", "public func go(n: ref/N) -> i32 => @@need(n)", "G<B>.", "", "UnprovenConstraint_Kd")]
+    [InlineData("", "public func go(n: ref/N) -> i32\n        let f = func [] (m: ref/N) -> i32 => @@need(m)\n        return f(n)", "G<B>.", "", "UnprovenConstraint_Kd")]
+    [InlineData("", "public func go(n: ref/N) -> i32\n        T is @@\n        return need(n)", "B", "A", "NoApplicableOverload_Kd")]
+    [InlineData("", "public func go<X>(k: ref/X) -> i32\n        X is G<@@>.K\n        return need(k)", "T", "B", "UnprovenConstraint_Kd")]
+    [InlineData("", "public func go<X>(k: ref/X) -> i32\n        T is @@\n        X is G<B>.K\n        return need(k)", "B", "A", "UnprovenConstraint_Kd")]
+    [InlineData("", "public func go<X>(k: ref/X) -> i32\n        T is @@\n        X is K\n        return G<B>.need(k)", "B", "A", "UnprovenConstraint_Kd")]
+    [InlineData("public contract K3: G<@@>.K", "public func go<X>(k: ref/X) -> i32\n        X is K3\n        return need(k)", "T", "B", "UnprovenConstraint_Kd")]
+    [InlineData("public contract K2: K", "public func go<X>(k: ref/X) -> i32\n        X is G<@@>.K2\n        return need(k)", "T", "B", "UnprovenConstraint_Kd")]
+    [InlineData("public struct W<X>\n        Self is Mark when X is K", "public func go(w: ref/G<@@>.W<N>) -> i32 => Marks.mark(w)", "B", "T", "UnprovenConstraint_Kd")]
+    [InlineData("public struct W<X>\n        X is K", "public func go(w: ref/G<@@>.W<N>) -> i32 => 1", "B", "T", "UnprovenConstraint_Kd")]
+    [InlineData("public func m(self: ref/Self) -> i32\n        T is K\n        return 1", "public func go(self: ref/Self) -> i32\n        T is @@\n        return self.m()", "K", "G<B>.K", "UnprovenConstraint_Kd")]
+    [InlineData("public contract C\n        associate Item is K", "public struct S\n        Self is G<@@>.C\n        associate Item is N", "B", "T", "UnprovenConstraint_Kd")]
+    [InlineData("public struct M\n        Self is K", "public func go(m: ref/G<@@>.M) -> i32 => need(m)", "T", "B", "UnprovenConstraint_Kd")]
+    [InlineData("", "public func no<X>(k: ref/X) -> i32\n        X is not K\n        return 1\n    public func go(n: ref/N) -> i32\n        T is @@\n        return no(n)", "A", "B", "NoApplicableOverload_Kd")]
+    public void AContractsOwnReferenceIsAskedAsAReference(string declared, string member, string valid, string invalid, string codes)
+    {
+        const string Before = "contract Mark\nstruct Marks\n    public func mark<Y>(y: ref/Y) -> i32\n        Y is Mark\n        return 1\nstruct A\nstruct B\nstruct N\n    Self is G<B>.K\nstruct G<T>\n    public contract K\n";
+        const string Need = "    public func need<X>(k: ref/X) -> i32\n        X is K\n        return 1\n";
+        var program = Before + (declared.Length == 0 ? string.Empty : "    " + declared + "\n") + Need + "    " + member + "\n";
+        AssertBindingTwins(program, valid, invalid, codes);
+    }
+
+    // SPEC 8.6.1 (PLAN G2646): a conformance is to its reference at the conforming Type's arguments, so in `struct M<T>` with `Self is R<T>`
+    // M<B> conforms to R<B> and no more. No nesting: the Contract is at the root, and R<E> asked inside itself is R at its own E.
+    [Theory]
+    [InlineData("struct M<T>\n    Self is R<T>\n    public func need<X>(k: ref/X) -> i32\n        X is R<T>\n        return 1\n    public func go(m: ref/M<@@>) -> i32 => need(m)\n", "T", "B", "UnprovenConstraint_Kd")]
+    [InlineData("struct M<T, U>\n    Self is R<T>\n    public func need<X>(k: ref/X) -> i32\n        X is R<@@>\n        return 1\n    public func go(m: ref/M<U, T>) -> i32 => need(m)\n", "U", "T", "UnprovenConstraint_Kd")]
+    [InlineData("struct W<E, X>\n    X is R<E>\ncontract Q<E>\n    func s<X>(self: ref/Self, w: ref/W<E, X>) -> i32\n        X is R<@@>\n", "E", "i32", "UnprovenConstraint_Kd")]
+    [InlineData("struct W<E, X>\n    X is S<E>\ncontract S<E>\n    associate Next is S<@@>\n    func s(self: ref/Self, w: ref/W<E, Self.Next>) -> i32\n", "E", "i32", "UnprovenConstraint_Kd")]
+    public void AConformanceIsToItsReferenceAtTheConformingType(string program, string valid, string invalid, string codes)
+        => AssertBindingTwins("struct B\ncontract R<E>\n" + program, valid, invalid, codes);
+
+    // SPEC 8.5.1, 8.11.1 (PLAN G2646): a Contract's selector and its effect item name a proper ancestor by its reference, compared as any two
+    // are: under `A is V`, `P<V>` is the ancestor `P<A>`; the K of G<T> is no ancestor of `K2: G<B>.K`.
+    [Theory]
+    [InlineData("contract P<E>\n    associate Out\nstruct G<A, V>\n    A is @@\n    public contract K2: P<A>\n        associate P<V>.Out is i32\n", "V", "Option<V>", "InvalidAssociatedType_Kd")]
+    [InlineData("contract P<E>\n    func r(self: ref/Self) -> i32\nstruct G<A, V>\n    A is @@\n    public contract K2: P<A>\n        effect P<V>.r confined\n", "V", "Option<V>", "InvalidEffectBound_Kd")]
+    [InlineData("struct B\nstruct G<T>\n    public contract K\n        associate Out\n    public contract K2: G<B>.K\n        associate @@.Out is i32\n", "G<B>.K", "K", "InvalidAssociatedType_Kd")]
+    public void AContractsSelectorNamesAnAncestorByItsReference(string program, string valid, string invalid, string codes)
+        => AssertBindingTwins(program, valid, invalid, codes);
+
+    // SPEC 8.4.3, 8.6.1 (PLAN G2607): a bound through `G<B>.K2` calls the parent's requirement at `G<B>.K`, whose T is B; checked through MIR,
+    // at an instance whose own T is A.
+    [Theory]
+    [InlineData("B", "B", "B", "")]
+    [InlineData("T", "B", "B", "MissingContractImplementation_Kd")]
+    [InlineData("B", "T", "A", "NoApplicableOverload_Kd")]
+    public void ACallThroughANestedChildReferenceTakesTheParentsRequirementAtItsArguments(string implementation, string input, string argument, string codes)
+    {
+        var c = MinimalEmissionTest.Check(
+            "struct A\n    public init() => ()\nstruct B\n    public init() => ()\nstruct G<T>\n    Self is G<B>.K2\n    public init() => ()\n    public contract K\n        func r(self: ref/Self, x: T) -> T\n    public contract K2: K\n        func q(self: ref/Self) -> i32\n    public func r(self: ref/Self, x: @I) -> @I => x@move\n    public func q(self: ref/Self) -> i32 => 1\n    public func use<X>(k: ref/X, x: @X) -> B\n        X is G<B>.K2\n        return k.r(x@move)\npublic func main()\n    let g = G<A>.init()\n    let b: B = G<A>.use(g@ref, @A.init())\n"
+                .Replace("@I", implementation, StringComparison.Ordinal).Replace("@X", input, StringComparison.Ordinal).Replace("@A", argument, StringComparison.Ordinal));
+        Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
+    }
+
+    // SPEC 8.6.3, 8.2.3: the binding that a generic use reads is G's own, `T.Item` written or inferred (`string` for G<A>), not its image
+    // under the reference.
+    [Theory]
+    [InlineData("    associate Out is T.Item\n")]
+    [InlineData("")]
+    public void AUseReadsTheConformingTypesOwnBinding(string specification)
+        => AssertBindingTwins(
+            "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\nstruct B\n    Self is I\n    associate Item is i32\nstruct G<T>\n    T is I\n    Self is G<B>.K\n" + specification + "    public contract K\n        associate Out\n        func mk(self: ref/Self) -> Option<Self.Out>\n    public func mk(self: ref/Self) -> Option<T.Item> => .None\n    public func call<X>(k: ref/X) -> Option<X.Out>\n        X is G<B>.K\n        return k.mk()\n    public func go(a: ref/G<A>) -> i32\n        let r: Option<@@> = G<B>.call(a)\n        return 1\n", "string", "i32", "NoApplicableOverload_Kd");
+
+    // SPEC 8.4, 8.3.2: the premise `T is G<B>.K` supplies K's parent `E<Self>` at T: the Self takes no part of the reference, whose T is B.
+    [Fact]
+    public void APremiseSuppliesANestedContractsParentAtItsSubject()
+        => AssertBindingTwins(
+            "contract E<V>\nstruct D\n    public func need<X, Y>(x: ref/X) -> i32\n        X is E<Y>\n        return 1\nstruct B\n    Self is G<B>.K\nstruct G<T>\n    T is G<B>.K\n    public contract K: E<Self>\n    public func go(t: ref/T) -> i32 => D.need<T, @@>(t)\n", "T", "B", "UnprovenConstraint_Kd");
+
+    // `Self is G<Option<T>>.K`: the reference's argument names T and is not mapped again, so the substitution ends.
+    [Fact]
+    public void AReferenceWhoseArgumentNamesTheConformingTypesOwnSlotIsAppliedOnce()
+        => AssertBindingTwins(
+            "struct G<T>\n    Self is G<Option<T>>.K\n    public contract K\n        func r(self: ref/Self, x: T) -> i32\n    public func r(self: ref/Self, x: @@) -> i32 => 1\n", "Option<T>", "T", "MissingContractImplementation_Kd");
 
     // ThreeContracts, then S conforming by `clause` and T conforming to D, each in a source of its own; bound.
     private static Compilation Sources(string clause)
@@ -1437,6 +1633,12 @@ public class ContractBindingTest
             var value = property.GetValue(model);
             Assert.True(value is null or false or 0 || value is ICollection { Count: 0 } || (value is Enum e && Convert.ToInt64(e) == 0), $"{model.GetType().Name}.{property.Name}: {value}");
         }
+    }
+
+    private static void AssertBindingTwins(string program, string valid, string invalid, string codes)
+    {
+        AssertBindingCodes(program.Replace("@@", valid, StringComparison.Ordinal), string.Empty);
+        AssertBindingCodes(program.Replace("@@", invalid, StringComparison.Ordinal), codes);
     }
 
     // Whether `source` binds completely exactly when `codes` is empty, with these distinct issue codes.

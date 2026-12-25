@@ -3,6 +3,7 @@
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -24,7 +25,7 @@ public class ConditionalMemberBindingTest
         for (var pass = 0; pass < 2; pass++)
         {
             Assert.False(c.Bind().IsComplete);
-            Assert.Equal(BindingFailure.CaseLimit, function.FailureOf());
+            Assert.Equal(BindingRequirement.CaseLimit, function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
             Assert.Equal(!rejected, call.CallOf() is not null);
             Assert.Equal(
@@ -225,9 +226,8 @@ public class ConditionalMemberBindingTest
         Assert.Null(call.CallOf());
         Assert.NotEqual(BindingState.Resolved, call.StateOf());
 
-        // SPEC 23.1.2: the failed candidate declaration publishes its Error, and the call rests on it instead of repeating it.
-        Assert.Contains(c.Binding.Issues, x => x.Node is FunctionKoto { Name: "f" } && x.Code == DiagnosticCode.InvalidConstraint_Kd);
-        Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, call));
+        // SPEC 23.1.2: the failed candidate's clause publishes its missing name, and the declaration and the call rest on it.
+        Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(c.Binding.Issues).Code);
     }
 
     [Theory]
@@ -306,11 +306,12 @@ public class ConditionalMemberBindingTest
     // SPEC 8.8.1: a non-call use judges the member's condition after lookup, over a path that selects it: a Type path for the Type
     // function `f` (a value path fails before it, SPEC 9.6 ¶2: QualificationRequiredTest's ValuePath Theory), a value path for `item`.
     [Theory]
-    [InlineData("S<string>", "f", "public func f() -> i32 => 1")]
-    [InlineData("x", "item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
-    public void NonCallUsesCheckTheSameConditionAndKeepUnsupportedOperationsPending(string left, string name, string member)
+    [InlineData("struct S<T>", "S<string>", "f", "public func f() -> i32 => 1")]
+    [InlineData("struct S<T>", "x", "item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
+    [InlineData("enum S<T>\n    A(T)", "x", "item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
+    public void NonCallUsesCheckTheSameConditionAndKeepUnsupportedOperationsPending(string type, string left, string name, string member)
     {
-        var c = Parse($"contract C\nstruct S<T>\n    Self is C when T is Copy\n        {member}\nfunc use(x: ref/S<string>) => {left}.{name}");
+        var c = Parse($"contract C\n{type}\n    Self is C when T is Copy\n        {member}\nfunc use(x: ref/S<string>) => {left}.{name}");
         Assert.False(c.Bind().IsComplete);
         var access = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(x => x.Right.ToString() == name);
         Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, access) && x.Code == DiagnosticCode.UnsatisfiedConstraint_Kd);
@@ -325,8 +326,8 @@ public class ConditionalMemberBindingTest
 
     [Theory]
     [InlineData("None")]
-    [InlineData("computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
-    public void EnumBlocksRejectCasesAndComputedMembers(string member)
+    [InlineData("var item: i32 = 1")]
+    public void EnumBlocksRejectCasesAndStoredProperties(string member)
     {
         var c = Parse($"contract C\nenum S<T>\n    None\n    Self is C when T is Copy\n        {member}", allowDiagnostics: true);
         Assert.True(TestDiagnostics.Of(c).Length != 0 || !c.Bind().IsComplete);

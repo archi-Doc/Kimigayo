@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -12,7 +13,7 @@ public class PropertyApiAccessBindingTest
     [InlineData("struct Hidden\npublic struct Api\n    public let item: Hidden\n        private get")]
     [InlineData("struct Hidden\npublic struct Api\n    public var item: Hidden\n        private get\n        private set")]
     [InlineData("struct Hidden\npublic struct Api\n    public computed item: Hidden\n        private get(self: ref/Self) -> Hidden => loop => ()")]
-    [InlineData("enum Hidden\n    A\npublic group Api\n    public let item = Hidden.A\n        private get")]
+    [InlineData("enum Hidden\n    A\npublic group Api\n    public let item: Hidden = Hidden.A\n        private get")]
     [InlineData("struct Hidden\npublic struct Api\n    public let item: (i32, [1 of Hidden])\n        private get")]
     [InlineData("struct Hidden\npublic struct Box<T>\npublic struct Api\n    public let item: Box<Hidden>\n        private get")]
     [InlineData("struct Hidden\npublic struct Api\n    public let item: (Hidden) -> ()\n        private get")]
@@ -22,7 +23,7 @@ public class PropertyApiAccessBindingTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var property = Assert.Single(c.Binding.Issues, x => x.Node is PropertyKoto && x.Node.FailureOf() == BindingFailure.Access);
+        var property = Assert.Single(c.Binding.Issues, x => x.Node is PropertyKoto && x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(((PropertyKoto)property.Node).SymbolOf()!.Property!.IsVerified);
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -35,11 +36,32 @@ public class PropertyApiAccessBindingTest
     [InlineData("public group Api\n    private struct Hidden\n    private group Inner\n        public let item: Hidden = make()\n            private get\n        func make() -> Hidden => $abort(\"unused\")")]
     [InlineData("public struct Api<T>\n    public let item: T\n        private get")]
     [InlineData("public struct Value\n    private let storage: i32\npublic struct Api\n    public let item: Value\n        private get")]
-    [InlineData("enum Hidden\n    A\ngroup Api\n    public let item = Hidden.A\n        private get")]
+    [InlineData("enum Hidden\n    A\ngroup Api\n    public let item: Hidden = Hidden.A\n        private get")]
     public void EffectivePropertyDomainsPreserveValidHeaders(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 9.4.4, 11.6: a Property's domain must reach its written Type; what only its initializer spells (a projection of an internal
+    // Contract, a private function) is no part of it. A warm Bind allocates nothing.
+    [Theory]
+    [InlineData("i32", "1@Source.(C).Element")]
+    [InlineData("(i32, i32)", "(1, 1@Source.(C).Element)")]
+    [InlineData("[2 of i32]", "makeArray()")]
+    [InlineData("i32", "make()")]
+    [InlineData("(i32, i32)", "(make(), 1)")]
+    public void AnInitializersSpellingIsNoPartOfThePropertysDomain(string type, string expression)
+        => Assert.True(Projecting(type, expression).Binding.Result.IsComplete);
+
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void WarmBindOfAProjectingInitializerAllocatesNothing()
+    {
+        var c = Projecting("(i32, i32)", "(1, 1@Source.(C).Element)");
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
 
     // SPEC 9.4.4, 23.1.2, 23.3 (R7-E2 E2-4a, O-r2-2; probes pr454i, pr454it): each accessor's own components are checked in its domain, so
@@ -67,7 +89,7 @@ public class PropertyApiAccessBindingTest
         Assert.Equal(valid, property.SymbolOf()!.Property!.IsVerified);
         if (!valid)
         {
-            Assert.Equal(BindingFailure.Access, property.FailureOf());
+            Assert.Equal(BindingRequirement.Access, property.FailureOf());
         }
     }
 
@@ -82,7 +104,7 @@ public class PropertyApiAccessBindingTest
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         if (!valid)
         {
-            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.Access);
+            Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         }
     }
 
@@ -116,7 +138,7 @@ public class PropertyApiAccessBindingTest
         Assert.True(replacement.SymbolOf()!.Property!.IsVerified);
         Assert.True(KotoHelper.Replace(container, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.Equal(BindingFailure.Access, original.FailureOf());
+        Assert.Equal(BindingRequirement.Access, original.FailureOf());
         Assert.False(original.SymbolOf()!.Property!.IsVerified);
     }
 
@@ -133,5 +155,13 @@ public class PropertyApiAccessBindingTest
                 throw new InvalidOperationException("Property header API accessibility Binding failed.");
             }
         }));
+    }
+
+    private static Compilation Projecting(string type, string expression)
+    {
+        var c = MinimalEmissionTest.Analyze("contract C\n    associate Element\npublic struct Source\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public let item: " +
+            type + " = " + expression + "\n    private func make() -> Source.(C).Element => 1\n    private func makeArray() -> [2 of Source.(C).Element] => [1, 2]");
+        Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
+        return c;
     }
 }

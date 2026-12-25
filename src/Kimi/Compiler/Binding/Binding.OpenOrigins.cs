@@ -1,13 +1,15 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
 // The open regions of a solve's node and a call's evidence variables (SPEC 10.8, 15.3.6; PLAN G2342).
 // - Responsibility: one open region per (node, key) (openOrigins: a call's own regions, its slot regions and slot variables, a value
-//   call's result region, an annotated outer region); a call's evidence variables, one per evidence occurrence and per-call Origin, the
+//   call's result region, an annotated outer region, a waited part's regions); a call's evidence variables, one per evidence occurrence and per-call Origin, the
 //   call's first slot variables (EvidenceVariable, EvidenceOf, EvidenceVariablesOf: the Work family NodeColumns.EvidenceVariables over the
 //   pooled lists), and the instantiation of a known call signature with them (OpenKnownOrigins, with inferPairs and ownQuantifiers).
 // - Invariants: an evidence variable stands for no slot and only bounds it; a call's lists are reset at each run and released at the freeze.
@@ -33,22 +35,35 @@ public sealed partial class Binding
     // between SlotRegion's range (SlotRegionKey - 2^28, SlotRegionKey] and SlotVariable's (SlotVariableKey - 2^26, SlotVariableKey]: below
     // UnsolvedKey / 2 (IsCallRegion), above UnsolvedKey, so no input key UnsolvedKey - 1 - i of any arity, and reached by a parameter key
     // UnsolvedKey + i only past i = 2^28 - 1, beyond the parameters that already stay below SlotVariable's range. Below SlotVariable's
-    // range, ConstructionRegion's keys run down from ConstructionSlotKey.
+    // range, DeclaringSlotRegion's keys run down from DeclaringSlotKey.
     private const int CallResultKey = SlotRegionKey - (1 << 28);
 
     // G1128 (C1): the count of a call's slot variables its key range holds (IsSlotVariable); past it the call is the located limit.
     private const int MaxSlotVariables = 1 << 26;
 
-    // PLAN G1862 (SPEC 10.8.1): the top of the keys of a construction's regions for its declaring Type's own slots (ConstructionRegion), just
+    // PLAN G1862 (SPEC 10.8.1): the top of the keys of a call's regions for its declaring Type's own slots (DeclaringSlotRegion), just
     // below SlotVariable's range (SlotVariableKey - MaxSlotVariables, SlotVariableKey], far above the CallRegion keys of any arity.
-    private const int ConstructionSlotKey = SlotVariableKey - MaxSlotVariables;
+    private const int DeclaringSlotKey = SlotVariableKey - MaxSlotVariables;
+
+    // SPEC 14.9.2 steps 2-3 (PLAN G2947): the top of the keys of a waited part's own regions (PartRegion), below DeclaringSlotRegion's range and
+    // far above the CallRegion keys of any arity, and that of those at an invariant position (IsPlaceVariable), each over MaxPartRegions keys.
+    private const int PartRegionKey = DeclaringSlotKey - MaxSlotVariables;
+    private const int MaxPartRegions = 1 << 24;
+    private const int PlaceVariableKey = PartRegionKey - MaxPartRegions;
+
+    // SPEC 14.9.2 step 2 (PLAN G1421): the top of the keys of a place's own regions (PlaceRegion), below PlaceVariable's range, one for each path of its root.
+    private const int PlaceRegionKey = PlaceVariableKey - MaxPartRegions;
+
+    // SPEC 10.8, 4.3.1 (PLAN G1421): the keys of a call's variables for the positions of the places of its evidence (PlaceEvidence), one for each number of a
+    // position (PlaceCommonType), below every key of a signature's Origin.
+    private const int PlaceEvidenceKey = int.MinValue;
 
     // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
     // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
     private const int EveryPosition = 2;
 
     // One open region per (node, key): a call's own regions (OpenUnsolvedOrigins, SlotRegion, SlotVariable with the evidence variables,
-    // CallResultRegion) and an annotated outer region (AnnotatedOuterRegion).
+    // CallResultRegion), an annotated outer region (AnnotatedOuterRegion) and a waited part's regions (PartRegion).
     private readonly OpenOriginRows openOrigins;
 
     // The Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
@@ -68,57 +83,6 @@ public sealed partial class Binding
     // the same walk and a warm run allocates none.
     private readonly List<List<(Koto Occurrence, int Key)>> evidenceLists = new();
     private int evidenceListCount;
-
-    // Whether `type` names an open Origin (a call's region, an evidence variable; SPEC 15.3.6), itself or as an operand of a meet.
-    internal bool HasOpenOrigin(BoundType type)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return false;
-        }
-
-        if (type.Origin is { } origin && IsOpen(origin))
-        {
-            return true;
-        }
-
-        var parts = this.PartsOf(type);
-        for (var i = 0; i < parts.Origins.Count; i++)
-        {
-            if (IsOpen(parts.Origins[i]))
-            {
-                return true;
-            }
-        }
-
-        for (var i = 0; i < parts.Types.Count; i++)
-        {
-            if (this.HasOpenOrigin(parts.Types[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        bool IsOpen(BoundOrigin origin)
-        {
-            if (origin.Open)
-            {
-                return true;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (origin.Operands[i].Open)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
 
     // An Origin that a known call signature's binder quantifies, or that a nested Function Type's own syntax binds per call.
     private static bool QuantifiedBy(BoundOrigin origin, Koto binder)
@@ -142,15 +106,20 @@ public sealed partial class Binding
     // Whether an Origin is a call's own region (OpenUnsolvedOrigins), keyed from UnsolvedKey, far from every argument evidence key.
     private static bool IsCallRegion(BoundOrigin origin) => origin is { Kind: OriginKind.Inference, Open: true } && origin.Slot < UnsolvedKey / 2;
 
-    // J2: whether an Origin is a call's region for a Type slot's Origin (SlotRegion's key range, the 2^28 keys down from
-    // SlotRegionKey): the region of a solved variable. A call's unsolved region (CallRegion), keyed from UnsolvedKey below that range, is
-    // not one (DECISIONS BU-104).
-    private static bool IsSlotRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotRegionKey and > SlotRegionKey - (1 << 28);
-
     // G1128: whether an Origin is a call's slot variable, the `index`-th distinct (bindings' sub-Types, polarity) query.
     private static bool IsSlotVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotVariableKey and > SlotVariableKey - MaxSlotVariables;
 
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
+
+    // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
+    // variable, which the part's fit equates with the Origin of the place's Type there (CallCandidate).
+    private static bool IsPlaceVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceVariableKey and > PlaceVariableKey - MaxPartRegions;
+
+    // Whether an Origin is a waited part's region at a covariant position (PartRegion), which every bound of the part has reached once it is bound.
+    private static bool IsPartRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PartRegionKey and > PartRegionKey - MaxPartRegions;
+
+    // Whether an Origin is a place's own region (PlaceRegion).
+    private static bool IsPlaceRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceRegionKey and > PlaceRegionKey - MaxPartRegions;
 
     // G1128 R1.3 (e) 1: a slot variable's index in its solve's span, whose width is the count measured at the slot step; an index past
     // it is a broken contract (Release check).
@@ -194,7 +163,7 @@ public sealed partial class Binding
 
     // J2: the polarity of Origin argument `index` of `type` at `polarity` (SlotComponentPolarity's), by its variance.
     private static int OriginArgumentPolarity(BoundType type, int index, int polarity, Binding binding)
-        => polarity == EveryPosition ? EveryPosition : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index, binding));
+        => polarity == EveryPosition ? EveryPosition : ComposePolarity(polarity, binding.OriginArgumentVariance(type, index));
 
     // The polarity of a position of `variance` at `polarity` (1, -1 or 0), the one composition of an Origin solve's walks.
     private static int ComposePolarity(int polarity, OriginVariance variance)
@@ -261,20 +230,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether `type` names the Origin parameter `slot` of `binder` (EvidenceNames): a node of its Origin summary, a meet's operand included.
-    private bool MentionsOriginSlot(BoundType type, Koto binder, int slot)
-    {
-        foreach (var origin in this.SummaryOf(type).Nodes)
-        {
-            if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder) && origin.Slot == slot)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (DECISIONS BU-104, superseding BU-51's region clause): after a candidate's solve, every Origin of
     // the callee that the solve leaves unsolved (no evidence, no equality, no result and no representative), whatever names it, a
     // supplied parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses
@@ -304,31 +259,96 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 step 1: the region of `call` for a callee Origin no evidence supplies: Origin parameter `index` (from 0) or
     // input Origin `-1 - index`, or a Never `$tryWrite` writer's Origin argument `index` (BindTryWrite). Keyed apart from argument
-    // evidence by UnsolvedKey, parameters up and inputs down, all below UnsolvedKey / 2, so IsCallRegion holds for every one.
+    // evidence by UnsolvedKey, parameters up and inputs down, a pair's outer Origin (PairOuterOrigin, a negative slot) 2^29 further down, all
+    // below UnsolvedKey / 2, so IsCallRegion holds for every one.
     private BoundOrigin CallRegion(Koto call, int index) => this.OpenOrigin(call, UnsolvedKey + index);
 
-    // The region of `call` for an opened variable (OriginInference.OpensRegion), an Origin parameter or a per-call input of the callee. By
+    // The region of `call` for a variable of its solve (CallName), an Origin parameter or a per-call input of the callee. By
     // design it is BU-104's region for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an
-    // input that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
-    private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot);
+    // input that the solve names and leaves unsolved (a Never argument's) is that one region.
+    private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot < 0 ? variable.Slot - (1 << 29) : variable.Slot);
 
-    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of construction `call` for its declaring Type's own slot `index` that
-    // no argument and no expected owner Type fixes (ConstructorType), keyed by the call, so that the call is its binder as for every other
-    // region of the call (CallRegionComplete, FixCallRegions); apart from the constructor's own Origin parameters'
-    // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
-    private BoundOrigin ConstructionRegion(InvocationKoto call, int index) => this.OpenOrigin(call, ConstructionSlotKey - index);
+    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that no argument and
+    // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
+    // region of the call (CallRegionComplete, FixCallRegions); apart from the callee's own Origin parameters'
+    // keys (CallRegion). IsCallRegion holds; IsSlotVariable does not.
+    private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
+
+    // The region of `call` for `origin`, an Origin that a parameter of the callee `function` names as declared: its declaring Type's slot
+    // of that Origin (DeclaringSlotRegion), an enclosing Type's at its place in the schema, or the callee's own (CallRegion). An enclosing
+    // function's is a fixed Origin of the callee (SPEC 15.3.4), no Origin of the call: it has none.
+    private BoundOrigin? CalleeRegion(Koto call, FunctionKoto function, BoundOrigin origin)
+    {
+        var slots = HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto owner } ? HirTables.Symbol(owner)!.Schema?.Origins : null;
+        for (var i = 0; i < slots?.Count; i++)
+        {
+            if (ReferenceEquals(slots[i].Origin, origin))
+            {
+                return this.DeclaringSlotRegion(call, i);
+            }
+        }
+
+        return ReferenceEquals(origin.Binder, function) ? this.CallRegion(call, origin) : null;
+    }
+
+    // SPEC 14.9.2 steps 2-3, 15.3.6 (PLAN G2947): region `index` of the waited part `core` in the form of its place's Type (PartForm), the part its
+    // binder as a call is its regions'; at an invariant position the place's own variable (IsPlaceVariable). IsCallRegion holds, so what the part is
+    // made of bounds it and FixCallRegions fixes it when the part is bound. Its row is its position's `variance` (SPEC 15.3.6), joined at each, and `place`, the
+    // Origin that the place's Type has there, what the part's fit to the place relates it to (LocalRegion.Place); `root`: the place's, or null.
+    private BoundOrigin PartRegion(Koto core, Koto? root, int index, OriginVariance variance, BoundOrigin place)
+    {
+        var region = this.OpenOrigin(core, (variance == OriginVariance.Invariant ? PlaceVariableKey : PartRegionKey) - index);
+        this.JoinRow(region, RegionRow.Of(variance));
+        this.WrittenRegion(region).Place = place;
+        if (root is not null && variance != OriginVariance.Invariant)
+        {
+            this.placeParts.Add((root, region));
+        }
+
+        if (IsPlaceRegion(place))
+        {
+            this.WrittenRegion(place).Place = place; // The typed parts differ: a part that asks early names that region, whichever of them stands first.
+        }
+
+        return region;
+    }
+
+    // SPEC 14.9.2 step 2, 15.3.6 (PLAN G1421): the region of the contravariant position `site` of a root's place where the parts' Origins differ, the same one in every
+    // walk. Each part's fit bounds it, a typed part's Origin from here on (a waited part asks before any fit: PlaceEnd), and EndPlace, which its root owes now, fixes it.
+    private BoundOrigin PlaceRegion(PlaceSite site, BoundOrigin left, BoundOrigin right)
+    {
+        var region = this.OpenOrigin(site.Root!, PlaceRegionKey - site.At);
+        this.JoinRow(region, RegionRow.Of(OriginVariance.Contravariant));
+        var (row, shared) = (this.WrittenRegion(region), ReferenceEquals(left.Binder, site.Root) ? this.Region(left) : null);
+        if (!ReferenceEquals(row.Place, region))
+        {
+            // `left` may be the region that this position shared with another one while the parts were the same at both (placeTypes): its bounds so far are this one's.
+            for (var i = 0; !ReferenceEquals(shared, row) && i < (shared?.BelowCount ?? 1); i++)
+            {
+                _ = this.RecordTarget(region, row, shared?.Below(i) ?? new(left));
+            }
+
+            _ = this.RecordTarget(region, row, new(right));
+            row.Place ??= shared is null ? left : ReferenceEquals(shared.Place, left) ? region : shared.Place;
+        }
+
+        CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, SourceRef.Of(site.Root!), out _).Minted = true;
+        return region;
+    }
 
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
-    // region is fixed at its call, which published its value (FixCallRegions, CompleteMeet). **No candidate** (true, no published value):
-    // at covariant positions alone, the region is open with no recorded upper bound, or fixed at its call with bounds that reach nothing,
-    // each end a shared raw borrow's anchor its own declaration forms (CompleteMeet's second answer), so no later use bounds it (below). **None yet**
-    // (false): an open region at an invariant or a contravariant position, which later uses bound, or with a recorded upper bound; and a
-    // region fixed at its call whose bounds are not complete, a `let` region with no candidate among them (O-798 (1)): a reader takes the
-    // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.
+    // region is fixed at its call, which published its value (FixCallRegions), and no later statement changes what that value gives. **No candidate** (true, no published value):
+    // a `let` declaration fixed the region so, and no later relation gives it one (SPEC 15.4.4); at covariant positions alone, the region is open with no recorded upper bound, so no later use bounds it (below); one whose bounds reach
+    // nothing has a published value, what it is read as (LocalRegion.GivesNothing). At contravariant positions alone, it is open with no
+    // recorded lower bound: a later use relates it as the shorter end, an upper bound, which no contravariant candidate reads. **None yet**
+    // (false): an open region at an invariant position, which later uses bound, or with a recorded bound that its candidate reads; and a
+    // region fixed at its call whose bounds are not complete, an exclusive raw borrow of another declaration among them, or whose value names a `var`'s region or
+    // is not known in some case yet (LocalRegion.Unsettled): a reader takes the safe answer, undecided, and that value is complete with its body
+    // (RegionBounded). The answer is a function of the region's final row (no bound is recorded on it after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
-    // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound or is so fixed. The binder node is the call
-    // (its result; a construction's unsupplied slot too, ConstructionRegion), or for the regions keyed
+    // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound. The binder node is the call
+    // (its result; a construction's unsupplied slot too, DeclaringSlotRegion), or for the regions keyed
     // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
     // composition of variances keeps each safe: a callee's Function Type composes its result covariantly and its inputs contravariantly, and
     // a region its node's Type does not name is Unused, not complete. Such a region is no destination: a later use relates it as the longer
@@ -342,15 +362,18 @@ public sealed partial class Binding
     private bool CallRegionComplete(BoundOrigin region)
     {
         var row = this.Region(region);
-        if (row is { FixedBy: RegionFixing.Call, Published.IsEmpty: false })
+        if (row is { GivesNothing: true } or { FixedBy: RegionFixing.Declaration } or { FixedBy: RegionFixing.Call, Published.IsEmpty: false, Unsettled: false })
         {
             return true;
         }
 
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
-        return IsCallRegion(region) && result is not null &&
-            (row is { FixedBy: RegionFixing.Call } ? this.CompleteMeet(region) is (true, null) : !this.HasRecordedBound(region)) &&
-            this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
+        return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null) switch
+        {
+            OriginVariance.Covariant => !this.HasRecordedBound(region),
+            OriginVariance.Contravariant => row is not { BelowCount: not 0 },
+            _ => false,
+        };
     }
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
@@ -416,7 +439,7 @@ public sealed partial class Binding
     }
 
     // An opened slot Origin: the evidence's bound, kept in the candidate's openings, met with its region.
-    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(this, region, bound), region);
+    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
 
     // J2: the polarity of component `index` of `type` at `polarity` (1 covariant, -1 contravariant, 0 invariant), as an Origin solve
     // collects it (ComponentPolarity), a Function Type's interior included: there a callee variable's polarity is the direction of the
@@ -577,10 +600,30 @@ public sealed partial class Binding
         return this.SlotVariable(call, index);
     }
 
-    // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin.
+    // SPEC 10.8, 4.3.1 Places, 15.3.6 (PLAN G1421): the variable of the call's solve `solve` at the contravariant position `site` of a place of its evidence,
+    // the same one for the same parts (a slot variable, OfSkeleton), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
+    // `layer`'s outer slot; every case for an Origin argument.
+    private BoundOrigin PlaceEvidence(PlaceSite site, OriginInference solve, BoundType? layer, BoundOrigin left, BoundOrigin right)
+    {
+        var variable = this.EvidenceVariable(solve.Use, site.Root!, PlaceEvidenceKey + site.At);
+        solve.SlotVariableCount = Math.Max(solve.SlotVariableCount, this.EvidenceVariableCount(solve.Use));
+        var condition = layer is null ? BorrowPattern.None : SlotCondition(layer, this, solve.Use, solve.Comparison);
+        foreach (var part in (ReadOnlySpan<BoundOrigin>)[left, right])
+        {
+            if (!ReferenceEquals(part, variable))
+            {
+                this.AddOriginBound(solve, variable, part, -1, condition is { } cases ? new RegionCases(cases) : null, result: false, known: null);
+            }
+        }
+
+        return variable;
+    }
+
+    // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin, a place's variable (PlaceEvidence) too,
+    // which stands for no signature's Origin.
     private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
-        => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count
-            ? minted[SlotVariableIndex(origin)] : null;
+        => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count &&
+            minted[SlotVariableIndex(origin)] is { Key: >= PlaceEvidenceKey + MaxPartRegions } found ? found : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
     // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
@@ -651,12 +694,12 @@ public sealed partial class Binding
             {
                 return this.Record(
                     call,
-                    BindingFailure.MissingOrigin,
+                    BindingRequirement.MissingOrigin,
                     [new(ProblemFactKind.Related, this.FactSite(argument), 1), new(ProblemFactKind.Related, this.FactSite(selected), 2), new(ProblemFactKind.Reason, SourceRef.Of(call), g)]);
             }
         }
 
-        return this.Record(call, BindingFailure.MissingOrigin, [new(ProblemFactKind.Related, this.FactSite(argument), 1)]);
+        return this.Record(call, BindingRequirement.MissingOrigin, [new(ProblemFactKind.Related, this.FactSite(argument), 1)]);
     }
 
     // SPEC 15.3.6, 10.8: `type` with each evidence variable of `source` for its k-th per-call input (EvidenceOf; PLAN G2342)

@@ -240,8 +240,8 @@ public class OriginRedesignTest
     // body row on it is judged, never the located limit: a `when` block's member, a local from it and an annotated local; a finite
     // Origin never flows into it, and an `outlives` clause is its premise, while storage still hides it. A uniq parameter over it is
     // valid. Pins: a set inside a Constraint's Callable input stays unbound
-    // (Nested signatures), and a call proving a Constraint over it, one that every choice satisfies with a static argument included,
-    // stays UnprovenConstraint_Kd (the call-site gap, STATUS).
+    // (Nested signatures), and a call proving a Constraint over it stays UnprovenConstraint_Kd (the call-site gap, STATUS), but one that
+    // holds whatever the set is.
     [Theory]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g<U>(u: ref/U) -> i32\n    U is Source\n    U.(Source).Item is (Cursor{m}).Item\n    return f(u)", "UnprovenConstraint_Kd")]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g(a: ref/i32) -> i32\n    let c = Cursor.init(a)\n    let x = f(c@ref)\n    return f(c@ref)", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
@@ -255,8 +255,8 @@ public class OriginRedesignTest
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> ref/i32 during y\n    origin k.at outlives y\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    let z: ref/i32 during k.at = y\n    return z", "UnprovenOriginRelation_Kd")]
     [InlineData("struct H<T> {h}\n    origin j.at outlives h\n    T is Source\n    T.(Source).Item is (Cursor{j}).Item\n    public let v: ref/i32 during j.at", "InvalidOriginBinding_Kd")]
     [InlineData("func f<T>(v: ref/T, y: uniq/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    y@follow += 1\n    return 0", "")]
-    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(View<i32>{a}) -> ()>\n    return 0", "InvalidConstraint_Kd InvalidConstraint_Kd MissingOriginBinding_Kd")]
-    [InlineData("struct Plain\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, y: ref/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is not (Cursor{k}).Item\n    return 0\nfunc g(p: ref/Plain, s: ref/i32 during static) -> i32 => f(p, s)", "UnprovenConstraint_Kd")]
+    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(View<i32>{a}) -> ()>\n    return 0", "MissingOriginBinding_Kd")]
+    [InlineData("struct Plain\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, y: ref/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is not (Cursor{k}).Item\n    return 0\nfunc g(p: ref/Plain, s: ref/i32 during static) -> i32 => f(p, s)", "")] // SPEC 8.3.2, 8.3.3: Item is i32, never the borrow that (Cursor{k}).Item is at any `k.at`, so the negation holds
     public void AnUnrelatedSetIsAFixedOrigin(string declaration, string codes)
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
 
@@ -275,8 +275,8 @@ public class OriginRedesignTest
     [InlineData("enum E<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\n    One(ref/i32 during h)\nfunc g<V>(e: ref/(E<V> during m)) -> i32\n    V is Source\n    V.(Source).Item is ref/i32 during m\n    return 0", "")]
     [InlineData("struct Box<T> {h}\n    public let w: ref/i32 during h\n    public func get<U>(self: ref/Self, u: ref/U) -> i32\n        U is Source\n        U.(Source).Item is ref/i32 during h\n        return 0\nfunc g<V>(b: ref/(Box<i32> during m), v: ref/V) -> i32\n    V is Source\n    V.(Source).Item is ref/i32 during m\n    return b.get(v)", "")]
     [InlineData("struct Box<T> {h}\n    public let w: ref/i32 during h\n    Self is Marker when T is Source, T.(Source).Item is ref/i32 during h\nfunc need<M>(m: ref/M) -> i32\n    M is Marker\n    return 0\nfunc g<V>(b: ref/(Box<V> during m)) -> i32\n    V is Source\n    V.(Source).Item is ref/i32 during m\n    return need(b)", "")]
-    [InlineData("open struct Base<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\nstruct Derived<T> {d} : Base<T> during d\n    T is Source", "InvalidConstraint_Kd UnprovenConstraint_Kd")]
-    [InlineData("open struct Base<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\nstruct Derived<T> {d, e} : Base<T> during d\n    T is Source\n    T.(Source).Item is ref/i32 during e", "InvalidConstraint_Kd UnprovenConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 301, DECISIONS Q13): one failure, the unproven agreement of `during e` with `during d`, stays reported at the base clause; Derived's second record of it goes
+    [InlineData("open struct Base<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\nstruct Derived<T> {d} : Base<T> during d\n    T is Source", "UnprovenConstraint_Kd")]
+    [InlineData("open struct Base<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\nstruct Derived<T> {d, e} : Base<T> during d\n    T is Source\n    T.(Source).Item is ref/i32 during e", "UnprovenConstraint_Kd")] // R7-C3 C3-1b (F's C2 ruling 301, DECISIONS Q13): one failure, the unproven agreement of `during e` with `during d`, stays reported at the base clause; Derived's second record of it goes
     [InlineData("struct Box<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\n    public let w: ref/i32 during h\nstruct Holder<T> {d, e}\n    T is Source\n    T.(Source).Item is ref/i32 during d\n    public let b: Box<T> during e", "UnprovenConstraint_Kd UnprovenConstraint_Kd")] // the Field name `b` carries its written Type: its restating record goes (G1278-A, Q13; F's G1278-3)
     [InlineData("open struct Base<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\nfunc f<T>(b: ref/Base<T> during d) -> i32\n    T is Source\n    T.(Source).Item is ref/i32 during d\n    return 0", "UnprovenConstraint_Kd")]
     [InlineData("struct Box<T> {h}\n    T is Source\n    T.(Source).Item is ref/i32 during h\n    public let w: ref/i32 during h\n    public func other(self: ref/Self, b: ref/(Box<T> during x)) -> i32 => 0", "UnprovenConstraint_Kd")] // R7-V1c (F's V1c ruling 3, SPEC 8.3.1, DECISIONS Q13): the parenthesized parameter Type and the Type it holds are one written occurrence, one record (ee393bf26: one at each)

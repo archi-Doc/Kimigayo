@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -50,7 +51,7 @@ public class DeclarationContextCertificateBindingTest
     {
         var c = MinimalEmissionTest.Analyze("contract Marker\n#Unknown\ngroup Invalid\n    struct Bad\n        Self is Marker\n    func stillChecked() -> i32 => true\ngroup Valid\n    struct Good\n        Self is Marker\n    let value: i32 = 1");
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingFailure.TypeMismatch);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.TypeMismatch);
         var valid = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Valid");
         var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Marker");
         Assert.True(c.Binding.GetConformanceDefinition(valid.NestedContainers.Single().TypeOf()!, contract.SymbolOf()!)!.IsVerified);

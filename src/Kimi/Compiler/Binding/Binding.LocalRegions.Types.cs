@@ -6,19 +6,25 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // The Types of locals over the local-region graph (SPEC 15.4.4): a Type inferred per part opened into region slots, a local's, `let` or
-// `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a result's own body's regions resolved to their values at
+// `var`, a var Pattern binding's and a var for slot's alike (LocalBorrowType), a reassignable one's Closure environment as the definition states it
+// under the opened Origin arguments that the signature reads (LocalOpening.Stated), a result's own body's regions resolved to their values at
 // their positions in the result (ResolveLocalResultOrigins: LocalRegions' PositionOf and PositionValue, a call's open region through
 // SourcesValue), and the queries on the regions of a Type's parts (HasLocalRegion, which also counts a pending atom,
 // HasRegionBounds, CarrierOf).
 public sealed partial class Binding
 {
-    // What a part-by-part rewrite of a Type (RebuildEachPart) makes of each Origin position and each component Type, at its row.
+    // What a part-by-part rewrite of a Type (RebuildEachPart) makes of each Origin position, `place` its number among the Type's parts (PartsOf;
+    // -1: the Type's own layer), and of each component Type, at its row.
     private interface IPartRewrite
     {
-        BoundOrigin Origin(BoundOrigin origin, OriginVariance row);
+        BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1);
 
-        BoundType Part(BoundType part, OriginVariance row);
+        BoundType Part(BoundType part, OriginVariance row, in PartSite at = default);
     }
+
+    // Where RebuildEachPart meets a component Type: the Type it is a part of, that Type's row, its Origin arguments as rewritten, and the part's
+    // number among its parts (PartsOf).
+    private readonly record struct PartSite(BoundType? Whole, OriginVariance Row, BoundOrigin[] Arguments, int Place);
 
     // Whether an Origin of the Type's parts, a raw layer's included, is a local region or a pending atom; a Function or Function Item part
     // keeps its own, so no Origin summary answers it, and each distinct part is visited once per query (DECISIONS BU-19, BU-63).
@@ -28,24 +34,6 @@ public sealed partial class Binding
         try
         {
             return this.LocalRegionPart(type, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
-    // SPEC 15.3.6 (O-799 (P); O-1066 (B)): the state of the local regions a Type read at their body's published values (RegionValuesAt)
-    // still names: Undecided where one's value is pending, not answered yet: a `var` region's candidate, read once its body is bound
-    // (VarRegion), a waiting close (FixedBy Pending) or a pending atom; else Absent: a region with no value, a value naming a local region,
-    // or a value per Semantics case, which no one Origin of a Type can name (SPEC 8.15.2); else None. Each distinct part is visited once
-    // per query (DECISIONS BU-19).
-    internal RegionValueState ReadRegionState(BoundType read)
-    {
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.RegionStatePart(read, query);
         }
         finally
         {
@@ -84,7 +72,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 10.8 (PLAN G492-a (ii) revision 2): a Type as a selection reads it at `use`, an argument's Type its evidence,
-    // with each `let` region of the use's own body read as its value (RegionValueAtUse); one call is one query of rewrittenParts, each
+    // with each `let` region of the use's own body read as its value (RegionValueAtUse), and a place's region left as it is, since a call that takes the
+    // place may ask one more bound of it (AsksPlace); one call is one query of rewrittenParts, each
     // distinct part rebuilt once. A Function or Function Item part is a contract and keeps its own Origins.
     internal BoundType RegionValuesAt(BoundType type, Koto use)
     {
@@ -135,8 +124,7 @@ public sealed partial class Binding
     // layer its reach adds is its own region (BindingTypeOf).
     private static bool InfersStoredType(Koto declaration) => declaration is VariableKoto || IsMutableDeclaration(declaration);
 
-    // A Type's own Origin layer, resolved or still raw: the one read of the raw role for the region walks of this file (LocalRegionPart,
-    // RegionStatePart).
+    // A Type's own Origin layer, resolved or still raw: the one read of the raw role for the region walks of this file (LocalRegionPart).
     private static BoundOrigin? OwnOrigin(BoundType type) => type.Origin ?? type.RawOrigin;
 
     private BoundOrigin? CarrierPart(BoundType type, BoundOrigin origin, Koto use, uint query)
@@ -168,7 +156,7 @@ public sealed partial class Binding
 
     // An Origin of a Type read at a use, when it carries `origin` (CarrierOf).
     private BoundOrigin? RegionCarrier(BoundOrigin? expression, BoundOrigin origin, Koto use)
-        => expression is not null && this.OriginAtUse(expression, use, BorrowPattern.None) is var read && this.RegionContains(read, origin) ? read : null;
+        => expression is not null && this.OriginAtUse(expression, use, RegionCases.Every) is var read && this.RegionContains(read, origin) ? read : null;
 
     private bool LocalRegionPart(BoundType type, uint query)
     {
@@ -200,41 +188,6 @@ public sealed partial class Binding
         }
 
         return false;
-    }
-
-    private RegionValueState RegionStatePart(BoundType type, uint query)
-    {
-        if (!type.CarriesAnyOrigin || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
-        {
-            return RegionValueState.None;
-        }
-
-        var parts = this.PartsOf(type);
-        var state = OwnOrigin(type) is { } own ? this.RegionState(own) : RegionValueState.None;
-        for (var i = 0; i < parts.Origins.Count; i++)
-        {
-            state = (RegionValueState)Math.Max((int)state, (int)this.RegionState(parts.Origins[i]));
-        }
-
-        for (var i = 0; i < parts.Types.Count; i++)
-        {
-            state = this.FirstVisit(parts.Types[i], query) ? (RegionValueState)Math.Max((int)state, (int)this.RegionStatePart(parts.Types[i], query)) : state;
-        }
-
-        return state;
-    }
-
-    private RegionValueState RegionState(BoundOrigin origin)
-    {
-        var state = !IsLocalRegion(origin) ? (PendingAtom(origin) ? RegionValueState.Undecided : RegionValueState.None)
-            : (RegionVariable(origin) && VarRegion(origin)) || this.Region(origin) is { FixedBy: RegionFixing.Pending } ? RegionValueState.Undecided
-            : RegionValueState.Absent;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            state = (RegionValueState)Math.Max((int)state, (int)this.RegionState(origin.Operands[i]));
-        }
-
-        return state;
     }
 
     private bool RegionBoundsPart(BoundType type, uint query)
@@ -309,7 +262,8 @@ public sealed partial class Binding
 
     // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): `current` rebuilt over every part, its held row's included (PartsOf), each at
     // its variance (OriginArgumentVariance, PartVariance) composed with `variance`, through `rewrite` and RebuildParts: the one walk of a
-    // Type opened into regions (LocalBorrowType's LocalOpening, FormBindingTypes' HeldOpening), whose callers decide which parts it enters.
+    // Type opened into regions (LocalBorrowType's LocalOpening, PlaceWaited's PartForm, FormBindingTypes' HeldOpening), whose callers decide
+    // which parts it enters.
     private BoundType RebuildEachPart<T>(BoundType current, OriginVariance variance, ref T rewrite)
         where T : struct, IPartRewrite
     {
@@ -321,12 +275,12 @@ public sealed partial class Binding
             var origin = current.Origin is { } own ? rewrite.Origin(own, variance) : null;
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = rewrite.Origin(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
+                arguments[i] = rewrite.Origin(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i)), i);
             }
 
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = rewrite.Part(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
+                components[i] = rewrite.Part(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)), new(current, variance, arguments, i));
             }
 
             return this.RebuildParts(
@@ -342,9 +296,77 @@ public sealed partial class Binding
         }
     }
 
+    // The parts that an opening of a Type's storage slots enters (LocalOpening, PartForm), at `variance`.
+    private BoundType OpenPart<T>(BoundType current, OriginVariance variance, ref T rewrite)
+        where T : struct, IPartRewrite
+    {
+        // SPEC 15.6.5, 8.1.2 (PLAN G758): a pair layer's outer-Origin slot, the original's implicit `o` included (OuterOrigin), is a
+        // slot of the opened Type as a concrete layer's Origin is; its target stays the binder's.
+        if (current.Kind == BoundTypeKind.Parameter && this.OuterOrigin(current) is { } outer)
+        {
+            return this.types.Rebuild(current, (BoundType[])current.Components, rewrite.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
+        }
+
+        // A complete generic binding and a callable's quantified signature are contracts, not local storage slots. A projection is one
+        // atom, which its Origins name (SPEC 8.2.3; PLAN G2414): the opened Type names them as the value does, as the fit, at that
+        // invariant position, makes them equal (15.3.6, 15.6.5).
+        return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection
+            ? current : this.RebuildEachPart(current, variance, ref rewrite);
+    }
+
+    // OpenPart, a part holding parts with Origins once for each variance (`query`, a partForms query), so the work, and the regions of a form, are
+    // linear in the Type's distinct parts.
+    private BoundType OpenPartOnce<T>(BoundType current, OriginVariance variance, uint query, ref T rewrite)
+        where T : struct, IPartRewrite
+    {
+        if (!this.HoldsOriginPart(current))
+        {
+            return this.OpenPart(current, variance, ref rewrite);
+        }
+
+        if (!this.partForms.TryGet((current, variance), query, out var opened))
+        {
+            opened = this.OpenPart(current, variance, ref rewrite);
+            this.partForms.Set((current, variance), query, opened);
+        }
+
+        return opened;
+    }
+
+    // SPEC 14.9.2 steps 2-3, 15.3.6 (PLAN G2947): a place's Type as the form a waited part of `core` is checked against (PlaceWaited): its
+    // structure, with regions of the part's own in place of its Origins (PartForm). `whole`: the place's site.
+    private BoundType FormOfPlace(BoundType place, Koto core, PlaceSite whole)
+    {
+        var query = this.partForms.Begin(this.storageVersion);
+        try
+        {
+            return new PartForm(this, core, whole.Root, query).Part(place, OriginVariance.Covariant);
+        }
+        finally
+        {
+            this.partForms.End(query);
+        }
+    }
+
+    // Whether a part of the Type, not its own Origin positions, relates Origins (PartsOf, a held row's too).
+    private bool HoldsOriginPart(BoundType type)
+    {
+        var parts = this.PartsOf(type).Types;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (parts[i].RelatesOrigin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
     // another path merge those paths, each marked Merged for the name limit (UnmergedSelection); each distinct part is walked once per
-    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`.
+    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a binding set of the
+    // declaration names (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
         if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
@@ -369,7 +391,7 @@ public sealed partial class Binding
 
         void Mark(BoundOrigin? origin)
         {
-            if (origin is not null && SlotRegion(origin) && ReferenceEquals(origin.Binder, owner) && this.Region(origin) is { } row)
+            if (origin is not null && SlotRegion(origin) && ReferenceEquals(origin.Binder, owner) && this.Region(origin) is { Named: false } row)
             {
                 row.Merged = true;
             }
@@ -398,10 +420,10 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, BorrowPattern.None);
+                    arguments[i] = this.AsksPlace(parts.Origins[i]) ? parts.Origins[i] : this.RegionValueAtUse(parts.Origins[i], use, RegionCases.Every);
                 }
 
-                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, BorrowPattern.None) : null;
+                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, RegionCases.Every) : null;
                 read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
@@ -430,6 +452,7 @@ public sealed partial class Binding
         this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
         this.sourcesAbove.Clear();
         this.sourceReadings.Clear();
+        this.unnamedSupplies.Clear();
         Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
         this.publishedType = result;
         try
@@ -457,7 +480,7 @@ public sealed partial class Binding
 
     private BoundType ResolveLocalResultPart(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
-        if (!this.HasLocalRegion(type))
+        if (!type.CarriesAnyOrigin)
         {
             return type;
         }
@@ -481,7 +504,7 @@ public sealed partial class Binding
             var origin = type.Origin is { } outer ? At(type, null, outer) : null;
             if (type.RawOrigin is { } raw)
             {
-                origin = reading.Resolve(raw);
+                origin = Noted(raw, reading.Resolve(raw));
             }
 
             return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
@@ -504,7 +527,15 @@ public sealed partial class Binding
         // it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value in every case that
         // has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at its place (OneOrigin): `named`
         // with the region at the place's one Origin, or the located limit where it has none (RegionLimit; DECISIONS R7-M251, R7-M276).
-        BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
+        BoundOrigin At(BoundType part, int? argument, BoundOrigin named) => Noted(named, Read(part, argument, named));
+
+        BoundOrigin Noted(BoundOrigin named, BoundOrigin value)
+        {
+            this.NoteSupplies(named, value, body);
+            return value;
+        }
+
+        BoundOrigin Read(BoundType part, int? argument, BoundOrigin named)
         {
             if (FirstRegion(named) is not { } region)
             {
@@ -598,7 +629,7 @@ public sealed partial class Binding
             // Whether `key` with `x` for the region is `value` at each weakest case of its group.
             bool Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
-                var (binders, zero) = this.WeakestCases(group.Pairs, body);
+                var (binders, zero) = this.WeakestCases(group.Pairs, SlotScope.In(body));
                 var same = zero ? In(BorrowPattern.None) : true;
                 for (var rest = binders; same && !rest.IsNone; rest = rest.Less(rest.Lowest))
                 {
@@ -693,7 +724,8 @@ public sealed partial class Binding
                 covariant |= ends;
             }
 
-            position = operand || (covariant && binding.PositionValue(origin, position.Every, body).Exact) ? position.Every
+            position = operand || (covariant && binding.PositionValue(origin, position.Every, body) is var every &&
+                (every.Exact || (every is { Value: null, Differs: false } && position.Types.Has(OriginVariance.Contravariant)))) ? position.Every
                 : covariant ? position.Every with { At = OriginVariance.Covariant } : position;
             return this.OperandAt(origin, position);
         }
@@ -772,32 +804,52 @@ public sealed partial class Binding
     // none where one has no value there.
     private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, CaseSet(borrows, BorrowPattern.None), at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, new(borrows), at, body);
     }
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
-    // reassignable one, whose paths are opened apart) and marks a part met again Merged; each Origin position takes the next slot.
+    // reassignable one, whose paths are opened apart) and marks a part met again Merged; each Origin position takes the next slot, but a
+    // reassignable local's in a Closure's environment that the Closure's signature names is what the signature names there (Stated). A `let` local's two slots
+    // there have one value but where a nested body supplies one of them (RecordSupply): one Origin has two names then, which a reader of a call asks by the
+    // signature's (TyCtxt.SignatureOrigin). They are not made one here, since `stated` opens a part once for each path to it: a `let` local that shares its
+    // parts along n levels took 6,291,738 steps in place of 1,608.
     private struct LocalOpening(Binding binding, Koto owner, Koto value, int slot, uint query) : IPartRewrite
     {
         internal readonly uint Query = query;
         internal uint Merged; // MarkMerged's visitedParts query, begun at the first part met again.
         private int slot = slot;
+        private PartSite closure; // The innermost Closure whose environment is being opened, and what its definition has at the part being opened;
+        private BoundType? stated; // none outside an environment, and in a part that an instance or a premise made of a Type parameter or a projection.
 
         // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration); an Origin
         // the initializer omits that is a region of the local already (ResolveInitializerOrigins) stays that region.
-        public BoundOrigin Origin(BoundOrigin initial, OriginVariance row)
-            => SlotRegion(initial) && ReferenceEquals(initial.Binder, owner) ? initial : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
+        public BoundOrigin Origin(BoundOrigin initial, OriginVariance row, int place = -1)
+            => this.Stated(row, place) is { } stated ? stated : SlotRegion(initial) && ReferenceEquals(initial.Binder, owner) ? initial : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
 
-        public BoundType Part(BoundType current, OriginVariance variance)
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
         {
             if (this.Query == 0)
             {
-                return this.OpenPart(current, variance);
+                var outer = (this.closure, this.stated);
+                if (ClosureDef.Of(at.Whole) is { Signature: not null, EnvironmentType: { } definition })
+                {
+                    (this.closure, this.stated) = (at, definition);
+                }
+
+                this.stated = this.stated is { } whole && binding.PartsOf(whole).Types[at.Place] is var part && part.Kind == current.Kind ? part : null;
+                var path = binding.OpenPart(current, variance, ref this);
+                (this.closure, this.stated) = outer;
+                return path;
+            }
+
+            if (current.Kind == BoundTypeKind.Closure)
+            {
+                return current; // SPEC 15.4.2, 15.6.5: a captured binding has the Origins of its own Type, which no inference fills
             }
 
             if (!binding.rewrittenParts.TryGet(current, this.Query, out var opened))
             {
-                opened = this.OpenPart(current, variance);
+                opened = binding.OpenPart(current, variance, ref this);
                 binding.rewrittenParts.Set(current, this.Query, opened);
             }
             else
@@ -812,29 +864,31 @@ public sealed partial class Binding
             return opened!;
         }
 
-        private BoundType OpenPart(BoundType current, OriginVariance variance)
+        // SPEC 15.8.2, 15.3.6 (PLAN G2664): a Closure's captured binding has, at the use, the Type its definition states under the Closure's
+        // Origin arguments, and the signature is read under the same ones (ClosureSignature): an Origin that both name is one fact, not two regions.
+        private readonly BoundOrigin? Stated(OriginVariance row, int place)
         {
-            // SPEC 15.6.5, 8.1.2 (PLAN G758): a pair layer's outer-Origin slot, the original's implicit `o` included (OuterOrigin), is a
-            // slot of the local's Type as a concrete layer's Origin is; its target stays the binder's.
-            if (current.Kind == BoundTypeKind.Parameter && binding.OuterOrigin(current) is { } outer)
+            if (this.stated is not { } part || (place < 0 ? binding.OuterOrigin(part) : binding.PartsOf(part).Origins[place]) is not { } origin)
             {
-                return binding.types.Rebuild(current, (BoundType[])current.Components, this.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
+                return null;
             }
 
-            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots. A projection is one
-            // atom, which its Origins name (SPEC 8.2.3; PLAN G2414): the local's Type names them as the value does, as the fit, at that
-            // invariant position, makes them equal (15.3.6, 15.6.5).
-            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection
-                ? current : binding.RebuildEachPart(current, variance, ref this);
+            var image = new StatedImage(binding, this.closure, row);
+            return binding.MeetImage(origin, ref image, out var none) is var read && none ? null : read;
         }
     }
-}
 
-/// <summary>The state of the local regions a read Type still names (Binding.ReadRegionState), in the order a combination keeps the
-/// greatest: none, a pending value (not answered yet), a region with no value one Origin can name.</summary>
-internal enum RegionValueState : byte
-{
-    None,
-    Undecided,
-    Absent,
+    // FormOfPlace's opening for the waited part `core`: each Origin position takes the part's next region (PartRegion), but a contravariant one of
+    // nobody's place (`root` null), which keeps the place's Origin: no candidate is formed there (PlaceCandidate's Limit), so a region would turn a
+    // fit judged today into that limit.
+    private struct PartForm(Binding binding, Koto core, Koto? root, uint query) : IPartRewrite
+    {
+        private int next;
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+            => row == OriginVariance.Contravariant && root is null ? origin : binding.PartRegion(core, root, this.next++, row, origin);
+
+        // The regions of a part met again merge its paths, as a `let` local's do (LocalOpening; PLAN G2951).
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default) => binding.OpenPartOnce(current, variance, query, ref this);
+    }
 }

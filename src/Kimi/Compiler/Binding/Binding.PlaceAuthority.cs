@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -180,11 +181,11 @@ public sealed partial class Binding
     // codes, read from the fold's Grant as AccessFailure reads it): a shared layer on the referent's path SharedPathAccess; a binding that
     // does not permit it, the receiver's own or a selection's receiver's on its path (Grant.Denied, which Access folds into Ref),
     // InvalidAssignment; null when acquirable.
-    private BindingFailure? ExclusiveAcquisitionDenial(Koto receiver)
+    private BindingRequirement? ExclusiveAcquisitionDenial(Koto receiver)
     {
         var path = this.PathFold(receiver, []);
-        return this.ReferentAuthority(receiver, path.Grant.Authority) == SemanticsKind.Ref ? BindingFailure.SharedPathAccess
-            : path.Grant.Denied || !this.AcquirableByBinding(receiver, path, []) ? BindingFailure.InvalidAssignment : null;
+        return this.ReferentAuthority(receiver, path.Grant.Authority) == SemanticsKind.Ref ? BindingRequirement.SharedPathAccess
+            : path.Grant.Denied || !this.AcquirableByBinding(receiver, path, []) ? BindingRequirement.InvalidAssignment : null;
     }
 
     // SPEC 3.4, 3.4.3, 15.1.5 (the invariant: one path computation decides writes, Moves and borrows): a Place's path folded from its
@@ -543,18 +544,18 @@ public sealed partial class Binding
     // (IsTemporaryPlace, SPEC 13.5.5), and otherwise the binding itself forbids the access, also through a selection whose receiver
     // it cannot exclusively acquire, or an object payload offers no Take. `layers` are the cases of the layers the path passes
     // (PathFold).
-    private BindingFailure AccessFailure(Koto target, out SemanticsMask layers, bool take = false)
+    private BindingRequirement AccessFailure(Koto target, out SemanticsMask layers, bool take = false)
     {
         var path = this.PathFold(target, []);
         layers = path.Grant.Layers;
         return path.Grant.Authority switch
         {
-            SemanticsKind.Ref => BindingFailure.SharedPathAccess,
-            SemanticsKind.Uniq when take => BindingFailure.ExclusivePathTake,
-            _ when take && (path.Grant.Layers & SemanticsMask.Owner) != 0 => BindingFailure.ExclusivePathTake,
-            SemanticsKind.Owner when !take && this.ReceiverOfPart(target) is { LendsFields: false } && path.Writable => BindingFailure.Unsupported,
-            SemanticsKind.Owner when !take && this.IsTemporaryPlace(target) => BindingFailure.Unsupported,
-            _ => BindingFailure.InvalidAssignment,
+            SemanticsKind.Ref => BindingRequirement.SharedPathAccess,
+            SemanticsKind.Uniq when take => BindingRequirement.ExclusivePathTake,
+            _ when take && (path.Grant.Layers & SemanticsMask.Owner) != 0 => BindingRequirement.ExclusivePathTake,
+            SemanticsKind.Owner when !take && this.ReceiverOfPart(target) is { LendsFields: false } && path.Writable => BindingRequirement.Unsupported,
+            SemanticsKind.Owner when !take && this.IsTemporaryPlace(target) => BindingRequirement.Unsupported,
+            _ => BindingRequirement.InvalidAssignment,
         };
     }
 
@@ -578,6 +579,10 @@ public sealed partial class Binding
     private bool DestroysInPlace(DiscardKoto discard)
         => KotoHelper.UnwrapParentheses(discard.Operand) is ConversionKoto transfer &&
             HirTables.Conversion(transfer) == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
+
+    // SPEC 3.5, 8.3.3 (PLAN G2331): the site of the Copy that `use` makes of `source`: a bare Place's acquisition is judged again once every
+    // body is bound (CheckTransfers), a Temporary Value's Copy is judged here alone.
+    private QuerySite CopySite(Koto use, Koto source) => this.IsBarePlace(source) ? QuerySite.Owing(use, source) : use;
 
     // SPEC 3.5: a bare Place, as opposed to a Temporary Value or an explicit @ operation. Only a Place's
     // acquisition is restricted by the lending rule; a temporary transfers its ownership freely. SPEC 3.4.1, 5.2: a raw Place is a Place.
@@ -651,17 +656,17 @@ public sealed partial class Binding
     // written twin does (SPEC 7.3.3: writing the operation means the same; AccessFailure), except that outside a receiver a limit
     // (Unsupported: the spelled form is valid and meets the limit) leaves the missing spelling as the error; null: nothing is lent (a
     // written Borrow, whose own check records it, or a Temporary Value).
-    private BindingFailure? OwnedLending(Koto source, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
+    private BindingRequirement? OwnedLending(Koto source, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
     {
         var written = explicitBorrow && !receiver;
         if (written ? this.BorrowablePlace(source, scope, exclusive) : this.LendsPlace(source, scope, exclusive, out _))
         {
-            return exclusive && !explicitBorrow && !receiver ? BindingFailure.ExclusiveBorrowRequired : BindingFailure.None;
+            return exclusive && !explicitBorrow && !receiver ? BindingRequirement.ExclusiveBorrowRequired : BindingRequirement.None;
         }
 
         if (this.BorrowableTemporary(source, exclusive, explicitBorrow || receiver, fixedExpectation))
         {
-            return BindingFailure.None;
+            return BindingRequirement.None;
         }
 
         if (!exclusive || explicitBorrow || !this.IsBarePlace(source))
@@ -670,18 +675,18 @@ public sealed partial class Binding
         }
 
         var denial = this.AccessFailure(source, out _);
-        return denial == BindingFailure.Unsupported && !receiver ? BindingFailure.ExclusiveBorrowRequired : denial;
+        return denial == BindingRequirement.Unsupported && !receiver ? BindingRequirement.ExclusiveBorrowRequired : denial;
     }
 
     // SPEC 15.6.2, 15.6.4: the one diagnostic for a written Borrow of a Place Binding does not lend (BorrowablePlace): one that SPEC
     // lends but whose root is a static Field is unsupported; otherwise an exclusive borrow names the capability its path denies
     // (AccessFailure) and a shared one InvalidAssignment.
-    private BindingFailure BorrowFailure(Koto place, BindingScope scope, bool exclusive)
+    private BindingRequirement BorrowFailure(Koto place, BindingScope scope, bool exclusive)
         => (this.LendsPlace(place, scope, exclusive, out var staticRoot) && staticRoot is not null, exclusive) switch
         {
-            (true, _) => BindingFailure.Unsupported,
+            (true, _) => BindingRequirement.Unsupported,
             (_, true) => this.AccessFailure(place, out _),
-            _ => BindingFailure.InvalidAssignment,
+            _ => BindingRequirement.InvalidAssignment,
         };
 
     // SPEC 15.6, 15.6.2, PLAN P42: whether an implicit Borrow (a Borrow, base borrow or payload projection in a mode) of `source` lends a
