@@ -1398,7 +1398,8 @@ public sealed partial class Binding
     // evidence that it is to give, or on the path being verified, is none (SPEC 8.3.3), and one that rests on a column that does not stand
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
-    // conditions of every available path prove (Common), since a use may have chosen any; a path that is Refuted there is none (Unavailable).
+    // conditions of every available path of every conformance that may name the reference prove (Common, MayGive), since a use may have chosen any; a path that is
+    // Refuted there is none (Unavailable).
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
     // the use owes what the open ones leave, if they leave the same, and else its choice is undecided. Where the Final check refuses the use, it owes nothing
@@ -1428,9 +1429,10 @@ public sealed partial class Binding
 
         var selected = type.Symbol is null || at.Given ? null : this.SelectConformance(type, contract.Type!, at.Scope, at.Use, out _);
         var open = selected is null && at.Late;
+        List<(BoundConformance Identity, BoundType Reference)>? known = null;
         if (type.Symbol is not null && (open || at.Given))
         {
-            selected = this.KnownConformance(type, contract.Type!, out var known)?.Identity;
+            selected = this.KnownConformance(type, contract.Type!, out known)?.Identity;
             if (open && selected is null && known.Count != 0)
             {
                 this.evidenceAwaits.Add(new(Undecided: true)); // Which of several references it is, the Final check knows.
@@ -1444,8 +1446,10 @@ public sealed partial class Binding
             return;
         }
 
+        // What the reference's own clauses supply is in each path's column (AddClauseParts), so a Given reading follows the ancestors alone, and no cut, which
+        // another Type's height would move, takes one of its ways out.
         var enclosing = this.evidenceSupplies.GetValueOrDefault(identity, (Depth: int.MaxValue, Height: int.MaxValue));
-        if (type.Height >= enclosing.Height)
+        if (!at.Given && type.Height >= enclosing.Height)
         {
             this.evidenceAwaits.Add(new(Depth: enclosing.Depth));
             this.evidenceMet.Add(enclosing.Depth);
@@ -1454,13 +1458,13 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = (depth, type.Height);
         List<BoundConstraint> assumed = [];
-        foreach (var (premise, _, formed) in new SupplyPremises(this, shape, type, at.Scope))
+        foreach (var (premise, ancestor, formed) in new SupplyPremises(this, shape, type, at.Scope))
         {
             if (formed)
             {
                 assumed.Add(premise);
             }
-            else
+            else if (ancestor || !at.Given)
             {
                 Join(rows, this.EvidenceRows(premise, at));
             }
@@ -1482,7 +1486,7 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        List<BoundConformance> members = [identity];
+        var members = at.Given ? this.MayGive(identity, known!, type, contract.Type!, at.Scope) : [identity];
         var (awaits, verified) = (this.evidenceAwaits, at.Verified);
         var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
         if (ways.Count == 0 && at.Late)
@@ -1516,6 +1520,23 @@ public sealed partial class Binding
         }
 
         static HashSet<OriginRelation> Relations(List<OriginRelation> rows) => rows.Select(x => x with { Syntax = rows[0].Syntax }).ToHashSet();
+    }
+
+    // SPEC 8.9.2, 8.2.3, 15.6.1 (PLAN G3186): the conformances whose paths are the ways to `type is reference` for what a definition assumes: `named`, by which
+    // a use takes each of `known`, those that the words of the Type's declaration name, and each other that is not Refuted to name it in `scope`
+    // (IdentityRefuted): where a narrower Type or a premise makes it one, a use takes it if it stands first.
+    private List<BoundConformance> MayGive(BoundConformance named, List<(BoundConformance Identity, BoundType Reference)> known, BoundType type, BoundType reference, BindingScope scope)
+    {
+        List<BoundConformance> members = [named];
+        foreach (var member in new ConformancesTo(this, type, reference.Symbol!.Declaration))
+        {
+            if (!known.Exists(x => ReferenceEquals(x.Identity, member)) && this.ConformanceInstance(member.Contract.Type!, type) is { } instance && !this.IdentityRefuted(instance, reference, scope, out _))
+            {
+                members.Add(member);
+            }
+        }
+
+        return members;
     }
 
     // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of a Given reading, each that is available there.
