@@ -598,17 +598,18 @@ public sealed partial class Binding
         return references;
     }
 
-    // Pair by the places that the two Types share (PairPositions): a position of either may be with several of the other.
+    // Pair by the places that the two Types share (PairPositions): a position of either may be with several of the other. Two Types that are not one form at
+    // their root meet both ways.
     private void PairPlaces(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
         this.placePairs.Clear();
-        this.PairPositions(left, right, behind: false, this.placePairs);
+        var alike = this.PairPositions(left, right, behind: false, this.placePairs);
         foreach (var (given, taken) in this.placePairs)
         {
             var (a, b) = (this.Positions(left)[given], this.Positions(right)[taken]);
             if (this.PlaceOrigin(a) is { } from && this.PlaceOrigin(b) is { } to)
             {
-                pairs.Add(new(from, to, a.Exclusive || b.Exclusive ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
+                pairs.Add(new(from, to, !alike || a.Exclusive || b.Exclusive ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
             }
         }
 
