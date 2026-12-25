@@ -1997,6 +1997,34 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1, 8.8.3 (`joint3/stop/read/p/{cls-ch*,exc-*,exg-*}`): a child rests on all its parents. So `D is Ch<i32, i32>` gives conv the relation that one of them needs and
+    // each use owes it, whichever parent Ch names first. A use of Pr<i32> owes what a parent of Pr needs.
+    [Theory]
+    [InlineData("Bs<i32, i32>")]
+    [InlineData("Hr")]
+    [InlineData("Hy")]
+    public void AChildGivesAndOwesWhatEachOfItsParentsDoes(string type)
+    {
+        foreach (var parents in new[] { "Pr<Z>, Pr<X>", "Pr<X>, Pr<Z>" })
+        {
+            var source = TwoParents(parents, true);
+            var use = $"func us<D>(d: ref/D) -> i32\n    D is Ch<i32, i32>\n    return 0\nfunc go(d: ref/({type} during q)) -> i32\n";
+            OriginRelationDiagnosticTest.AssertRecords(parents, source + $"struct Hc<D>\n    D is Ch<i32, i32>\n    public let d: Option<D>\nfunc conv(h: Option<Hc<{type} during q>>, x: ref/i32 during q) -> ref/i32 during static => x\n", string.Empty, null);
+            OriginRelationDiagnosticTest.AssertRecords(parents, source + use + "    return us(d)\n", "UnprovenOriginRelation_Kd us(d)", null);
+            OriginRelationDiagnosticTest.AssertRecords(parents, source + use + "    origin q outlives static\n    return us(d)\n", string.Empty, null);
+            var above = TwoParents(parents, false).Replace("contract Pr<X>\n", "contract Pr<X>: Gp<X>\ncontract Gp<X>\n").Replace("associate Pr<", "associate Gp<");
+            OriginRelationDiagnosticTest.AssertRecords(parents, above + use.Replace("Ch<i32, i32>", "Pr<i32>") + "    return us(d)\n", "UnprovenOriginRelation_Kd us(d)", null);
+        }
+    }
+
+    private static string TwoParents(string parents, bool free)
+        => "contract Mx\n    associate W\nstruct S {a}\n    Self is Mx\n    associate Mx.W is Option<ref/(ref/i32 during a) during static>\n    public let r: ref/i32 during a\n" +
+            $"contract Kq<X>\ncontract Ka<X>: Kq<X>\ncontract Kb<X>: Kq<X>\ncontract Pr<X>\n    associate E is Kq<X>\ncontract Ch<X, Z>: {parents}\n" +
+            $"struct Et<Y, X, Z>\n    Self is Ka<X>{(free ? string.Empty : " when Y is Mx")}\n    Self is Kb<Z> when Y is Mx\n    public let y: Option<Y>\nopen struct Bs<X, Z> {{a}}\n    Self is Ch<X, Z>\n" +
+            "    associate Pr<X>.E is Et<S during a, X, Z>\n    associate Pr<Z>.E is Et<S during a, X, Z>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+            "struct Hr {a}: Bs<i32, i32> during a\n    public init(r: ref/i32 during a): base(r) => ()\nopen struct Hx<X, Z> {a}: Bs<X, Z> during a\n    public init(r: ref/i32 during a): base(r) => ()\n" +
+            "struct Hy {a}: Hx<i32, i32> during a\n    public init(r: ref/i32 during a): base(r) => ()\nstruct Hp<D>\n    D is Pr<i32>\n    public let d: Option<D>\n";
+
     private static string Listed(string paths)
         => "contract Keyed\n    associate Key\nstruct Name {a}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/(ref/i32 during a) during static>\n    public let text: ref/i32 during a\n" +
             $"contract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\nstruct Table<I, K>\n{paths}    public let i: Option<I>\n    public let k: Option<K>\n" +

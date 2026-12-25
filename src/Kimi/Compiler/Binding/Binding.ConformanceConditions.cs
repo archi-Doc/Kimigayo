@@ -25,9 +25,9 @@ namespace Kimi.Compiler;
 // - Outputs: the two columns and a signature's clauses, relations in their declaration's terms, and the rows (FormBodyRelation) with the
 //   conformance's clause related.
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
-//   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
-//   supplies to the callee (ContractSupply: its ancestors, SPEC 8.8.3; `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an
-//   atom of its own. A pass that publishes no condition walks no conformance (publishesConditions), a callee's own Callable clause alone. A
+//   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom's
+//   ancestors need is in the column of its path (ParentPaths; SPEC 8.8.3), and what else it supplies to the callee (ContractSupply: `contract Use<E>` with
+//   `E is K`, `associate Elem is K`) is owed as an atom of its own. A pass that publishes no condition walks no conformance (publishesConditions), a callee's own Callable clause alone. A
 //   supply is no row: it owes nothing and is no premise. What is owed before the pass publishes is
 //   held and owed at the publication, never dropped but by a selection query's rollback, as its rows would be (EndSelectionQuery); only
 //   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
@@ -605,10 +605,18 @@ public sealed partial class Binding
         // conformances, so the parts of one use are read together (PartRows).
         var parts = this.evidenceParts.GroupBy(static x => (x.Path, x.Owner, x.Use, x.Inputs)).GroupBy(static x => new EvidenceRest(x.Key.Path, x.Key.Path is null ? HirTables.Symbol(x.Key.Owner) : null))
             .ToDictionary(static x => x.Key, static x => x.Select(static y => y.ToList()).ToList());
+        foreach (var path in this.impls.InPass.Paths)
+        {
+            if (path.Contract.Contract!.Ancestors.Count != 0)
+            {
+                parts.TryAdd(new(path), []); // It rests on others, whether it has a part of its own or none (ParentPaths).
+            }
+        }
+
         Dictionary<EvidenceRest, HashSet<EvidenceRest>> awaits = [];
         HashSet<EvidenceRest> grown = []; // Those that grow together.
         this.evidenceForming = [.. parts.Keys];
-        Settle(parts.Keys.Where(Read).ToHashSet());
+        Settle(parts.Keys.OrderBy(static x => x.Path?.Contract.Contract!.Ancestors.Count ?? int.MaxValue).Where(Read).ToHashSet()); // Parents first, so that a chain of Contracts is read once.
         while (this.evidenceForming.Count != 0)
         {
             var circle = Reached(this.evidenceForming.First());
@@ -681,6 +689,14 @@ public sealed partial class Binding
                 rests.UnionWith(this.evidenceAwaits);
             }
 
+            foreach (var parent in column.Path is { } child ? this.ParentPaths(child) : [])
+            {
+                // Its rows are over the same Type and stand at the same clause, so they are read as they are.
+                var stands = !this.evidenceForming.Contains(new(parent));
+                grew |= (stands || grown.Contains(column)) && this.PublishRows(column.Path, parent.Type.Declaration!, new(parent.Scope, parent.Use), parent.OriginConditions);
+                rests.UnionWith(stands ? [] : [new(parent)]);
+            }
+
             column.Path?.PlacedConditions = placed;
             rests.UnionWith(this.evidenceHeld.Count != 0 && placed.Count != 0 ? [column] : []);
             return grown.Contains(column) ? grew :
@@ -702,7 +718,15 @@ public sealed partial class Binding
         }
     }
 
-    // Publishes for `path`, or else `owner`, those of `found` (PartRows) that it does not hold yet. Whether it added a row.
+    // SPEC 8.6.1, 8.8.3: the parents' paths that the verification of `path` rests on, for each ancestor of its reference the path of the same clause, which
+    // the registrar made, never one of a clause that names the ancestor. Its column holds theirs, so whoever reads the child, a use, a clause, a definition or a
+    // key, reads all its parents by one list, whatever their order. A judged intrinsic has no column: each use reads its atom (SupplyPremises). A
+    // path that its verification refuses rests on none.
+    private List<BoundConformancePath> ParentPaths(BoundConformancePath path)
+        => path.Invalid || HeightRefused(path) || this.InvalidDeclarationContext(path.Type.Declaration!) ? [] : [.. path.Contract.Contract!.Ancestors
+            .Where(static x => !IntrinsicContract.Of(x.Intrinsic).Judged).Select(x => this.impls.Path(path.Type, x, path.Declaration, path.RootContract))];
+
+    // Publishes for `path`, or else `owner`, those of `found` (PartRows, or a parent's column) that it does not hold yet. Whether it added a row.
     private bool PublishRows(BoundConformancePath? path, Koto owner, in EvidenceUse at, List<OriginRelation> found)
     {
         var rows = path?.OriginConditions ?? this.FormingEvidence(owner, owner is DeclarationContainerKoto);
@@ -1446,8 +1470,8 @@ public sealed partial class Binding
             return;
         }
 
-        // What the reference's own clauses supply is in each path's column (AddClauseParts), so a Given reading follows the ancestors alone, and no cut, which
-        // another Type's height would move, takes one of its ways out.
+        // What the reference's own clauses supply is in each path's column (AddClauseParts), so a Given reading follows a judged ancestor alone, and no cut,
+        // which another Type's height would move, takes one of its ways out.
         var enclosing = this.evidenceSupplies.GetValueOrDefault(identity, (Depth: int.MaxValue, Height: int.MaxValue));
         if (!at.Given && type.Height >= enclosing.Height)
         {
@@ -1703,9 +1727,9 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom at `self` that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
-    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: a clause that forming
-    // the reference proves (RolePart), whose rows are in the column of each path to it (AddFormationAtoms), so no use owes them, and one in a body follows it for
-    // what it supplies alone (AddEvidenceRows): temporary, until that column holds every clause of the Contract and no use owes one. It selects and proves nothing.
+    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: an ancestor
+    // (ParentPaths) or a clause that forming the reference proves (RolePart; AddFormationAtoms), whose rows are in the column of each path to it, so no use owes
+    // them, and one in a body follows it for what it supplies alone (AddEvidenceRows): temporary, until that column holds every clause of the Contract and no use owes one. It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
@@ -1722,7 +1746,8 @@ public sealed partial class Binding
                 if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
                     var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
-                    var formed = clause is not null && HirTables.Constraint(clause) is { } stated && ReferenceEquals(binding.RolePart(clause, stated, RoleColumn.Formed), stated);
+                    var formed = clause is null ? !IntrinsicContract.Of(inherited.Symbol.Intrinsic).Judged :
+                        HirTables.Constraint(clause) is { } stated && ReferenceEquals(binding.RolePart(clause, stated, RoleColumn.Formed), stated);
                     this.Current = (binding.ContractConstraint(atom, scope, null), premise is null, formed);
                     return true;
                 }
