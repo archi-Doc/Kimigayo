@@ -596,50 +596,40 @@ public sealed partial class Binding
         return stores;
     }
 
-    // Whether `type` may hold a place that a Borrow could be stored in, by what a value of it holds (Holdings): a closed list of the parts that hold none, a Type that stores no
-    // Origin, an exclusive borrow of one, as its slot takes no Borrow but one at `static`, and a shared borrow, a Tuple, an array, fixed or not, and a struct or enum, each over such
-    // parts. An exclusive layer over any other Type, a raw pointer, an abstract Type, a callable, a view and a handle count as one, and so does a part that Binding did not bind.
+    // Whether `type` may hold a place that a Borrow could be stored in: a closed list of the parts that hold none, a Type that stores no Origin, an exclusive borrow of one, as its
+    // slot takes no Borrow but one at `static`, and a shared borrow, a Tuple, an array, fixed or not, and a struct or enum, each over such parts. A struct or enum is one by itself
+    // where a slot with an argument that stores an Origin is not covariant (SPEC 15.3.5: below an exclusive or raw layer, in a callable, a projection, or Phantom, 15.6's argument that
+    // no Field shows to be stored); a covariant one is only read. An exclusive layer over any other Type, a raw pointer, an abstract Type, a callable, a view and a handle count as one.
     private bool HoldsPlace(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
-        var opened = 0;
         try
         {
-            return type.StoresOrigin && Place(type, false);
+            return type.StoresOrigin && Place(type);
         }
         finally
         {
             this.visitedParts.End(query);
         }
 
-        // `whole`: below a declaration, whose code may keep a value of its arguments behind a part whose Type names none (a `raw/u8`), so each part is read; Option adds no part
-        // to its argument, which is read as where it stands. A declaration that shows no part of its arguments (Loan, Weak) is opaque, and past StorageBound declarations a part is one too.
-        bool Place(BoundType part, bool whole)
+        bool Place(BoundType part)
         {
             var declared = AdtDef.IsStruct(part) || AdtDef.IsEnum(part);
-            var listed = part is { Kind: BoundTypeKind.Primitive or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array } or
-                { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq };
-            if (declared ? ++opened > StorageBound : !listed)
+            var open = declared || part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } or { Kind: BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array } ||
+                (part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq } && !part.Components[0].StoresOrigin);
+            var place = !open;
+            for (var i = 0; !place && i < part.Components.Count; i++)
             {
-                return true;
+                place = part.Components[i] is { StoresOrigin: true } inner &&
+                    ((declared && part.Symbol!.Schema!.GenericSlots[i].OriginVariance != OriginVariance.Covariant) || (this.FirstVisit(inner, query) && Place(inner)));
             }
 
-            whole |= declared && !ReferenceEquals(part.Symbol, this.Library.Option);
-            var start = this.retentionHeld.Count;
-            this.Holdings(part, null, null, this.retentionHeld);
-            var (shown, place) = (!declared || part.Components.Count == 0, false);
-            for (var i = start; !place && i < this.retentionHeld.Count; i++)
+            for (var i = 0; !place && i < part.OriginArguments.Count; i++)
             {
-                if (this.retentionHeld[i] is { Step: not HoldStep.Loan } held)
-                {
-                    shown = true;
-                    place = held.Part is not { } inner || (held.Step == HoldStep.Exclusive && inner.StoresOrigin) ||
-                        ((whole || inner.StoresOrigin) && this.FirstVisit(inner, query, whole ? (byte)2 : (byte)1) && Place(inner, whole));
-                }
+                place = !IsTop(part.OriginArguments[i]) && part.Symbol!.Schema!.Origins[i].Variance != OriginVariance.Covariant;
             }
 
-            this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
-            return place || !shown;
+            return place;
         }
     }
 
