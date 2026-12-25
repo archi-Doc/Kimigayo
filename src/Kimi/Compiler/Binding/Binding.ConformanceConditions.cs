@@ -834,18 +834,7 @@ public sealed partial class Binding
     {
         var (owner, use, comparison) = (parts[0].Owner, at.Use, at.Comparison);
         var requirement = comparison.Requirement.Binder;
-        PremiseEvidence? given = null;
-        if (requirement is null && comparison.Expected is { } around)
-        {
-            given = new([]);
-            foreach (var input in this.EvidencedParts(around.Components[0], use))
-            {
-                Join(given.Rows, this.FormationEvidence(input, at with { Given = true }));
-            }
-
-            given.Rows.RemoveAll(static x => x.Cases.Fixed == BorrowPattern.All); // Given in no case (RequiredCondition).
-        }
-
+        var given = requirement is null && comparison.Expected is { } around ? this.InputEvidence(around.Components[0], at) : null;
         List<BoundConstraint> atoms = [];
         List<BoundType> formed = []; // Of `parts` nothing is read once the walk has begun: a proof may state another signature, whose parts take the list (StateEvidence).
         List<OriginRelation> relations = [];
@@ -1273,6 +1262,21 @@ public sealed partial class Binding
         var rows = this.EvidenceOf(atoms, at);
         this.AddStatedEvidence(rows, formed, at);
         return rows;
+    }
+
+    // SPEC 15.3.4, 15.6.1, 8.6.1: what `inputs`, a Tuple of those of nested signatures (WithInputs), give a part that stands inside these signatures and is read at `at` while the columns form: the evidence that forming each
+    // of their Types uses, what each way gives (EvidenceUse.ByEach). It is their own premise, so no condition of the conformance: of what a nested result uses (PartRows) and of what an implementation takes (Take).
+    // A column that does not stand is waited for, as for any evidence. The parts are copied: a proof may read another signature, whose parts take the list (SignatureEvidence).
+    private PremiseEvidence InputEvidence(BoundType inputs, in EvidenceUse at)
+    {
+        var given = new PremiseEvidence([]);
+        foreach (var input in this.EvidencedParts(inputs, at.Use).ToList())
+        {
+            Join(given.Rows, this.FormationEvidence(input, at with { Given = true }));
+        }
+
+        given.Rows.RemoveAll(static x => x.Cases.Fixed == BorrowPattern.All); // Given in no case (RequiredCondition).
+        return given;
     }
 
     // The atoms that forming `formed` proves: the clauses of its Containers.

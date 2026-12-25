@@ -650,8 +650,15 @@ internal sealed class PremiseEvidence(List<Binding.OriginRelation> rows)
 
     internal List<Binding.OriginRelation> Taken { get; } = [];
 
-    // One object, by which the requests without the rows share their environment (ComparedRequirement.Same).
-    internal PremiseEvidence Without => this.without ??= new([]);
+    // One object, by which the requests without the rows share their environment (ComparedRequirement.Same); inside nested signatures it holds what their inputs give.
+    internal PremiseEvidence Without
+    {
+        get => this.without ??= new([]);
+        init => this.without = value;
+    }
+
+    // The same evidence inside nested signatures, by the set of their inputs (Binding.EvidenceAround).
+    internal Dictionary<BoundType, PremiseEvidence> Around { get; } = [];
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the

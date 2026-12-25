@@ -164,16 +164,16 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1, 15.3.4, 15.6.1 (PLAN G3186): the judge of `row` where a comparison made with evidence asks it (ComparedFit, HoldsInItsCases). The comparison answers first without the evidence
-    // (PremiseEvidence.Without), by all that it assumes there: the inputs of every required signature around `row` too, which no other comparison knows. What that leaves and the evidence proves is taken, as a
+    // (PremiseEvidence.Without), by all that it assumes there: the inputs of every required signature around `row` too, which no other comparison knows (EvidenceAround). What that leaves and the evidence proves is taken, as a
     // relation of the conforming Type's own Origins, since no use can state one of the requirement's: its shorter end by the meet of those that outlive it without the evidence, `static` where none does, its
     // longer end by each that it so outlives. None ends the search: the comparison is judged once the columns stand. It asks the proof part alone (ProvesOriginOutlives), since a fit may write a row or a bound of the body (FitOrigin).
     private void Take(OriginRelation row, Koto use, CallableInstance comparison)
     {
-        var (evidence, owner, own) = (comparison.Requirement.Evidence!, comparison.Requirement.Conformance!.Type.Declaration!, comparison.Requirement.Self!.OriginArguments);
+        var (evidence, owner, own) = (this.EvidenceAround(use, comparison), comparison.Requirement.Conformance!.Type.Declaration!, comparison.Requirement.Self!.OriginArguments);
         foreach (var asked in Directions(row with { Syntax = use, Rule = OriginPremiseRule.Evidence }).Where(x => !Proven(evidence.Without, x)).ToList())
         {
             var shorter = OfType(asked.Shorter, owner) ? asked.Shorter : this.MeetOf([.. own.Where(x => Proven(evidence.Without, asked with { Longer = x }))]);
-            Join(evidence.Taken, [.. (OfType(asked.Longer, owner) ? [asked.Longer] : own.Where(x => Proven(evidence.Without, asked with { Shorter = x }))).Select(x => asked with { Longer = x, Shorter = shorter }).Where(x => Proven(evidence, x))]);
+            Join(comparison.Requirement.Evidence!.Taken, [.. (OfType(asked.Longer, owner) ? [asked.Longer] : own.Where(x => Proven(evidence.Without, asked with { Shorter = x }))).Select(x => asked with { Longer = x, Shorter = shorter }).Where(x => Proven(evidence, x))]);
         }
 
         // `row` as relations of one direction, each operand of a longer meet by itself.
@@ -182,6 +182,31 @@ public sealed partial class Binding
                 row.Longer.Kind == OriginKind.Intersection ? row.Longer.Operands.SelectMany(x => Directions(row with { Longer = x })) : [row];
 
         bool Proven(PremiseEvidence evidence, OriginRelation row) => this.ProvenWith(evidence, row, use, comparison);
+    }
+
+    // The evidence by which Take judges in `comparison`: its requirement's, and with it and without it what the inputs of each nested required signature around the row give (InputEvidence), never those of the
+    // requirement's own signature, whose evidence is what is taken. One object for each set of inputs, the requirement's own where they give nothing.
+    private PremiseEvidence EvidenceAround(Koto use, in CallableInstance comparison)
+    {
+        var (requirement, inputs) = (comparison.Requirement, default(BoundType));
+        for (var level = comparison.Enclosing; level is not null; level = level.Outer)
+        {
+            inputs = ReferenceEquals(level.Binder, requirement.Binder) || !level.Required.Components[0].StoresOrigin ? inputs : this.WithInputs(level.Required.Components[0], inputs);
+        }
+
+        var evidence = requirement.Evidence!;
+        if (inputs is null)
+        {
+            return evidence;
+        }
+
+        if (!evidence.Around.TryGetValue(inputs, out var around))
+        {
+            var given = this.InputEvidence(inputs.Components[0], new(requirement.Scope!, use, comparison, Verified: new(requirement.Conformance)));
+            evidence.Around.Add(inputs, around = given.Rows.Count == 0 ? evidence : new([.. evidence.Rows, .. given.Rows]) { Without = given });
+        }
+
+        return around;
     }
 
     // Where a part is read: at `use`, a path's by the premises of the path (the base's `when` for an heir too; SPEC 8.6.1, 8.8.2), under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
