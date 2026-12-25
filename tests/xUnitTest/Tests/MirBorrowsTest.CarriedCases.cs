@@ -306,6 +306,35 @@ public sealed partial class MirBorrowsTest
     public void AChildTakenByCaseGivesItsParentNothing(string form, string body, string records)
         => AssertCaseRecord(form, "func at<E>(p: uniq/E) -> uniq/E during p => p\nfunc look<E>(x: ref/E) => ()\nfunc f<s/T>(v: uniq/(s/T)) -> ()\n    s is uniq\n" + body + "public func main() => ()\n", records);
 
+    // SPEC 8.2.3, 8.15, 15.6.4 (PLAN G3367): a pair's target has the parts that an identity premise gives it, more positions than an abstract
+    // one, others or none, and a borrow of it is one of the pair's storage in the owner case and of its referent in the uniq case: a write to it while the borrow
+    // is used later is refused, one after the last use is not. Each row was a fault of the check. The storage is a local, a Field's pair slot, a Tuple's
+    // element, a Closure's capture; the borrow is written, given by a call or behind a base's Field.
+    [Theory]
+    [InlineData("<s/T>(x: s/T, v: i32)", "T is i32\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow")]
+    [InlineData("<s/T, U>(x: s/T, v: U)", "T is U\n    U is i32\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow")]
+    [InlineData("<s/T, P>(x: s/T, v: i32)", "P is Has\n    P.Item is i32\n    T is P.Item\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow")]
+    [InlineData("<s/T, t/U>(x: s/T, v: i32)", "t is owner or uniq\n    T is t/U\n    U is i32\n    var own = x@move\n    let q = own@follow@follow@ref", "own@follow@follow = v", "q@follow")]
+    [InlineData("<s/T>(x: s/T, v: ref/i32 during w)", "T is ref/i32 during w\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: (ref/i32 during w, i32))", "T is (ref/i32 during w, i32)\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q.0@follow")]
+    [InlineData("<s/T>(x: s/T, v: Holder<ref/i32 during w>)", "T is Holder<ref/i32 during w>\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v@move", "q.item@follow")]
+    [InlineData("<s/T>(x: s/T, v: Leaf<ref/i32 during w>)", "T is Leaf<ref/i32 during w>\n    var own = x@move\n    let q = own@follow.item@ref", "own@follow = v@move", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: [2 of i32])", "T is [2 of i32]\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v", "q[0]")]
+    [InlineData("<s/T>(x: s/T, v: Array<i32>)", "T is Array<i32>\n    var own = x@move\n    let q = own@follow@ref", "own@follow = v@move", "q[0]")]
+    [InlineData("<s/T>(x: s/T, v: ref/i32 during w)", "T is ref/i32 during w\n    var c = Cup.init(x@move)\n    let q = c.item@follow@ref", "c.item@follow = v", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: ref/i32 during w)", "T is Holder<ref/i32 during w>\n    var own = x@move\n    let q = lend(own@follow.item@ref)", "own@follow.item = v", "q@follow@follow")]
+    [InlineData("<s/T>(x: s/T, v: Holder<ref/i32 during w>)", "T is Holder<ref/i32 during w>\n    var t = (x@move, 1)\n    let q = t.0@follow@ref", "t.0@follow = v@move", "q.item@follow")]
+    [InlineData("<s/T>(x: s/T, v: i32)", "T is i32\n    var own = x@move\n    let q = func [own@ref] () => own@follow@follow", "own@follow = v", "q()")]
+    public void ABorrowOfAPremisedTargetIsOneOfItsStorage(string signature, string body, string write, string use)
+    {
+        const string Declarations = "struct Holder<A>\n    public var item: A\n    public init(item: A) => self.item = item@move\nstruct Cup<s/T>\n    public var item: s/T\n    public init(item: s/T) => self.item = item@move\n" +
+            "open struct Root<A>\n    public var item: A\n    public init(item: A) => self.item = item@move\nstruct Leaf<A>: Root<A>\n    public init(item: A): base(item@move) => ()\n" +
+            "contract Has\n    associate Item\nfunc lend<A>(p: ref/A) -> ref/A => p\n";
+        var head = $"{Declarations}func f{signature} -> i32\n    s is owner or uniq\n    {body}\n";
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", Records($"{head}    {write}\n    return {use}\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    let z = {use}\n    {write}\n    return z\npublic func main() => ()\n"));
+    }
+
     // `records`: each `Code@line`, separated by a space; none for a valid program.
     private static void AssertCaseRecord(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Join(" | ", records.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(record =>
