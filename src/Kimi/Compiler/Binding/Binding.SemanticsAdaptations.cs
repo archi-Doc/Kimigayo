@@ -153,9 +153,9 @@ public sealed partial class Binding
         var target = source;
         if (IsObjectSemantics(semantics))
         {
-            if (TryAdaptationSelector(source, out var whole))
+            if (TryAdaptationSelector(source, out _))
             {
-                return this.AdaptationFamily(whole.Symbol!, source, value, scope, semantics, exclusive);
+                return this.AdaptationFamily(source.Symbol!, source, value, scope, semantics, exclusive);
             }
 
             // SPEC 13.5.6: a Copy of an `objref` is its operand, with the Origin BorrowOrigin gives it.
@@ -786,7 +786,7 @@ public sealed partial class Binding
     private BoundType? ApplySemantics(BoundType whole, BoundType target, BoundOrigin? origin) => whole switch
     {
         { Kind: BoundTypeKind.SemanticsAdaptation } => this.TransformFamily(whole, FamilyTransform.Apply, origin, target: target),
-        _ when this.IsAbstractBinding(whole) => HasOwnSelector(whole) ? this.PairApplication(whole.Symbol!, target, origin)
+        _ when this.IsAbstractBinding(whole) => HasOwnSelector(whole) ? this.PairApplication(this.types.Selector(whole), target, origin)
             : this.InSplitCase(whole, out var mode) ? this.Form(mode, target, origin) : this.Unformed(),
         { Kind: BoundTypeKind.Semantics } => this.types.Rebuild(this.types.PairBinding(whole), [target], IsBorrow(whole.Semantics) ? origin : null, []),
         _ => this.Form(whole.Semantics, target, origin),
@@ -798,7 +798,7 @@ public sealed partial class Binding
     // (FamilyApplication) and `x@s` (BindSemanticsAdaptation) read it; `x@s` with a borrow case makes its own.
     private BoundType PairApplication(BindingSymbol pair, BoundType target, BoundOrigin? origin)
         => pair.WholeType is { } original && ReferenceEquals(target, pair.Type)
-            ? this.AnnotatedOriginal(original, ReferenceEquals(origin, this.PairOuterOrigin(pair)) ? null : origin)
+            ? this.AnnotatedOriginal(original, ReferenceEquals(origin, this.OuterOrigin(original)) ? null : origin)
             : this.types.Intern(BoundTypeKind.SemanticsApplication, pair, SemanticsKind.Parameter, [target], origin: origin);
 
     // SPEC 8.1.2: an occurrence of a pair's original under its binding, annotated with `origin` (`s/T during b`): the binding with that
@@ -806,11 +806,13 @@ public sealed partial class Binding
     private BoundType AnnotatedOriginal(BoundType binding, BoundOrigin? origin)
         => origin is not null && this.HasOuterSlot(binding) ? this.WithOrigins(binding, origin, (BoundOrigin[])binding.OriginArguments) : binding;
 
-    private BoundType? SubstituteFamilyArgument(BoundType family, in CallSubstitution substitution, int slot, BoundType whole)
+    private BoundType? SubstituteFamilyArgument(BoundType family, in CallSubstitution substitution, BoundType whole)
     {
         // A slot the slot owner's own or chain column does not bind is the declaring Type's (CallSubstitution.Slot), whose occurrence then
         // takes each case in turn.
-        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(family.Symbol!)) ? null : substitution.Declaring;
+        var selector = family.Symbol!.Root;
+        var slot = substitution.Slot(selector, out _);
+        var declaring = substitution.OwnsSlot(substitution.ColumnSlot(selector)) ? null : substitution.Declaring;
         var slots = declaring is null ? substitution.Types : (BoundType[])declaring.Components;
         var children = this.RentTypes(whole.Components.Count);
         var caseArguments = this.typeScratch.Rent(slots.Length);
@@ -856,11 +858,7 @@ public sealed partial class Binding
                 return this.Unformed();
             }
 
-            if (whole.Symbol is not { } selector)
-            {
-                return null;
-            }
-
+            var selector = this.types.Selector(whole);
             var admitted = this.ResultSemantics(whole, this.PremiseScope(whole), QuerySite.Nested) & (SemanticsMask)family.Length;
             var children = this.RentTypes(BitOperations.PopCount((uint)admitted));
             try
