@@ -303,7 +303,7 @@ public sealed partial class Binding
             HirTables.WriteEntryCall(source, entryCall = EntryCallee(source, operand, new InvocationKoto(source, [])));
         }
 
-        var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
+        var call = this.BindSelectedRequirement(source, entryCall, [], subject, entry, null, entry.Contract!.OwnRequirement()!, operand, scope);
         HirTables.WriteEntryCall(source, call);
         return this.RecordedFailure(call) == BindingRequirement.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }

@@ -126,7 +126,7 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName[ArithmeticContractSyntax.Method(id)][0];
-        plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, requirement.Symbol, null, scope);
+        plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, this.WrittenReference(self, selected), requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         // A compound assignment's route gives its result; BindBinary completes the assignment at its destination (CompleteRoutedUpdate).
         result = plan.Active ? HirTables.TypeOf(plan.Call) : null;
@@ -239,10 +239,28 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName["negated"][0];
-        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, requirement.Symbol, null, scope);
+        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, null, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         result = plan.Active ? Complete(unary, HirTables.TypeOf(plan.Call)!) : this.CompleteUntyped(unary, plan.Call);
         return true;
+    }
+
+    // SPEC 8.6: the reference that the declaration of `self` writes for the conformance to which `selected` is bound (SelectArithmetic); null where only a
+    // premise states it, whose reference names Origins that no call replaces.
+    private BindingSymbol? WrittenReference(BoundType self, BindingSymbol selected)
+    {
+        if (self is { RelatesOrigin: true, Symbol: { } owner } && this.ConformancesOf(owner) is { } identities)
+        {
+            for (var i = 0; i < identities.Count; i++)
+            {
+                if (ReferenceEquals(this.ReferenceAt(identities[i].Contract, self, self), selected))
+                {
+                    return identities[i].Contract;
+                }
+            }
+        }
+
+        return null;
     }
 
     private BindingSymbol? SelectArithmetic(Koto use, BoundArithmetic plan, BoundType self, Koto? other, BoundType? counterpart, KimiDeclarationId id, BindingScope scope)

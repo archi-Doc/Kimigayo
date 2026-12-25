@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -66,7 +67,7 @@ public sealed partial class Binding
     // CallResultRegion), an annotated outer region (AnnotatedOuterRegion) and a waited part's regions (PartRegion).
     private readonly OpenOriginRows openOrigins;
 
-    // The Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
+    // The Function Types an OpenKnownOrigins or OccurrenceOpening walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
     private readonly List<BoundType> ownQuantifiers = new();
 
     // PLAN G2342 (SPEC 10.8, 15.3.4): the Function Type pairs an Infer walk is inside, each the actual side's binder and the callee's
@@ -272,7 +273,66 @@ public sealed partial class Binding
     // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
     // region of the call (CallRegionComplete, FixCallRegions); apart from the callee's own Origin parameters'
     // keys (CallRegion). IsCallRegion holds; IsSlotVariable does not.
-    private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
+    private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - (index & (MaxSlotVariables - 1)));
+
+    // SPEC 15.6.4 step 1 (PLAN G3250, G834, G2252): `type`, the Type of a receiver of `call` that declares its callee, with each Origin at a covariant
+    // position (`receiver`: the variance of the receiver's place), its own and those inside its Type arguments, opened as a region of the call: the
+    // receiver bounds it by its fit, as every argument that names it does. Position n in the order of RebuildEachPart is the region of slot n
+    // (DeclaringSlotRegion), opened or not, so an own slot keeps the key that CalleeRegion reads. A position that is not covariant keeps the receiver's
+    // Origin: an equality gives an invariant one that value, and no candidate is formed at a contravariant one (PLAN G1379).
+    private BoundType OpenOccurrence(BoundType type, Koto call, OriginVariance receiver)
+    {
+        if (receiver != OriginVariance.Covariant || !type.RelatesOrigin)
+        {
+            return type;
+        }
+
+        Debug.Assert(type.Origin is null || type.OriginArguments.Count == 0, "A declared Type's own slots are its first positions.");
+        var query = this.partForms.Begin(this.storageVersion);
+        try
+        {
+            return new OccurrenceOpening(this, call, query).Part(type, receiver);
+        }
+        finally
+        {
+            this.partForms.End(query);
+        }
+    }
+
+    // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver names a slot of the declaring
+    // Type, or a clause may. The receiver alone bounds any other occurrence, so each region of it would have the receiver's Origin as its value.
+    private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)
+    {
+        if (callee.TypeConstraints.Count != 0 || this.originDeclarations.ContainsKey(callee))
+        {
+            return true;
+        }
+
+        var schema = HirTables.Symbol(container)!.Schema;
+        var slots = this.AllSlots(schema?.GenericSlots.Count ?? 0);
+        for (var i = 0; i < callee.Parameters.Count; i++)
+        {
+            if (i == receiver || new FnSig(callee).Input(i) is not { } input)
+            {
+                continue;
+            }
+
+            if (this.MentionsSlots(input, container, slots))
+            {
+                return true;
+            }
+
+            foreach (var origin in this.NamedOrigins(input))
+            {
+                if (origin.Kind == OriginKind.Parameter && origin.Binder is DeclarationContainerKoto)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     // The region of `call` for `origin`, an Origin that a parameter of the callee `function` names as declared: its declaring Type's slot
     // of that Origin (DeclaringSlotRegion), an enclosing Type's at its place in the schema, or the callee's own (CallRegion). An enclosing
@@ -549,7 +609,26 @@ public sealed partial class Binding
         return origin;
     }
 
-    // Whether a Function Type the OpenKnownOrigins walk is inside quantifies `quantifier`'s Origins.
+    // Whether `origin` is one that a Function Type around it quantifies (ownQuantifiers), or a meet holding one.
+    private bool QuantifiedInside(BoundOrigin origin)
+    {
+        if (origin.Kind is OriginKind.Input or OriginKind.Parameter && origin.Binder is { } quantifier && this.QuantifiedInside(quantifier))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.QuantifiedInside(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a Function Type that the walk is inside (OpenKnownOrigins, OccurrenceOpening) quantifies `quantifier`'s Origins.
     private bool QuantifiedInside(Koto quantifier)
     {
         foreach (var inside in this.ownQuantifiers)
@@ -780,6 +859,47 @@ public sealed partial class Binding
         }
 
         return origin;
+    }
+
+    // OpenOccurrence's opening for `call`. Past `Apart` positions a part met again keeps its regions, so the walk is linear in the distinct parts (partForms).
+    private struct OccurrenceOpening(Binding binding, Koto call, uint query) : IPartRewrite
+    {
+        private const int Apart = 1 << 8;
+        private int next;
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+            => binding.DeclaringSlotRegion(call, this.next++) is var region && row == OriginVariance.Covariant && !binding.QuantifiedInside(origin) ? region : origin;
+
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
+        {
+            if (variance is not (OriginVariance.Covariant or OriginVariance.Contravariant) || !current.RelatesOrigin)
+            {
+                return current;
+            }
+
+            if (this.next >= Apart && binding.partForms.TryGet((current, variance), query, out var opened))
+            {
+                return opened;
+            }
+
+            opened = current.Kind == BoundTypeKind.Function ? this.Signature(current, variance) : binding.OpenPart(current, variance, ref this);
+            binding.partForms.Set((current, variance), query, opened);
+            return opened;
+        }
+
+        // A Function Type: the Origins that it quantifies stay its own (SPEC 15.3.4).
+        private BoundType Signature(BoundType current, OriginVariance variance)
+        {
+            binding.ownQuantifiers.Add(current);
+            try
+            {
+                return binding.RebuildEachPart(current, variance, ref this);
+            }
+            finally
+            {
+                binding.ownQuantifiers.RemoveAt(binding.ownQuantifiers.Count - 1);
+            }
+        }
     }
 
     private readonly struct OpenKnownImage(Binding binding, Koto? binder, Koto? source, Koto call) : IOriginImage

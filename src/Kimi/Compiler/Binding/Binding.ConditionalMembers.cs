@@ -27,10 +27,18 @@ public sealed partial class Binding
     private BoundType? CallDeclaringType(in CallEvaluation evaluation, BindingSymbol member, int index)
         => (evaluation.RequirementContractOf(index) is { } requirementContract ? requirementContract.Type!
             : evaluation.Target.DeclaringType is { } pinnedType ? pinnedType
-            : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
+            : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? this.SelectedOccurrence(evaluation, selection.DeclaringType, member)
             : evaluation.Callee is { } written && this.ImportedContainer(written).Environment is { } environment ? environment
             : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
             is { } declaringType ? this.ContractType(declaringType, evaluation.Scope) : null;
+
+    // SPEC 15.6.4 step 1: the occurrence of a selected member's declaring Type for a call on a value: its Origins are the call's where an argument can shorten
+    // one (OpenOccurrence); as selected for a member that a Type or no receiver reaches.
+    private BoundType? SelectedOccurrence(in CallEvaluation evaluation, BoundType? declaring, BindingSymbol member)
+        => declaring is { RelatesOrigin: true } && evaluation.Target.Receiver is not null && member is { ReceiverIndex: >= 0, Declaration: FunctionKoto callee, Scope.Owner: DeclarationContainerKoto container } &&
+            new FnSig(callee).Input(member.ReceiverIndex) is { } self && this.NamesOccurrence(callee, container, member.ReceiverIndex)
+            ? this.OpenOccurrence(this.ContractType(declaring, evaluation.Scope), evaluation.Call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default))
+            : declaring;
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a
     // member's scope's owner; for a function declared in a body, its chain's Container (none at a module's root), the enclosing

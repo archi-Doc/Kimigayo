@@ -34,8 +34,9 @@ public sealed partial class Binding
     // SPEC 8.6.2, 9.6.1: a selected requirement call on a Self with no abstract part makes its witness's call, so the receiver of a
     // witness inherited through a base path borrows that base (the core's path; TyCtxt.Signature reads Witness's alike). The call keeps
     // its requirement and its acquisition's Origin and source; only the physical receiver Type becomes the base's `ref`, which the
-    // core's Refused already guarantees the requirement receiver is.
-    private void ProjectReceiver(CallPlan call, BoundType self, QuerySite site)
+    // core's Refused already guarantees the requirement receiver is: the parameter's at `self`, whose Origins may be the call's (OpenOccurrence), the
+    // argument's at `operand`, the Type that the receiver has.
+    private void ProjectReceiver(CallPlan call, BoundType self, BoundType operand, QuerySite site)
     {
         if (call.Target.ReceiverIndex < 0)
         {
@@ -44,7 +45,7 @@ public sealed partial class Binding
 
         var contract = this.InstanceContract(call.RequirementContract, self, this.types.SubstOf(call)!.Declaring, site);
         if (this.ResolveRequirementWitness(call.Target, self, contract, this.ConstraintScope(call.Target.Declaration), site) is not
-            { Kind: RequirementWitnessKind.Conformance, Declaring: { } declaring, Function.BasePath: { } path })
+            { Kind: RequirementWitnessKind.Conformance, Declaring: { } declaring, Function: { BasePath: { } path } function })
         {
             return;
         }
@@ -63,7 +64,8 @@ public sealed partial class Binding
         }
 
         var receiver = operation.ParameterType ?? throw new InvalidOperationException("A base-path witness call has no acquired receiver.");
-        var projected = this.types.Reference(SemanticsKind.Ref, declaring, receiver.Origin);
-        call.SetReceiverProjection(operation with { ParameterType = projected, AdaptedType = projected, Kind = ArgumentOperationKind.BaseBorrow, BasePath = path, ObjectCompatibility = ConstraintProof.Proven }, path);
+        call.SetReceiverProjection(operation with { ParameterType = Projected(declaring), AdaptedType = Projected(this.StoredType(function.DeclaringType, operand)!), Kind = ArgumentOperationKind.BaseBorrow, BasePath = path, ObjectCompatibility = ConstraintProof.Proven }, path);
+
+        BoundType Projected(BoundType declaration) => this.types.Reference(SemanticsKind.Ref, declaration, receiver.Origin);
     }
 }
