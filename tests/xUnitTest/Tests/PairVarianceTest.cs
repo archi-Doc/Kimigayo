@@ -673,10 +673,12 @@ public sealed class PairVarianceTest
 
     // SPEC 15.3.5, Virtual slots (PLAN G3474; `g3443/k`): a Constraint that names no Origin of a call, a virtual's or its conditional Block's, lets a
     // view change every free Origin of the arguments that it names (kept), but not which Origins their Function Types leave to each call (refused),
-    // at any depth (Option, Cell), whatever names the parameter (identity, Self), through a derived class or a holder that passes its own parameter on
+    // an input's or the result's (result), at any depth (Option, Cell, pair), whatever names the parameter (identity, Self), through a derived class or a holder that passes its own parameter on
     // (between, held) and in a Function Type's input (input). Where no Constraint names the parameter the view may change that too (none, other).
     [Theory]
     [InlineData("argument", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("result", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<(ref/i32) -> ref/i32, i32>", "objref/Base<" + Short + ", i32>")]
+    [InlineData("pair", VHas + "open struct Base<s/T, V>\n    s is owner or ref\n    public let g: Option<s/T>\n    public init() => self.g = .None\n" + VKeepV + "        V is Has<T>\n        return 0\n", "objref/Base<ref/(" + Call + ") during static, i32>", "objref/Base<ref/(" + Fixed + ") during static, i32>", "objref/Base<ref/(" + Short + ") during static, i32>")]
     [InlineData("subject", VHas + VStoredG + VKeepV + "        T is Owned\n        return 0\n", "objref/Base<" + Call + ", i32>", "objref/Base<" + Fixed + ", i32>", "objref/Base<" + Short + ", i32>")]
     [InlineData("none", VHas + VStoredG + VKeepV + "        return 0\n", "objref/Base<" + Call + ", i32>", null, "objref/Base<" + Fixed + ", i32>")]
     [InlineData("other", VHas + VStoredG + VKeepV + "        V is Has<i32>\n        return 0\n", "objref/Base<" + Call + ", i32>", null, "objref/Base<" + Fixed + ", i32>")]
@@ -692,24 +694,6 @@ public sealed class PairVarianceTest
     [InlineData("input", VHas + VStoredG + VKeepV + "        V is Has<T>\n        return 0\n", "(objref/Base<" + Fixed + ", i32>) -> i32", "(objref/Base<" + Call + ", i32>) -> i32", "(objref/Base<" + Fixed + ", i32>) -> i32")]
     public void AVirtualsConstraintKeepsPerCallOrigins(string row, string declarations, string given, string? refused, string kept)
         => AssertView(row, declarations, given, refused, kept, "UnprovenOriginContract_Kd");
-
-    // A view of `given` as `kept` has no record; as `refused`, where there is one, `code` at the value that is returned.
-    private static void AssertView(string row, string declarations, string given, string? refused, string kept, string code)
-    {
-        Assert.NotEmpty(row);
-        Assert.Empty(Records(kept).Records);
-        if (refused is not null)
-        {
-            var (records, column) = Records(refused);
-            Assert.Equal($"{code} {declarations.Count(static x => x == '\n') + 1}:{column}", Assert.Single(records));
-        }
-
-        (string[] Records, int Column) Records(string view)
-        {
-            var fit = $"func f(x: ref/i32 during w, h: {given}) -> {view} => ";
-            return ([.. DiagnosticCorpus.LocatedRecords($"{declarations}{fit}h@move\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))], fit.Length + 1);
-        }
-    }
 
     // SPEC 15.3.5, Virtual slots, 6.4.1 (PLAN G2278; `g2278/b2/r/p`): a view shortened where an override written for `static` may keep its
     // argument is an Error at the conversion, an Origin slot in either argument order, a clause's equality and the first or second Type slot
@@ -732,6 +716,24 @@ public sealed class PairVarianceTest
     {
         Assert.NotEmpty(row);
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(declarations + "\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+    }
+
+    // A view of `given` as `kept` has no record; as `refused`, where there is one, `code` at the value that is returned.
+    private static void AssertView(string row, string declarations, string given, string? refused, string kept, string code)
+    {
+        Assert.NotEmpty(row);
+        Assert.Empty(Records(kept).Records);
+        if (refused is not null)
+        {
+            var (records, column) = Records(refused);
+            Assert.Equal($"{code} {declarations.Count(static x => x == '\n') + 1}:{column}", Assert.Single(records));
+        }
+
+        (string[] Records, int Column) Records(string view)
+        {
+            var fit = $"func f(x: ref/i32 during w, h: {given}) -> {view} => ";
+            return ([.. DiagnosticCorpus.LocatedRecords($"{declarations}{fit}h@move\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))], fit.Length + 1);
+        }
     }
 
     private static List<(string Relation, string Longer, string Shorter)> Relations(CheckOutput output)

@@ -367,11 +367,11 @@ public sealed partial class Binding
             }
         }
 
-        private readonly bool Chosen(BoundOrigin end) => end.Kind == OriginKind.ConstraintSet || NamesPerCall(end, original);
-
         public readonly void Slot(BindingSymbol slot, int polarity)
         {
         }
+
+        private readonly bool Chosen(BoundOrigin end) => end.Kind == OriginKind.ConstraintSet || NamesPerCall(end, original);
     }
 
     // The slots a Constraint names that keep their quantification alone (GenericSlot.KeepsQuantification); an Origin has none.
