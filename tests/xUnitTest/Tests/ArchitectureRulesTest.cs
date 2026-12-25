@@ -488,6 +488,7 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:ThroughSources=1 read", // PLAN G2467: InOneForm
         "Binding.SemanticsAdaptations.cs:StorageMeets=2 read", // PLAN G2467: InOneForm; a null side has nothing to read
         "Binding.Signatures.cs:SignatureRelation=1 read", // PLAN G2467: InOneForm at the head
+        "Binding.Signatures.cs:SignatureSlotEquals=1 declared", // PLAN G2467: two made selectors by their Type parameters (TyCtxt.Selector), each a slot under its own binder: no layer to read
         "Binding.Signatures.cs:ValidateSignatures=1 declared", // PLAN G2467: two declarations, each in its own scope, as on dev
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
