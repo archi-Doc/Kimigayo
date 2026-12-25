@@ -23,6 +23,9 @@ public class ApiAccessBindingTest
     [InlineData("internal struct Hidden\npublic open struct Base\n    protected func expose(value: Hidden) => ()")]
     [InlineData("public group Api\n    private struct Hidden\n    public open struct Base\n        protected func expose(value: Hidden) => ()")]
     [InlineData("public group Api\n    private struct Hidden\n    public open struct Base\n        private protected func expose(value: Hidden) => ()")]
+    [InlineData("struct Hidden\npublic func main(value: Hidden) => ()")] // The one root function that is public (SPEC 6.1.1).
+    [InlineData("struct Hidden\npublic func main() -> Hidden => loop => ()")]
+    [InlineData("contract Hidden\npublic func main<T>(value: T)\n    T is Hidden\n    ()")]
     public void PublicFunctionApisCannotExposeRestrictedTypes(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -44,6 +47,7 @@ public class ApiAccessBindingTest
     [InlineData("internal struct Hidden\ninternal open struct Base\n    protected func use(value: Hidden) => ()")]
     [InlineData("struct Hidden\npublic open struct Base\n    private func use(value: Hidden) => ()")]
     [InlineData("public group Api\n    private struct Hidden\n    public open struct Base\n        private func use(value: Hidden) => ()")]
+    [InlineData("public struct Shown\npublic contract Seen\npublic func main<T>(value: ref/T, shown: Shown)\n    T is Seen\n    ()")]
     public void EffectiveContainersAndSymbolicParametersKeepValidApis(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

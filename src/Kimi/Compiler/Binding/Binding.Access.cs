@@ -38,6 +38,10 @@ public sealed partial class Binding
 
     private static bool IsOpenStruct(Koto owner) => owner is StructKoto { Modifier: var modifier } && (modifier & ModifierKind.Open) != 0;
 
+    // SPEC 9.4.4: whether a function's declaration is an API: a Container's, or a root's `public main`, which its document's scope holds (SPEC 6.1.1).
+    private static bool DeclaresApi(FunctionKoto function)
+        => !function.IsGenerated && !function.IsAnonymous && (HirTables.Symbol(function)?.Scope.Owner is DeclarationContainerKoto || IsRootMain(function));
+
     private static FunctionKoto? FunctionSignatureOwner(Koto use)
     {
         for (var node = use; node.Parent is { } parent; node = parent)
@@ -47,7 +51,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (function.IsGenerated || function.IsAnonymous || HirTables.Symbol(function)?.Scope.Owner is not DeclarationContainerKoto)
+            if (!DeclaresApi(function))
             {
                 return null;
             }
@@ -359,7 +363,7 @@ public sealed partial class Binding
             BindingSymbol domain;
             switch (owner)
             {
-                case FunctionKoto { IsGenerated: false, IsAnonymous: false } function when HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto } symbol:
+                case FunctionKoto function when DeclaresApi(function) && HirTables.Symbol(function) is { } symbol:
                     clauses = function.TypeConstraints;
                     domain = function.IsRequirement ? HirTables.Symbol(symbol.Scope.Owner)! : symbol;
                     break;
@@ -475,7 +479,7 @@ public sealed partial class Binding
                 this.ValidateClauseExposure(container, domain);
             }
 
-            if (this.nodes[i] is not FunctionKoto { IsGenerated: false, IsAnonymous: false } function || HirTables.Symbol(function) is not { Scope.Owner: DeclarationContainerKoto } symbol)
+            if (this.nodes[i] is not FunctionKoto function || !DeclaresApi(function) || HirTables.Symbol(function) is not { } symbol)
             {
                 continue;
             }

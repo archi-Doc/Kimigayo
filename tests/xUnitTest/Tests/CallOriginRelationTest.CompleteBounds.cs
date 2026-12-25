@@ -526,13 +526,14 @@ public partial class CallOriginRelationTest
     [InlineData("static", "string = put(x)", "")]
     [InlineData("a", "i32 = own(x)", "UnprovenConstraint_Kd: let text: Hold<ref/i32 during a> | UnprovenConstraint_Kd: public init(text: Hold<ref/i32 during a>, r: ref/i32 during a)")]
     public void WhatAFieldsTypeRequiresIsJudgedInTheDeclarationsScope(string origin, string use, string expected)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            origin + use,
-            "struct Hold<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
-            $"struct Label {{a}}\n    let text: Hold<ref/i32 during {origin}>\n    let r: ref/i32 during a\n    public init(text: Hold<ref/i32 during {origin}>, r: ref/i32 during a)\n        self.text = text@move\n        self.r = r\n" +
-            $"func own<T>(x: ref/T) -> i32\n    T is Owned\n    return 1\nfunc put<T>(x: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc put<T>(x: ref/T, tag: i32 = 0) -> string => \"two\"\n" +
-            $"func host(x: ref/Label during static)\n    let r: {use}\n" + Main,
-            expected);
+    {
+        var hold = $"Hold<ref/i32 during {origin}>";
+        var types = "struct Hold<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            $"struct Label {{a}}\n    let text: {hold}\n    let r: ref/i32 during a\n    public init(text: {hold}, r: ref/i32 during a)\n        self.text = text@move\n        self.r = r\n";
+        var functions = "func own<T>(x: ref/T) -> i32\n    T is Owned\n    return 1\nfunc put<T>(x: ref/T) -> i32\n    T is not Owned\n    return 1\nfunc put<T>(x: ref/T, tag: i32 = 0) -> string => \"two\"\n" +
+            $"func host(x: ref/Label during static)\n    let r: {use}\n";
+        CompilationTestHelper.AssertRecordsAtLines(origin + use, types + functions + Main, expected);
+    }
 
     // SPEC 15.3.6 ("read as the value the call fixed, also where that value is only what it is read as without a candidate"), 15.6.5 (PLAN G3167): x0's one bound is
     // q.s, the region of a `let` local without a candidate, so h.s is q.s and what a Closure takes at h.s and gives at q.s keeps y: a captured slot, a struct, a `var`, a
