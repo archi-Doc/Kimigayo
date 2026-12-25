@@ -237,7 +237,7 @@ internal static partial class MirTypes
     // SPEC 8.2, 8.2.3: a Type as the body's identity premises make it (TyCtxt.Premised; itself in a body without a definition). A Type
     // without an abstract part is its own, as premises change only abstract parts (the Contract environment's rewrite of its Origins alone
     // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by MirBody's three points where a Type enters a
-    // Place (AddLocal, Static and Selects), by Agrees, by IsNever (a call's published result) and by the validator's compared operand
+    // Place (AddLocal, Static and Selects), by MirBuilder.FollowTo's target, by Agrees, by IsNever (a call's published result) and by the validator's compared operand
     // (MirValidator.Types, whose operands include Consts).
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)

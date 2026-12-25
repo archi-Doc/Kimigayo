@@ -4,7 +4,7 @@
 
 ## 1. 現在の仕様
 
-[§7.6.1](../../docs/spec/07-functions-and-callable-values.md#761-syntax-and-inference) と [付録 F.4](../../docs/spec/appendices/F-syntax-summary.md#f4-expression-grammar) では、関数式は `func`、任意のキャプチャリスト、括弧付き引数リスト、任意の戻り値注釈、本体からなる。引数型を省くには、チェック前に確定した期待シグネチャが必要で、本体や後の使用からは推論しない。
+[§7.6.1](../../spec/07-functions-and-callable-values.md#761-syntax-and-inference) と [付録 F.4](../../spec/appendices/F-syntax-summary.md#f4-expression-grammar) では、関数式は `func`、任意のキャプチャリスト、括弧付き引数リスト、任意の戻り値注釈、本体からなる。引数型を省くには、チェック前に確定した期待シグネチャが必要で、本体や後の使用からは推論しない。
 
 ```kimi
 let twice = func (value: i32) => value * 2
@@ -78,8 +78,8 @@ let f = func g() => 1  // エラー：関数式は名前を持てない
 
 - `func x` は `func (x)` と同一の関数式である。違いはソース上の表記と範囲だけである。構文解析より後の規則（引数型の推論、引数の個数、キャプチャ、所有権、共通関数型への変換、タスクスロット）はすべて括弧形に対して定義され、変更しない。
 - 単一名引数の範囲は名前トークンとし、ソースにない括弧を作らない。
-- タスクスロットは括弧付きリストでだけ書ける。`func task => …` の `task` は通常の引数名である（[§2.5.1](../../docs/spec/02-source-and-lexical-structure.md#251-keywords)）。
-- 改行の規則は [§2.2](../../docs/spec/02-source-and-lexical-structure.md#22-lines-indentation-and-continuation) のままとする。ヘッダーが行をまたげるのは区切り記号の内側か先頭の `->` だけなので、単一名引数は `func`（キャプチャリストがあればその `]`）と同じ行に書くことになる。
+- タスクスロットは括弧付きリストでだけ書ける。`func task => …` の `task` は通常の引数名である（[§2.5.1](../../spec/02-source-and-lexical-structure.md#251-keywords)）。
+- 改行の規則は [§2.2](../../spec/02-source-and-lexical-structure.md#22-lines-indentation-and-continuation) のままとする。ヘッダーが行をまたげるのは区切り記号の内側か先頭の `->` だけなので、単一名引数は `func`（キャプチャリストがあればその `]`）と同じ行に書くことになる。
 
 ### 3.4. 正規形
 
@@ -113,23 +113,23 @@ let f = func g() => 1  // エラー：関数式は名前を持てない
    - §7.6.1：構成要素の文を「括弧付きリストまたは単一名引数」に改め、§3.1〜3.3 の規則と受理例・拒否例を加える。
    - 例を正規形に直す：§7.6.1 の `func (value)` 2箇所、§7.6.4 の `func [offset] (value)`、§4.7.2 の `removeAll(matching: func (value) => …)`。Kimi ライブラリとマイルストーンには該当する式がない。
    - F.4：FunctionExpression を §3.1 の文法に改め、注記から §7.6.1 の判別規則を参照する。
-   - [STYLE §2.1](../../docs/STYLE.md#21-formatting)：§3.4 の `[Kimi]` 規則を加える。
-   - [SETTLED](../../docs/SETTLED.md)：0引数の括弧省略を採らない記録を加える（§4 の1行目）。
+   - [STYLE §2.1](../../STYLE.md#21-formatting)：§3.4 の `[Kimi]` 規則を加える。
+   - [SETTLED](../../SETTLED.md)：0引数の括弧省略を採らない記録を加える（§4 の1行目）。
 2. 変更不要と確認した箇所
    - §2.2 と §2.5.1：§3.3 の改行と `task` の扱いは既存規則から導かれる。
-   - [§10.5](../../docs/spec/10-overload-resolution-and-inference.md#105-inference-boundaries-and-specialization) と [§24.2.1](../../docs/spec/24-suspension-and-asynchronous-tasks.md#2421-form)：単一名引数は括弧形と同一で、引数の個数とタスクスロットの扱いは変わらない。
+   - [§10.5](../../spec/10-overload-resolution-and-inference.md#105-inference-boundaries-and-specialization) と [§24.2.1](../../spec/24-suspension-and-asynchronous-tasks.md#2421-form)：単一名引数は括弧形と同一で、引数の個数とタスクスロットの扱いは変わらない。
    - LIBRARY：宣言は変わらない。
 3. 記録
    - STATUS：単一名引数は仕様のみで未実装（`func x` は `x` の位置で `(` を期待する構文エラーになる）と記録する。
    - PLAN：U2〜U5 を次の作業に加える。
-   - [INTEGRATED](../archive/INTEGRATED.md)：全項目を取り込み済み（§4 は不採用とその理由）として記録し、本書を `draft/Changes` へ移す。
+   - [INTEGRATED](../INTEGRATED.md)：全項目を取り込み済み（§4 は不採用とその理由）として記録し、本書を `draft/Changes` へ移す。
 
 ## 7. 実装計画
 
 ### 7.1. 共通事項
 
 - 単一名引数は解析時に `(x)` と同じ関数式ノードになる。そのため Binding 以降、凍結中の旧 Analysis/Emission 経路、生成コードは変更せず、native fixture も追加しない。U2 は構文解析の回復だけを直し、Binding は既存の回復記録（`CodeContext.RecordRecovery`）の扱いに従う。
-- 新しい SyntaxForm・診断コード・ノード種別・フラグは追加しない。[CODEMAP](../../docs/dev/CODEMAP.md) の入口と責務は変わらないため更新しない。
+- 新しい SyntaxForm・診断コード・ノード種別・フラグは追加しない。[CODEMAP](../../dev/CODEMAP.md) の入口と責務は変わらないため更新しない。
 - 各単位は次の順で進める：再現、実装、所有クラスへのテスト追加、Unit 検証、差分の再利用・重複・効率の見直し、コミット（領域別の純増減行数を記載）、push。ステージは変更したファイルだけとする。
 - 順序は U1 → U2 → U3 → U4 とする。U5 は U1 の後ならいつでもよい。最後に `./scripts/verify.ps1 -Mode Session` を1回実行する。
 
@@ -185,7 +185,7 @@ let f = func g() => 1  // エラー：関数式は名前を持てない
 
 ### 7.5. U5：VS Code 拡張の着色
 
-- 変更：[kimi.tmLanguage.json](../../src/kimi-ext/syntaxes/kimi.tmLanguage.json) の関数名の規則を、名前の後に `<` か `(` が続く場合（`\b(func)\s+(Name)(?=\s*[<(])`）に限る。単一名引数は関数名として着色しない。TextMate は位置を知らないが、正しいプログラムでは「名前の後が `(` か `<`」と「宣言である」が一致する。
+- 変更：[kimi.tmLanguage.json](../../../src/kimi-ext/syntaxes/kimi.tmLanguage.json) の関数名の規則を、名前の後に `<` か `(` が続く場合（`\b(func)\s+(Name)(?=\s*[<(])`）に限る。単一名引数は関数名として着色しない。TextMate は位置を知らないが、正しいプログラムでは「名前の後が `(` か `<`」と「宣言である」が一致する。
 - テスト：`src/kimi-ext/src/test/unit/grammar.test.ts` に、`func f(` と `func f<T>(` の `f` が関数名になり、`func x =>` と `func [k] x =>` の `x` が関数名にならないケースを加える。
 - 検証：`npm --prefix src/kimi-ext ci` と `npm --prefix src/kimi-ext test`。リリースはしないため版数は上げない。
 
