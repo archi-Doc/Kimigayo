@@ -124,6 +124,26 @@ public sealed partial class Binding
     internal static bool NamesCallable(BoundConstraint? constraint)
         => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
+    // Whether a clause of `formed`'s Containers (AddFormationAtoms) has a conjunct that compares two whole Types.
+    private static bool ComparesTypes(BoundType formed)
+    {
+        for (var container = (DeclarationContainerKoto?)formed.Symbol!.Declaration; container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
+        {
+            for (var i = 0; i < container.ConstraintNodes.Count; i++)
+            {
+                if (Compares(HirTables.Constraint(container.ConstraintNodes[i])))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool Compares(BoundConstraint? clause)
+            => clause is { Kind: ConstraintKind.Callable or ConstraintKind.TypeIdentity } || (clause is { Kind: ConstraintKind.And } && (Compares(clause.Left) || Compares(clause.Right)));
+    }
+
     // The same of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
     private static bool NamesCallable(BindingSymbol member)
     {
@@ -1004,12 +1024,12 @@ public sealed partial class Binding
     // (OweCallable) or a Type identity (BoundIdentity): relations between the call's regions, which bound them, so they are formed before the call fixes its regions.
     private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
+        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call) || !this.EvidencedParts(occurrence, call).Exists(ComparesTypes))
         {
             return;
         }
 
-        foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
+        foreach (var part in (BoundType[])[.. this.evidencedParts])
         {
             List<BoundConstraint> clauses = [];
             this.AddFormationAtoms(clauses, part);
