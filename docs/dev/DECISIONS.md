@@ -1892,7 +1892,7 @@ resumed by R4-M86 (2026-10-20).
     `evidenceJoins`, `Binding.AssociatedInference.cs`), one query per InferredEvidence call; an answer formed inside another has its own frames: each pair is read once per InferredEvidence answer, evidencePairs' contract (BU-285's C2c, on F's G309R-6 (a)), and evidenceJoins' join is a function of the pair and the binding's part. Reproducer: AssociatedInferenceTest
     `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
     warm pass, whose per-call sets allocated 400 B per warm Bind).
-  - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
+  - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03; its `RetainsBorrow` and `borrowParts` are gone, R7-M699): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
     user, with its own table `borrowParts`: its walk also reads the declarations on its path where it cuts at one already there, so a
     false answer is kept with the deepest path entry it read (its index and entry step; entry 0: none), and a meet is a hit while that
     entry is still on the path (TypeMemo's further-input-as-value form). Its own table, since StoredType's substitution begins other
@@ -12823,7 +12823,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - **Rule.** `BoundOrigin` gains `BorrowRoot`, the root occurrence of the one Borrow a Place atom names. `PlaceAtom(binder, slot,
     root)` (`Binding.PlaceOrigins`) is the one form of such an atom, at all five sites (the four above and a capture entry's slot
     Borrow, `Binding.Captures`). It sets BorrowRoot when the root's symbol is a Local or a Parameter (a constructor's or destructor's
-    `self` and an owned method receiver among them). The atom keeps its declaration binder, so every binder reader is unchanged by
+    `self` and an owned method receiver among them; a static `var`'s `storage` too, R7-M701). The atom keeps its declaration binder, so every binder reader is unchanged by
     construction (RoleOf, RootOf, DeclaredBy, RootKind, R5's LocalPlaceType, CallableProofs, the display). Identity-keyed readers get
     one entry per Borrow: Meet's dedup, the raw Borrow rows, MirOrigins, A5's ledger and BorrowSource (O-M2: each Borrow's own span).
   - **Interner (BU-220).** A row's owner is `BorrowRoot ?? Binder`, and its key (AtomKey) is `(Kind, Slot, HasBorrowRoot)`. With the
@@ -15150,6 +15150,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Limits: `SameHead` reads no length arguments (superseded by R7-M446: `LengthsAgree` compares them). The first limit, a pair's
     own `s/T` as no constructor node in premise meets, is
     removed by PLAN G925 (R7-M24's G925 line: the original `s/T` is the application of `s` to its target).
+    The second, `CorrespondPair`'s agreeing pair layer, is read as its target where its binder admits owner alone in the scope (R7-M700).
 - **R7-M35 Evidence for a proposition against its result for the complete constructed Type identical with its subject is
   contradictory evidence** (Front, 2026-11-15; R7-C2c2 N9, PLAN G851; design-n9.md R3.6). SPEC 8.2.3, 8.3.2.
   - `Binding.TypeIdentity` publishes a class's complete constructed member from its key's scan (`CompleteMember`, `Representative`:
@@ -18505,7 +18506,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M106 (PLAN G172, R7-C4, 2026-11-25): the call's Types frame applies the recorder's range rule (a use the obligation
     failed before the frame keeps that record; `RequireCallVerdicts`' own copy is gone). `RecordRead` and `FailBaseRule`'s held
     guard (d66230cec) are unchanged; the rule's frame-less half waits for PLAN G1391.
-  - Amended by PLAN G651 a3' (R7-C6 a, 2026-12-05, Back; 49600dffe): ValidateOriginRequirements' borrow walk (`RetainsBorrow`) forms
+  - Amended by PLAN G651 a3' (R7-C6 a, 2026-12-05, Back; 49600dffe; its walk is gone, R7-M699): ValidateOriginRequirements' borrow walk (`RetainsBorrow`) forms
     a group stored Property's stored parts in a site frame at the Property (F2, opened by the walk), a nearer frame the (B2) unit keeps
     under its step owner (design `artifacts/units/r7-c6a/design-p3.md`); `JudgeRawOrigin` (the CompleteProjections clause above) no
     longer exists. Records moved (Q13), past H only: gstat-13's site-less `InternalInvariant_Kd` at the project goes, and the instance
@@ -41315,6 +41316,7 @@ current plan's prefix (R7-M* during R7).
   - **Price** (the owner's O-1126 (A) and O-996 (A)): nine VALID programs and five blind splits that dev accepts, each with a way out that ran: six `di-*-y-v` until Q-1471 (PLAN G2973), the rest at PLAN G3086. Refused now and INVALID, so no price: `o outlives h.s` or `b outlives h.s` missing where a value `during (h.s and o)` is read as `o` (`artifacts/units/nin/docs.md`).
   - **Left open:** PLAN G3093 (a call without a row supplies nothing), PLAN G3082 (a region that a meet left without a candidate), PLAN G3084 (the time of very many supplies).
   - **Amended by R7-M629:** the rule's second reader is a call's contract, for the regions of the callee's body (`AddRegionMeet`).
+  - Amended by R7-M690: what was supplied at a slot before it had a value goes on to that value.
 - **R7-M608 A region beside its own value is no entry of a variable's floor** (Middle, 2026-12-23; with Q-1451; PLAN G3070; an acceptance mover: valid programs that ended the compiler) SPEC 15.3.6.
   - **Rule.** In a variable's floor a `let` region that the asking body reads as its value stands beside that value (`BoundEntries`). In a case in which a circle makes the value and the variable one, that region is no entry of its own: the floor leaves out each entry whose region the asking body reads as another Origin (`RegionValueIn`). Without it the reads went round without an end (a stack overflow, `region-solution/t1b/reviewA/pmin/m6-v` on dev). Rejected: `EntryIn` whole, which also asks `SlotsAlone`, false at the entry's least case. The located limit that stands in place of the overflow is owed to Q-1471.
 - **R7-M571 A question that reads a `var`'s region while its body is bound is answered by the bounds recorded so far, and the answer waits for the body** (2026-12-23; Middle, Binding, RegionSolution; Q-1464; PLAN G2331, G2990, G2937; Major, an acceptance mover; class 3; extends R7-M391 (b); lands only with R7-M588) SPEC 8.3.3, 8.8.2, 10.1, 10.5, 15.2.3, 15.3.6, 15.6.5.
@@ -42471,6 +42473,52 @@ current plan's prefix (R7-M* during R7).
   - **Records.** A refuted clause excludes its candidate (10.1 step 5), so a call that is INVALID either way says `NoApplicableOverload_Kd` or `UnsatisfiedConstraint_Kd` where it said `UnprovenConstraint_Kd`. A `when` path that refutes its Type's own Constraint for every argument is an error at its declaration (8.2.3: the Constraint is obtained directly), also where the refutation needs an open input; before, only the closed form was.
   - **Supersedes** R4-M115's "pending PLAN G170's C2-C4" for `[2 of Item]` against `[3 of i32]` and `ref/Item` against `i32`: both are Refuted.
   - **Rejected.** Normalizing at the written-head comparison: a second judge. Reading a difference in Origins alone as a difference now: the six programs above.
+- **R7-M699 A static that stores a Borrow is a complete declaration: Binding asks it for Owned alone** (Q-1648, W-679; Front, 2026-12-26, on Middle's
+  design of S-3 of the plan Static Slots; Binding; PLAN G1765, G1764; no acceptance moves) SPEC 11.8, 15.2.3, 15.4.2.
+  - **Why.** `RetainsBorrow` walked the Type of each Owned group Property for a stored Borrow, only to say `Unsupported_Kd` there. SPEC has no such
+    rule: 11.8 asks for an Owned Type, and `ProveOwned` stood before the walk. The limit is storage's, and `InstanceCollector.CheckStatic` (R5-M82)
+    records it at the same declaration for every verified static of a source module. The walk's answer was wrong, too: it cut by symbol, so
+    `W<W<ref/i32 during static>>` passed (G1765).
+  - **Rule.** Binding proves Owned and publishes the certificate. That no static with such storage is accepted yet is `CheckStatic`'s one row, until P42.
+  - **What falls.** Both members `RetainsBorrow`, `borrowPath`, `borrowStep`, the table `borrowParts`.
+  - **Records.** The static is no longer a failed declaration, so its initializer and its uses are built and judged: an invalid one gains its own record
+    beside the limit. A static whose stored Field passes the height limit has the collector's `TypeHeightLimit_Kd` and the storage limit beside each
+    other, as one layer below the limit. A static that fails for a reason of its own (an accessor that fails, a name declared twice) is not verified, so
+    it has that record alone and no limit.
+  - **Supersedes** BU-19's amendment by G140 U3 c1 as far as it names `RetainsBorrow` and `borrowParts`, and R7-M97's amendment by G651 a3' (F2, the
+    walk's frame at the Property).
+  - **Rejected.** A cut by declaration and Type argument: a right answer to a question that nobody asks. The record kept in Binding until P42: a second
+    copy of `CheckStatic`'s rule, which hides what the initializer and the uses do wrong.
+- **R7-M700 A pair slot takes the target of a layer that owns alone; every other Type keeps its layers as written, and only a comparison reads them** (Front, 2026-12-25; Q-1482, W-679; PLAN G2467, class 1, native in safe code; the owner's O-777, O-1023 (B) and O-1230 (A); Major, an acceptance mover) SPEC 8.1.1, 8.1.2, 8.2.3, 8.3.2, 8.15.2, 13.5.5, 14.9.2, 15.6.1. Supersedes R7-M34's Function-position limit in part.
+  - **Cause.** The outer slot of a pair argument `t/(ref/X)` was taken to exist only where t borrows. By 8.1.1 `owner/(ref/X)` has the outer Semantics `ref`, so the slot is used where t owns as well. Read without that, a borrow took the wrong Origin (`artifacts/units/slotuse/p/min-i` prints 0 for 7 at O0 and O2).
+  - **Rule 1, the argument.** A pair slot binds the target of an outermost layer whose binder admits owner alone (`SlotArgument`, through `BelowOwnerLayers`; the test is `AdmitsOwnerAlone`). The layers below it, and any other slot's, are bound as written.
+  - **Rule 2, the comparison.** A premise makes no written layer its target. What a program forms, stores or returns keeps the layer (`ValueForm`, `AdaptedLayers`); a comparison reads it as its target in the scope in force (`ReadLayers`; `InOneForm`, `ComparedType`, `StorageMeets`, `SameType`). Two Types are in one form where each position holds an application of one binder in both or in neither (`SameLayers`); else both are read. Both walks read each distinct part once.
+  - **The case split** (R7-M541's `FormationCase`, `SplitCase`) has no owner step of its own: every formed Type passes `ContractPart` or `SlotArgument` first. Where an inner scope narrows a binder that the slot was bound under, G2158's limit answers, or the target is owned and both readings are the same for it; a `Debug.Assert` in `FormationCase` states that.
+  - **A formation row's Type is read in its class form** (`NextClause`), as a comparison's is; a declared relation's is not. Without it `artifacts/units/slotuse/f5/r3/p/prg-{app,ctl}-v` and `artifacts/units/slotuse/f5/r4/fam/d2-ref-v` are refused.
+  - **Guard.** `ArchitectureRulesTest` counts each comparison of two Types that names no scope, with its reason, so a new one fails.
+  - **Left to Origin completion** (O-1023 (B); PLAN G2755): a borrow written below an owner-alone layer is still completed by its written position, so 18 invalid programs, named there, are accepted. No leak of them is known.
+  - **Price (O-1230 (A)).** `g.y@follow` where the slot of `y: s/T` was given an argument with an owner-alone layer is `TypeMismatch_Kd`, as it is for the flat argument: `artifacts/units/f-repairs/layer/c/p/fs-pair-{one-fol,two-fol1,two-fol2,par-fol}`; way out `g.y`. And two generated names at the Type height limit, which their flat spelling meets on dev too: `artifacts/units/slotuse/review/w/wa/g2404~build~probe~{pos-past-h,pph-xonly}-own` (`TypeHeightLimit_Kd` 58:18).
+  - **Rejected.** The layer dropped where the Type is made: a follow past a written layer then changed its verdict with the premise. (O-1230 (A) takes this reason away: PLAN G3458. Until that unit lands the entry stands as built.) Every Type argument read where it is written (the payload of `Option<s/P>` loses its layer); layers dropped by the walk and put back by its publishers (three rounds each found one publisher more); an owner step inside `FormationCase` beside `SlotArgument` (one rule in two places).
+- **R7-M701 A static `var` of a scalar Type outside a generic container is supported** (Middle, 2026-12-26; Q-1650, S-2 of the plan Static Slots, W-679;
+  PLAN P42; an acceptance mover) SPEC 11.8, 22.4.3, 22.4.4, 15.2.3, 15.6.5. Amends R5-M82, R5-M106 and BU-279.
+  - **The limit.** `CheckStatic` refuses a static whose Type is no Scalar or whose definition instantiates; that it can be set is no limit any more.
+  - **The slot.** A constant initializer makes it an `internal global` with that value, without state or ensure; R5-M106's `unnamed_addr constant` is kept
+    for a static without a setter, since a `var` is written and two equal ones are two slots (SPEC 22.4.4). Every other one keeps C7b's state and ensure
+    before each read and write, so a first write initializes before it replaces. Shutdown passes over it (O-1221).
+  - **`storage` (BU-279).** A static `var`'s `storage` in its own accessor is sited as a local, parameter or capture root is, since each of its Borrows
+    has its own finite Origin; `PlaceAtom` asks `Reassignable` and `IsStatic`. BU-279 left it unsited while a static `var` was refused at its
+    declaration. A `let` static's (Origin `static`) and an instance's (the receiver's Origin) stay unsited.
+  - **Rejected.** Folding a `var`'s reads. A second path for constant `var`s. `Binding.Reassignable` in the Backend: it reads the declaration table. The
+    located `Unsupported_Kd` at a Borrow of `storage` until S-6: it refuses valid programs and takes A5's records of the same body away.
+- **R7-M690 What was supplied at a slot before it had a value goes on to that value** (Q-1628, W-679; 2026-12-26; Middle; Binding; PLAN G3429's shape B, class 1, native in safe code; an acceptance mover) SPEC 15.8.2, 15.6.5, 8.15.2. Amends R7-M605.
+  - **Why.** A slot such as t.s, `origin t.s outlives h.s`, has its value, h.s, only when its body ends. A nested body supplied b at it before. From then on every walk reads t.s as h.s, so nobody saw what stood on t.s: the Closure was published as if b were no source, and its caller read a dropped value.
+  - **Rule.** `HandBounds`, which hands a slot's bounds on to its value, hands on what was supplied there too, at the slot alone or at a meet that names it, in the value's cases (`RecordSupply`, `SupplyTargets`). What goes into a slot whose value is a meet that names that very Origin is no source of the meet's others: it is one of the slot's own sources, and the slot is never one of the others (`SupplyTargets` names beside each end the value through which it is reached, and `RecordSupply` leaves the Origin out there); a row that names such a meet itself still puts it at the others. `HandBounds` hands on no source that the slot's own meet names (PLAN G2654), so a literal of n nodes forms O(n) meets. A supply that the slot's own body put there stays its own (`RegionEntry.Own`).
+  - **A finished body makes no new source of its own regions, but one recorded before goes on.** Who writes a new row asks this (`RecordRowSupply`), not the member that records: asked there, it also dropped the entries of long before.
+  - **A region that only meets name is published as what it holds,** where that serves each of the meets (`OneOrigin`): `(b and o)` beside `(b and p)` name b together, and b stands nowhere alone.
+  - **Rejected.** An own source at a meet as a source of the result: twelve VALID programs lost (a relation that is only stated is no source), two INVALID ones accepted. Handing on by each entry's own Origin: a value that is a meet is supplied at the meet. Marking own supplies in `suppliedBodies`: loses a VALID program.
+  - **Price:** the six VALID programs of PLAN G3473; the owner accepted it (O-1239 (A), 2026-12-26).
+  - **Left open:** the result published from a relation and not from a supply (PLAN G3429, Q-1630).
+  - **Guard:** `ClosureResultOriginTest.Supplies`: the rows `before-the-value*`, `own-before-the-value*`, `own-at-the-value`, `two-meets*`, and `ASupplyBeforeTheValueIsHandedOnInEachCase`.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
