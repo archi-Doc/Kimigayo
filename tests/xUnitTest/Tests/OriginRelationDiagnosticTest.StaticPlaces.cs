@@ -17,7 +17,7 @@ public partial class OriginRelationDiagnosticTest
     // temporary: so is the Temporary Place of a value (a copy, an `if`, a getter's result, a range, a length) read from what outlives it. A common Function
     // made from the Borrow would keep it with no Origin that shows it (native); one for its statement alone is valid.
     // written, implicit, closure-storage, part: any other Borrow of a `let` static is lent alike (11.8's `limitRef`); of a `var` one it is P42's limit.
-    // Unsupported at a declaration is the storage limit of statics that need a drop or stand in a generic container (PLAN P42).
+    // Unsupported at a declaration is the storage limit of a static whose Type needs a drop or that stands in a generic container's group (PLAN P42).
     [Theory]
     [InlineData("match-v", StaticKeep + "group G\n    public let k: i32 = 4\nfunc f() -> i32\n    match G.k\n        let x => return H.st(x)\n", "")]
     [InlineData("match-i", StaticKeep + "group G\n    public var k: i32 = 4\nfunc f() -> i32\n    match G.k\n        let x => return H.st(x)\n", "UnsatisfiedOriginRelation@7:30")]

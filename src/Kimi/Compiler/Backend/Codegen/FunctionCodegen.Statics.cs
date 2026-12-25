@@ -90,9 +90,9 @@ internal sealed partial class FunctionCodegen
         }
     }
 
-    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, else a constant, each
-    // its own (SPEC 22.4.3, 22.4.4). Its Type is a Scalar (ConstantOf), whose constant Constant writes, so a Const it writes no value of is
-    // a broken contract.
+    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, which is written
+    // (SPEC 22.4.3), else a constant; never unnamed_addr, as the slot is its static's one Place (SPEC 22.4.4). Its Type is a Scalar
+    // (ConstantOf), whose constant Constant writes, so a Const it writes no value of is a broken contract.
     private void Fold(in MirConst constant)
     {
         if (this.Representation(this.body.Locals[0].Type) is not { } lowering)
