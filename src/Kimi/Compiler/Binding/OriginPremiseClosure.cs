@@ -57,7 +57,7 @@ internal enum OriginPremiseRule : byte
     /// borrow (Binding.AddOwnerCase): only a closure whose every case fixes it so follows it (a part of Entails, A5's class, AtStatic's).</summary>
     OwnerCase,
 
-    /// <summary>R6: a Type identity's Origin image (SPEC 8.2.3, 15.2.3; Binding.IdentityPremises): every judgment follows it but identity's
+    /// <summary>R6: a Type identity's Origin image (SPEC 8.2.3, 15.2.3; Binding.AddConstraintPremise): every judgment follows it but identity's
     /// own Origin judgment (Binding.OriginOutlivesAt), which excludes it.</summary>
     Identity,
 

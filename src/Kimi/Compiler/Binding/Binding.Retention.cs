@@ -1177,14 +1177,20 @@ public sealed partial class Binding
             {
                 if (scope.Constraints is { } constraints)
                 {
-                    this.AddContractFacts(environment, constraints, scope.Owner, null, OriginPremiseRule.Associated);
+                    foreach (var premise in new ConstraintPremises(constraints))
+                    {
+                        if (!premise.Identity)
+                        {
+                            this.AddConstraintPremise(environment, premise, scope.Owner, null, OriginPremiseRule.Associated);
+                        }
+                    }
                 }
             }
         }
     }
 
     // SPEC 8.2.3, 15.2.3 (PLAN G2515): an abstract Type to which the instantiated view gives a form is that form, so its owned atom and what
-    // the form stores outlive each other, as a written identity's sides do (IdentityPremises). The contract's positions name the form's
+    // the form stores outlive each other, as a written identity's sides do (AddConstraintPremise). The contract's positions name the form's
     // Origins, while an instantiated premise and the law of an unresolved projection (AddProjectionPremises) name the Type's atom. Asked of
     // each node of the graph once, whichever premise named it and however the view found the form (a written fact, a chain of them, a family,
     // a selected path); the atoms that a form brings are asked in turn, with their own law. The edges tie nothing (rule Associated, as

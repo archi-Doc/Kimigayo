@@ -19,8 +19,8 @@ namespace Kimi.Compiler;
 // Outputs: InputPremise items in the order the walk meets them: a relation (Longer, Shorter, Equality) or a slot (Slot, Shorter), with
 // the Semantics cases it holds in (Condition).
 // Consumers: AddTypePremises (a premise environment's edges; a slot names no Origin the premise graph holds) and the premise scan
-// (declaration variance, SPEC 15.3.5, Input premises; Binding.SlotProperties.Premises.cs). Beside it, what a Constraint gives a body
-// (PremiseOf: SPEC 15.2.3), read by the premise scan of a virtual slot (SPEC 15.3.5, Virtual slots).
+// (declaration variance, SPEC 15.3.5, Input premises; Binding.SlotProperties.Premises.cs). Beside it, what the Constraints of a scope give
+// a body (ConstraintPremises: SPEC 15.2.3, 8.2.3), read by the premise environment and by the variance of a virtual slot.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. A relation
 // that holds by itself is an item too, and a stored part met again may repeat its items: each consumer applies its own contract to them,
 // its joins idempotent, and may leave out what a nested layer's own walk states (SkipNestedLayer). One stored walk at a time, begun at
@@ -32,25 +32,14 @@ public sealed partial class Binding
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<InputFrame> inputFrames = new();
 
-    // SPEC 15.2.3, 8.3.1 (PLAN G2278): the Origin premise that a Constraint fact gives the body it is assumed in, or none: `P is Owned`
-    // gives (P, static); `P is C`, where C declares or inherits an associated Type, gives (C's reference, P): OwnedOrigins of each Type
-    // argument and each Origin argument of C, unused and inherited ones included, outlives the meet of OwnedOrigins(P). Any other fact gives
-    // none: a Callable bound and an identity premise relate no Origin (SPEC 8.2.3, 8.10). A refinement's supply is a fact of its own
-    // (SPEC 8.3.2). Its one reader is the variance of a virtual slot (JoinVirtualPremises); a body is not given it yet (PLAN G2278).
-    private static ConstraintPremise? PremiseOf(BoundConstraint fact)
-        => fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } ? null
-            : contract.Intrinsic == IntrinsicKind.Owned ? new(subject, null)
-            : contract.Type is { } reference && (reference.Symbol ?? contract).Contract is { AssociatedTypes.Count: > 0 } ? new(reference, subject)
-            : null;
-
     // A premise of an input: `Longer outlives Shorter` (both ways where Equality), or `OwnedOrigins(Slot) outlives Shorter` for a Type
     // slot stored below a layer, in the Semantics cases Cases; Rule: a clause's own (OriginRelation).
     private readonly record struct InputPremise(
         BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, RegionCases Cases, OriginPremiseRule? Rule = null);
 
-    // A premise a Constraint gives a body (SPEC 15.2.3): every Origin in OwnedOrigins(Longer) outlives the meet of OwnedOrigins(Shorter),
-    // `static` where Shorter is null. A Type at either end (PLAN G2278).
-    private readonly record struct ConstraintPremise(BoundType Longer, BoundType? Shorter);
+    // A premise a Constraint gives a body (ConstraintPremises): every Origin in OwnedOrigins(Longer) outlives the meet of
+    // OwnedOrigins(Shorter), `static` where Shorter is null. A Type at either end; Identity: one direction of a Type identity.
+    private readonly record struct ConstraintPremise(BoundType Longer, BoundType? Shorter, bool Identity = false);
 
     // A part of the walk: the next of its Type's clauses (Clauses) and the step it resumes at.
     private record struct InputFrame(BoundType Type)
@@ -58,6 +47,46 @@ public sealed partial class Binding
         internal ClauseCursor Clauses;
 
         internal int Step { get; set; }
+    }
+
+    // SPEC 15.2.3, 8.2.3 (PLAN G2278, G3447): the Origin premises that the facts of one Constraint scope give a body, the one enumeration of
+    // them: `P is C` gives (P, static) where C implies Owned, and (C's reference, P) where C declares or inherits an associated Type:
+    // OwnedOrigins of each Type argument and each Origin argument of C, unused and inherited ones included, outlives the meet of
+    // OwnedOrigins(P); `P is Y` gives (P, Y) and (Y, P). Any other fact, a Callable bound (SPEC 8.10) or one under `or` or `not`, gives none; what
+    // a Contract supplies (SPEC 8.3.2) is a fact of its own. Readers: a body's edges (AddConstraintPremise) and the variance of a virtual slot
+    // (JoinConstraintPremises), so what a body may believe is what the variance counts. At most two premises a fact.
+    private ref struct ConstraintPremises(ConstraintEnvironment constraints)
+    {
+        private HashSet<BoundConstraint>.Enumerator facts = constraints.Facts.GetEnumerator();
+        private ConstraintPremise? second;
+
+        public ConstraintPremise Current { readonly get; private set; }
+
+        public readonly ConstraintPremises GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            var next = this.second;
+            this.second = null;
+            while (next is null && this.facts.MoveNext())
+            {
+                var fact = this.facts.Current;
+                if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } side, RequiredType: { } written })
+                {
+                    var other = constraints.Stated(written);
+                    (next, this.second) = (new(side, other, Identity: true), new(other, side, Identity: true));
+                }
+                else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } && HirTables.Symbol(contract.Declaration)?.Contract is { } shape)
+                {
+                    next = shape.ImpliesOwned ? new(subject, null) : null;
+                    this.second = shape.AssociatedTypes.Count != 0 && HasArguments(contract) ? new(constraints.Stated(contract.Type!), subject) : null;
+                    (next, this.second) = next is null ? (this.second, null) : (next, this.second);
+                }
+            }
+
+            this.Current = next.GetValueOrDefault();
+            return next is not null;
+        }
     }
 
     private ref struct InputPremises
