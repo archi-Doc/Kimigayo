@@ -796,7 +796,7 @@ public sealed partial class Binding
 
             // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
             // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
-            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
+            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence, frame.Node);
             if (arguments[slot] is { } previous)
             {
                 // R7-C2c2 c2-4b (design R4.12c, J4): a slot's bindings agree (SPEC 10.8 Solving: an explicit Type argument is kept; the

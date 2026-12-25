@@ -201,7 +201,6 @@ public sealed partial class Binding
             var parameterTypes = memberSignature.Components[0];
             var count = ReferenceEquals(parameterTypes, BoundType.Unit) ? 0 : parameterTypes.Components.Count;
             var headerScope = binding.ClosureHeaderScope(literal);
-            var header = new SignatureEvidence(literal, literal);
             var fits = binding.AtPlace(binding.EvidenceMark, literal.Parameters.Count == count);
             for (var i = 0; i < Math.Min(count, literal.Parameters.Count); i++)
             {
@@ -216,14 +215,14 @@ public sealed partial class Binding
                         this.Frame,
                         lengths: true,
                         structural: true,
-                        evidence: header,
+                        evidence: new(literal, literal, Inputs: actual),
                         polarity: binding.ComponentPolarity(memberSignature, 0, 1, default)));
                 fits &= binding.AtPlace(mark, part);
             }
 
             var last = binding.EvidenceMark;
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
-                binding.Infer(RequiredResult(result, memberSignature.Components[1]), result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
+                binding.Infer(RequiredResult(result, memberSignature.Components[1]), result, this.Solve, this.Frame, lengths: true, structural: true, evidence: new(literal, literal, Result: result)));
             return binding.AtPlace(last, returns) && fits;
         }
 
@@ -263,7 +262,7 @@ public sealed partial class Binding
             var mark = binding.unformedWrites;
             var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
             binding.unformedWrites = mark;
-            var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
+            var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!, actualSignature.Components[0], actualSignature.Components[1]);
             var met = this.Frame.OpenLayers;
             if (!binding.Infer(binding.CompatibleSignature(actualSignature, memberSignature), actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
             {
@@ -273,7 +272,7 @@ public sealed partial class Binding
 
             if (this.Frame.OpenLayers == met)
             {
-                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
+                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence, this.Frame.Node));
             }
 
             return true;
@@ -700,12 +699,12 @@ public sealed partial class Binding
             }
 
             var known = part.Part is { } source && formed.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function
-                ? new SignatureEvidence(CalleeBinder(callee, actual), source.Node!) : (SignatureEvidence?)null;
+                ? new SignatureEvidence(CalleeBinder(callee, actual), source.Node!, actual.Components[0], actual.Components[1]) : (SignatureEvidence?)null;
             var quantifier = known is { } evidence ? evidence.Binder ?? evidence.Source : null; // The argument itself binds nothing.
             if (matched is not null)
             {
                 binding.MatchInputOrigins(matched, actual, binder, this.Origins, this.Inputs, quantifier);
-                var instantiated = known is { } occurrence ? binding.OpenKnownOrigins(actual, occurrence.Binder, occurrence.Source, this.Frame.Node) : actual;
+                var instantiated = known is not null ? binding.OpenKnownOrigins(actual, known, this.Frame.Node) : actual;
                 if (actual.CarriesOrigin && (matched.CarriesOrigin || (known is not null && this.Instantiates(instantiated))))
                 {
                     // SPEC 10.8 (O-854 (I)), 10.7, 15.3.6: the known signature's per-call Origins are instantiated in this comparison as the

@@ -16,8 +16,10 @@ namespace Kimi.Compiler;
 // - Prohibitions: no record; no node-keyed table of its own.
 
 // SPEC 10.8, 15.3.6: a known call signature as evidence for an outer candidate's slots. Binder quantifies the signature's own Origins
-// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it.
-internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source);
+// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it, or the callee's
+// Function Type that a nested one meets (inferPairs). Inputs and Result are the signature's own, of a written header the one part that is read:
+// the positions of its per-call Origins (PlaceEvidenceVariables).
+internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source, BoundType? Inputs = null, BoundType? Result = null);
 
 public sealed partial class Binding
 {
@@ -69,19 +71,19 @@ public sealed partial class Binding
     // The Function Types an OpenKnownOrigins walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
     private readonly List<BoundType> ownQuantifiers = new();
 
-    // PLAN G2342 (SPEC 10.8, 15.3.4): the Function Type pairs an Infer walk is inside, each the actual side's binder and the callee's
+    // PLAN G2342 (SPEC 10.8, 15.3.4): the Function Type pairs an Infer walk is inside, each the actual side's signature, whose source is the callee's
     // (pattern) Function Type it meets, whose per-call inputs a slot reads across their quantifier (EnterInferPair). A Function Type the
     // walk never entered, such as a function reference's required signature S around the parameter part it matches, keeps its own: the
     // reference's per-call rule reads them (PerCallReferenceSlot; DIAGNOSTICS "Inference boundaries and function references").
-    private readonly List<(Koto Actual, Koto Pattern)> inferPairs = new();
+    private readonly List<SignatureEvidence> inferPairs = new();
 
     // PLAN G2342 (SPEC 10.8, 15.3.6): the run's evidence variables (EvidenceVariable), a call's in index order in the list its
-    // NodeColumns.EvidenceVariables row names, each with its evidence occurrence (the callee's Function Type a nested input's pair met, or
-    // the argument whose known signature quantifies the Origin) and the Origin's key there; the count opens them in the call's solve
+    // NodeColumns.EvidenceVariables row names, each with its evidence occurrence (its signature's Source: the callee's Function Type a nested
+    // input's pair met, or the argument whose known signature quantifies the Origin), the Origin's key there and the Origin; the count opens them in the call's solve
     // (SlotSolution.OpenSlotVariables) and an entry names the occurrence a variable stands for (EvidenceOf). The lists are pooled:
     // BeginRun gives them back with the run's work counters (the stamped rows go stale with it), so a later run mints the same indices in
     // the same walk and a warm run allocates none.
-    private readonly List<List<(Koto Occurrence, int Key)>> evidenceLists = new();
+    private readonly List<List<(SignatureEvidence Signature, int Key, BoundOrigin? Origin)>> evidenceLists = new();
     private int evidenceListCount;
 
     // An Origin that a known call signature's binder quantifies, or that a nested Function Type's own syntax binds per call.
@@ -221,7 +223,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.SummaryOf(type).Nodes)
         {
-            if (this.EvidenceOf(node) is { } found && ReferenceEquals(found.Occurrence, source))
+            if (this.EvidenceOf(node) is { } found && ReferenceEquals(found.Signature.Source, source))
             {
                 return true;
             }
@@ -465,13 +467,13 @@ public sealed partial class Binding
     // SPEC 10.8 ("a per-call Origin cannot itself be the solution of an Origin inside a slot"; its instantiation's bounds contribute
     // under 15.3.6), 15.3.4: the evidence Type a slot takes, with each Origin
     // that a Function Type around it quantifies replaced by the call's inference variable for it (EvidenceVariable; PLAN G2342): the
-    // known call signature's own (`binder`'s, an Item's or a Closure's or its Function Type's), for the argument `source`, and the per-call
+    // known call signature's own (its Binder's, an Item's or a Closure's or its Function Type's), for the argument that is its Source, and the per-call
     // input of a Function Type whose pair the walk entered at a covariant position (inferPairs: one the evidence nests in a container, a
     // Field's Type or a Function result), for the callee's Function Type it met. An Origin that a Function Type inside `type` quantifies
     // stays its own: the slot then holds that whole Type.
-    private BoundType OpenKnownOrigins(BoundType type, Koto? binder, Koto? source, Koto call)
+    private BoundType OpenKnownOrigins(BoundType type, SignatureEvidence? known, Koto call)
     {
-        if (!type.CarriesOrigin || !this.HoldsQuantified(type, binder))
+        if (!type.CarriesOrigin || !this.HoldsQuantified(type, known?.Binder))
         {
             return type;
         }
@@ -482,7 +484,7 @@ public sealed partial class Binding
             this.ownQuantifiers.Add(type);
         }
 
-        var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, binder, source, call) : null;
+        var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, known, call) : null;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -491,13 +493,13 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenKnownOrigins(parts.Types[i], binder, source, call);
+                components[i] = this.OpenKnownOrigins(parts.Types[i], known, call);
                 changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OpenKnownOrigin(parts.Origins[i], binder, source, call);
+                origins[i] = this.OpenKnownOrigin(parts.Origins[i], known, call);
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
@@ -516,7 +518,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.SummaryOf(type).Nodes)
         {
-            if ((node.Kind is OriginKind.Input or OriginKind.Parameter && ReferenceEquals(node.Binder, binder)) || this.EnteredPattern(node) is not null)
+            if ((node.Kind is OriginKind.Input or OriginKind.Parameter && ReferenceEquals(node.Binder, binder)) || this.EnteredPair(node) is not null)
             {
                 return true;
             }
@@ -525,24 +527,19 @@ public sealed partial class Binding
         return false;
     }
 
-    private BoundOrigin OpenKnownOrigin(BoundOrigin origin, Koto? binder, Koto? source, Koto call)
+    private BoundOrigin OpenKnownOrigin(BoundOrigin origin, SignatureEvidence? known, Koto call)
     {
         if (origin.Kind is OriginKind.Input or OriginKind.Parameter && origin.Binder is { } quantifier && !this.QuantifiedInside(quantifier))
         {
-            if (ReferenceEquals(quantifier, binder))
+            if ((ReferenceEquals(quantifier, known?.Binder) ? known : this.EnteredPair(origin)) is { } signature)
             {
-                return this.EvidenceVariable(call, source!, origin.Kind == OriginKind.Input ? origin.Slot : -1 - origin.Slot);
-            }
-
-            if (this.EnteredPattern(origin) is { } pattern)
-            {
-                return this.EvidenceVariable(call, pattern, origin.Slot);
+                return this.EvidenceVariable(call, signature, origin.Kind == OriginKind.Input ? origin.Slot : -1 - origin.Slot, origin);
             }
         }
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var image = new OpenKnownImage(this, binder, source, call);
+            var image = new OpenKnownImage(this, known, call);
             return this.MeetImage(origin, ref image, out _);
         }
 
@@ -569,8 +566,9 @@ public sealed partial class Binding
     // occurrences two. The occurrence is the callee's Function Type a nested input's pair met (key: the input), or the argument whose
     // known call signature quantifies the Origin (key: an Input slot, or -1 - a Parameter slot). Every binding and fit bounds it at its
     // polarity (CollectOriginInference), no other binding rewrites it, and the call's solve values it once for all its slots; without a
-    // candidate it stays the call's region (SlotValue).
-    private BoundOrigin EvidenceVariable(Koto call, Koto occurrence, int key)
+    // candidate it stays the call's region (SlotValue). The entry keeps `origin` and its signature, whose places of it are the
+    // variable's positions (PlaceEvidenceVariables).
+    private BoundOrigin EvidenceVariable(Koto call, SignatureEvidence signature, int key, BoundOrigin? origin = null)
     {
         ref var row = ref HirTables.Of(call).Families.EvidenceVariables.Ref(call.SyntaxId, this);
         if (row == 0)
@@ -586,26 +584,30 @@ public sealed partial class Binding
 
         var minted = this.evidenceLists[row - 1];
         var index = 0;
-        while (index < minted.Count && !(ReferenceEquals(minted[index].Occurrence, occurrence) && minted[index].Key == key))
+        while (index < minted.Count && !(ReferenceEquals(minted[index].Signature.Source, signature.Source) && minted[index].Key == key))
         {
             index++;
         }
 
         if (index == minted.Count)
         {
-            minted.Add((occurrence, key));
+            minted.Add((signature, key, origin));
             this.slotVariables++;
+        }
+        else if (minted[index].Signature is { Result: null } part) // A written header's: its parts are read one by one, its result last (InferClosureHeader).
+        {
+            minted[index] = minted[index] with { Signature = part with { Result = signature.Result } };
         }
 
         return this.SlotVariable(call, index);
     }
 
     // SPEC 10.8, 4.3.1 Places, 15.3.6 (PLAN G1421): the variable of the call's solve `solve` at the contravariant position `site` of a place of its evidence,
-    // the same one for the same parts (a slot variable, PlaceSlotVariables), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
+    // the same one for the same parts (a slot variable, OfSkeleton), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
     // `layer`'s outer slot; every case for an Origin argument.
     private BoundOrigin PlaceEvidence(PlaceSite site, OriginInference solve, BoundType? layer, BoundOrigin left, BoundOrigin right)
     {
-        var variable = this.EvidenceVariable(solve.Use, site.Root!, PlaceEvidenceKey + site.At);
+        var variable = this.EvidenceVariable(solve.Use, new(null, site.Root!), PlaceEvidenceKey + site.At);
         solve.SlotVariableCount = Math.Max(solve.SlotVariableCount, this.EvidenceVariableCount(solve.Use));
         var condition = layer is null ? BorrowPattern.None : SlotCondition(layer, this, solve.Use, solve.Comparison);
         foreach (var part in (ReadOnlySpan<BoundOrigin>)[left, right])
@@ -619,22 +621,22 @@ public sealed partial class Binding
         return variable;
     }
 
-    // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin, a place's variable (PlaceEvidence) too,
+    // The signature, key and Origin an evidence variable stands for (EvidenceVariable); null for any other Origin, a place's variable (PlaceEvidence) too,
     // which stands for no signature's Origin.
-    private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
+    private (SignatureEvidence Signature, int Key, BoundOrigin? Origin)? EvidenceOf(BoundOrigin origin)
         => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count &&
             minted[SlotVariableIndex(origin)] is { Key: >= PlaceEvidenceKey + MaxPartRegions } found ? found : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
     // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
     private Koto? StandInNode(BoundOrigin origin)
-        => origin is { Kind: OriginKind.Inference, IsOpenStandIn: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
+        => origin is { Kind: OriginKind.Inference, IsOpenStandIn: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Signature.Source ?? binder : null;
 
     // The count of a call's evidence variables (EvidenceVariable), its first slot variables.
     private int EvidenceVariableCount(Koto call) => this.EvidenceVariablesOf(call)?.Count ?? 0;
 
     // A call's list of evidence variables in this run (evidenceLists); null where it minted none.
-    private List<(Koto Occurrence, int Key)>? EvidenceVariablesOf(Koto call)
+    private List<(SignatureEvidence Signature, int Key, BoundOrigin? Origin)>? EvidenceVariablesOf(Koto call)
         => call.SyntaxOwner is { } table && HirTables.In(table).Families.EvidenceVariables.Get(call.SyntaxId, this) is > 0 and var row ? this.evidenceLists[row - 1] : null;
 
     // Whether `type` names one of the slot variables `inference` values (an evidence variable among them).
@@ -659,7 +661,7 @@ public sealed partial class Binding
         var enclosing = this.inferPairs.Count;
         if (polarity == 1 && pattern.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function && actual.Binder is { } own)
         {
-            this.inferPairs.Add((own, pattern.Binder ?? own));
+            this.inferPairs.Add(new(own, pattern.Binder ?? own, actual.Components[0], actual.Components[1]));
         }
 
         return enclosing;
@@ -667,15 +669,15 @@ public sealed partial class Binding
 
     private void LeaveInferPair(int enclosing) => this.inferPairs.RemoveRange(enclosing, this.inferPairs.Count - enclosing);
 
-    // The callee's Function Type that the walk met the actual Function Type quantifying `origin` with, a per-call input of an entered pair
+    // The entered pair (inferPairs) whose actual Function Type quantifies `origin`, a per-call input of it
     // (a rigid Origin is none: its comparison quantifies it); null for any other Origin.
-    private Koto? EnteredPattern(BoundOrigin origin)
+    private SignatureEvidence? EnteredPair(BoundOrigin origin)
     {
         for (var i = this.inferPairs.Count - 1; origin is { Kind: OriginKind.Input, IsRigid: false } && i >= 0; i--)
         {
-            if (ReferenceEquals(this.inferPairs[i].Actual, origin.Binder))
+            if (ReferenceEquals(this.inferPairs[i].Binder, origin.Binder))
             {
-                return this.inferPairs[i].Pattern;
+                return this.inferPairs[i];
             }
         }
 
@@ -763,7 +765,7 @@ public sealed partial class Binding
 
     private BoundOrigin ReplaceOpenOrigin(BoundOrigin origin, Koto source, BoundType signature, bool fixedOnly)
     {
-        if (this.EvidenceOf(origin) is { } found && ReferenceEquals(found.Occurrence, source))
+        if (this.EvidenceOf(origin) is { } found && ReferenceEquals(found.Signature.Source, source))
         {
             var slot = found.Key;
             // A required input's own per-call Origin is the outer Origin of a direct borrow that the signature's binder
@@ -782,9 +784,9 @@ public sealed partial class Binding
         return origin;
     }
 
-    private readonly struct OpenKnownImage(Binding binding, Koto? binder, Koto? source, Koto call) : IOriginImage
+    private readonly struct OpenKnownImage(Binding binding, SignatureEvidence? known, Koto call) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => binding.OpenKnownOrigin(atom, binder, source, call);
+        public BoundOrigin Of(BoundOrigin atom) => binding.OpenKnownOrigin(atom, known, call);
     }
 
     private readonly struct ReplacedOpenImage(Binding binding, Koto source, BoundType signature, bool fixedOnly) : IOriginImage

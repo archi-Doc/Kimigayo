@@ -72,6 +72,30 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // SPEC 15.3.6, 10.8 (PLAN G3372): a known function's signature of n per-call Origins, alone or each before a nested Function Type whose own
+    // per-call Origin the call instantiates too, gives them their positions in walks linear in n (OccurrenceWork; PlaceEvidenceVariables).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AKnownSignaturesOriginsArePlacedInWalksLinearInTheirNumber(bool nested)
+    {
+        var work = new[] { 32, 64, 128 }.Select(Work).ToArray();
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
+
+        long Work(int count)
+        {
+            var (part, input) = nested ? ("((C{0}) -> D{0}) -> ()", "((ref/i32) -> ref/i32) -> ()") : ("C{0}", "ref/i32");
+            var c = MinimalEmissionTest.Analyze(
+                $"func k({List($"p{{0}}: ref/i32, q{{0}}: {input}")}) -> i32 => 0\n" +
+                $"func app<{List("A{0}, C{0}, D{0}")}, F>({List("x{0}: A{0}, y{0}: C{0}, z{0}: D{0}")}, f: F) -> i32\n    F is Callable<({List($"A{{0}}, {part}")}) -> i32>\n    return 0\n" +
+                $"func go(x: ref/i32 during a) -> i32\n    return app({List("x, x, x")}, k)\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.OccurrenceWork;
+
+            string List(string item) => string.Join(", ", Enumerable.Range(0, count).Select(i => string.Format(item, i)));
+        }
+    }
+
     // DECISIONS BU-240 (C-359 C1, E2, E3; G812 rulings 97, 99, 104; SPEC 8.15.2): a check over n bindings that form no Type, its misfit (a
     // Tag at the last `s/Box`) failing in every combination of their cases, is judged in the 9 cases of the one binding its failing
     // part reads, at every n: a failing run blames only that part's bindings, and the bindings earlier, passing parts read keep

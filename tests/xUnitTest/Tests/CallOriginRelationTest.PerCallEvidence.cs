@@ -33,6 +33,28 @@ public partial class CallOriginRelationTest
 
     private const string KeepRev = "func keep<A, B, F>(g: (ref/B) -> i32, f: F, x: A) -> B\n    F is Callable<(A) -> B>\n    let y = f(x@move)\n    let n = g(y@ref)\n    return y@move\n";
 
+    // Functions whose per-call q stands at the input of an input: `none` in its result beside, `back` at a further input's lower bound beside.
+    private const string None = "func none(cb: (ref/(ref/i32 during p) during q) -> i32) -> Option<ref/(ref/i32 during p) during q> => .None\n";
+
+    private const string Back = "func back(cb: (ref/(ref/i32 during p) during q) -> i32, z: ref/(ref/i32 during p) during w) -> ref/(ref/i32 during p) during q\n    origin w outlives q\n    return z\n";
+
+    private const string Call = "func call<A, B, F>(x: A, f: F, g: (ref/B) -> i32) -> B\n    F is Callable<(A) -> B>\n    return f(x@move)\n";
+
+    private const string CallF = "func call<A, B>(x: A, f: (A) -> B) -> B => f(x@move)\n";
+
+    private const string CallTwo = "func call<A, D, B, F>(x: A, d: D, f: F, g: (ref/B) -> i32) -> B\n    F is Callable<(A, D) -> B>\n    return f(x@move, d@move)\n";
+
+    private const string CallTwoF = "func call<A, D, B>(x: A, d: D, f: (A, D) -> B) -> B => f(x@move, d@move)\n";
+
+    // A result that takes its per-call Origin at a contravariant place, and one that gives it at a covariant place too.
+    private const string Taker = "func taker(p: ref/i32) -> Option<(ref/i32 during p) -> ()> => .None\n";
+
+    private const string Both = "func both(p: ref/i32) -> (ref/i32 during p, Option<(ref/i32 during p) -> ()>) => (p, .None)\n";
+
+    private const string KeepDone = "func keep<A, B, F>(x: A, f: F, done: Option<(B) -> ()>) -> B\n    F is Callable<(A) -> B>\n    return f(x@move)\n";
+
+    private const string KeepNested = "func keep<A, B>(x: A, f: Option<(A) -> B>, g: (ref/B) -> i32) -> Option<B> => .None\nfunc nested() -> Option<(ref/i32) -> ref/i32> => .None\n";
+
     // SPEC 10.8 ("A per-call Origin never solves an Origin inside a slot"), 15.3.4, 15.3.6 (DECISIONS BU-221; PLAN G269 (C)): `(ref/i32) ->
     // i32` fits `(ref/i32 during c) -> i32` for every c, so the argument's own per-call Origin gives c no value, at any depth and by any
     // route to the callee. With no other candidate c is a region of the call, which the premise `c outlives x` bounds from below alone; an
@@ -186,10 +208,13 @@ public partial class CallOriginRelationTest
     public void AnOriginInsideASlotHasItsBindingsPositionsAlone(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
-    // SPEC 15.3.6 ("a position's polarity is the direction of the bound it gives"), 10.8 (PLAN G3372): the per-call Origin of a function handed to a
-    // Callable bound is placed by the comparison that bounds it, here from above by the first argument's borrow. `g`'s input, whose slot B names it,
-    // gives it no bound and no position, so it is no contravariant variable without a value (dev: MissingOriginBinding_Kd at each call). Each -i
-    // has the borrow in what `keep` gives back, past a write of its Place or out of its function.
+    // SPEC 15.3.6 ("a position's polarity is the direction of the bound it gives"), 10.8 (PLAN G3372): a per-call Origin of a known function has its
+    // places in that function's own signature: at an input as it stands, at a result reversed and at its covariant places none. In the first rows
+    // it is id's, covariant at its input, which the first argument's borrow bounds from above; `g`'s input, whose slot B names it, gives it no bound
+    // and no position. Each -i has the borrow in what `keep` gives back, past a write of its Place or out of its function. `cb`: q stands at the input
+    // of an input alone, contravariant, so its value is its lower bound b, that input's own, and not a longer Origin. `none`: B is named by a
+    // parameter given `.None`; `hdr`: the signature is a written header; `con`: q also stands at a contravariant place of the result, covariant
+    // for the solve; `nested`: the signature is a Function Type in a container.
     [Theory]
     [InlineData("map-v", Id + PipeI32 + "func k() -> i32\n    let n: i32 = 5\n    return pipe(n@ref, id, func [] (w) => w@follow)\n", "")]
     [InlineData("map-i", Id + Keep + "func k() -> i32\n    var n: i32 = 5\n    let r = keep(n@ref, id, func [] (w) => 0)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
@@ -201,7 +226,24 @@ public partial class CallOriginRelationTest
     [InlineData("rev-i", Id + KeepRev + "func k() -> i32\n    var n: i32 = 5\n    let r = keep(func [] (w) => 0, id, n@ref)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
     [InlineData("field-v", NameOf + PipeI32 + "func k() -> i32\n    let a = Person.init(\"Ada\")\n    return pipe(a@ref, nameOf, func [] (s) => 3)\n", "")]
     [InlineData("field-i", NameOf + Keep + "func k(q: ref/string) -> ref/string during q\n    let a = Person.init(\"Ada\")\n    return keep(a@ref, nameOf, func [] (s) => 3)\n", "UnsatisfiedOriginRelation_Kd keep(a@ref, nameOf, func [] (s) => 3)")]
-    public void APerCallOriginHasThePositionsOfItsBounds(string form, string body, string records)
+    [InlineData("cb-v", None + Call + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> Option<ref/(ref/i32 during a) during b>\n    return call(h@move, none, func [] (w) => 0)\n", "")]
+    [InlineData("cb-i", None + Call + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> Option<ref/(ref/i32 during a) during a>\n    return call(h@move, none, func [] (w) => 0)\n", "UnprovenOriginRelation_Kd call(h@move, none, func [] (w) => 0)")]
+    [InlineData("cb-ft-v", None + CallF + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> Option<ref/(ref/i32 during a) during b>\n    return call(h@move, none)\n", "")]
+    [InlineData("cb-ft-i", None + CallF + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> Option<ref/(ref/i32 during a) during a>\n    return call(h@move, none)\n", "UnprovenOriginRelation_Kd call(h@move, none)")]
+    [InlineData("cb-two-v", Back + CallTwo + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> ref/(ref/i32 during a) during b\n    return call(h@move, y, back, func [] (w) => 0)\n", "")]
+    [InlineData("cb-two-i", Back + CallTwo + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> ref/(ref/i32 during a) during a\n    return call(h@move, y, back, func [] (w) => 0)\n", "UnprovenOriginRelation_Kd call(h@move, y, back, func [] (w) => 0)")]
+    [InlineData("cb-two-ft-v", Back + CallTwoF + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> ref/(ref/i32 during a) during b\n    return call(h@move, y, back)\n", "")]
+    [InlineData("cb-two-ft-i", Back + CallTwoF + "func k(h: (ref/(ref/i32 during a) during b) -> i32, y: ref/(ref/i32 during a) during b) -> ref/(ref/i32 during a) during a\n    return call(h@move, y, back)\n", "UnprovenOriginRelation_Kd call(h@move, y, back)")]
+    [InlineData("none-v", Id + KeepDone + "func k() -> i32\n    let n: i32 = 5\n    let r = keep(n@ref, id, .None)\n    return r@follow\n", "")]
+    [InlineData("none-i", Id + KeepDone + "func k() -> i32\n    var n: i32 = 5\n    let r = keep(n@ref, id, .None)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
+    [InlineData("hdr-v", Keep + "func k() -> i32\n    let n: i32 = 5\n    let r = keep(n@ref, func [] (p: ref/i32) -> ref/i32 => p, func [] (w) => 0)\n    return r@follow\n", "")]
+    [InlineData("hdr-i", Keep + "func k() -> i32\n    var n: i32 = 5\n    let r = keep(n@ref, func [] (p: ref/i32) -> ref/i32 => p, func [] (w) => 0)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
+    [InlineData("con-v", Taker + Call + "func k(x: ref/i32 during a) -> Option<(ref/i32 during a) -> ()>\n    return call(x, taker, func [] (w) => 0)\n", "")]
+    [InlineData("con-both-v", Both + Call + "func k(x: ref/i32 during a) -> (ref/i32 during a, Option<(ref/i32 during a) -> ()>)\n    return call(x, both, func [] (w) => 0)\n", "")]
+    [InlineData("con-both-i", Both + Call + "func k(x: ref/i32 during a, y: ref/i32 during b) -> (ref/i32 during a, Option<(ref/i32 during b) -> ()>)\n    return call(x, both, func [] (w) => 0)\n", "UnprovenOriginContract_Kd call(x, both, func [] (w) => 0)")]
+    [InlineData("nested-v", KeepNested + "func k(x: ref/i32 during a) -> Option<ref/i32 during a>\n    return keep(x, nested(), func [] (w) => 0)\n", "")]
+    [InlineData("nested-i", KeepNested + "func k(x: ref/i32 during a, y: ref/i32 during b) -> Option<ref/i32 during b>\n    return keep(x, nested(), func [] (w) => 0)\n", "UnprovenOriginRelation_Kd keep(x, nested(), func [] (w) => 0)")]
+    public void APerCallOriginHasThePositionsOfItsSignature(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
     // SPEC 10.8 ("A per-call Origin cannot itself be the solution of an Origin inside a slot. Bounds obtained through its instantiation
