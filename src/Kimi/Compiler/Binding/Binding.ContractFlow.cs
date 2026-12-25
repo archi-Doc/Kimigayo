@@ -57,7 +57,12 @@ internal readonly record struct StoredMeet(short Node, short[] Slots);
 /// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
 /// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
-internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
+// One: the node of the only part of its signature that names an Origin which a call of it chooses, -1 where there is none or several.
+internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen, short One);
+
+// A part of the contract that a callable's part at some choice may be (Binding.AddProjectionPremises), as a bit for each node: what stands in it, and what it leads
+// to by a form of it, itself among them where it is a node.
+internal sealed record ChosenPart(ulong[] Given, ulong[] Left);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
@@ -192,8 +197,10 @@ public sealed partial class Binding
 
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
             flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
-            this.Relate(environment.Closure, at, flow, this.FormPlaces(environment, at));
-            this.ChooseParts(environment, at, flow);
+            var parts = new Dictionary<int, ChosenPart>();
+            environment.Choices.ForEach(x => parts.TryAdd(x.One, new(new ulong[flow.Words], new ulong[flow.Words])));
+            this.Relate(environment.Closure, at, flow, this.FormPlaces(environment, parts));
+            this.ChooseParts(environment, at, flow, parts);
             this.Hand(flow, handed, callables, view);
             return flow;
         }
@@ -342,7 +349,7 @@ public sealed partial class Binding
 
     // The closure of the edges between the nodes `at`, into the graph's rows, with where each place of `left` leads (FormPlaces); and that of the premises
     // alone, where an edge is none.
-    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, (int Some, int Place)[] left)
+    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, (ChosenPart Part, int Place)[] left)
     {
         var way = OriginPremiseRules.Of(OriginPremiseRule.Way);
         Close(default, flow.Relate, left);
@@ -351,7 +358,7 @@ public sealed partial class Binding
             Close(way, flow.Prove, []);
         }
 
-        void Close(OriginPremiseRules excluded, Action<int, int> relate, (int Some, int Place)[] left)
+        void Close(OriginPremiseRules excluded, Action<int, int> relate, (ChosenPart Part, int Place)[] left)
         {
             for (var to = 0; to < at.Length; to++)
             {
@@ -365,12 +372,9 @@ public sealed partial class Binding
                     }
                 }
 
-                foreach (var (some, place) in left)
+                foreach (var (part, place) in left)
                 {
-                    if (closure.Reached(place))
-                    {
-                        flow.Leave(some, to);
-                    }
+                    part.Left[to >> 6] |= closure.Reached(place) ? 1UL << to : 0UL;
                 }
             }
         }
@@ -380,9 +384,9 @@ public sealed partial class Binding
     // part which it may be (AddProjectionPremises): its form, and each projection of that form. Such a part counts as that Type written out, so what the
     // callable leaves at it, it leaves at each place of them. The identity is no edge: it relates none of their Origins, and none of a part that no callable
     // gives.
-    private (int Some, int Place)[] FormPlaces(OriginPremiseEnvironment environment, int[] at)
+    private (ChosenPart Part, int Place)[] FormPlaces(OriginPremiseEnvironment environment, Dictionary<int, ChosenPart> parts)
     {
-        var (closure, left) = (environment.Closure, new HashSet<(int Some, int Place)>());
+        var (closure, left) = (environment.Closure, new HashSet<(ChosenPart Part, int Place)>());
         var alike = new Dictionary<BoundType, List<int>>(ReferenceEqualityComparer.Instance); // By their form, the projections of the graph.
         for (var node = 0; environment.Choices.Count > 0 && node < closure.NodeCount; node++)
         {
@@ -392,30 +396,27 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var (choice, one) in environment.Choices)
+        foreach (var (one, chosen) in parts)
         {
-            if (Array.IndexOf(at, choice) is >= 0 and var some)
+            var part = closure.Origin(one)!.Projection!;
+            var form = this.GivenForm(part);
+            Leave(chosen, form);
+            foreach (var other in alike[form ?? part])
             {
-                var part = closure.Origin(one)!.Projection!;
-                var form = this.GivenForm(part);
-                Leave(some, form);
-                foreach (var other in alike[form ?? part])
-                {
-                    Leave(some, other == one ? null : closure.Origin(other)!.Projection);
-                }
+                Leave(chosen, other == one ? null : closure.Origin(other)!.Projection);
             }
         }
 
         return [.. left];
 
-        void Leave(int some, BoundType? type)
+        void Leave(ChosenPart chosen, BoundType? type)
         {
             foreach (ref readonly var place in this.Positions(type))
             {
                 this.OriginProofMetrics?.FormedPlace();
                 if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin)
                 {
-                    left.Add((some, this.PremiseNode(environment, origin)));
+                    left.Add((chosen, this.PremiseNode(environment, origin)));
                 }
             }
         }
@@ -424,46 +425,30 @@ public sealed partial class Binding
     // SPEC 15.6.4: the parts that a callable's part at some choice may be (AddProjectionPremises), as the graph's nodes, after Relate, whose closures it
     // ends. Where a premise alone names such a part, which then is no node, what stands in it is each node that leads there by any edge, a way too: an
     // identity gives it a form with those Origins.
-    private void ChooseParts(OriginPremiseEnvironment environment, int[] at, ContractFlow flow)
+    private void ChooseParts(OriginPremiseEnvironment environment, int[] at, ContractFlow flow, Dictionary<int, ChosenPart> parts)
     {
-        if (environment.Choices.Count == 0)
+        foreach (var (part, chosen) in parts)
         {
-            return;
+            var named = Array.IndexOf(at, part) >= 0;
+            if (!named)
+            {
+                environment.Closure.Close(part, -1, new(BorrowPattern.All));
+                this.OriginProofMetrics?.ContractClosure();
+            }
+
+            for (var node = 0; node < at.Length; node++)
+            {
+                chosen.Given[node >> 6] |= (named ? at[node] == part : environment.Closure.Reached(at[node])) ? 1UL << node : 0UL;
+                chosen.Left[node >> 6] |= at[node] == part ? 1UL << node : 0UL;
+            }
         }
 
-        var (parts, standing) = (new Dictionary<int, List<int>>(), new Dictionary<int, ulong[]>());
         foreach (var (some, one) in environment.Choices)
         {
-            (CollectionsMarshal.GetValueRefOrAddDefault(parts, some, out _) ??= []).Add(one);
-        }
-
-        for (var some = 0; some < at.Length; some++)
-        {
-            foreach (var one in parts.GetValueOrDefault(at[some]) ?? [])
+            if (Array.IndexOf(at, some) is >= 0 and var node)
             {
-                flow.Choose(some, Standing(one));
+                flow.Choose(node, parts[one]);
             }
-        }
-
-        ulong[] Standing(int part)
-        {
-            if (!standing.TryGetValue(part, out var nodes))
-            {
-                standing.Add(part, nodes = new ulong[flow.Words]);
-                var named = Array.IndexOf(at, part) >= 0;
-                if (!named)
-                {
-                    environment.Closure.Close(part, -1, new(BorrowPattern.All));
-                    this.OriginProofMetrics?.ContractClosure();
-                }
-
-                for (var node = 0; node < at.Length; node++)
-                {
-                    nodes[node >> 6] |= (named ? at[node] == part : environment.Closure.Reached(at[node])) ? 1UL << node : 0UL;
-                }
-            }
-
-            return nodes;
         }
     }
 
@@ -475,7 +460,8 @@ public sealed partial class Binding
         var stated = new Dictionary<BoundType, HashSet<BoundType>>(ReferenceEqualityComparer.Instance); // Of the whole contract: each asked once.
         for (var i = 0; i < callables.Length; i++)
         {
-            var places = callables[i] with { Nodes = flow.Givers(callables[i].Nodes) };
+            var own = callables[i];
+            var places = own with { Nodes = flow.Givers(own.Nodes) };
             if (places.Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
             {
                 if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held && !this.FormsOrigin(handed[i].Unformed!))
@@ -483,7 +469,21 @@ public sealed partial class Binding
                     places = places with { Nodes = Array.FindAll(places.Nodes, x => !held.Contains(flow.Origins[x])) };
                 }
 
-                places.Takers.ForEach(taker => flow.AddUnseen(places.Nodes, taker.Above, flow.Takers(taker.Into)));
+                if (own.One < 0)
+                {
+                    places.Takers.ForEach(taker => flow.AddUnseen(places.Nodes, taker.Above, flow.Takers(taker.Into)));
+                }
+                else
+                {
+                    // One call has one choice: what it is given at one part it leaves there alone.
+                    own.Takers.ForEach(taker => flow.AddUnseen(Array.FindAll(own.Nodes, x => Array.IndexOf(places.Nodes, x) >= 0), taker.Above, taker.Into));
+                    foreach (var part in flow.Parts(own.One))
+                    {
+                        var given = Array.FindAll(flow.At(own.Nodes, own.One, part.Given), x => Array.IndexOf(places.Nodes, x) >= 0);
+                        own.Takers.ForEach(taker => flow.AddUnseen(given, taker.Above, flow.At(taker.Into, own.One, part.Left)));
+                    }
+                }
+
                 unseen.Add((handed[i], places));
             }
             else if (places.Nodes.Length >= 2)
@@ -667,6 +667,7 @@ public sealed partial class Binding
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
+        var some = new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance); // The parts, as the signature names them, that name an Origin which a call chooses.
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
         {
@@ -690,6 +691,11 @@ public sealed partial class Binding
                     }
 
                     var at = Stated(origin);
+                    if (origin.OwnedType is not null && this.Chooses(origin, callable.Binder, function.Binder))
+                    {
+                        some.TryAdd(origin, at);
+                    }
+
                     var leaves = !inner && Leaves(place, i == inputs.Length);
                     var taken = leaves || (keeps && (inner || !place.PastShared));
                     if (at < 0 && leaves && !chosen.Contains(origin))
@@ -733,7 +739,7 @@ public sealed partial class Binding
         }
 
         takers.AddRange(past ? [([], [.. nodes])] : []);
-        return new([.. nodes], takers, chosen);
+        return new([.. nodes], takers, chosen, !past && some.Count == 1 ? some.First().Value : (short)-1);
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
@@ -894,8 +900,7 @@ internal sealed class ContractFlow
     private readonly ulong[] ways; // Rows.
     private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // StatedUnseen.
-    private ulong[] choices = []; // Choose's rows, none where no part may be another.
-    private ulong[] leaves = []; // Leave's rows, none where no form is left at.
+    private readonly Dictionary<int, List<ChosenPart>> parts = []; // Choose's.
     private ulong[] proofs; // Proven's rows: `ways` where every edge is a premise.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
@@ -1013,51 +1018,49 @@ internal sealed class ContractFlow
     /// <returns>The node, or -1.</returns>
     internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
 
-    /// <summary>Says which nodes may stand at one of a hidden part at some choice of a callable (SPEC 15.6.4): what the body gives the callable at them is given at the
-    /// choice, and nothing relates the two by it.</summary>
+    /// <summary>Says that a hidden part at some choice of a callable (SPEC 15.6.4) may be a part of the contract.</summary>
     /// <param name="some">The node of the part at some choice.</param>
-    /// <param name="ones">A bit for each node, as in a row of <see cref="Rows"/>.</param>
-    internal void Choose(int some, ReadOnlySpan<ulong> ones)
+    /// <param name="part">The part.</param>
+    internal void Choose(int some, ChosenPart part)
     {
-        this.choices = this.choices.Length == 0 ? new ulong[this.ways.Length] : this.choices;
-        for (var word = 0; word < this.words; word++)
-        {
-            this.choices[(some * this.words) + word] |= ones[word];
-        }
+        ref var parts = ref CollectionsMarshal.GetValueRefOrAddDefault(this.parts, some, out _);
+        (parts ??= []).Add(part);
     }
+
+    /// <summary>Gets the parts that a hidden part at some choice may be (<see cref="Choose"/>).</summary>
+    /// <param name="some">Its node.</param>
+    /// <returns>Them.</returns>
+    internal ReadOnlySpan<ChosenPart> Parts(int some) => CollectionsMarshal.AsSpan(this.parts.GetValueOrDefault(some));
 
     /// <summary>Gets the nodes at which a callable may be given a Loan: those that its signature names, and each one that may stand there (<see cref="Choose"/>).</summary>
     /// <param name="nodes">The nodes that its signature names.</param>
     /// <returns>Them, then the others in order.</returns>
-    internal short[] Givers(short[] nodes) => this.With(this.choices, nodes);
+    internal short[] Givers(short[] nodes) => this.With(nodes, static x => x.Given);
 
-    /// <summary>Says that what a callable leaves at a hidden part at some choice of it comes to a node, by the form that a premise gives the part there.</summary>
-    /// <param name="some">The node of the part at some choice.</param>
-    /// <param name="to">The node.</param>
-    internal void Leave(int some, int to)
-    {
-        this.leaves = this.leaves.Length == 0 ? new ulong[this.ways.Length] : this.leaves;
-        this.leaves[(some * this.words) + (to >> 6)] |= 1UL << to;
-    }
-
-    /// <summary>Gets the nodes to which a Loan comes that a callable leaves at others: those, and each one that a form of them brings (<see cref="Leave"/>).</summary>
+    /// <summary>Gets the nodes to which a Loan comes that a callable leaves at others: those, and each one that a form of them brings.</summary>
     /// <param name="nodes">The nodes at which it leaves one.</param>
     /// <returns>Them, then the others in order.</returns>
-    internal short[] Takers(short[] nodes) => this.With(this.leaves, nodes);
+    internal short[] Takers(short[] nodes) => this.With(nodes, static x => x.Left);
 
-    private short[] With(ulong[] rows, short[] nodes)
+    /// <summary>Gets a callable's nodes at one choice.</summary>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="some">The one of its part at some choice.</param>
+    /// <param name="bits">What is there at this choice.</param>
+    /// <returns>The nodes, with these in the place of that one.</returns>
+    internal short[] At(short[] nodes, short some, ulong[] bits)
+        => Array.IndexOf(nodes, some) < 0 ? nodes : [.. nodes.Where(x => x != some).Union(Enumerable.Range(0, this.origins.Length).Where(x => (bits[x >> 6] & (1UL << x)) != 0).Select(static x => (short)x))];
+
+    private short[] With(short[] nodes, Func<ChosenPart, ulong[]> of)
     {
-        if (rows.Length == 0)
-        {
-            return nodes;
-        }
-
         var ones = new ulong[this.words];
         foreach (var node in nodes)
         {
-            for (var word = 0; word < this.words; word++)
+            foreach (var part in this.Parts(node))
             {
-                ones[word] |= rows[(node * this.words) + word];
+                for (var word = 0; word < this.words; word++)
+                {
+                    ones[word] |= of(part)[word];
+                }
             }
         }
 
