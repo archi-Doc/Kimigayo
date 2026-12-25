@@ -76,8 +76,8 @@ public sealed partial class Binding
     // (PublishConformanceConditions).
     private readonly List<(BoundConformancePath Path, BoundType Projection, BoundType? Inputs)> restingSubjects = new();
 
-    // The uses whose open paths leave different conditions (AddEvidenceRows): which one a use owes is not known (ProduceFailures).
-    private readonly List<Koto> undecidedUses = new();
+    // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows): what each owes is judged once they are known (JudgeOpenUses).
+    private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, ExecutableBody Body)> undecidedUses = new();
 
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
@@ -1339,7 +1339,7 @@ public sealed partial class Binding
         this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody, Supplies: this.formingBody.IsBody)), use, stated: false);
     }
 
-    // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose open paths leave different ones is kept for
+    // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open is kept for
     // the Final check (undecidedUses), but for a trial's, which owes nothing.
     private List<OriginRelation> OwingRows(BoundType? formed, BoundConstraint? constraint, in EvidenceUse at)
     {
@@ -1348,7 +1348,7 @@ public sealed partial class Binding
         var rows = formed is null ? this.EvidenceOf([constraint!], at) : this.FormationEvidence(formed, at);
         if (this.evidenceAwaits.Remove(new(Undecided: true)) && this.RecordsFacts)
         {
-            this.undecidedUses.Add(at.Use);
+            this.undecidedUses.Add((formed, constraint, at with { Late = false, Supplies = false }, this.formingBody));
         }
 
         enclosing.UnionWith(this.evidenceAwaits);
@@ -1491,10 +1491,10 @@ public sealed partial class Binding
     // conditions of every available path of every conformance that may name the reference prove (Common, WaysTo), since a use may have chosen any; a path that is
     // Refuted there is none (Unavailable).
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
-    // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
-    // those that hold wherever one does, by their open conditions, are the available ones there (8.9.2), so all with one `when` are. The use owes what each such set leaves,
-    // if they leave the same, and else its choice is undecided. Where the Final check refuses the use, it owes nothing
-    // of an open path (BindingObligation.OnOpenPath).
+    // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open. Those that hold wherever one
+    // does, by their open conditions, are the available ones there (8.9.2): the Proven ones, and with an open one each that needs no more. The use owes what each such set leaves, if they
+    // leave the same, and else that is judged at the Final check (JudgeOpenUses). Where the Final check refuses the use, it owes nothing of an open path
+    // (BindingObligation.OnOpenPath).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
@@ -1577,14 +1577,9 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        var (awaits, members) = (this.evidenceAwaits, this.WaysTo(type, contract.Type!, known, at));
-        var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
-        if (ways.Count == 0 && at.Late)
-        {
-            (open, ways) = (true, this.PathsLeave(members, type, ConstraintProof.Unknown, at));
-        }
-
-        // Where the conditions of one way hold, so does each way that has no other open condition: what they owe together, whichever hold.
+        var awaits = this.evidenceAwaits;
+        var ways = this.PathsLeave(this.WaysTo(type, contract.Type!, known, at), type, at);
+        open |= at.Late && ways.TrueForAll(static way => way.Open.Count != 0);
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> owed = [];
         foreach (var held in ways.Select(static way => way.Open).Distinct(HashSet<BoundConstraint>.CreateSetComparer()))
         {
@@ -1645,21 +1640,29 @@ public sealed partial class Binding
         return members;
     }
 
-    // What each path of `members` whose conditions are `judged` at `type` leaves, what that rests on, and which of its conditions are open (OpenConditions); of what every use gives (Given, not Available), each that a use may have.
-    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
+    // What each path of `members` that a reader of `at` may have at `type` leaves, what that rests on, and which of its conditions are open: one whose conditions are Proven, at a
+    // late use one that has open ones; of what every use gives (Given, not Available), each that a use may have.
+    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> PathsLeave(List<BoundConformance> members, BoundType type, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> ways = [];
         foreach (var member in members)
         {
             foreach (var path in this.impls.PathsOf(member))
             {
-                if (FailedPath(path) is not null || (at is { Given: true, Available: false } ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+                if (FailedPath(path) is not null || (at is { Given: true, Available: false } ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path)))
+                {
+                    continue;
+                }
+
+                var proof = at is { Given: true, Available: false } ? ConstraintProof.Proven : this.ProveConformanceConditions(path, type, at.Scope, at.Use);
+                var open = at.Late && proof == ConstraintProof.Unknown ? this.OpenConditions(path, type, at) : [];
+                if (proof != ConstraintProof.Proven && open.Count == 0)
                 {
                     continue;
                 }
 
                 this.evidenceAwaits = [];
-                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits, judged == ConstraintProof.Unknown ? this.OpenConditions(path, type, at) : []));
+                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits, open));
             }
         }
 

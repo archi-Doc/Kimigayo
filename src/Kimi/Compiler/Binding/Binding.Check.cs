@@ -150,13 +150,9 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var undecided in this.undecidedUses)
+        if (mode == BindingMode.Final)
         {
-            // Whose conditions a use owes that has several paths by now is not worked out: a limit, unless the loop refused the use (PLAN G2794).
-            if (this.VerdictUse(undecided) is var use && !this.Refused(use))
-            {
-                this.RecordPending(use, BindingRequirement.Unsupported, []);
-            }
+            this.JudgeOpenUses(); // It reads which uses the loop refused.
         }
 
         this.SettleSynthesizedCalls();
@@ -170,6 +166,30 @@ public sealed partial class Binding
         if (judged >= 0 && this.regionVersion != judged)
         {
             throw new InvalidOperationException("A region bound was recorded at Final after the erasures' Owned obligations were judged (InternalInvariant; R7-O2 A1+A2).");
+        }
+    }
+
+    // SPEC 8.9.2, 15.2.3 (PLAN G2658, G2794): what the uses of undecidedUses owe, with every bound of the pass recorded, so that which paths are available is known. A row over
+    // a region of the body would bound it now: a limit. A use that the Final check refused owes nothing.
+    private void JudgeOpenUses()
+    {
+        foreach (var (formed, constraint, at, body) in this.undecidedUses)
+        {
+            if (this.VerdictUse(at.Use) is var use && !this.Refused(use))
+            {
+                var saved = this.EnterBody(body);
+                var rows = this.OwingRows(formed, constraint, at);
+                if (rows.Exists(x => this.IsBodyChain(x.Longer, x.Shorter, OutsideInputs(at.Use), new(x.Cases.Fixed))))
+                {
+                    this.RecordPending(use, BindingRequirement.Unsupported, []);
+                }
+                else
+                {
+                    this.FormEvidence(rows, at.Use, at.Stated);
+                }
+
+                this.formingBody = saved;
+            }
         }
     }
 
