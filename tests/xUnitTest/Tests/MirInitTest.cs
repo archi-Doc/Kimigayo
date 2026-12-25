@@ -45,6 +45,13 @@ public sealed class MirInitTest
 
     private const string Capturing = "    let f = func [hr@move, z] () -> i32\n";
 
+    // Statics with destruction work and raw pointers behind one (StaticStorageHasNoMovePath).
+    private const string Statics = "struct Res\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => ()\n" +
+        "struct Owner\n    public let p: raw/Res\n    public let q: raw/Array<Res>\n    public let t: raw/(Res, i32)\n    public init()\n" +
+        "        self.p = null\n        self.q = null\n        self.t = null\n    drop => ()\ngroup G\n    public let owner: Owner = Owner.init()\n" +
+        "    public let one: Res = Res.init(1)\n    public let pair: (string, i32) = (\"a\", 1)\n    public let kept: Option<Res> = .Some(Res.init(1))\n" +
+        "    public let values: Array<i32> = [1, 2]\n    public var held: Res = Res.init(1)\n";
+
     // Receivers of each aggregate kind, nested ones included, and two returns of an incomplete Array, valid on the assumed path.
     private const string Components = "func fail() -> Never => $abort(\"no\")\nfunc takeA(a: Array<i32>) => ()\nfunc takeF(a: [2 of i32]) => ()\n" +
         "func takeT(t: (i32, i32)) => ()\nfunc takeE(e: E) => ()\nfunc takeOA(o: Option<Array<i32>>) => ()\nfunc takeTA(t: (i32, Array<i32>)) => ()\n" +
@@ -316,6 +323,43 @@ public sealed class MirInitTest
         Assert.Equal(
             ["StaticMovePathRequired_Kd values[i] 1", "StaticMovePathRequired_Kd values[i] 1"],
             Problems("func take(s: string) => ()\nfunc f(values: Array<string>, i: isize)\n    take(values[i]@move)\n    take(values[i]@move)\n"));
+    }
+
+    // SPEC 15.1.5 (PLAN G3454): static storage never offers Take, so an explicit Move of a static variable has no Move Path in any
+    // spelling (every one ends in the one MIR operand, as a runtime element's), an accessor's `storage`, a default and dead code
+    // included, nor has one of a part or of a value with a destructor, which the local and the slot would both destroy. A raw Place
+    // behind a static is a raw Place (SPEC 5.2.3), its parts too, but an Array's element there; and a read of a Copy value and a
+    // replacement take nothing out. The declarations' own limit (StaticStorage) is left out: a Move does not rest on it. Each record
+    // is its subject, its views and how many places spell it.
+    [Theory]
+    [InlineData(
+        "group G\n    public let limit: i32 = 7\n    public let at: isize = 1\n    public let flag: bool = true\n    public let text: i32 = 5\n" +
+        "        get() -> i32 => storage@move\nfunc id(v: i32) -> i32 => v\nfunc dflt(v: i32 = G.limit@move) -> i32 => v\n" +
+        "func letv() -> i32\n    let x = G.limit@move\n    return x\nfunc retv() -> i32 => G.limit@move\nfunc arg() -> i32 => id(G.limit@move)\n" +
+        "func add() -> i32 => G.limit@move + 1\nfunc cond() -> i32\n    if G.flag@move => return 1\n    return 0\n" +
+        "func mat() -> i32\n    match G.limit@move\n        7 => return 1\n        _ => return 0\n" +
+        "func bind() -> i32\n    match G.limit@move\n        let n => return n\nfunc tup() -> i32\n    let t = (G.limit@move, 1)\n    return t.0\n" +
+        "func opt() -> Option<i32> => .Some(G.limit@move)\nfunc clo() -> i32\n    let f = func [] () -> i32 => G.limit@move\n    return f()\n" +
+        "func nest() -> i32\n    func inner() -> i32 => G.limit@move\n    return inner()\nfunc disc()\n    _ = G.limit@move\n" +
+        "func bare()\n    G.limit@move\nfunc par() -> i32\n    let x = ((G.limit)@move)\n    return x\n" +
+        "func asg() -> i32\n    var y = 1\n    y = G.limit@move\n    return y\nfunc cmp() -> bool => G.limit@move == 7\n" +
+        "func idx() -> i32\n    let a: [2 of i32] = [1, 2]\n    return a[G.at@move]\nfunc look(v: ref/i32) -> i32 => v\nfunc brw() -> i32 => look((G.limit@move)@ref)\n" +
+        "func iff() -> i32\n    let x = if G.flag => G.limit@move else => 1\n    return x\nfunc dead() -> i32\n    return 1\n    let x = G.limit@move\n",
+        "(G.limit) 1 1|G.at 1 1|G.flag 1 1|G.limit 1 18|storage 1 1")]
+    [InlineData(
+        Statics + "func f()\n    let r = G.one@move\n    _ = G.pair.0@move\nfunc g() -> i32\n    match G.kept@move\n        .Some(let r) => return r.id\n" +
+        "        _ => return 0\nfunc h() -> i32\n    for v in G.values@move => return v\n    return 0\nfunc k()\n" +
+        "    unsafe => _ = (*G.owner.q)[0]@move\n",
+        "(*G.owner.q)[0] 1 1|G.kept 1 1|G.one 1 1|G.pair.0 1 1|G.values 1 1")]
+    [InlineData(
+        Statics + "func f(o: ref/Owner)\n    unsafe\n        let r = (*o.p)@move\n        let s = (*G.owner.p)@move\n        _ = (*G.owner.t).0@move\n" +
+        "    let n = G.one.id\n    let m = G.pair.1\n    G.held = Res.init(2)\n    G.held = Res.init(3)\n",
+        "")]
+    public void StaticStorageHasNoMovePath(string source, string expected)
+    {
+        var records = Problems(source).Where(static x => !x.StartsWith("Unsupported_Kd public ", StringComparison.Ordinal))
+            .GroupBy(static x => x.Replace("StaticMovePathRequired_Kd ", string.Empty)).OrderBy(static x => x.Key, StringComparer.Ordinal);
+        Assert.Equal(expected, string.Join('|', records.Select(static x => $"{x.Key} {x.Count()}")));
     }
 
     // SPEC 7.2.3 (DECISIONS R4-M69): a default cannot Move its prepared slot: an explicit Move of a preceding parameter or of its owned
