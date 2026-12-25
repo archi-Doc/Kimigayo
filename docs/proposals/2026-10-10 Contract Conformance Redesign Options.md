@@ -256,7 +256,7 @@ func check<T>(value: ref/T) -> bool
 **メリット**
 
 - 多くの規則が一つのモデルの帰結になり、仕様の記述が短くなる。
-- [単一 MIR 計画](<2026-10-10 Compiler Size Reduction and Single MIR Plan.md>)の R7「単一の Contract ソルバー」の出力の形が決まる。
+- [単一 MIR 計画](<../archive/Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md>)の R7「単一の Contract ソルバー」の出力の形が決まる。
 - 要件の呼び出しの解決が、表を一回引くだけになる。
 - 将来の実行時 Contract View では、記録を vtable の材料に使える。ただし ObjectViewCompatible の制限、各実装の ObjectCallCompatible、派生型を通じた Supports の保存（§8.5）は、記録だけでは示せないので別に定める。
 
