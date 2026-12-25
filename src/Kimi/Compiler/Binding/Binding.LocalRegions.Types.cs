@@ -566,7 +566,8 @@ public sealed partial class Binding
         // of one group lifted to the place's groups. A group Exact there (PositionValue) is served by an Origin X where its key with X for
         // the region, its other operands read in turn at each of its weakest cases as ValueAt reads them, is its exact value there (Same,
         // SameAt); a whole group that Differs is served by none (R7-M251's Differs fact at the place, tw-cm). The candidates are Resolve's
-        // fold, then each Exact group's value (no third Origin is searched for, as in PositionValue). The fold stays where it serves. Else,
+        // fold, the region's own value at the place or over all of its groups, which is what a region named by meets alone holds (HeldValue: b in `(r and o)` beside
+        // `(r and p)`; PLAN G3429), then each Exact group's value (no other Origin is searched for, as in PositionValue). The fold stays where it serves. Else,
         // where every group at the place is Exact, the first candidate that serves decides, so each slot there reads its group's value in every
         // case that has it (tw-p-n1). A comparison over an unresolved value proves none. Null, the located limit (At), where every candidate fails, or
         // where a group there is not Exact (a covariant one, no answer, or one that Differs; O-676 (b), tw-pk-covwhole): the place has no
@@ -593,7 +594,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (Decides(Exact(region, place)) is { } whole)
+            if ((Decides(Exact(region, place)) ?? Decides(Exact(region, place.Every))) is { } whole)
             {
                 return whole;
             }
