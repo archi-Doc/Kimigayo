@@ -92,7 +92,7 @@ public sealed partial class Binding
     {
         if (view.Premises is { } premises && type.HasAbstractPart)
         {
-            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(this.KnownForm(type), premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(this.KnownForm(type, premises), premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
         }
 
         return this.CaseType(type, view.Cases);
@@ -1202,32 +1202,27 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192): a Type of a contract's instance with each projection whose Self declares the conformance in the form that its associated Type has there.
-    // The call has proven `Self is reference` with the conditions of a path at its own Origins, while the instance names another at each position (TyCtxt.NumberedInstance),
-    // so there no Origin decides which path it is: each that a use may have there counts (KnownConformance, Unavailable), and what the associated Type is, its
-    // declaration says where the path's conditions hold (FormedBinding), at the instance's arguments and Origins in one pass. An image may hold a projection of an
-    // argument, which is read in turn. Where the paths give no one Type the projection stays, and the graph of its contract has no edge to rest on (FormContract).
-    private BoundType KnownForm(BoundType type)
-        => type.NamesAssociatedProjection ? new KnownRewrite(this, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
+    // The call has proven `Self is reference` with the conditions of a path at its own Origins, while the instance names other ones (TyCtxt.NumberedInstance), so there no Origin
+    // decides which path it is: each counts whose conditions `premises`, the scope of the use, does not refute (KnownConformance, Unavailable). What the associated Type is, its
+    // declaration says where the path's conditions hold (FormedBinding), at the instance's arguments and Origins in one pass. An image may hold a projection of an argument,
+    // which is read in turn. Where the paths give no one Type the projection stays, and the graph of its contract is limited (FormContract).
+    private BoundType KnownForm(BoundType type, BindingScope premises)
+        => type.NamesAssociatedProjection ? new KnownRewrite(this, premises, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
 
-    private BoundType KnownPart(BoundType type, KnownRewrite parts)
+    private BoundType KnownPart(BoundType type, BindingScope premises, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] })
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: not null } self, var reference] })
         {
             return form;
         }
 
         this.KnownConformance(self, reference, out var known);
         BoundType? one = null;
-        foreach (var path in known.SelectMany(x => this.impls.PathsOf(x.Identity)))
+        foreach (var path in known.SelectMany(x => this.impls.PathsOf(x.Identity)).Where(x => !this.Unavailable(x, self, premises)))
         {
-            if (this.Unavailable(path, self, this.ConstraintScope(owner.Declaration)))
-            {
-                continue;
-            }
-
             var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
-            if (instance is null || (one is not null && !ReferenceEquals(one, instance)))
+            if (instance is null || (one is not null && !this.SameCompleteType(one, instance)))
             {
                 return form;
             }
@@ -1247,19 +1242,19 @@ public sealed partial class Binding
     }
 
     // KnownForm's rewrite of each part, formed once (forms): a Type may hold one part on many paths.
-    private readonly struct KnownRewrite(Binding binding, Dictionary<BoundType, BoundType> forms) : IPartRewrite
+    private readonly struct KnownRewrite(Binding binding, BindingScope premises, Dictionary<BoundType, BoundType> forms) : IPartRewrite
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
         public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
         {
-            if (!part.NamesAssociatedProjection || forms.TryGetValue(part, out var form))
+            if (!part.NamesAssociatedProjection)
             {
-                return part.NamesAssociatedProjection ? forms[part] : part;
+                return part;
             }
 
-            forms[part] = part; // A binding that reaches itself ends here.
-            return forms[part] = binding.KnownPart(part, this);
+            // A binding that reaches itself ends here.
+            return forms.TryAdd(part, part) ? forms[part] = binding.KnownPart(part, premises, this) : forms[part];
         }
     }
 
