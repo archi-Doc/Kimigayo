@@ -56,7 +56,9 @@ public class DeclaredOriginSlotTest
         "struct Cur {w}\n    let s: ref/i32 during w\n    let p: raw/(ref/i32 during w)\nstruct Tip {w}\n    let r: ref/(Cur during w) during w\nstruct Curs<X> {w}\n    let b: Bare<ref/X during w>\n    let x: X\n" +
         "struct Tells<X> {w}\n    let r: ref/Bare<X> during w\n    let f: (X) -> ()\nstruct Hull<X> {w}\n    let t: Tells<X> during w\n" +
         "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {w}\n    let m: Mid<X> during w\n    let p: raw/X\n" +
-        "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
+        "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n" +
+        "open struct Idle<X>\n    public init() => ()\nopen struct Heir {w, k} : Idle<ref/(ref/i32 during k) during w>\n    public init() : base() => ()\n" +
+        "struct Grand {w, k} : Heir{h}\n    origin h.w == w\n    origin h.k == k\n    public init() : base() => ()\nstruct Leaf {w, k}\n    let r: ref/Bare<ref/i32 during k> during w\n";
 
     [Theory]
     [InlineData("public struct View<T> {source}\n    private let data: ref/T during buffer\n", "buffer", "header", "{source}")]
@@ -239,7 +241,7 @@ public class DeclaredOriginSlotTest
     // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
     // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What no Field shows to be stored stands where the value
-    // stands (Bare, Marker), through a nested declaration too (Lean, Slack). What a stored callable's signature names is written past any layer
+    // stands (Bare, Marker), through a nested declaration too (Lean, Slack; Heir, Grand and Leaf by Origins). What a stored callable's signature names is written past any layer
     // where the signature gives a value at an Origin of the call (Give, Lend, Stock, Pick), and is no such place else (Reads, Cb, Bag, Raws, and Told,
     // whose callable inside the signature gives to the function called). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Give, Cb's T).
     [Theory]
@@ -308,6 +310,9 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref/Raws<ref/i32 during a> during b", "shared shared")]
     [InlineData("v: Lean<ref/i32 during a> during b", "shared shared!")]
     [InlineData("v: ref/(Slack<ref/i32 during a> during d) during b", "shared shared shared")]
+    [InlineData("v: Heir{x}", "uniq! uniq!")]
+    [InlineData("v: Grand{x}", "uniq! uniq!")]
+    [InlineData("v: Leaf{x}", "shared shared!")]
     [InlineData("v: ref/Shelf<Key during a> during b", "shared uniq")]
     [InlineData("v: ref/(Lent<Key during a> during b) during c", "shared uniq uniq")]
     [InlineData("v: ref/(Pr<ref/(ref/i32 during a) during d> during b) during c", "shared uniq shared shared")]

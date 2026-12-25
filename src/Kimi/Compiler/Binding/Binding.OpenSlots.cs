@@ -137,16 +137,7 @@ public sealed partial class Binding
                     }
                 }
 
-                return binding.CallType(
-                    pattern,
-                    this.Binder,
-                    types.AsSpan(0, this.Types.Length),
-                    this.Scope,
-                    this.Self,
-                    this.Origins,
-                    this.Inputs,
-                    this.DeclaringType,
-                    lengths.AsSpan(0, this.Lengths.Length));
+                return this.Form(pattern, types.AsSpan(0, this.Types.Length), lengths.AsSpan(0, this.Lengths.Length));
             }
             finally
             {

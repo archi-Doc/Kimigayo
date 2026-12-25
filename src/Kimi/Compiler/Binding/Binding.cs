@@ -313,13 +313,14 @@ public sealed partial class Binding
         this.FormDeferredLayers();
         this.PublishFormations();
         this.PrepareStorage();
-        // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
+        this.StateContainerClauses(); // SPEC 8.5.4 (PLAN G2498): before the slots, any comparison or any inheritance reads a signature's relations.
+        // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances, and after every relation that a virtual's
+        // body is given but its conformances' conditions, whose publication solves again.
         this.ComputeSlotProperties();
         // SPEC 8.3.3, 23.1.2 (PLAN G2588, G2628): the steps over the Container declarations' ranks, the gates a body reads among them (the
         // capabilities, the proofs from contractHeadersReady, the groups' shape contracts), all before any body a document-local
         // declaration demands. Before them only the initializer of a length's static binds, where it may be a constant (MayBeConstant): constant
         // arithmetic, and a path behind a projection, a constant or not.
-        this.StateContainerClauses(); // SPEC 8.5.4 (PLAN G2498): before any comparison or inheritance reads a signature's relations.
         this.ValidateInlineLayouts();
         this.ValidateSignatures(DeclarationRank, DeclarationRank);
         this.PrepareVirtualOverrides();
@@ -479,7 +480,6 @@ public sealed partial class Binding
         this.ValidateOriginRelations();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
-        this.ComputeSlotProperties();
         this.ValidateStorageOrigins();
         this.ValidateApiAccess(mode);
         // Base constraints need capability evidence; propagate failures before certificates.
