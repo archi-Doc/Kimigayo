@@ -698,8 +698,8 @@ public sealed partial class Binding
     }
 
     // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
-    // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
-    // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
+    // images (BoundType.Binder); a signature nested in it keeps its own. A Function Item's declared signature, an environment
+    // Tuple that ItemForm closes, enters here too, so the parts are the Type's, never two members.
     private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);

@@ -413,19 +413,33 @@ internal sealed class MirBody
         return place with { Projection = id };
     }
 
-    /// <summary>Gets the root Place of a static, adding it at its first use.</summary>
-    /// <param name="entry">The static's symbol, its Type as the body's scope makes it (SPEC 8.2.3) and whether it is mutable.</param>
-    /// <returns>The static's Place.</returns>
-    internal MirPlace Static(in MirStatic entry)
+    /// <summary>Gets the root Place of a static's slot at a Type, which the body's scope makes as a local's (<see cref="AddLocal"/>), adding it
+    /// at its first use.</summary>
+    /// <param name="types">The Type context.</param>
+    /// <param name="written">The static's slot, its Type and whether it is mutable.</param>
+    /// <returns>The slot's Place.</returns>
+    internal MirPlace Static(TyCtxt types, in MirStatic written)
     {
-        var index = 0;
-        while (index < this.staticCount && !ReferenceEquals(this.statics[index].Symbol, entry.Symbol))
+        var entry = written with { Type = MirTypes.ValueForm(types, this, written.Type) };
+        var field = this.staticCount;
+        for (var i = this.staticCount - 1; i >= 0; i--)
         {
-            index++;
+            var known = this.statics[i];
+            if (known == entry with { Field = known.Field })
+            {
+                return new(~i);
+            }
+
+            field = ReferenceEquals(known.Symbol, entry.Symbol) ? i : field;
         }
 
-        return new(~(index < this.staticCount ? index : Add(ref this.statics, ref this.staticCount, entry)));
+        return new(~Add(ref this.statics, ref this.staticCount, entry with { Field = field }));
     }
+
+    /// <summary>Gets the root whose Loans and effects a root's are: a static's first entry (<see cref="MirStatic.Field"/>), else the local.</summary>
+    /// <param name="root">A root of the body.</param>
+    /// <returns>The root.</returns>
+    internal int FieldRoot(int root) => root >= 0 ? root : ~this.statics[~root].Field;
 
     /// <summary>Adds the site of an Opaque value.</summary>
     /// <param name="source">The syntax it replaces.</param>

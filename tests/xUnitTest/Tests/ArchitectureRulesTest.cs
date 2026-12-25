@@ -322,7 +322,6 @@ public class ArchitectureRulesTest
         "Binding.CallableSelection.cs:SelectValueCall=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 read", // PLAN G2467: InOneForm in the call's view
-        "Binding.Capabilities.cs:StructuralCapability=1 unchanged",
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
         "Binding.ClosureResults.cs:FittedPart=1 unchanged",
