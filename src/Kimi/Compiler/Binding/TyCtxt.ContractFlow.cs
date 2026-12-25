@@ -306,7 +306,7 @@ internal sealed partial class TyCtxt
             this.Meet(types[i], own.Clauses[i], OriginVariance.Invariant, own, origin => (short)flow.Node(origin), met);
         }
 
-        foreach (var (node, at, _, _, _) in met.Distinct())
+        foreach (var (node, at, _, _, _) in met.Distinct().ToArray())
         {
             foreach (var chosen in places)
             {

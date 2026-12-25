@@ -543,11 +543,12 @@ internal sealed class ContractRow
             return false;
         }
 
-        var (word, bit) = ((from * this.Premises.Words) + (to >> 6), 1UL << to);
-        this.edges[word] |= bit;
+        var word = (from * this.Premises.Words) + (to >> 6);
+        this.edges[word] |= 1UL << to;
         if (this.links is not null)
         {
-            (this.links[word], this.linked) = (this.links[word] | bit, null);
+            this.links[word] |= 1UL << to;
+            this.linked = null;
         }
 
         return true;
@@ -629,7 +630,8 @@ internal sealed class ContractRow
     {
         if (this.linked is null)
         {
-            var (rows, words) = ((this.links ?? this.edges).AsSpan().ToArray(), this.Premises.Words);
+            var rows = (this.links ?? this.edges).AsSpan().ToArray();
+            var words = this.Premises.Words;
             for (var start = 0; start < this.unseen.Count; start += 3 * words)
             {
                 for (var node = 0; node < this.Premises.Origins.Length; node++)

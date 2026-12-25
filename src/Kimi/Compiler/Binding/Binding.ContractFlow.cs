@@ -254,8 +254,8 @@ public sealed partial class Binding
         }
     }
 
-    // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type or the
-    // Contract reference of each; Unit for one that does not substitute.
+    // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type, the
+    // Contract reference or the Callable bound's signature of each; Unit for one that does not substitute and for both of a clause that requires no Type.
     internal BoundType[] ClauseTypes(Subst? member, RetentionView view)
     {
         if (!StatesClauses(member) || this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints is not { } clauses)
@@ -266,7 +266,8 @@ public sealed partial class Binding
         var types = new List<BoundType>();
         foreach (var fact in clauses.DirectFacts)
         {
-            foreach (var named in (ReadOnlySpan<BoundType?>)[fact.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Contract or ConstraintKind.Callable ? fact.Subject : null, WhereType(fact)])
+            var required = fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
+            foreach (var named in (ReadOnlySpan<BoundType?>)[required is null ? null : fact.Subject, required])
             {
                 types.Add(named is not null && this.Instantiated(clauses.Stated(named), member) is { } type ? this.InView(type, view) : BoundType.Unit);
             }
@@ -578,19 +579,13 @@ public sealed partial class Binding
         return new([.. nodes], takers, chosen);
     }
 
-    // The Origins at the places of the Types that a member's clauses name (ClauseTypes), each once.
+    // The Origins of the Types that a member's clauses name (ClauseTypes), each once, those of a Callable bound's signature among them (CallableOrigins).
     private List<BoundOrigin> ClauseOrigins(ReadOnlySpan<BoundType> clauses)
     {
         var origins = new List<BoundOrigin>();
         foreach (var type in clauses)
         {
-            foreach (ref readonly var place in this.Positions(type))
-            {
-                if (this.PlaceOrigin(place) is { } origin && !origins.Contains(origin))
-                {
-                    origins.Add(origin);
-                }
-            }
+            origins.AddRange(this.CallableOrigins(type).Except(origins).ToArray());
         }
 
         return origins;
