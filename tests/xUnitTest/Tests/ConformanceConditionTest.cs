@@ -1771,7 +1771,6 @@ public class ConformanceConditionTest
     // nothing. A path whose condition is Refuted at the Type (SPEC 8.2.3: heads that differ, whatever Origins stand beside them) is none of them, so the input gives what f owes. One that a use may have proven
     // counts, so it gives nothing: an Origin that is `static` there, an equal one, a Type parameter; f, a definition, chooses CA's and its
     // uses owe the relation (O-829 (D)). One that is Proven leaves f itself nothing.
-    // E is not proven Owned either, which h's conversion records beside the relation (SPEC 7.7.4, 23.1.2).
     [Theory]
     [InlineData("D is MC", "i32", "", "", "")]
     [InlineData("D is Copy", "Pl", "", "", "")]
@@ -1783,8 +1782,8 @@ public class ConformanceConditionTest
     [InlineData("D is Owned", "i32", "", "", "UnprovenOriginRelation_Kd x")]
     [InlineData("D is Owned", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
     [InlineData("T is MD<D>", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
-    [InlineData("D is MC", "E", "<E>", "", "UnprovenConstraint_Kd f<E>; UnprovenOriginContract_Kd f<E>")]
-    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenConstraint_Kd f<E>; UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is MC", "E", "<E>", "", "UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenOriginContract_Kd f<E>")]
     public void ATypeGivesWhatItsAvailablePathsNeed(string condition, string d, string binder, string premises, string records)
     {
         string[] clauses = ["    Self is CA when T is MA\n", $"    Self is CC when {condition}\n"];

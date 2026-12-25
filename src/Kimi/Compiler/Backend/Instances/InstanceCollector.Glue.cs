@@ -96,7 +96,7 @@ internal sealed partial class InstanceCollector
     }
 
     // K 4.5 row 7: the StaticInit body a staticEnsure names (MirProgram.StaticInit, F10), which the validator checks the program has (G191).
-    // A static of a generic container's group, whose storage the MIR keys by its symbol alone (SPEC 22.4.4), has no instance to admit: its
+    // A static of a generic container's group, which has a slot per occurrence of its container (SPEC 22.4.4), has no item until P42: its
     // declaration is the static-storage gap once (DECISIONS R5-M82, which supersedes R5-M60's record at each access; the bundled library
     // declares none, as its rooted check shows).
     private int Static(MirProgram program, int item, MirBody body, SourceRef subject, in MirTerminator ensure)
