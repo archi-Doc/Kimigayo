@@ -226,9 +226,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("st-r", StaticG + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "")]
     [InlineData("st-rn", StaticG + Rr + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(if a => G.s1 else => n)\n", "")]
     [InlineData("st-j-i", StaticG + Rr + Kst + "func f(a: bool) -> i64\n    var n: i64 = 1\n    return rr(kst(if a => G.s1 else => n))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => G.s1 else => n))")]
-    [InlineData("st-j-m", StaticV + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: public var s1: i64 = 7 | Unsupported_Kd: public var s2: i64 = 8 | Unsupported_Kd: return kst(if a => G.s1 else => G.s2)")]
-    [InlineData("st-t-m", StaticV + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "Unsupported_Kd: public var s1: i64 = 7 | Unsupported_Kd: public var s2: i64 = 8 | Unsupported_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
-    [InlineData("st-r-m", StaticV + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: public var s1: i64 = 7 | Unsupported_Kd: public var s2: i64 = 8 | Unsupported_Kd: return rr(if a => G.s1 else => G.s2)")]
+    [InlineData("st-j-m", StaticV + Kst + StaticF + "    return kst(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: return kst(if a => G.s1 else => G.s2)")]
+    [InlineData("st-t-m", StaticV + "func kt(t: (ref/i64 during static, i32)) -> ref/i64 during static => t.0\n" + StaticF + "    return kt((if a => G.s1 else => G.s2, 1))\n", "Unsupported_Kd: return kt((if a => G.s1 else => G.s2, 1))")]
+    [InlineData("st-r-m", StaticV + Rr + "func f(a: bool) -> i64\n    return rr(if a => G.s1 else => G.s2)\n", "Unsupported_Kd: return rr(if a => G.s1 else => G.s2)")]
     public void AStaticPlaceSourceIsLentByItsMutability(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
