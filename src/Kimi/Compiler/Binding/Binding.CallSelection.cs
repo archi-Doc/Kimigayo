@@ -506,7 +506,7 @@ public sealed partial class Binding
         }
 
         // SPEC 10.1: an outermost call's one candidate is chosen over no other, so its parts are judged where they are bound.
-        this.CloseFall(ref row, fall, evaluation.Site.Owed is not null && (this.querying || evaluation.FrameCount > 1));
+        this.CloseFall(ref row, fall, evaluation.Site.Owed is not null && (this.querying || evaluation.FrameCount > 1), call as InvocationKoto);
         if (function.IsConstructor && declaringType is not null)
         {
             declaringType = this.ConstructionType(function, declaringType, evaluation.Frames[index].Types) ?? declaringType;

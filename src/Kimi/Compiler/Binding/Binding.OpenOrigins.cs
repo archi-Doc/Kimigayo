@@ -111,6 +111,9 @@ public sealed partial class Binding
 
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
 
+    // Whether an Origin is a call's region for a position of a Type slot (SlotRegion). Alone it stands for a bound `static`, which the meet drops (OpenSlotOrigin).
+    private static bool IsSlotRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotRegionKey and > CallResultKey;
+
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
     // variable, which the part's fit equates with the Origin of the place's Type there (CallCandidate).
     private static bool IsPlaceVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceVariableKey and > PlaceVariableKey - MaxPartRegions;
@@ -728,12 +731,20 @@ public sealed partial class Binding
 
     private BoundType ReplaceOpenOrigins(BoundType type, Koto source, BoundType signature, bool fixedOnly = false)
     {
+        var (image, none) = (new ReplacedOpenImage(this, source, signature, fixedOnly), false);
+        return this.MapOrigins(type, ref image, ref none);
+    }
+
+    // `type` with each Origin in it, a meet as a whole, replaced by its image, at every part. `none`: some Origin has none and stands as it is.
+    private BoundType MapOrigins<T>(BoundType type, ref T image, ref bool none)
+        where T : IOriginImage
+    {
         if (!type.CarriesOrigin)
         {
             return type;
         }
 
-        var origin = type.Origin is { } outer ? this.ReplaceOpenOrigin(outer, source, signature, fixedOnly) : null;
+        var origin = type.Origin is { } outer ? Image(outer, ref image, ref none) : null;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -742,13 +753,13 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ReplaceOpenOrigins(parts.Types[i], source, signature, fixedOnly);
+                components[i] = this.MapOrigins(parts.Types[i], ref image, ref none);
                 changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.ReplaceOpenOrigin(parts.Origins[i], source, signature, fixedOnly);
+                origins[i] = Image(parts.Origins[i], ref image, ref none);
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
@@ -758,6 +769,13 @@ public sealed partial class Binding
         {
             this.typeScratch.Return(components, clearArray: true);
             this.originScratch.Return(origins, clearArray: true);
+        }
+
+        static BoundOrigin Image(BoundOrigin from, ref T map, ref bool without)
+        {
+            var to = map.Of(from);
+            without |= to is null;
+            return to ?? from;
         }
     }
 
