@@ -79,22 +79,11 @@ internal sealed partial class MirBuilder
         return start;
     }
 
-    // SPEC 13.2, 13.3.1: a built-in binary operator on the operands pushed since start, its check Proven where IMPL 21.3.3 omits it. Over an
-    // operand of no Type, one Binding failed after it judged the operator, the result rests on that failure (SPEC 23.1.2; PLAN G1280).
+    // SPEC 13.2, 13.3.1: a built-in binary operator on the operands pushed since start, its check Proven where IMPL 21.3.3 omits it.
     private void Binary(MirPlace destination, BinaryKoto node, MirBinaryOp op, int start, BoundType type)
     {
-        var left = this.arguments[start];
-        var right = this.arguments[start + 1];
-        if (this.TypeOf(left) is null || this.TypeOf(right) is null)
+        if (this.Rests(node, destination, start))
         {
-            this.arguments.RemoveRange(start, 2);
-            this.SiteUses(left.Kind == MirOperandKind.Const ? null : left.Place);
-            if (right.Kind != MirOperandKind.Const)
-            {
-                this.SiteUse(right.Place);
-            }
-
-            this.Derived(node, destination, Completes(node));
             return;
         }
 
@@ -106,6 +95,36 @@ internal sealed partial class MirBuilder
 
         var proven = this.Proven(op, type, this.arguments[^1]);
         this.Set(destination, MirRvalue.Binary(op, this.Flush(start), proven), node);
+    }
+
+    // SPEC 23.1.2 (PLAN G1280): whether a built-in binary operator or a conversion rests on one of its operands, pushed since start, which has no
+    // Type since Binding failed it after it judged the operation: its result is derived, and every other operand is read as the operation reads it.
+    private bool Rests(Koto node, MirPlace destination, int start)
+    {
+        var failed = start;
+        while (failed < this.arguments.Count && this.TypeOf(this.arguments[failed]) is not null)
+        {
+            failed++;
+        }
+
+        if (failed == this.arguments.Count)
+        {
+            return false;
+        }
+
+        this.ClearUses();
+        for (var i = start; i < this.arguments.Count; i++)
+        {
+            var operand = this.arguments[i];
+            if (operand.Kind != MirOperandKind.Const)
+            {
+                this.SiteUse(this.TypeOf(operand) is null ? operand.Place : this.Secure(operand, node).Place);
+            }
+        }
+
+        this.arguments.RemoveRange(start, this.arguments.Count - start);
+        this.Derived(node, destination, Completes(node));
+        return true;
     }
 
     // SPEC 4.7, 4.6.2: a sequence's length, whether it is empty (its length equals 0) and its indices (the ResolvedRange of start 0 and
@@ -269,8 +288,14 @@ internal sealed partial class MirBuilder
             var borrowed = HirTables.AdjustOf(conversion.Left) is { Adaptation: HirAdaptation.SharedBorrow or HirAdaptation.ExclusiveBorrow } or
                 { Acquire: HirAcquire.Reborrow, Adaptation: HirAdaptation.None } && TypeOf(conversion.Left).Components is [var payload]
                 ? compilation.Types.Reference(type.Semantics, payload, type.Origin) : null;
-            var operand = this.Operand(conversion.Left, borrowed);
-            var source = this.TypeOf(operand) ?? type; // An unknown operand (derived, PLAN G1073) as the conversion's own: it agrees with any.
+            var start = this.arguments.Count;
+            this.arguments.Add(this.Operand(conversion.Left, borrowed));
+            if (this.Rests(conversion, destination, start))
+            {
+                return;
+            }
+
+            var source = this.TypeOf(this.arguments[start])!;
             var kind = binding switch
             {
                 ConversionBinding.Wrap => MirCastKind.Wrap,
@@ -291,7 +316,7 @@ internal sealed partial class MirBuilder
                 _ => true,
             };
 
-            this.Set(destination, MirRvalue.Cast(kind, this.body.AddOperand(operand), type) with { Proven = proven }, conversion);
+            this.Set(destination, MirRvalue.Cast(kind, this.Flush(start), type) with { Proven = proven }, conversion);
         }
     }
 

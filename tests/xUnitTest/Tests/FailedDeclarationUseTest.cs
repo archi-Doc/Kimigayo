@@ -67,7 +67,9 @@ public sealed class FailedDeclarationUseTest
     [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> bool => l.v == 0\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: uniq/Leaf) -> () => l.v = 1\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("contract C\n    func v(self: ref/Self) -> i32\nopen struct Base\n    public init() => ()\n    public func v(self) -> i32 => 1\n    public func v(self: uniq/Self) -> i32 => 1\nstruct Leaf: Base\n    Self is C\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v()\npublic func main() => ()\n", nameof(DiagnosticCode.ReceiverShapeMismatch_Kd))]
-    // PLAN G1280: a comparison whose operand fails after it was judged, a member's and a static's Property (each had a CheckFaulted_Kd).
+    // PLAN G1280: an operation whose operand fails after it was judged: a comparison's, a member's and a static's Property (each had a
+    // CheckFaulted_Kd), and a conversion's (an InternalInvariant_Kd).
+    [InlineData("group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc f() -> i64 => G.v@i64\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct Meter\n    var hits: i32\n    public init() => self.hits = 0\n    public computed reading: i32\n        get(self: uniq/Self) -> i32 => self.hits\npublic func main()\n    var meter = Meter.init()\n    let b = meter.reading == 0\n    let c = 0 < meter.reading\n", nameof(DiagnosticCode.AccessorReceiverShape_Kd))]
     [InlineData("group G\n    #Foo\n    public computed text: string\n        get() -> string => \"a\"\npublic func main()\n    if G.text == \"x\"\n        ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
@@ -87,6 +89,18 @@ public sealed class FailedDeclarationUseTest
             record,
             declarations + "func f(l: ref/Leaf) -> string => l.v\nfunc g(l: ref/Base) -> string => l.v\npublic func main() => ()\n",
             "TypeMismatch_Kd: func f(l: ref/Leaf) -> string => l.v | TypeMismatch_Kd: func g(l: ref/Base) -> string => l.v | " + record);
+
+    // SPEC 23.1.2, 15.6.2 (PLAN G1280): an operator that rests on a failed operand reads its other one, so what that one conflicts with is reported.
+    [Theory]
+    [InlineData("G.v + n")]
+    [InlineData("n + G.v")]
+    [InlineData("G.v == n")]
+    [InlineData("n < G.v")]
+    public void AnOperatorOverAFailedOperandReadsItsOther(string operation)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            string.Empty,
+            $"group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc keep(x: uniq/i32) -> () => ()\nfunc f()\n    var n = 1\n    let r = n@uniq\n    let q = {operation}\n    keep(r)\npublic func main() => ()\n",
+            $"UnresolvedBinding_Kd: #Foo | ComparisonLoanConflict_Kd: let q = {operation}");
 
     // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
     // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
