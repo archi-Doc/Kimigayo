@@ -144,7 +144,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4: each call of the body being bound with a region that waits is solved once more, now that the body's relations are complete, in the calls' order, a
-    // call's regions together, and what has a value then is fixed as at the call. One that waits for a `Pending` region still has none in that case, and is read by its bounds.
+    // call's regions together, and what has a value then is fixed as at the call. One that waits for a `Pending` region still has none in that case, and is read by its bounds:
+    // until each call is solved by those that its call recorded (ForCandidate), as a later use's bound takes no part "in the candidate of a variable that a cycle makes it one with".
     // Called at the body's end, before its waiting closes (CompletePendingCloses).
     private void SolveWaitedCalls()
     {
@@ -155,6 +156,7 @@ public sealed partial class Binding
 
         var (scratch, saved) = (this.RentRegionScratch(), this.completedBody);
         this.completedBody = this.formingBody;
+        this.regionSteps++; // As SettleSignatureRows': the body's `var` regions have answers from here to the restore alone.
         try
         {
             for (var i = 0; i < waited.Count; i++)
@@ -179,20 +181,25 @@ public sealed partial class Binding
                         }
 
                         this.HandBounds(region, row, row.Published);
+                        row.AtCall = null;
                         this.ReadInPlace(region);
                     }
-
-                    row.AtCall = null;
                 }
 
                 scratch.Work.Clear();
                 scratch.Index.Clear();
                 scratch.Placed.Clear();
             }
+
+            foreach (var region in waited)
+            {
+                this.WrittenRegion(region).AtCall = null; // Of one that its call gave no value.
+            }
         }
         finally
         {
             this.completedBody = saved;
+            this.regionSteps++;
             this.ReturnRegionScratch(scratch);
         }
     }
@@ -229,8 +236,7 @@ public sealed partial class Binding
             var varying = this.VaryingBinders(Definition(call));
             foreach (var node in this.callNodes)
             {
-                var row = this.Region(node.Region)!;
-                row = row.AtCall ?? row;
+                var row = this.Region(node.Region)!.ForCandidate;
                 foreach (var bound in row.Parents)
                 {
                     RelateRead(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases);

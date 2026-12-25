@@ -13,6 +13,9 @@ namespace XunitTest;
 /// <summary>An in-process LSP client over pipes: it frames requests and reads the server's frames in order.</summary>
 internal sealed class LspTestClient : IAsyncDisposable
 {
+    /// <summary>How long a test waits for the server, which only a hang reaches: an answer may be late on a loaded machine.</summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(120);
+
     private static readonly PipeOptions Unbounded = new(pauseWriterThreshold: 0, resumeWriterThreshold: 0);
 
     private readonly Pipe toServer = new(Unbounded);
@@ -24,7 +27,7 @@ internal sealed class LspTestClient : IAsyncDisposable
     public LspTestClient(Func<long>? clock = null, Action<LspSession>? configure = null)
     {
         this.timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        this.timeout.CancelAfter(TimeSpan.FromSeconds(120));
+        this.timeout.CancelAfter(Patience);
         this.Server = LspServer.Run(this.toServer.Reader.AsStream(), this.fromServer.Writer.AsStream(), clock ?? (static () => Environment.TickCount64), configure, this.timeout.Token);
         this.reader = new(this.fromServer.Reader.AsStream());
     }
