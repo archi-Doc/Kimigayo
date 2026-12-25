@@ -254,7 +254,8 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         }
 
         // A use of a Place under the view (Path). A whole use of the return local delivers it, which only the runtime edges can (SPEC
-        // 14.10.3). Through a Deref or an Index only the prefix's path is used, and a Move there has no Move Path (SPEC 15.1.3, 15.1.5). A2
+        // 14.10.3). Through a Deref or an Index only the prefix's path is used, and a Move there has no Move Path (SPEC 15.1.3, 15.1.5); a
+        // static Place, never Direct, has no state to check, and only a raw Place behind it may be moved out of (PLAN G3454). A2
         // judges a Drop from the state before it, by its path (-1: none), and whether the runtime edges reach it; a runtime Drop's Move
         // Path lacks no part (the header's invariant). An Opaque site's undecided use is checked as a read of its own Place, not at
         // MirDescriptors.Judged's root: A1 asks only whether the part is usable (DECISIONS Z17); an enclosing one, whether it is constructed
@@ -273,14 +274,18 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
                 }
             }
 
-            if (place.IsStatic || (place == new MirPlace(0) && (access & MirAccess.Defines) == 0 && !this.runtime))
+            if (place == new MirPlace(0) && (access & MirAccess.Defines) == 0 && !this.runtime)
             {
                 return;
             }
 
             if (how != MirMoveData.Direct)
             {
-                this.Check(path, this.Selection(place));
+                if (path >= 0)
+                {
+                    this.Check(path, this.Selection(place));
+                }
+
                 if (this.Checks && how == MirMoveData.NoPath && (access & MirAccess.Moves) != 0)
                 {
                     var (code, requirement) = this.Prepared(place) ? (DiagnosticCode.DefaultArgumentMove_Kd, OwnershipRequirement.DefaultArgumentMove)
@@ -374,12 +379,11 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         }
 
         // A Place's path under the view and how the Place is below it (MirMoveData.Find): a PairLayer is the Place itself in the owner
-        // case and a Deref in a reference case (SPEC 13.5.5), so the outermost such reference ends the path, and a static Place has none.
+        // case and a Deref in a reference case (SPEC 13.5.5), so the outermost such reference ends the path.
         private readonly int Path(MirPlace place, out int how)
         {
             var used = this.Layer(place);
-            how = MirMoveData.NoPath;
-            var path = place.IsStatic ? -1 : moves.Find(used, out how);
+            var path = moves.Find(used, out how);
             how = used == place ? how : MirMoveData.NoPath;
             return path;
         }

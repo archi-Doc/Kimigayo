@@ -12,7 +12,9 @@
 // twin's dependent second one). A PairLayer step is transparent: it is the Place itself in the owner case, and the accesses of a reference
 // case end before it (MirInit). Deref and Index end a path: an access through them is an access of the prefix's path, and a Move through
 // them has no Move Path, except into a raw Place, a raw pointer's Deref however read or its TyCtxt.RawPart parts (an untracked Take; PLAN
-// G672). Roots whose events all lie in one chain from their StorageLive (a StorageDead elsewhere kills whatever state arrives) are
+// G672). Static storage has no Move Path (SPEC 15.1.5): a static root is no path (-1, NoPath), and the steps below it follow the same rule,
+// so a raw Place behind it stays Raw (PLAN G3454).
+// Roots whose events all lie in one chain from their StorageLive (a StorageDead elsewhere kills whatever state arrives) are
 // chain-local and numbered after the flow roots, so a head stores only the flow paths. A path admits one placement when its root is a let
 // binding or it lies in a constructor's Field placed once (SPEC 15.1.1, 11.7).
 // Each placing location's facts (SPEC 14.10.3; DECISIONS R4-M175), which A1 applies: an Assign's Never parts, the components of its
@@ -245,15 +247,18 @@ internal sealed class MirMoveData(TyCtxt types)
         => this.tested.TryGetValue(block, out var run) ? this.runs.AsSpan(run + 2, this.runs[run]) : default;
 
     /// <summary>Gets the path of a Place of the built body and how the Place is below it.</summary>
-    /// <param name="place">A local's Place.</param>
-    /// <param name="access"><see cref="Direct"/>, <see cref="Raw"/> or <see cref="NoPath"/>.</param>
-    /// <returns>The path's number.</returns>
+    /// <param name="place">A Place of the body.</param>
+    /// <param name="access"><see cref="Direct"/>, <see cref="Raw"/> or <see cref="NoPath"/>; never <see cref="Direct"/> for a static's.</param>
+    /// <returns>The path's number, or -1 for a static's.</returns>
     internal int Find(MirPlace place, out int access)
     {
-        var found = place.Projection == 0 ? place.Root << 2 : this.places[place];
+        var found = place.Projection == 0 ? Root(place) : this.places[place];
         access = found & 3;
-        return this.numbers[found >> 2];
+        return found < 0 ? -1 : this.numbers[found >> 2];
     }
+
+    // A root's creation index << 2 | access: a local is its path, a static has none (index -1).
+    private static int Root(MirPlace place) => place.IsStatic ? (-1 << 2) | NoPath : place.Root << 2;
 
     private int Add(int parent)
     {
@@ -288,7 +293,7 @@ internal sealed class MirMoveData(TyCtxt types)
     {
         if (place.Projection == 0)
         {
-            return place.Root << 2;
+            return Root(place);
         }
 
         if (this.places.TryGetValue(place, out var found))
@@ -310,7 +315,11 @@ internal sealed class MirMoveData(TyCtxt types)
         };
 
         this.places.Add(place, found);
-        this.named[found >> 2] = true;
+        if (found >= 0)
+        {
+            this.named[found >> 2] = true;
+        }
+
         return found;
     }
 
@@ -345,7 +354,7 @@ internal sealed class MirMoveData(TyCtxt types)
     private void Nevers(int statement, int chain, MirPlace destination, in MirRvalue rvalue)
     {
         var kind = (MirAggregateKind)rvalue.Op;
-        var found = destination.IsStatic ? NoPath : this.Resolve(destination);
+        var found = this.Resolve(destination);
         if ((found & 3) != Direct || rvalue.Kind is not (MirRvalueKind.Aggregate or MirRvalueKind.Use) ||
             (rvalue.Kind == MirRvalueKind.Aggregate && kind == MirAggregateKind.Closure))
         {
@@ -476,7 +485,7 @@ internal sealed class MirMoveData(TyCtxt types)
     private void Inserted(int block, in MirTerminator call)
     {
         var construction = this.body.Construction(block)!.Value; // The validator's Placed.
-        var found = construction.IsStatic ? NoPath : this.Resolve(construction);
+        var found = this.Resolve(construction);
         if ((found & 3) != Direct)
         {
             return;
@@ -578,7 +587,8 @@ internal sealed class MirMoveData(TyCtxt types)
     }
 
     // A case test (MirBuilder.CaseTest): the block's SwitchInt reads a whole temp its last statement defines as the Discriminant of a Place
-    // with a Move Path (a borrowed Subject's Deref Place has none); its run lists the Place's Downcast paths whose payload may need a drop.
+    // with a Move Path (a borrowed Subject's Deref Place and a static's have none); its run lists the Place's Downcast paths whose payload
+    // may need a drop.
     private void Tested(int block)
     {
         var data = this.body.Blocks[block];
@@ -589,8 +599,7 @@ internal sealed class MirMoveData(TyCtxt types)
         }
 
         ref readonly var last = ref this.body.Statements[data.Start + data.Count - 1];
-        if (last.Kind != MirStatementKind.Assign || last.Rvalue.Kind != MirRvalueKind.Discriminant || last.Place != read.Place ||
-            last.Rvalue.Place.IsStatic)
+        if (last.Kind != MirStatementKind.Assign || last.Rvalue.Kind != MirRvalueKind.Discriminant || last.Place != read.Place)
         {
             return;
         }
@@ -819,14 +828,14 @@ internal sealed class MirMoveData(TyCtxt types)
 
         public readonly void Place(MirPlace place, MirAccess access, MirRefKind kind)
         {
+            _ = data.Resolve(place);
+            data.ViewDependent = data.ViewDependent || (access & MirAccess.CaseDependent) != 0 || ((access & MirAccess.DropUse) != 0 && data.ViewDecided(place));
             if (place.IsStatic)
             {
                 data.ViewDependent |= data.body.Statics[~place.Root].Slot.Declaring is { ContainsPairLayer: true }; // The view makes its slot (MirBorrows.Passes).
                 return;
             }
 
-            _ = data.Resolve(place);
-            data.ViewDependent = data.ViewDependent || (access & MirAccess.CaseDependent) != 0 || ((access & MirAccess.DropUse) != 0 && data.ViewDecided(place));
             if (this.kind is MirStatementKind.StorageLive or MirStatementKind.StorageDead)
             {
                 data.placed[place.Root] = -1;

@@ -140,14 +140,15 @@ public sealed partial class InstanceCollectorTest
             $"Unsupported_Kd let s: () -> isize = {closure}; Unsupported_Kd Box<i32>.G.s",
             CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): without `T is Owned` the rows above are invalid: a Closure in
-    // `Box<T>` holds Box's T in its instantiation, so its erasure in a Field (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's
-    // "erased" until G856) and a static holding it (AGroupStaticsClosureIsTheStorageLimit's programs) need T Owned.
+    // SPEC 7.7.4, 15.2.3 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): `T is Owned` changes
+    // nothing in the rows above: a Closure in `Box<T>` that captures nothing is erased in a Field
+    // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's "erased") and held by a static (AGroupStaticsClosureIsTheStorageLimit's
+    // programs, with their limit) without it.
     [Theory]
-    [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "UnprovenConstraint_Kd " + Sized)]
-    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Four + "; UnprovenConstraint_Kd " + Four + "; Unsupported_Kd Box<i32>.G.s")]
-    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Sized + "; UnprovenConstraint_Kd " + Sized + "; Unsupported_Kd Box<i32>.G.s")]
-    public void ADefinitionOutsideABodyNeedsItsContainersParametersOwned(string source, string records)
+    [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "")]
+    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Four + "; Unsupported_Kd Box<i32>.G.s")]
+    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd let s: () -> isize = " + Sized + "; Unsupported_Kd Box<i32>.G.s")]
+    public void ADefinitionOutsideABodyAsksNothingOfItsContainersParameters(string source, string records)
         => Assert.Equal(records, CheckRecords(source));
 
     private static string Program(string[] lines) => string.Join('\n', lines) + "\n";
