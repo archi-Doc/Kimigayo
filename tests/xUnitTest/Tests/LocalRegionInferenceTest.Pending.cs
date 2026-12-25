@@ -222,10 +222,11 @@ public partial class LocalRegionInferenceTest
         }
 
         void Check(string kind, string body)
-            => CompilationTestHelper.AssertRecordsAtLines(
-                $"{form}-{kind}", Callback + "struct P<F> {s}\n    public let f: Option<F>\n    public let v: Option<ref/i32 during s>\nfunc again(x: ref/Option<C during q0>) -> Option<C during q0> => .None\n" + callee +
-                    "func t<T>(z: ref/i32) -> i32\n    " + before + "func [z] () -> i32\n" + Indented(Indented(body)) + "    )\n    return 0\npublic func main() => ()\n",
-                $"{code}: {before}func [z] () -> i32");
+        {
+            var declared = Callback + "struct P<F> {s}\n    public let f: Option<F>\n    public let v: Option<ref/i32 during s>\nfunc again(x: ref/Option<C during q0>) -> Option<C during q0> => .None\n" + callee;
+            var t = "func t<T>(z: ref/i32) -> i32\n    " + before + "func [z] () -> i32\n" + Indented(Indented(body)) + "    )\n    return 0\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{kind}", declared + t, $"{code}: {before}func [z] () -> i32");
+        }
 
         static string Indented(string lines) => string.Concat(lines.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    {x}\n"));
     }
