@@ -42408,8 +42408,8 @@ current plan's prefix (R7-M* during R7).
     declaration takes is reported (R9-M3, R9-M4). *One keyword table:* `TokenHelper.TokenTexts` (R9-M5). Each has its row in
     `ArchitectureRulesTest`, but the attributes, which review reads. *Corpus and snapshot:* unchanged at the exit. R9 changed two
     corpus rows, `attribute-on-constructor` by the owner's O-93 (a) (R9-M4) and `conversion-type-arguments`, now `-excluded`, to follow SPEC
-    (R9-M39), and added two (G892); R9-M4 also refuses five invalid programs that were accepted. *`ParseBenchmark`, not met; an exception is
-    asked:* pinned, in a quiet slot, without the JIT's tiers, the median of three turns: before R9 (b9fd0d8b42) 15.93 us and 26.03 KB; with R9's plan
+    (R9-M39), and added two (G892); R9-M4 also refuses five invalid programs that were accepted. *`ParseBenchmark`, not met; the owner
+    excepts it:* pinned, in a quiet slot, without the JIT's tiers, the median of three turns: before R9 (b9fd0d8b42) 15.93 us and 26.03 KB; with R9's plan
     units F1 to F6-12 (1dcdedf8a2) 15.88 us (-0.3 %) and 26.08 KB; at 3328063d2 (W-669) 17.35 us (+8.9 %) and 28.53 KB, which holds for the exit
     head, since no file of Lexing, Parsing, Core or Helper changed between the two. The turns lie at 15.68 to 17.20, 15.26 to 16.60 and 17.32 to 17.43.
     So R9's plan units are within variance and the whole since R9's start is not: that part came after 2026-11-19, with 2.5 KB a parse, of which
