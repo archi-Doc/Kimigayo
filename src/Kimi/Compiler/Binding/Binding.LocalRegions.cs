@@ -1877,7 +1877,7 @@ public sealed partial class Binding
     // The walk from `from` that SourcesAbove and LeadsTo read, its reading cached for the running root (sourcesAbove): a raw anchor the body formed
     // stays in it, a source that gives no bound, so a walk that meets it through another region's reading reaches a source there. What an argument
     // brings to a region on the way is noted, never followed (Brought): SourcesAbove reads it.
-    // SPEC 15.8.2: what a nested body supplies at a region on the way, or any body at a meet that names it (RecordSupply), is a source of it beside its bounds. "A
+    // SPEC 15.8.2: what a nested body supplies at a region on the way, or at a meet that names it (RecordSupply), is a source of it beside its bounds. "A
     // region among these sources, alone or in a meet, brings its own sources in turn, also where it is read as its candidate, so a value supplied at one
     // region is supplied at each region and each meet that takes a value from it, whichever body stores it there": a region of the nested body is read as
     // the body's own are, complete by now, but it is no end, and an Origin that `body` does not name (a per-call one of the nested body, 15.3.4) is none
@@ -1919,7 +1919,8 @@ public sealed partial class Binding
                 else if (FollowedIn(entry.Origin, body))
                 {
                     var named = this.ClassedIn(entry.Origin, body); // else a nested body's, read as the body's own are, but no end
-                    into[i] = !named || (entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows, asked)) ? default : entry;
+                    var own = named && !entry.Relayed;
+                    into[i] = !own || (entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows, asked)) ? default : entry;
                     if (!read.Add(entry))
                     {
                         continue;
@@ -1928,7 +1929,7 @@ public sealed partial class Binding
                     if (from.Origin.Kind != OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows, asked), out var open) && open.Count < 0))
                     {
                         this.ReadAbove(entry, borrows, asked, body, into); // its Conditions joined, its ends read
-                        into[i] = !named || (entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows, asked)) ? default : entry;
+                        into[i] = !own || (entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows, asked)) ? default : entry;
                         var fresh = at; // each once, as a region met twice on the way is read once
                         for (var k = at; k < into.Count; k++)
                         {
@@ -1970,9 +1971,9 @@ public sealed partial class Binding
                         this.RecordedBounds(entry.Origin, default, into);
                     }
 
-                    if (!named)
+                    if (!own)
                     {
-                        Pass(at, false);
+                        Pass(at, entry.Relayed, false);
                     }
 
                     foreach (var (supply, meet) in CollectionsMarshal.AsSpan(this.Region(entry.Origin)?.Supplied))
@@ -1991,11 +1992,11 @@ public sealed partial class Binding
 
                         var next = into.Count;
                         this.BoundEntries(supply, this.BodyFunction(body), into);
-                        Pass(next, true);
+                        Pass(next, supply.Own && named, !(supply.Own && named));
                     }
 
                     this.JoinUnder(entry, borrows, into, at);
-                    if (named && brought is not null && !this.EachStands(brought, body, cases.Fixed))
+                    if (own && brought is not null && !this.EachStands(brought, body, cases.Fixed))
                     {
                         into.Add(new(brought, entry.Cases) { Brought = true });
                     }
@@ -2005,7 +2006,7 @@ public sealed partial class Binding
             // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
             // itself, which then counts as reached"), where its lower bounds reach no end either (LowerEndsAlone), whatever an argument brings there or
             // above it, which is no such end.
-            if (from.Origin.Kind == OriginKind.Inference && this.ClassedIn(from.Origin, body) && !Reaches(into, start + 1)
+            if (from.Origin.Kind == OriginKind.Inference && !from.Relayed && this.ClassedIn(from.Origin, body) && !Reaches(into, start + 1)
                 && !(fromRow.At is null && this.LowerEndsAlone(from.Origin, borrows | from.Cases.Fixed, fromRow.Lowers)))
             {
                 into[start] = from;
@@ -2029,8 +2030,8 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        // Keeps, of the entries from `at`, the regions to read and what `body` names, each marked as RegionEntry says.
-        void Pass(int at, bool supplied)
+        // Keeps, of the entries from `at`, the regions to read and what `body` names; `relayed`, the regions alone; each marked as RegionEntry says.
+        void Pass(int at, bool relayed, bool supplied)
         {
             var kept = at;
             for (var k = at; k < into.Count; k++)
@@ -2040,9 +2041,9 @@ public sealed partial class Binding
                     into.Add(into[k] with { Origin = into[k].Origin.Operands[m] }); // a meet as its operands
                 }
 
-                if (FollowedIn(into[k].Origin, body) || (into[k].Origin.Kind != OriginKind.Intersection && this.ClassedIn(into[k].Origin, body)))
+                if (FollowedIn(into[k].Origin, body) || (!relayed && into[k].Origin.Kind != OriginKind.Intersection && this.ClassedIn(into[k].Origin, body)))
                 {
-                    into[kept++] = into[k] with { Supplied = supplied };
+                    into[kept++] = into[k] with { Relayed = relayed, Supplied = supplied };
                 }
             }
 
@@ -6340,7 +6341,7 @@ public sealed partial class Binding
     // is or, a meet, names. The nested body may prove the relation from a captured Type's well-formedness and a candidate that it reads as a region's
     // value, so no chain of the region's own body need lead from the source to what that body publishes. A `let` region with a candidate is that candidate
     // wherever a body reads it (15.6.5), so what is supplied there is supplied at each region that the candidate names. What `body` itself puts at a meet
-    // of its own regions is marked Own, and so is what a value of a nested body puts at one region of it, which is a bound there; `given` is Own where `body` supplies it
+    // of its own regions is marked Own, as its value's fit asks it there (R7-M312; RegionEntry.Relayed), and so is what a value of a nested body puts at one region of it, which is a bound there; `given` is Own where `body` supplies it
     // itself, not a body nested in it, whose supply `body`'s slot hands on (HandBounds). A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated). A slot whose value
     // differs by case is read in each (8.15.2). A supply that the graph takes moves the Origin state, as a row does (AddRow): the walk of an input's premises
     // hands each on (SupplyInput) and asks its session's environment between two (WellFormedPremises.StatedWhole), which is then built anew (PLAN G3371).
@@ -6758,7 +6759,11 @@ public sealed partial class Binding
         // (VarEqual), so its value is an equality (LocalRegion.Equality).
         public bool Equal { get; init; }
 
-        // SPEC 15.8.2: whether a nested body supplies the entry, or the region's own at a meet (ReadAbove), so no relation of the body leads from it: it decides nothing that an input
+        // SPEC 15.8.2: whether the region's own body put the entry at a meet of its regions, so that only what nested bodies supply at it counts there: its
+        // recorded bounds are asked by the value's fit (DECISIONS R7-M312; ReadAbove).
+        public bool Relayed { get; init; }
+
+        // SPEC 15.8.2: whether a nested body supplies the entry (ReadAbove), so no relation of the body leads from it: it decides nothing that an input
         // publishes (LeadsTo), and the published Origin is asked of it (SuppliedEnds).
         public bool Supplied { get; init; }
 
@@ -6877,7 +6882,7 @@ public sealed partial class Binding
         internal List<RegionEntry>? MeetTargets { get; set; }
 
         // What nested bodies supply at this region or at a meet that names it (RecordSupply), each a source of the region and no bound of it (SPEC 15.8.2,
-        // 15.6.5; ReadAbove and Retention's AddRegionMeet read them), null before the first; Own, what the region's own body puts there (RecordSupply).
+        // 15.6.5; ReadAbove and Retention's AddRegionMeet read them), null before the first; Own, what the region's own body puts there (RecordSupply), whose bounds, at a meet, its value's fit asks.
         // Meet: that meet, null at the region alone.
         internal List<(RegionEntry Entry, BoundOrigin? Meet)>? Supplied { get; set; }
 

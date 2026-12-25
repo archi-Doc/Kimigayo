@@ -69,7 +69,7 @@ public partial class ClosureResultOriginTest
     [InlineData("before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("before-the-value-returned", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) -> ref/i32 during (h.s and o) => r2", "let g = f@move()|var x: ref/i32 = o|return g(x@uniq)", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) -> ref/i32 during (h.s and o) => r2 | UnprovenOriginRelation_Kd: return g(x@uniq)")]
     [InlineData("before-the-value-in-turn", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s|let qq: Option<C{q}> = .None|    origin q.s outlives t.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
-    [InlineData("before-the-value-by-case", "s/T", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: s/T during b) -> s/T during t.s => z@move|return func [w] (y: s/T during b, s: uniq/(s/T during (h.s and o))) => s@follow = w(y@move)", "let g = f@move()|var x: s/T during o = q@move|g(v@move, x@uniq)|return x@move", "UnprovenOriginRelation_Kd: return func [w] (y: s/T during b, s: uniq/(s/T during (h.s and o))) => s@follow = w(y@move) | UnprovenOriginRelation_Kd: return x@move")]
+    [InlineData("before-the-value-by-case", "s/T", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: s/T during b) -> s/T during t.s => z@move|return func [w] (y: s/T during b, s: uniq/(s/T during (h.s and o))) => s@follow = w(y@move)", "let g = f@move()|var x: s/T during o = v2@move|g(v@move, x@uniq)|return x@move", "UnprovenOriginRelation_Kd: return func [w] (y: s/T during b, s: uniq/(s/T during (h.s and o))) => s@follow = w(y@move) | UnprovenOriginRelation_Kd: return x@move")]
     [InlineData("two-meets", "ref/i32", "", "h.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|var y: ref/i32 = p|g(x@uniq, y@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("two-meets-before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|var y: ref/i32 = p|g(x@uniq, y@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("stated", "ref/i32", "", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return x", "return f@move()", "")]
@@ -88,27 +88,10 @@ public partial class ClosureResultOriginTest
         string Program(string premise)
         {
             var before = bound.Length == 0 ? string.Empty : $"        {bound.Replace("|", "\n        ")}\n";
-            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, p: ref/i32, v: s/T during b, q: s/T during o) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
+            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, p: ref/i32, v: s/T during b, v2: s/T during o) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
                 $"{before}        var cc: Option<C{{c}}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during {name}> = .None\n" +
                 $"        {lines.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
         }
-    }
-
-    // SPEC 15.8.2 (PLAN G3429): what f itself puts at a meet of its own region and h.s, of the body around it, is a source of f's result as any other is, so f publishes b and its caller
-    // is asked where it uses b as o. Left out, the result had an Origin of the call that b was asked to outlive in f, also where the caller never uses it (unused, valid without the clause).
-    [Theory]
-    [InlineData("returned", "return y", "return f(b)", "UnprovenOriginRelation_Kd: return f(b)")]
-    [InlineData("written-later", "var q: ref/i32 during (i.s and h.s) = y|q = z|return q", "return f(b)", "UnprovenOriginRelation_Kd: return f(b)")]
-    [InlineData("captured", "return func [y] () => y", "let g = f(b)|return g()", "UnprovenOriginRelation_Kd: return g()")]
-    [InlineData("unused", "return y", "var r = o|let n: Option<ref/i32 during h.s> = .None|match n|    .Some(let x) => r = x|    .None => ()|let get = func [r] () -> ref/i32 during o => r|return get()", "")]
-    public void WhatABodyPutsAtAMeetIsASourceOfItsResult(string form, string lines, string use, string records)
-    {
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), records);
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
-
-        string Program(string premise)
-            => $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    var hh: Option<C{{h}}> = .None\n    var cc: Option<C{{c}}> = .None\n    let e: Option<ref/(ref/i32 during c.s) during h.s> = .None\n" +
-                $"    let f = func [e] (z: ref/i32 during b)\n        var ii: Option<C{{i}}> = .None\n        let y: ref/i32 during (i.s and h.s) = z\n        {lines.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
     }
 
     // SPEC 15.6.4, 15.8.2 (PLAN G3130): what a call's result may hold is read from the callee's contract, which reads a returned Closure by the environment of its
