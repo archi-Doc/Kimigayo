@@ -11,11 +11,13 @@ namespace XunitTest;
 public sealed partial class FunctionCodegenTest
 {
     // A Library's statics: first-access i32, bool and i128 ones; constant ones, legacy's folded set (a signed literal, a bool, a
-    // parenthesized literal) and f32 and f64 literals; a non-literal 1 + 2; read by functions and by both instances of a generic one.
+    // parenthesized literal) and f32 and f64 literals; a non-literal 1 + 2; aggregate, zero-sized and raw pointer ones, no Scalar; read by
+    // functions and by both instances of a generic one.
     private const string Statics =
         "group Values\n    public let count: i32 = start()\n    public let flag: bool = Values.count > 0\n    public let wide: i128 = make()\n" +
         "    public let minus: i64 = -5\n    public let yes: bool = true\n    public let paren: i32 = (7)\n    public let single: f32 = 0.1\n" +
-        "    public let tenth: f64 = 0.1\n    public let sum: i32 = 1 + 2\n    func start() -> i32 => 4\n" +
+        "    public let tenth: f64 = 0.1\n    public let sum: i32 = 1 + 2\n    public let pair: (i32, i32) = (1, 2)\n    public let unit: () = ()\n" +
+        "    public let none: [0 of i64] = []\n    public let pointer: raw/i32 = null\n    func start() -> i32 => 4\n" +
         "    func make() -> i128 => 170141183460469231731687303715884105727\n" +
         "func read() -> i32 => Values.count + Values.paren + Values.sum\nfunc pick<T>(value: T) -> i32 => Values.count\n" +
         "func both() -> i32 => pick(1) + pick(true)\n" +
@@ -56,6 +58,35 @@ public sealed partial class FunctionCodegenTest
             "let read: () -> i32 = func [] () => Values.log\nValues.log = 7\nrequire read() == 7 else => $abort(\"closure\")\nConsole.writeLine(\"done\")\n",
             "start\ndone\n"
         },
+        {
+            // SPEC 11.8, 12.2, 13.7.1, 22.4.3: aggregates without destruction: a `var` a call writes in a loop, read by its parts; each part of a
+            // nested one its own bytes, by a constant and a checked position; an argument's Copy before the callee writes the static; a value
+            // rebuilt from its own parts; operands secured before a later one's initializer writes them; an enum a call writes after its
+            // binding's last use; a raw pointer followed; a zero-sized one, initialized once.
+            "StaticAggregateRows",
+            "struct Cell\n    Self is Copy\n    public var tag: u8\n    public var at: (i64, [2 of i32])\n    public init(tag: u8, a: i64, b: i32, c: i32)\n" +
+            "        self.tag = tag\n        self.at = (a, [b, c])\nstruct Mark\n    Self is Copy\n    public init() => Console.writeLine(\"mark\")\n" +
+            "group G\n    public var acc: (i64, [3 of i32]) = (0, [1, 2, 3])\n" +
+            "    public var cells: [2 of Cell] = [Cell.init(1, 2, 3, 4), Cell.init(5, 6, 7, 8)]\n    public var pair: (i32, i32) = (1, 2)\n" +
+            "    public let late: (i32, i32) = made()\n    public var phase: Option<i32> = .Some(1)\n    public var pointer: raw/(i32, i64) = null\n" +
+            "    public let mark: Mark = Mark.init()\n    public let unit: () = ()\n    public func step(i: i32)\n" +
+            "        acc = (acc.0 + i@i64, [acc.1[1], acc.1[2], i])\n    public func put(i: isize, j: isize, v: i32) => cells[i].at.1[j] = v\n" +
+            "    public func taken(p: (i32, i32)) -> i32\n        pair = (7, 8)\n        return p.0 + p.1\n    func made() -> (i32, i32)\n" +
+            "        pair = (9, 9)\n        return (4, 5)\n    public func next(n: i32) => phase = if n < 3 => .Some(n + 1) else => .None\n" +
+            "var i: i32 = 0\nvar sum: i64 = 0\nwhile i < 5\n    G.step(i)\n    sum += G.acc.1[0]@i64 * 10 + G.acc.0\n    i += 1\n" +
+            "require sum == 100 and G.acc.1[2] == 4 else => $abort(\"loop\")\n" +
+            "G.put(1, 1, 80)\nG.cells[0].at.0 = 20\nlet cell = G.cells[1]\n" +
+            "require G.cells[0].tag == 1 and G.cells[0].at.0 == 20 and G.cells[0].at.1[0] == 3 and G.cells[0].at.1[1] == 4 else => $abort(\"first\")\n" +
+            "require cell.tag == 5 and cell.at.0 == 6 and cell.at.1[0] == 7 and cell.at.1[1] == 80 else => $abort(\"second\")\n" +
+            "require G.taken(G.pair) == 3 and G.pair.1 == 8 else => $abort(\"argument\")\n" +
+            "G.pair = (G.pair.1, G.pair.0)\nrequire G.pair.0 == 8 and G.pair.1 == 7 else => $abort(\"rebuilt\")\n" +
+            "let t = (G.pair.1, G.late.1, G.pair.1)\nrequire t.0 == 7 and t.1 == 5 and t.2 == 9 else => $abort(\"order\")\n" +
+            "var seen = 0\nvar going = true\nwhile going\n    match G.phase\n        .Some(let n)\n            let v = n@follow\n            seen += v\n" +
+            "            G.next(v)\n        .None => going = false\nrequire seen == 6 else => $abort(\"phase\")\n" +
+            "var local: (i32, i64) = (1, 2)\nG.pointer = local@raw\nunsafe => (*G.pointer).1 = 6\nrequire local.0 == 1 and local.1 == 6 else => $abort(\"raw\")\n" +
+            "let a = G.mark\nlet b = G.mark\nlet u = G.unit\nConsole.writeLine(\"done\")\n",
+            "mark\ndone\n"
+        },
     };
 
     [Theory]
@@ -63,19 +94,35 @@ public sealed partial class FunctionCodegenTest
     public void StaticProgramsRun(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture(name, source, stdout);
 
+    // SPEC 4.7.4, 22.5.1, 22.5.2: a position of a static's fixed array is checked, after the call that gives it.
+    [Fact]
+    public void AStaticsElementIsCheckedAgainstItsLength()
+        => ScalarEmissionTest.EmitFixture(
+            "StaticElementBounds",
+            "group G\n    public var list: [3 of i32] = [1, 2, 3]\n    public func far() -> isize\n        Console.writeLine(\"index\")\n        return 3\n" +
+                "G.list[G.far()] = 5\nConsole.writeLine(\"no\")\n",
+            "index\n",
+            1,
+            "Hello.kimi:6:1: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
+
     // SPEC 22.4.3 (DECISIONS R5-M106): a first-access static's slot, zero, and its state, Not started, are globals of its StaticInit item; its
     // ensure function Aborts with KIMI_E_STATIC_CYCLE at the location it receives when the slot has started, else marks it Initializing,
-    // calls the StaticInit into the slot (a bool widened) and marks it Initialized.
+    // calls the StaticInit into the slot (a bool widened; an aggregate's result slot) and marks it Initialized. A constant of a Type that is
+    // no Scalar (Unit, null) does not fold, and a slot of size 0 is an empty array.
     [Theory]
     [InlineData("count", "i32", 4, "call i32 @()", "store i32 %, ptr @, align 4")]
     [InlineData("flag", "i8", 1, "call i1 @()", "zext i1 % to i8", "store i8 %, ptr @, align 1")]
     [InlineData("wide", "i128", 16, "call i128 @()", "store i128 %, ptr @, align 16")]
+    [InlineData("pair", "{ [0 x i32], [8 x i8] }", 4, "call void @(ptr @)")]
+    [InlineData("unit", "[0 x i8]", 1, "call void @()")]
+    [InlineData("none", "[0 x i8]", 8, "call void @()")]
+    [InlineData("pointer", "ptr", 8, "call ptr @()", "store ptr %, ptr @, align 8")]
     public void AStaticIsInitializedOnceByItsEnsureFunction(string name, string storage, int alignment, params string[] initialize)
     {
         var c = Analyze(Statics, OutputKind.Library);
         var ir = GeneratedIr.Parse(Generate(c));
         var definition = Assert.Single(ItemTexts(c, name));
-        var slot = Regex.Match(definition, $@"(?m)^@(__kimi_static\d+) = internal global {storage} zeroinitializer, align {alignment}$").Groups[1].Value;
+        var slot = Regex.Match(definition, $@"(?m)^@(__kimi_static\d+) = internal global {Regex.Escape(storage)} zeroinitializer, align {alignment}$").Groups[1].Value;
         Assert.Matches($@"(?m)^@{slot}_state = internal global i8 0, align 1$", definition);
         var ensure = ir.Function(slot + "_ensure");
         Assert.Equal("internal void (ptr, i64)", ensure.Signature);
@@ -150,5 +197,24 @@ public sealed partial class FunctionCodegenTest
         var write = Assert.Single(FunctionsOf(ir, c, "write"));
         Assert.Equal(1, write.Instructions.Count(static x => x.Shape == "icmp eq i8 %, 2"));
         Assert.Equal(1, write.Instructions.Count(static x => x.Shape == "store i32 %, ptr @, align 4"));
+    }
+
+    // SPEC 3.4.1, 4.7.4, 22.4.3: a part of a static is its slot's address, then each step, a Field's offset or a checked position's, after the
+    // slot's ensure, for a store as for a load (fail-before: the slot's own address, with no step and no check).
+    [Fact]
+    public void APartOfAStaticIsAStepFromItsSlot()
+    {
+        var c = Analyze(
+            "group Values\n    public var pair: (i32, i32) = (1, 2)\n    public var list: [3 of i32] = [1, 2, 3]\n" +
+            "func put() => Values.pair.1 = 3\nfunc at(i: isize) -> i32 => Values.list[i]\n",
+            OutputKind.Library);
+        var ir = GeneratedIr.Parse(Generate(c));
+        var put = Assert.Single(FunctionsOf(ir, c, "put")).Instructions.Select(static x => x.Shape).ToList();
+        Assert.Equal(
+            ["load i8, ptr @, align 1", "icmp eq i8 %, 2", "getelementptr i8, ptr @, i64 4", "store i32 3, ptr %, align 4"],
+            put.Where(static x => x.StartsWith("load", StringComparison.Ordinal) || x.StartsWith("icmp", StringComparison.Ordinal) || x.Contains("i8, ptr @, i64", StringComparison.Ordinal) || x.StartsWith("store", StringComparison.Ordinal)));
+        var at = Assert.Single(FunctionsOf(ir, c, "at")).Instructions.Select(static x => x.Shape).ToList();
+        Assert.Equal(1, at.Count(static x => x == "icmp uge i64 %, 3"));
+        Assert.Equal(1, at.Count(static x => x == "getelementptr i8, ptr @, i64 %"));
     }
 }

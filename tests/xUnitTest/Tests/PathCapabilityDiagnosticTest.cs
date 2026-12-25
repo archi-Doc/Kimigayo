@@ -129,10 +129,10 @@ public class PathCapabilityDiagnosticTest
 
     private const string GroupPairs = "group State\n    public var pair: (i32, i32) = (1, 2)\n    public let lpair: (i32, i32) = (1, 2)\n";
 
-    // The heads of ElementStatics' and GroupNest's statics, each non-scalar, so P42's limit (StaticStorageRecords).
-    private const string StoreStatics = "var pt:|var pair:|var fa:|var values:|let lpair:|let lfa:";
+    // The heads of ElementStatics' and GroupNest's statics that need a drop, so P42's limit (StaticStorageRecords).
+    private const string StoreStatics = "var values:";
 
-    private const string NestStatics = "var nest:|var ta:|let lnest:|let lta:";
+    private const string NestStatics = "var ta:|let lta:";
 
     private const string PairHead = "func f<s/T>(pair: s/(i32, i32), marker: s/T)\n";
 
@@ -384,8 +384,8 @@ public class PathCapabilityDiagnosticTest
         Assert.Equal(new[] { unsupported, record }.Order(), RowRecords(source).Order());
     }
 
-    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 19 statics whose storage P42 has not brought (one whose
-    // Type is not a scalar; `limit`, `counter`, `guarded` and `custom` are scalars) as the collector's StaticStorage record at its
+    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 14 statics whose storage P42 has not brought (one whose
+    // Type may need a drop; the scalars, `point`, `fixed`, `pair`, `fa` and `leaf` need none) as the collector's StaticStorage record at its
     // declaration, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert their own records once.
     // P42 reverts this test.
     [Theory]
@@ -396,8 +396,8 @@ public class PathCapabilityDiagnosticTest
         var source = Statics + body + "\npublic func main() => ()\n";
         var declarations = new[]
         {
-            "var point:", "let fixed:", "var pair:", "var fa:", "var values:", "var dict:", "var handle:", "var circle:",
-            "let ring:", "var shared:", "var leaf:", "var fn:", "let fixedFn:", "var f1:", "var rec:", "var h:", "var fns:", "var oc:", "var rcf:",
+            "var values:", "var dict:", "var handle:", "var circle:", "let ring:", "var shared:", "var fn:", "let fixedFn:", "var f1:", "var rec:",
+            "var h:", "var fns:", "var oc:", "var rcf:",
         };
         var expected = StaticStorageRecords(source, declarations).ToList();
 
@@ -487,8 +487,6 @@ public class PathCapabilityDiagnosticTest
     [InlineData(ElementStatics + "func f()\n    Store.values[0] = 3\n", StoreStatics, "Store.values[0] = 3")]
     [InlineData(GroupNest + "func f()\n    State.nest.0.1 = 3\n", NestStatics, "State.nest.0.1 = 3")]
     [InlineData(GroupNest + "func f()\n    State.ta.0[1] = 3\n", NestStatics, "State.ta.0[1] = 3")]
-    [InlineData(GroupPairs + "    public func g()\n        pair.0 = 3\n", "var pair:|let lpair:", "pair.0 = 3")]
-    [InlineData("group G\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n", "var item:", "storage.0 = value.0")]
     public void AStaticElementWriteRestsOnTheStaticStorageLimit(string program, string statics, string write)
     {
         var source = program + "public func main() => ()\n";
@@ -511,6 +509,8 @@ public class PathCapabilityDiagnosticTest
     [InlineData("pair_uniq_let", PairHead + "    s is uniq\n", "    let p = pair\n    p@follow.0 = 3\n" + PairCall, "f")]
     [InlineData("pair_uniq_update", PairHead + "    s is uniq\n", "    pair@follow.0 += 3\n" + PairCall, "f")]
     [InlineData("pair_var", PairHead + "    s is owner or uniq\n", "    var p = pair\n    p@follow.0 = 3\n" + PairCall, "f")]
+    [InlineData("static_part", GroupPairs, "    public func g()\n        pair.0 = 3\n", "g")]
+    [InlineData("static_storage", "", "group G\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n", "item.Set")]
     [InlineData("obj_var", MakeObj, "func f()\n    var h = make(5@obj)\n    h@follow.0 = 3\n    h@follow.1 += 1\n", "f")]
     public void AnOwnedInlineElementWriteIsGenerated(string form, string prelude, string body, string function)
     {
