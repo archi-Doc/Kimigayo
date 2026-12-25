@@ -494,7 +494,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (opposite is not null)
+            if (opposite is not null && (reading != OriginVariance.Contravariant || this.IsShown(opposite, region, cases)))
             {
                 this.ValueEdge(node, opposite, reading != OriginVariance.Contravariant, cases);
             }
@@ -521,7 +521,7 @@ public sealed partial class Binding
                 end = value; // SPEC 15.3.6, 8.15.2: no end in every case, as a bound leaves in one (OwnCases); in the one case that the set is to the region, its value
             }
 
-            if (end is not null)
+            if (end is not null && (!lowers || this.IsShown(end, region, cases)))
             {
                 this.ValueEdge(node, end, !lowers, cases);
             }
@@ -535,6 +535,11 @@ public sealed partial class Binding
 
             return true;
         }
+
+        // SPEC 15.3.6, 15.6.5 (PLAN G3212): whether `candidate`, the strongest lower bound of `region`, outlives it for this body: of a region of a body around
+        // it, where that body's own relations show it (Binding.OutlivesBelow).
+        private bool IsShown(BoundOrigin candidate, BoundOrigin region, RegionCases cases)
+            => !EnclosingAtom(region, this.body) || binding.OutlivesBelow(candidate, region, cases);
 
         // One value edge of a region, `node`, and its end `end`, which it outlives (`outlives`) or which outlives it, stamped with `cases`, the
         // case set its ends were read over: the closure follows it only in a Close whose case set lies within it (OriginPremiseClosure's

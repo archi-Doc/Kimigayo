@@ -144,6 +144,8 @@ public sealed partial class Binding
 
         internal Dictionary<(int Longer, int Shorter), bool> Apart { get; } = new();
 
+        internal Dictionary<BoundOrigin, bool> Outlived { get; } = new(ReferenceEqualityComparer.Instance);
+
         internal void Clear()
         {
             this.Nodes.Clear();
@@ -159,6 +161,7 @@ public sealed partial class Binding
             this.Met.Clear();
             this.Choices.Clear();
             this.Apart.Clear();
+            this.Outlived.Clear();
         }
     }
 }

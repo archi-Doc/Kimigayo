@@ -448,7 +448,13 @@ public sealed partial class Binding
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, BoundType? result)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
-        this.BeginRoot(result);
+        this.regionPositions.Clear(); // positions are the root's (PositionOf)
+        this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
+        this.sourcesAbove.Clear();
+        this.sourceReadings.Clear();
+        this.unnamedSupplies.Clear();
+        Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
+        this.publishedType = result;
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
@@ -457,18 +463,6 @@ public sealed partial class Binding
         {
             this.rewrittenParts.End(query);
         }
-    }
-
-    // A root's readings begin, those of the last one dropped, as they are kept by region and not by the body that reads it: `result` as ResolveLocalResultOrigins has it.
-    private void BeginRoot(BoundType? result)
-    {
-        this.regionPositions.Clear(); // positions are the root's (PositionOf)
-        this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
-        this.sourcesAbove.Clear();
-        this.sourceReadings.Clear();
-        this.unnamedSupplies.Clear();
-        Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
-        this.publishedType = result;
     }
 
     // A part of `root`, whose positions give each region's (PositionOf): one position per region per root, so a part's resolution is still a
@@ -562,13 +556,6 @@ public sealed partial class Binding
             if (place.CommonMeet is { } common && this.PositionValue(common, place.Position.Every, body) is ({ } exact, true, _))
             {
                 return reading.OperandAt(exact, place.Position.Every);
-            }
-
-            // SPEC 15.8.2 ("one supplied at a meet that meet"; PLAN G3212): a region without a source, which every key here holds in that meet alone, is
-            // published there as the meet: no slot reads the region by itself, so no relation of it alone is asked.
-            if (place.CommonMeet is { } held && ReferenceEquals(reading.Resolve(region), region))
-            {
-                return reading.Resolve(held);
             }
 
             return OneOrigin(region, place.Position) is { } one ? reading.With(named, region, one) : this.RegionLimit(region);

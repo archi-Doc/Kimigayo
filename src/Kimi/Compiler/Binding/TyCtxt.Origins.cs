@@ -128,17 +128,6 @@ internal sealed partial class TyCtxt
     // (A5's class) may be no end of everything above the atom (A5's meet law).
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows) => binding.ReadsShorter(origin, borrows);
 
-    // SPEC 15.6.5 (PLAN G3212): whether what a reader takes as an atom's value in that case is its strongest lower bound, which may outlive
-    // less than the atom does (A5's meet law).
-    internal bool ReadsLower(BoundOrigin origin, BorrowPattern borrows) => binding.ReadsLower(origin, borrows);
-
-    // SPEC 15.6.5 (PLAN G3212): whether a reader takes the value of a region that a meet atom names in that case (A5's meet law).
-    internal bool ReadsMeet(BoundOrigin meet, BorrowPattern borrows) => binding.ReadsMeet(meet, borrows);
-
-    // SPEC 15.6.5 (PLAN G3212): the relations that nested bodies form into a region of the body, or a meet that names one, in the case whose borrows are `borrows`.
-    internal void FormedInto(ExecutableBody body, BorrowPattern borrows, List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> into)
-        => binding.FormedInto(body, borrows, into);
-
     // SPEC 8.15.2, 15.3.6, 15.6.5 (RS-6b): the binders the values of the regions the body's view reads by value (rows 5 and 6) and the
     // premises of `relations`, the body's own oracle (none for a body with one view), depend on, formed at the first read
     // (Binding.ValueBinders).

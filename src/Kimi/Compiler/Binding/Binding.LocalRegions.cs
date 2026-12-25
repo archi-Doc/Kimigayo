@@ -172,10 +172,9 @@ public sealed partial class Binding
 
     // Of the root that ResolveLocalResultOrigins read last (NoteSupplies): each supply of a nested body that a published position's value does not name,
     // with that value (FitResultSources).
-    // suppliedBodies: the bodies with a region that a nested body supplies (RecordSupply), each with the last such region, from which LocalRegion.SuppliedBefore leads
-    // to the others; the regions of any other have no supplied ends.
+    // suppliedBodies: the bodies with a region that a nested body supplies (RecordSupply); the regions of any other have no supplied ends.
     private readonly HashSet<(RegionEntry Supply, BoundOrigin Value)> unnamedSupplies = new();
-    private readonly Dictionary<ExecutableBody, BoundOrigin> suppliedBodies = new();
+    private readonly HashSet<ExecutableBody> suppliedBodies = new();
     private readonly Dictionary<BoundOrigin, BoundOrigin> supplyReads = new(); // RecordSupply's slots of one target read in turn, each once.
     private readonly List<RegionEntry> sourceReadings = new();
 
@@ -983,64 +982,6 @@ public sealed partial class Binding
     // SPEC 8.15.2, 15.3.6: whether `region`'s outlives variable is another one in some Semantics case (Split), a bound of it leaves in one, or it may read its upper bounds
     // in one and its lower ones in another, so that its reading with no borrow (CandidateEntries) is not its reading in every case.
     internal bool VariesByCase(BoundOrigin region) => this.VariableOf(region) is var run && (!run.Binders.IsNone || run.Leaves || (run.Uppers && run.Lowers));
-
-    // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an
-    // `origin` clause"; PLAN G3212): the relations into a region of `body`, or a meet that names one, that nested bodies form in the case whose borrows are `borrows`, as RecordSupply holds
-    // them, each at the callable that `body` forms, whose Type it belongs to; a source that is a region of the nested body is read there in turn, as ReadAbove reads it. A5 owes those that a nested body proves by a candidate it reads as a region's
-    // value, to which no relation of `body` leads (MirOrigins.Formed).
-    internal void FormedInto(ExecutableBody body, BorrowPattern borrows, List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> into)
-    {
-        var (entries, start, function) = (this.valueAtoms, this.valueAtoms.Count, this.BodyFunction(body));
-        this.BeginRoot(null);
-        for (var (region, last) = (this.suppliedBodies.GetValueOrDefault(body), default(BoundOrigin)); region is not null && !ReferenceEquals(region, last); (last, region) = (region, this.Region(region)!.SuppliedBefore))
-        {
-            foreach (var (supply, meet, evidence) in CollectionsMarshal.AsSpan(this.Region(region)!.Supplied))
-            {
-                if (supply.Own || !supply.Cases.StandsFrom(borrows) || (meet is not null && !this.EndsFormed(meet, region, body)))
-                {
-                    continue;
-                }
-
-                var callable = evidence;
-                while (BodyOwner(callable) is { } owner && !ReferenceEquals(owner, function))
-                {
-                    callable = owner;
-                }
-
-                this.BoundEntries(supply, function, entries);
-                for (var i = start; i < entries.Count; i++)
-                {
-                    var source = entries[i].Origin;
-                    if (FollowedIn(source, body) && !this.ClassedIn(source, body))
-                    {
-                        this.ReadAbove(new(source), borrows, null, body, entries);
-                    }
-                    else if (this.ClassedIn(source, body))
-                    {
-                        into.Add((source, meet ?? region, SourceRef.Written(callable)));
-                    }
-                }
-
-                entries.RemoveRange(start, entries.Count - start);
-            }
-        }
-    }
-
-    // SPEC 15.6.5 ("directly or through its own regions"): whether a meet that a nested body relates to is an end of that relation in `body`. One that names a region of the nested
-    // body is none: the relation is read on from where that region is a source (FormedInto). Nor is one that names the per-call Origin of the nested body's result: that relation
-    // belongs to "each call of it", which may choose the Origin so that it holds; no call asks it yet (PLAN G3212). RecordSupply holds the relation at each region that the meet names: it is
-    // read once, at `region`, where that is the first of them.
-    private bool EndsFormed(BoundOrigin meet, BoundOrigin region, ExecutableBody body)
-    {
-        var (ends, first) = (this.ClassedIn(meet, body), default(BoundOrigin));
-        for (var i = 0; ends && i < meet.Operands.Count; i++)
-        {
-            ends = !FixedByResult(meet.Operands[i]);
-            first ??= meet.Operands[i].Body == body && (IsLocalRegion(meet.Operands[i]) || meet.Operands[i].Kind == OriginKind.Anchor) ? meet.Operands[i] : null;
-        }
-
-        return ends && ReferenceEquals(first, region);
-    }
 
     // DEBUG (S-presence S-p1, R-2): whether `at`, a request's value of `origin` over `cases`, is the entry standing in every case of the set
     // restricted to the row's exact bits, read by rule B; true for any other row, for no value, and for a call's region, whose request proves its one value by
@@ -2035,7 +1976,7 @@ public sealed partial class Binding
                         Pass(at, entry.Relayed, false);
                     }
 
-                    foreach (var (supply, meet, _) in CollectionsMarshal.AsSpan(this.Region(entry.Origin)?.Supplied))
+                    foreach (var (supply, meet) in CollectionsMarshal.AsSpan(this.Region(entry.Origin)?.Supplied))
                     {
                         if (supply.Own && meet is null && (named || !whole))
                         {
@@ -2184,7 +2125,7 @@ public sealed partial class Binding
     // of the body without a source, which brings no value.
     private void SuppliedEnds(BoundOrigin origin, BoundOrigin? asked, ExecutableBody body, List<RegionEntry> into)
     {
-        if (!this.suppliedBodies.ContainsKey(body))
+        if (!this.suppliedBodies.Contains(body))
         {
             return;
         }
@@ -5921,7 +5862,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place, region.SuppliedBefore) = (null, null, 0, null, null, null);
+            (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place) = (null, null, 0, null, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -6442,27 +6383,19 @@ public sealed partial class Binding
                 return; // a case in which the slot is another Origin; or a bound of the region in its own body, which no body around it reads as a source
             }
 
-            var region = this.WrittenRegion(end);
-            if (!own && region.SuppliedBefore is null)
+            if (!own)
             {
-                EnsureWritable(region);
-                region.SuppliedBefore = this.suppliedBodies.GetValueOrDefault(end.Body, end); // the first one leads to itself
-                this.suppliedBodies[end.Body] = end;
+                this.suppliedBodies.Add(end.Body);
             }
 
+            var region = this.WrittenRegion(end);
             for (var k = 0; k < Math.Max(source.Operands.Count, 1); k++)
             {
-                var supply = given with { Origin = source.Kind == OriginKind.Intersection ? source.Operands[k] : source, Own = own };
-                var known = false;
-                foreach (var (entry, named, _) in CollectionsMarshal.AsSpan(region.Supplied))
-                {
-                    known |= entry == supply && ReferenceEquals(named, meet);
-                }
-
-                if (!known)
+                var supply = (given with { Origin = source.Kind == OriginKind.Intersection ? source.Operands[k] : source, Own = own }, meet);
+                if (region.Supplied?.Contains(supply) != true)
                 {
                     EnsureWritable(region);
-                    (region.Supplied ??= new()).Add((supply, meet, bound.Evidence));
+                    (region.Supplied ??= new()).Add(supply);
                     this.regionVersion++;
                 }
             }
@@ -6905,11 +6838,7 @@ public sealed partial class Binding
         // What nested bodies supply at this region or at a meet that names it (RecordSupply), each a source of the region and no bound of it (SPEC 15.8.2,
         // 15.6.5; ReadAbove, the one reader), null before the first; Own, what the region's own body puts at such a meet, whose bounds its value's fit asks.
         // Meet: that meet, null at the region alone.
-        // Evidence: the use that the nested body supplies it at.
-        internal List<(RegionEntry Entry, BoundOrigin? Meet, Koto Evidence)>? Supplied { get; set; }
-
-        // The region of the same body that nested bodies supplied before this one, itself at the first, null where they supply none here (Binding.suppliedBodies).
-        internal BoundOrigin? SuppliedBefore { get; set; }
+        internal List<(RegionEntry Entry, BoundOrigin? Meet)>? Supplied { get; set; }
 
         // The Origins a `Pending` region is recorded to outlive past its declaration (RecordRegionTarget), no bound of its value: a close at its
         // body's end reads them where the region is equal to a `var` region (VisitRing), which has them too. Null before the first.
