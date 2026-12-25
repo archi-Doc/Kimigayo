@@ -610,11 +610,11 @@ public sealed partial class Binding
             // SPEC 7.7.2 (Nested Closures): the entry acquires the binding its environment holds, Capture's Storage row: its source,
             // or the environment binding of an enclosing omitted list that forwards it, whatever the lookup found first. The row is
             // `Storage[environment.Slot]` only because Capture returned a row's Environment: it returns the held binding itself only
-            // where its Type failed, and that Type is the lookup's (an enclosing omitted list declares its environment binding with
-            // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
-            var held = HirTables.ClosureStorage(function)!.Storage[environment.Slot].Source;
+            // where its Type failed, and that Type is the lookup's (an enclosing omitted list declares its environment binding with the
+            // Type it acquires from its source, Capture's AcquiredType), so the test above has left that case.
+            var row = HirTables.ClosureStorage(function)!.Storage[environment.Slot];
             environment.MutableCapture = capture.IsMutable;
-            if (!this.JudgeEntry(function, i, held, environment))
+            if (!this.JudgeEntry(function, i, row))
             {
                 failed ??= capture;
                 continue;
@@ -673,7 +673,7 @@ public sealed partial class Binding
     //   pass replaces (BodyBound) and the next pass's reset clears (ClosureDef.ResetPass; the result contexts are per pass). A literal
     //   with written entries (they record at the literal) is skipped.
     // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, PublishClosure, Complete).
-    //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim rows refuse fails the literal (PLAN R1e (6)).
+    //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim row refuses fails the literal (PLAN R1e (6)).
     private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
     {
         var body = closure.Body ?? closure.ExpressionBody;

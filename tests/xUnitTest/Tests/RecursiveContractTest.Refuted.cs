@@ -253,6 +253,18 @@ public sealed partial class RecursiveContractTest
     [InlineData("tw2x-objref", G866FunctionPremises + "func f<s/A, T>(x: ref/T)\n    s is objref\n    T is (s/Leaf during static) -> i32\n    T is (s/Leaf) -> i32\n    ()\n", "InvalidConstraint_Kd: T is (s/Leaf) -> i32")]
     [InlineData("tw3x-ownref", G866FunctionPremises + "func f<s/A, T>(x: ref/T)\n    s is owner or ref\n    T is (s/Leaf during static) -> i32\n    T is (s/Leaf) -> i32\n    ()\n", "UnprovenConstraint_Kd: T is (s/Leaf) -> i32")]
     [InlineData("tw5x-ref-ab", G866FunctionPremises + "func f<s/A, T>(x: ref/T, y: ref/i32 during a)\n    s is ref\n    T is (s/Leaf during a) -> i32\n    T is (s/Leaf during static) -> i32\n    ()\n", "UnprovenConstraint_Kd: T is (s/Leaf during static) -> i32")]
+    // PLAN G3421 (SPEC 8.2.3's replacement): two parts of one Function Type at one per-call Origin (a result's omitted Origin is its
+    // input's, 15.4.3) whose targets a premise makes one Type are one Type, with each INVALID twin's own record.
+    [InlineData("g3421-res", "func f<T, U, V>(x: ref/T, u: ref/U) -> ref/U during u\n    T is (ref/U) -> ref/V\n    U is V\n    return x(u)\n", "")]
+    [InlineData("g3421-res-i", "func f<T, U, V>(x: ref/T, u: ref/U) -> ref/U during static\n    T is (ref/U) -> ref/V\n    U is V\n    return x(u)\n", "UnprovenOriginRelation_Kd: return x(u)")]
+    [InlineData("g3421-free-i", "func f<T, U, V>(x: ref/T, u: ref/U) -> ref/U during u\n    T is (ref/U) -> ref/V\n    return x(u)\n", "UnprovenOriginRelation_Kd: T is (ref/U) -> ref/V | TypeMismatch_Kd: return x(u)")]
+    [InlineData("g3421-tuple", "func f<T, U, V>(x: ref/T, u: ref/U) -> (ref/V during u, ref/U during u)\n    T is (ref/U) -> (ref/U, ref/V)\n    U is V\n    return x(u)\n", "")]
+    [InlineData("g3421-meet", "func f<T, U, V>(x: ref/T, u: ref/U, v: ref/V) -> Option<ref/V during (u and v)>\n    T is (ref/U, ref/V) -> (Option<ref/V>, ref/U)\n    U is V\n    return x(u, v).0\n", "")]
+    [InlineData("g3421-meet-i", "func f<T, U, V>(x: ref/T, u: ref/U, v: ref/V) -> Option<ref/V during u>\n    T is (ref/U, ref/V) -> (Option<ref/V>, ref/U)\n    U is V\n    return x(u, v).0\n", "UnprovenOriginRelation_Kd: return x(u, v).0")]
+    [InlineData("g3421-pair", "func f<s/W, T, U, V>(w: s/W, x: ref/T)\n    s is owner or ref\n    T is (s/U) -> s/V\n    U is V\n    ()\n", "")]
+    [InlineData("g3421-carry-i", "func f<T, U, V, W>(x: ref/T)\n    T is (ref/U) -> ref/V\n    T is (ref/U) -> W\n    U is V\n    ()\n", "InvalidConstraint_Kd: T is (ref/U) -> W")]
+    [InlineData("g3421-struct", "struct Hold<T, U, V>\n    T is (ref/U) -> ref/V\n    U is V\n    public let f: T\n    public init(f: T) => self.f = f@move\n    public func go(self: ref/Self, u: ref/U) -> ref/U during u => self.f(u)\n", "")]
+    [InlineData("g3421-levels", "contract K\n    associate A\nstruct Fn<E, G>\n    Self is K\n    associate K.A is (ref/E) -> G\nfunc f<T, U, V>(x: ref/T, u: ref/U, v: ref/V) -> i32\n    T is Fn<U, Fn<V, i32>.(K).A>.(K).A\n    U is V\n    let g = x(v)\n    return g(u)\n", "")]
     public void AJudgeRefutesOnlyByTheIdentityTable(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G866]", program + "()", records);
 

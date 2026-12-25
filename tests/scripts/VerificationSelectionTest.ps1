@@ -21,7 +21,7 @@ Equal (ConvertTo-KimiTestPattern 'XunitTest.OneTest') 'XunitTest.OneTest'
 Equal (ConvertTo-KimiTestPattern 'XunitTest.OneTest.Run' -Method) 'XunitTest.OneTest.Run'
 Equal (ConvertTo-KimiTestPattern '*OneTest') '*OneTest'
 Equal (ConvertTo-KimiTestPattern '*Run' -Method) '*Run'
-Equal (Get-KimiTestAlternatives 'XunitTest.OneTest') @('XunitTest.OneTest', 'XunitTest.OneTest+AllocationTests')
+Equal (Get-KimiTestAlternatives 'XunitTest.OneTest') @('XunitTest.OneTest', 'XunitTest.OneTest+*')
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest*') @('XunitTest.OneTest*')
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest+AllocationTests') @('XunitTest.OneTest+AllocationTests')
 Equal (Get-KimiTestAlternatives 'XunitTest.OneTest.Run' -Method) @('XunitTest.OneTest.Run', 'XunitTest.OneTest+AllocationTests.Run')
