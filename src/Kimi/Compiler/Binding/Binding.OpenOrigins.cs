@@ -305,11 +305,11 @@ public sealed partial class Binding
     // keys (CallRegion). IsCallRegion holds; IsSlotVariable does not.
     private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - (index & (MaxSlotVariables - 1)));
 
-    // SPEC 15.6.4 step 1 (PLAN G3250, G834, G2252): `type`, the Type of a receiver of `call` that declares its callee, with each Origin at a covariant
-    // position (`receiver`: the variance of the receiver's place), its own and those inside its Type arguments, opened as a region of the call: the
-    // receiver bounds it by its fit, as every argument that names it does. Position n in the order of RebuildEachPart is the region of slot n
-    // (DeclaringSlotRegion), opened or not, so an own slot keeps the key that CalleeRegion reads. A position that is not covariant keeps the receiver's
-    // Origin: an equality gives an invariant one that value, and no candidate is formed at a contravariant one (PLAN G1379).
+    // SPEC 15.6.4 step 1 (PLAN G3250, G834, G2252): `type`, the Type of a receiver of `call` that declares its callee, with each Origin at a covariant or a
+    // contravariant position (`receiver`: the variance of the receiver's place), its own and those inside its Type arguments, opened as a region of the call:
+    // the receiver bounds it by its fit, from above or from below (15.3.6), as every argument that names it does. Position n in the order of RebuildEachPart
+    // is the region of slot n (DeclaringSlotRegion), opened or not, so an own slot keeps the key that CalleeRegion reads. An invariant position keeps the
+    // receiver's Origin, which an equality gives it.
     private BoundType OpenOccurrence(BoundType type, Koto call, OriginVariance receiver)
     {
         if (receiver != OriginVariance.Covariant || !type.RelatesOrigin)
@@ -912,7 +912,7 @@ public sealed partial class Binding
         private int next;
 
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-            => binding.DeclaringSlotRegion(call, this.next++) is var region && row == OriginVariance.Covariant && !binding.QuantifiedInside(origin) ? region : origin;
+            => binding.DeclaringSlotRegion(call, this.next++) is var region && row is (OriginVariance.Covariant or OriginVariance.Contravariant) && !binding.QuantifiedInside(origin) ? region : origin;
 
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
         {

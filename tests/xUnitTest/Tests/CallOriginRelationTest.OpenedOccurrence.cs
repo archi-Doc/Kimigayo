@@ -53,6 +53,36 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
+    // SPEC 15.3.6, 15.6.4 step 1, 15.6.5: a slot of the receiver's Type at a contravariant position is a region of the call too, bounded from below by the receiver and
+    // by each argument that names it. two: it takes the lower bound that outlives the other. chain: of a and c neither does, and x must outlive the slot, so
+    // both chains are judged. both: T at two variances is invariant, so its Origin stays the receiver's. uniq: so does each Origin behind an exclusive receiver.
+    [Theory]
+    [InlineData("two-v", "h", "    origin c outlives a\n", "v.see((h@move, 2))|seeF(v, (h@move, 2))|v + (h@move, 2)", "")]
+    [InlineData("chain-v", "hx", "    origin q outlives a\n    origin q outlives c\n", "v.call(h@move, x)|callF(v, h@move, x)", "")]
+    [InlineData("chain-a-i", "hx", "    origin q outlives c\n", "v.call(h@move, x)|callF(v, h@move, x)", "UnprovenOriginRelation_Kd")]
+    [InlineData("chain-c-i", "hx", "    origin q outlives a\n", "v.call(h@move, x)", "UnprovenOriginRelation_Kd")]
+    [InlineData("chain-c-f-i", "hx", "    origin q outlives a\n", "callF(v, h@move, x)", "UnprovenOriginContract_Kd")]
+    [InlineData("both-v", "n", "    origin c outlives a\n", "v.see((n, 2))|seeV(v, (n, 2))|v + (n, 2)", "")]
+    [InlineData("both-i", "n", "    origin a outlives c\n", "v.see((n, 2))|seeV(v, (n, 2))|v + (n, 2)", "UnprovenOriginRelation_Kd")]
+    [InlineData("uniq-v", "u", "    origin a outlives c\n", "v.put(h@move)|putF(v, h@move)", "")]
+    [InlineData("uniq-i", "u", "    origin c outlives a\n", "v.put(h@move)|putF(v, h@move)", "UnprovenOriginContract_Kd")]
+    public void AContravariantSlotOfTheReceiversTypeIsARegionOfTheCall(string form, string inputs, string relations, string calls, string code)
+    {
+        const string Reader = "(ref/i32 during c) -> i32, oa: ref/i32 during a, oc: ref/i32 during c";
+        var parameters = inputs switch
+        {
+            "h" => "v: ref/(FN during a), h: " + Reader,
+            "hx" => "v: ref/(FN during a), x: ref/i32 during q, h: " + Reader,
+            "u" => "v: uniq/(FN during a), h: " + Reader,
+            _ => "v: ref/BV<ref/i32 during a>, n: ref/i32 during c",
+        };
+        foreach (var call in calls.Split('|'))
+        {
+            var program = Provider("reader") + $"func f({parameters}) -> {(inputs == "u" ? "()" : "i32")}\n{relations}    {(inputs == "u" ? string.Empty : "return ")}{call}\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}", program, code.Length == 0 ? code : $"{code}: {(inputs == "u" ? string.Empty : "return ")}{call}");
+        }
+    }
+
     // SPEC 13.3.4, 15.6.4: a condition of a provider's conformance over the Origins of a construction's own regions, of a value in a body (let) and
     // of Borrows of its locals (local). Fail first: the let was TypeMismatch_Kd; the local was InternalInvariant_Kd until W-666.
     [Theory]
@@ -164,6 +194,13 @@ public partial class CallOriginRelationTest
         "layers" => "struct CC {s}\n    Self is Copy\n    Self is Addable<(ref/i32 during s, i32)>\n    associate Output is ref/i32 during s\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
             "    public func added(self: ref/Self, right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n    public func see(self: ref/Self, right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n" +
             "func seeF(v: ref/(CC during s), right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n",
+        "reader" => "struct FN {s}\n    Self is Addable<((ref/i32 during s) -> i32, i32)>\n    associate Output is i32\n    public var g: (ref/i32 during s) -> i32\n    public init(g: (ref/i32 during s) -> i32) => self.g = g@move\n" +
+            "    public func added(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n" +
+            "    public func put(self: uniq/Self, h: (ref/i32 during s) -> i32) -> () => self.g = h@move\n    public func call(self: ref/Self, h: (ref/i32 during s) -> i32, x: ref/i32 during s) -> i32 => h(x) + self.g(x)\n" +
+            "func seeF(v: ref/(FN during s), right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\nfunc putF(v: uniq/(FN during s), h: (ref/i32 during s) -> i32) -> () => v.g = h@move\n" +
+            "func callF(v: ref/(FN during s), h: (ref/i32 during s) -> i32, x: ref/i32 during s) -> i32 => h(x) + v.g(x)\n" +
+            "struct BV<T>\n    T is Copy\n    Self is Addable<(T, i32)>\n    associate Output is i32\n    public let t: T\n    public let g: Option<(T) -> i32>\n    public init(t: T)\n        self.t = t\n        self.g = .None\n" +
+            "    public func added(self: ref/Self, right: ref/(T, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/(T, i32)) -> i32 => right.1\nfunc seeV<T>(v: ref/BV<T>, right: ref/(T, i32)) -> i32\n    T is Copy\n    return right.1\n",
         "slot" => "open struct Keep {z}\n    Self is Addable<(ref/i32 during z, i32)>\n    associate Output is ref/i32 during z\n    let n: ref/i32 during z\n    public init(n: ref/i32 during z) => self.n = n\n" +
             "    public func added(self: ref/Self, right: ref/(ref/i32 during z, i32)) -> ref/i32 during z => right.0\n" +
             "struct D {w}: Keep during w\n    public init(n: ref/i32 during w): base(n) => ()\n",
