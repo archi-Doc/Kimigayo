@@ -1454,7 +1454,7 @@ resumed by R4-M86 (2026-10-20).
   no Place, and for a conversion that converts the value (`@follow`, `x@i32`, an object creation, `@wrap`, `@bits`); an explicit
   acquisition of a Place of Type Never keeps its operation and its effect: `@move` a Transfer, `@copy` and `x@Never` an Identity (Never
   is Copy, BU-4), `x@ref`, `x@uniq`, `x@(ref/Never)`, `x@(uniq/Never)` and `x@raw` a Borrow or Address of the slot, which `@ref`,
-  `@uniq` and `@raw` take whatever it stores, Never included (`BorrowsWrittenSlot`); `AdaptInput`'s shortcut, a noncompleting argument
+  `@uniq` and `@raw` take whatever it stores, Never included (without a list of Types since Q-1610); `AdaptInput`'s shortcut, a noncompleting argument
   forms no borrow, is for implicit adaptations only. So the HIR publishes the inner Place of `x@move` acquired by Move and a later bare
   read as a Copy, and `pass(x@(ref/Never), x@move)` is a Loan conflict on the assumed path. The old analysis reports `MovedPlace_Kd`
   and the Loan conflict where it analyzes the body; MIR's A1 does too since R5's F12 (PLAN G139, DECISIONS R5-M38). Why: Never has no
@@ -4235,12 +4235,11 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     activeRequirementContract and normalizingAssociated's set fixed. ContractTypeCore's component loop continues it (ContractPart), a
     component with components recorded (BU-55: a leaf is cheaper to rewrite again, a root is met once). The normalizations under a
     guard push (ProjectionSpecification, the specified Type's and a Type-identity fact's ContractType) enter afresh: nested queries.
-    The associated collection's batch keeps its place at every call (BatchedContractType).
   - BU-19's rejection re-examined. Its text: "a table for `ContractType` (its `normalizingAssociated` guard is path-dependent; the
     gate suffices on every shape)". Neither reason holds. (i) The guard's set changes only by a push after a part's component loop,
     popped before that part returns, and what runs under the push is a nested query; so within one query the set is the one the query
     began with, and an answer is a function of the part and the query's fixed inputs. The writers of activeRequirementContract and
-    collectingAssociated (call binding, associated inference) restore them and run inside no query's component walk. A memo across
+    of the open evaluation (`inferenceOpen`: call binding, associated inference) restore them and run inside no query's component walk. A memo across
     queries stays rejected. (ii) The gate passes every Origin-carrying part (the census above). This supersedes that clause of BU-19;
     the rest of BU-19 stands.
   - Exact as SubstituteType's table is: each answer is the one the recursion gives (the review's prototype compared them root by root),
@@ -18847,6 +18846,7 @@ Closure row of `MirCases.Branch`).
     (`limit:Number,bound:Text`, text "A judgment here is not decided within the implementation limit of {0} {1}", requirement
     `Binding.AnalysisLimit`; `BindingFailure.AnalysisLimit`, `AnalysisBound.PremiseClosure | InferenceStates` name the bound); every
     record of the old code renamed, site and count unchanged.
+  - Superseded in part by R7-M704 (Q-1611, W-682): what of the next line went only then, and what stays.
   - **Deleted:** the batches' availability state (`State`/`Active`), `collectingAssociated` and its readers, the nested batch,
     `ResolveAssociated`'s batch gate, `BatchedContractType`/`Batched`, the batch memo, VerifyConformance's collecting gate, the batch
     meaning of `InferenceProblem.Dependency`, the separate premise drop.
@@ -42508,6 +42508,20 @@ current plan's prefix (R7-M* during R7).
   - **Price:** the six VALID programs of PLAN G3473; the owner accepted it (O-1239 (A), 2026-12-26).
   - **Left open:** the result published from a relation and not from a supply (PLAN G3429, Q-1630).
   - **Guard:** `ClosureResultOriginTest.Supplies`: the rows `before-the-value*`, `own-before-the-value*`, `own-at-the-value`, `two-meets*`, and `ASupplyBeforeTheValueIsHandedOnInEachCase`.
+- **R7-M703 A question of Owned that a body leaves open is asked again at its end wherever the subject may NAME an Origin** (Q-1641, W-682; 2026-12-26; Back; Binding;
+  PLAN G2931, INVALID accepted, no leak in 59 programs; the owner's O-1233 (A), O-1238 (A)) SPEC 15.2.3, 15.3.6, 7.7.4. Completes R7-M391 (b).
+  - **Why.** The proof read an Origin that a held callable's signature alone names, but the gate in front of its second question asked only whether the Type
+    states one (`CarriesAnyOrigin`). A later line that bounds that region by a local went unseen; the same line above the erasure was refused.
+  - **Rule.** `DecideErasure`, `CompleteFunctionItem` and `RequireObjectErasure` ask `MayNameOrigin`, as every other reader of a held callable's signature does.
+    A callable that is itself a capture brings no Origin of its call signature (O-1238); one inside a Tuple, an Option, a struct or a handle does.
+  - **Price:** none; no VALID name is lost in 7,911 programs.
+  - **Not built.** One method for the three gates, which the design names (`OweOwned`): the three lines change in place.
+  - **Guard:** `MirBorrowsTest`, the theory of an erased value whose captured callable names a region.
+- **R7-M704 What the associated inference's open run still decides** (Q-1611, W-682; 2026-12-26; Front; Binding, associated inference; PLAN G3393 closes; supersedes R7-M105's list of deletions) SPEC 8.5.5, 8.6.3, 23.1.2.
+  - **Deleted now:** `collectingAssociated` (the open evaluation holds its run, `inferenceOpen.Run`), `Batched`, `BatchedContractType` and the run's memo of images, `InferenceProblem.Dependency`'s batch meaning. A run's answers are Provisional by `AssociatedEvidencePending`, so the memo decided nothing, and no count or time of the area needed it.
+  - **Stays, by its present meaning.** `CheckConformance` answers Unknown to a run for a conformance whose definition has no values yet: without it a base whose written binding fails gives the reader of an heir a second record. `AssociatedEvidencePending`: the declaration evidence is incomplete in a run, and before the inference is ready (no program is known that needs this first half). The reset after the requests: a written binding that a run read is formed again from its candidates. `Active`: the definition has a hole in this pass.
+  - **An excluded value's record** names the value that its result reaches and each value on the way that has no Type there, at the declaration results that read them. A held state keeps the reads of its sources as its definition's run makes them, all its values held; the record's walk goes, at each value, by the read of that value's own sources that comes back to the failing definition, else by the first declared one, and never by the order of the Contract's requirements. Where the way ends at a value from which none leads on, the text says that this value has no Type there, no more: no analysis tells its causes apart. The way is kept whole (at most the held states' bound); the adapter's limit cuts and counts its locations.
+  - **Rejected.** Deriving the path when the text is formed: a second evaluation of the request. One read per run, the first missing value: it names a neighbour's cause where a result supplies two values, and changes with the order of the requirements. A limit of its own in Binding.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
