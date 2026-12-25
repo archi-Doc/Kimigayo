@@ -1478,7 +1478,7 @@ public sealed partial class MirBorrowsTest
                     var (stand, entry) = (block.Terminator.Place, Assert.Single(statics, x => x.Symbol.Name == name));
                     Assert.True(stand.Projection == 0 && built.Locals[stand.Root].Kind is MirLocalKind.Var or MirLocalKind.Temp);
                     Assert.True(MirTypes.Agree(c.Types, entry.Type, built.Locals[stand.Root].Type));
-                    roots[stand.Root] = body.Static(entry).Root;
+                    roots[stand.Root] = body.Static(c.Types, entry).Root;
                 }
             }
 
@@ -1528,7 +1528,7 @@ public sealed partial class MirBorrowsTest
 
         foreach (var entry in built.Statics)
         {
-            body.Static(entry);
+            body.Static(types, entry);
         }
 
         foreach (var local in built.Locals)

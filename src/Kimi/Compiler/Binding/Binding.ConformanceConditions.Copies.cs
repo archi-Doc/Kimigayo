@@ -86,7 +86,7 @@ public sealed partial class Binding
         this.formingBody = saved;
     }
 
-    // SPEC 3.5.2: the Copy of a Type that no declaration judges rests on the Copy of its parts (CapabilityParts: a Tuple's components, a fixed
+    // SPEC 3.5.2: the Copy of a Type that no declaration judges rests on the Copy of its parts (its components: a Tuple's, a fixed
     // array's element, a Closure's captures) and of a pair layer's owner case; a reference, a raw pointer, a Slice and a Function Item are Copy
     // for every part (TryLeafCapability). SPEC 15.6.5 ("it is Proven only from premises that hold in that case"), 8.15.2: the owner case's rows hold where the
     // binder is `owner` (OwnerCase; RegionCases.Absent). Where the binder has no number a use owes them in every case and no Type gives them
@@ -105,9 +105,9 @@ public sealed partial class Binding
         }
         else if (!this.TryLeafCapability(type, copy.Intrinsic, out _))
         {
-            foreach (var (part, _, _) in new CapabilityParts(type, BoundType.Unit))
+            for (var i = 0; i < type.Components.Count; i++)
             {
-                if (part is { StoresOrigin: true })
+                if (type.Components[i] is { StoresOrigin: true } part)
                 {
                     Join(rows, this.EvidenceRows(part, copy, at));
                 }

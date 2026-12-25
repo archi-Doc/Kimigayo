@@ -188,7 +188,7 @@ internal sealed partial class MirBorrows
         {
             Root = key,
             Place = place,
-            Group = place.IsStatic ? moves.Paths.Length + ~place.Root : moves.Find(place, out _),
+            Group = place.IsStatic ? moves.Paths.Length + ~this.body.FieldRoot(place.Root) : moves.Find(place, out _),
             Mode = mode,
             Holder = into,
             Named = root,

@@ -93,15 +93,15 @@ public class ErasureOwnedDiagnosticTest
     // a call's applicability in a nested body, whose environment holds an enclosing body's Borrow atom (Owned Unknown there), is judged by
     // ReceiverIndependence while the bodies bind and keeps its Unproven record, not the located limit. The atom: a capture's borrow of the
     // enclosing Closure's entry (pm2rn: `h@ref`, under a Pattern binding of a bare Place Subject). pv3 and
-    // pv4 (a Binding past a qualifying pair layer of an owned Subject or item) keep the record by the inherited Type argument `s/T`, not
-    // proven Owned; their `h` is `Wrap<raw/u8>`, an atom-free Type (raw C C1b-2b's probe). Labels: originpub rvc\labels.txt pm2rn,
-    // d1d3\labels.txt pv3, pv4 (I). The rows whose
+    // pv4 (a Binding past a qualifying pair layer of an owned Subject or item) are valid: their `h` is `Wrap<raw/u8>`, an atom-free Type (raw C
+    // C1b-2b's probe), and the enclosing `s/T` is no part of what `inner` holds (SPEC 7.7.4; DECISIONS R7-M595; it was their record). Label:
+    // originpub rvc\labels.txt pm2rn. The rows whose
     // atom only the address in `h` stated (s2ln, pm2mn, ap1, rc1, cp1, pl3) went at raw C C1b-2b: an address states no Origin and no raw
     // Origin is an Owned Origin (S1-h39, S1-h40, S2-h22), so each was V (AnAddressAddsNoOwnedOrigin).
     [Theory]
     [InlineData("    var o: Option<i32> = .Some(3)\n    match o\n        .Some(let m)\n            var h = Wrap.init(m@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@ref] () => ()\n                g(inner)\n        _ => ()\n", "UnprovenConstraint_Kd inner")]
-    [InlineData("    return\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@move] () => ()\n                g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
-    [InlineData("    return\nfunc q<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move\n        var h = Wrap.init(x@follow@raw@raw/u8)\n        let outer = func [h@move] ()\n            let inner = func [h@move] () => ()\n            g(inner@move)\n", "UnprovenConstraint_Kd inner@move")]
+    [InlineData("    return\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n            let outer = func [h@move] ()\n                let inner = func [h@move] () => ()\n                g(inner@move)\n", "")]
+    [InlineData("    return\nfunc q<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move\n        var h = Wrap.init(x@follow@raw@raw/u8)\n        let outer = func [h@move] ()\n            let inner = func [h@move] () => ()\n            g(inner@move)\n", "")]
     public void ANamedClosureOverAnEnclosingBodyAtomKeepsItsConstraintRecord(string body, string expected)
     {
         var source = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Box\n    var n: i32\n" +
@@ -158,23 +158,13 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal((id, records), (id, string.Join("; ", diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}"))));
     }
 
-    // A bound Type parameter that is not proven Owned leaves the proof Unknown; its member is the Item's bound Type argument, with no
-    // Origin. A default and a let annotation agree.
+    // SPEC 7.7.4 ("a Function Item has none"; DECISIONS R7-M595): an Item's bound Type parameter is no part of its erasure, proven Owned or
+    // not (it was UnprovenConstraint_Kd at the Item). A default and a let annotation agree.
     [Theory]
     [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc runT<T>(value: T, action: (T) -> T = identity) -> T => action(value@move)\n\n" + Main + "    require runT(4) == 4 else => $abort(\"t\")\n")]
     [InlineData("func identity<T>(value: T) -> T => value@move\n\nfunc runT<T>(value: T) -> T\n    let f: (T) -> T = identity\n    return f(value@move)\n\n" + Main + "    require runT(4) == 4 else => $abort(\"t\")\n")]
-    public void AnUnprovenTypeArgumentIsAnUnprovenConstraint(string source)
-    {
-        var output = DiagnosticCorpus.Check(source);
-        var error = Assert.Single(output.Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, "identity"), (error.Code, error.Category, Text(source, error.Span)));
-        var json = JsonSerializer.Serialize(new DiagnosticResult(output.Diagnostics, output.Sources), DiagnosticJsonContext.Default.DiagnosticResult);
-        Assert.Contains("{\"name\":\"member\",\"kind\":\"Text\",\"value\":\"1st Type argument\",\"elided\":false}", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"name\":\"origin\"", json, StringComparison.Ordinal);
-        var console = new DiagnosticContractTest.DiagnosticConsole();
-        new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
-        Assert.Contains("the 1st Type argument is not proven Owned", console.Text, StringComparison.Ordinal);
-    }
+    public void AnItemsTypeArgumentIsNoPartOfItsErasure(string source)
+        => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 
     // The counterparts: an Owned Constraint proves the conversion, and the receiver condition keeps its Type mismatch.
     [Fact]
@@ -459,7 +449,6 @@ public class ErasureOwnedDiagnosticTest
     [InlineData("var", "func k(x: ref/i32 during a) -> i32\n§    var s = x\n    let f: (" + Told + ") -> i32 = func [s] (p) => s@follow\n    return 0\n", "    origin a outlives static\n", "func [s] (p) => s@follow")]
     [InlineData("default", "func take(x: ref/i32 during a, f: (" + Told + ") -> i32 = " + OwnInput + ") -> i32\n§    return 0\n", "    origin a outlives static\n", OwnInput)]
     [InlineData("getter", "struct S {a}\n§    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public computed f: (" + Told + ") -> i32\n        get() -> (" + Told + ") -> i32\n            let y = self.x\n            return func [y] (p) => y@follow\n", "    origin a outlives static\n", "func [y] (p) => y@follow")]
-    [InlineData("field", "struct S {a}\n§    public let x: ref/i32 during a\n    public let f: (" + Told + ") -> i32 = func [] (p) => 0\n    public init(x: ref/i32 during a) => self.x = x\n", "    origin a outlives static\n", "func [] (p) => 0")]
 
     // The literal is the whole body of the function around it: that function's own input proves it, or a default argument and a written Type that only its signature's premises may prove.
     [InlineData("expression", "func k(x: ref/i32 during a§) -> (" + Told + ") -> i32 => " + OwnInput, ", q: " + Told, OwnInput)]
@@ -485,30 +474,33 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal($"{form}: ", Shown(premise));
     }
 
-    // R7-D3 C (DECISIONS BU-73): the erasure's Owned failure explained through n Closure signatures (OwnChain). Invalid: the record at the
-    // converted value names d's capture c100 and c0's captured borrow of v, reached through 100 signatures; valid with c0 capturing nothing.
+    // R7-D3 C (DECISIONS BU-73): the erasure's Owned failure explained through n captured Closures (OwnChain). Invalid: the record at the
+    // converted value names d's capture c60 and c0's captured borrow of v, reached through 60 captured Closures; valid with c0 capturing nothing.
+    // Owned of d's own Type is refused through the Closures that signatures name (SignedChain; DECISIONS R7-M595), which its erasure does not ask.
     [Fact]
-    public void AnOwnedFailureIsExplainedThroughClosureSignatures()
+    public void AnOwnedFailureIsExplainedThroughCapturedClosures()
     {
-        Assert.Empty(Records(OwnChain(100, capture: false)));
-        var source = OwnChain(100, capture: true);
+        Assert.Empty(Records(OwnChain(60, capture: false))); // Generation's own limit is 64 Closures, one in the other.
+        var source = OwnChain(60, capture: true);
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "d@move"), (error.Code, Text(source, error.Span)));
-        Assert.Contains("the capture c100 depends on the borrow v, which is not static", error.Note, StringComparison.Ordinal);
+        Assert.Contains("the capture c60 depends on the borrow v, which is not static", error.Note, StringComparison.Ordinal);
+        Assert.Empty(Records(SignedChain(100, capture: false)));
+        Assert.Single(Records(SignedChain(100, capture: true)));
     }
 
     // R7-D3 C c1 (the Front reader's F1): the walk leaves a deep branch with no refuted leaf and goes on at its parent's next part. In
-    // g<T>, c0 captures a20, whose 20 signatures end at a0's `x: T` (Unknown with no premise, never refuted), then r; c1..c30 follow
-    // through signatures. Invalid: the record names c30 and the borrow v; valid with `T is Owned` and c0 capturing a value (labels:
+    // g<T>, c0 captures a20, whose 20 captured Closures end at a0's captured `t: T` (Unknown with no premise, never refuted), then r; c1..c30
+    // follow through captures. Invalid: the record names c30 and the borrow v; valid with `T is Owned` and c0 capturing a value (labels:
     // r7-d3c review-f bkmid30-i, bkmid30-v).
     [Theory]
     [InlineData(false, "UnsatisfiedConstraint_Kd d@move")]
     [InlineData(true, "")]
     public void TheOwnedWalkGoesOnAfterADeepBranchWithNoRefutedLeaf(bool valid, string records)
     {
-        var source = Pass + "func g<T>(t: ref/T) -> i32\n" + (valid ? "    T is Owned\n    let k = 1\n" : "    let v = 1\n    let r = v@ref\n") +
-            "    let a0 = func [] (x: T) -> i32 => 0\n" + Links("a", 20) + $"    let c0 = func [a20, {(valid ? "k" : "r")}] () -> i32 => 1\n" + Links("c", 30) +
-            "    let d = func [c30] () -> i32 => 0\n    let f: () -> i32 = d@move\n    return 0\npublic func main() => ()\n";
+        var source = Pass + "func g<T>(t: T) -> i32\n" + (valid ? "    T is Owned\n    let k = 1\n" : "    let v = 1\n    let r = v@ref\n") +
+            "    let a0 = func [t@move] () -> i32 => 0\n" + Links("a", 20) + $"    let c0 = func [a20@move, {(valid ? "k" : "r")}] () -> i32 => 1\n" + Links("c", 30) +
+            "    let d = func [c30@move] () -> i32 => 0\n    let f: () -> i32 = d@move\n    return 0\npublic func main() => ()\n";
         var output = DiagnosticCorpus.Check(source);
         Assert.Equal(records, string.Join("; ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")));
         Assert.All(output.Diagnostics, static x => Assert.Contains("the capture c30 depends on the borrow v, which is not static", x.Note, StringComparison.Ordinal));
@@ -544,10 +536,10 @@ public class ErasureOwnedDiagnosticTest
     }
 
     // R7-D3 C c1: the walk's frames are Binding's scratch, kept across passes, so a warm Bind that explains the failure through 100
-    // signatures, its frames more than the links, allocates nothing.
+    // captured Closures, its frames more than the links, allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
-    public void AWarmBindExplainsAnOwnedFailureThroughSignaturesWithoutAllocating()
+    public void AWarmBindExplainsAnOwnedFailureThroughCapturesWithoutAllocating()
     {
         var c = CompilationTestHelper.ParseSuccess(OwnChain(100, capture: true));
         Assert.False(c.Binding.Bind(BindingMode.Final).IsComplete);
@@ -557,16 +549,23 @@ public class ErasureOwnedDiagnosticTest
         Assert.True((int)frames.GetType().GetProperty("RetainedCapacity", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(frames)! > 100);
     }
 
-    // SPEC 7.7.4, 15.2.3 (labels: r7-d3c ownchain-i, ownchain-v): d's environment holds c_n, and each c_i's signature names ref/c_(i-1)
-    // (a concrete Closure's fixed signature Origins), so its OwnedOrigins reach c0's capture through n signatures: not Owned when c0
+    // SPEC 7.7.4: d holds c_n, and each c_i holds c_(i-1), so what d holds reaches c0's capture through n captures: not Owned when c0
     // captures a borrow of a local (one record at `d@move`), Owned when it captures nothing.
     internal static string OwnChain(int links, bool capture)
-        => Pass + Main + (capture ? "    let v = 1\n    let r = v@ref\n    let c0 = func [r] () -> i32 => 1\n" : "    let c0 = func [] () -> i32 => 1\n") +
-            Links("c", links) + $"    let d = func [c{links}] () -> i32 => 0\n    let f: () -> i32 = d@move\n";
+        => Pass + Main + First(capture) + Links("c", links) + $"    let d = func [c{links}@move] () -> i32 => 0\n    let f: () -> i32 = d@move\n";
 
-    // The locals name1..name<links>, each a Closure whose fixed signature names a borrow of the last (Pass).
+    // SPEC 15.2.3 (labels: r7-d3c ownchain-i, ownchain-v): each c_i's signature names ref/c_(i-1) (a concrete Closure's fixed signature Origins),
+    // so OwnedOrigins of c_n's own Type reaches c0's capture through n signatures.
+    internal static string SignedChain(int links, bool capture)
+        => Pass + "func need<F>(f: F) -> i32\n    F is Owned\n    return 1\n" + Main + First(capture) +
+            string.Concat(Enumerable.Range(1, links).Select(static i => $"    let c{i} = pass(c{i - 1}@ref, func [] (x) -> i32 => 1)\n")) + $"    let n = need(c{links}@move)\n";
+
+    private static string First(bool capture)
+        => capture ? "    let v = 1\n    let r = v@ref\n    let c0 = func [r] () -> i32 => 1\n" : "    let c0 = func [] () -> i32 => 1\n";
+
+    // The locals name1..name<links>, each a Closure that captures the last.
     private static string Links(string name, int links)
-        => string.Concat(Enumerable.Range(1, links).Select(i => $"    let {name}{i} = pass({name}{i - 1}@ref, func [] (x) -> i32 => 1)\n"));
+        => string.Concat(Enumerable.Range(1, links).Select(i => $"    let {name}{i} = func [{name}{i - 1}@move] () -> i32 => 1\n"));
 
     private static string[] Records(string source) => [.. DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")];
 

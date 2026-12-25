@@ -551,6 +551,64 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["g1: S.writeLog()", "g1b: S.writeLog2()", "g2: G.writeLog()"], Effects(string.Empty, [], Probe));
     }
 
+    // SPEC 15.6.2, 15.6.4, 22.4.4 (PLAN Q-1616): the slots of one static are one root: a Loan on one conflicts with a write of another, of
+    // two closed occurrences, two open ones, either named first or by a call, whichever entry the body has first; after the Loan's last use
+    // and on another static of the container none does.
+    [Fact]
+    public void TheSlotsOfOneStaticAreOneRoot()
+    {
+        const string Probe = """
+                struct Cache<T>
+                    public group S
+                        public var log: Option<i32> = .Some(0)
+                        public var other: Option<i32> = .Some(0)
+                        public func writeLog() -> ()
+                            log = .Some(1)
+                func closedKeys() -> i32
+                    match Cache<i32>.S.log
+                        .Some(let v)
+                            Cache<bool>.S.log = .Some(1)
+                            return v@follow
+                        .None => return 0
+                func openKeys<T, U>() -> i32
+                    match Cache<T>.S.log
+                        .Some(let v)
+                            Cache<U>.S.log = .Some(1)
+                            return v@follow
+                        .None => return 0
+                func secondKey() -> i32
+                    Cache<bool>.S.log = .Some(1)
+                    match Cache<i32>.S.log
+                        .Some(let v)
+                            Cache<bool>.S.log = .Some(2)
+                            return v@follow
+                        .None => return 0
+                func calledKey() -> i32
+                    match Cache<i32>.S.log
+                        .Some(let v)
+                            Cache<bool>.S.writeLog()
+                            return v@follow
+                        .None => return 0
+                func lateKey() -> i32
+                    match Cache<i32>.S.log
+                        .Some(let v)
+                            let n = v@follow
+                            Cache<bool>.S.log = .Some(1)
+                            return n
+                        .None => return 0
+                func otherStatic() -> i32
+                    match Cache<i32>.S.log
+                        .Some(let v)
+                            Cache<bool>.S.other = .Some(1)
+                            return v@follow
+                        .None => return 0
+
+                """;
+        Assert.Equal(
+            ["closedKeys: Cache<bool>.S.log = .Some(1)", "openKeys: Cache<U>.S.log = .Some(1)", "secondKey: Cache<bool>.S.log = .Some(2)", "calledKey: Cache<bool>.S.writeLog()"],
+            Effects(string.Empty, [], Probe));
+    }
+
     // SPEC 15.6.2, 15.6.4 (Z7 Revision 4; the review's D1, the owner's O-458 (a)): the row with the initializations of the statics a live
     // Loan is on left out holds every body the call runs, however its callee reaches it: a destructor (h1, the owner's example), a
     // Function Item (hItem), the witness its callee's inline default copy runs (hWitness: a requirement call on a closed Self, SPEC 7.2.3;

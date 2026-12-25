@@ -4,7 +4,8 @@
 // Input: that pass's decisions and syntax slots. Output: Op, Completion, Adjust and Place columns (the jump binding writes the jump
 // target rows) and the plan rows' published facts, an explicit discard's in-place destruction among them (DestroysInPlace), and
 // the take by which a kept operand's Error's form reads it whole and whether it takes it as an invocation's input (KeptAdjust and
-// KeptInput: the Adjust rule run for the Error's form, DECISIONS D-986).
+// KeptInput: the Adjust rule run for the Error's form, DECISIONS D-986), and the container occurrence of a generic container's static
+// at each of its names (StaticOwner).
 // Publication is versioned and reused; it decides nothing beyond Binding's existing facts.
 // The walk is a lasting component: it holds what a node's parent gives it (the parent, its Op, the position, the capability its use needs
 // with a by-case need's decider) and passes those to the rows' rules, which read no walk state.
@@ -166,6 +167,7 @@ public sealed partial class Binding
             this.need = this.NeedOf(node, parent, parentOp, claimed, need, ref rooted);
             this.rooted = parent is ParenthesizedKoto || (parent is BinaryKoto step && ReferenceEquals(step.Left, node) && !IsRawRoot(step) && binding.IsRootedStep(step)) ? rooted : null;
             this.Fold(node, op);
+            this.Owner(node);
             if (parts is not (HirOp.Unset or HirOp.Error) &&
                 (parts != HirOp.Syntax || (node is FunctionKoto function && binding.PartsPublished(function) && (position & HirPosition.Replaced) == 0)))
             {
@@ -271,6 +273,24 @@ public sealed partial class Binding
             {
                 HirTables.PlanFor(node, written: true).Folded = unchecked((Int128)position);
             }
+        }
+
+        // SPEC 22.4.4: the container occurrence of a static's name where its Field has a slot per occurrence (TyCtxt.Instantiates), which a
+        // name's own plan row keeps (HirTables.StaticOwner): the Type its selection published, an import's, or the enclosing container's own
+        // (DeclaringOccurrence), with its Origins. The name after a qualifier has its access's; an accessor's storage names its Property's
+        // Field (SPEC 11.3), the unqualified form.
+        private void Owner(Koto node)
+        {
+            if (node is not (IdentifierNameKoto or MemberAccessKoto))
+            {
+                return;
+            }
+
+            var symbol = HirTables.Symbol(node);
+            var field = symbol?.Kind == BindingSymbolKind.Storage ? HirTables.Symbol(symbol.Declaration) : symbol;
+            var name = node.Parent is MemberAccessKoto access && ReferenceEquals(access.Right, node) ? access : node;
+            var keyed = IsStatic(field) && binding.types.Instantiates(field!);
+            HirTables.WriteStaticOwner(node, keyed ? binding.DeclaringOccurrence(name, field!, binding.ConstraintScope(name)) : null);
         }
 
         // SPEC 14.2.2, 14.2.4 (DECISIONS R4-M145, BU-98): a discarded Place's plan row. A Place in Discard Context is acquired by bare

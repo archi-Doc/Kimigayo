@@ -173,14 +173,14 @@ public class CallableSignatureSelectionTest
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): an anonymous argument erased in `both<F>` holds F in its
-    // instantiation, so without `F is Owned` its erasure is invalid, beside its body's own failure (the two rows around this one until
-    // G856, accepted then), a parser recovery's included: the erasure's proof reads F, never the body (SPEC 23.1.2; G1141-B5a).
+    // SPEC 7.7.4 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595):
+    // an anonymous argument erased in `both<F>` holds nothing, so without `F is Owned` its erasure is valid as with it (the two rows around
+    // this one), beside its body's own failure, a parser recovery's included (SPEC 23.1.2; G1141-B5a).
     [Theory]
-    [InlineData("n", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd) })]
-    [InlineData("\"bad\"", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.TypeMismatch_Kd) })]
-    [InlineData("(n +)", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.ExpectedSyntax_Kd) })]
-    public void AnAnonymousArgumentsErasureNeedsTheEnclosingParameterOwned(string body, string[] codes)
+    [InlineData("n", new string[0])]
+    [InlineData("\"bad\"", new[] { nameof(DiagnosticCode.TypeMismatch_Kd) })]
+    [InlineData("(n +)", new[] { nameof(DiagnosticCode.ExpectedSyntax_Kd) })]
+    public void AnAnonymousArgumentsErasureAsksNothingOfTheEnclosingParameter(string body, string[] codes)
     {
         var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<((i32) -> i32, i32) -> i32>\n    F is Callable<((i64) -> i64, i64) -> i32>\n    return f(func [] (n) => " + body + ", 1@i32)\n" + Main;
         Assert.Equal(codes, DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code));
