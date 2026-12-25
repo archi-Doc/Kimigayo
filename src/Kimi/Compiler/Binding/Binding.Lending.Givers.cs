@@ -132,7 +132,7 @@ public sealed partial class Binding
         this.lendingHanded.RemoveAll(x => ReferenceEquals(x.Binder, owner));
         for (var input = 1; input < walks; input++)
         {
-            this.HandedBy(this.heldWalks[input], owner);
+            this.HandedBy(this.heldWalks[input], owner, []);
         }
 
         for (var i = 0; i < this.lendingHanded.Count; i++)
@@ -144,14 +144,14 @@ public sealed partial class Binding
             }
 
             var giver = this.lendingHanded[i];
-            var inputs = TyCtxt.Inputs(giver.Signature).ToArray();
+            var inputs = giver.Inputs;
             this.AddHandedPremises(at.Environment, giver, Array.ConvertAll(inputs, input => this.InView(input, whole))); // Each with its cases, as the contract's own inputs'.
             for (var input = 0; input < inputs.Length; input++)
             {
                 this.CallableValue(at, walks + input, inputs[input], stored: false);
             }
 
-            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner);
+            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner, inputs);
             if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
@@ -221,7 +221,7 @@ public sealed partial class Binding
             }
         }
 
-        var inputs = TyCtxt.Inputs(gift.Giver.Signature).ToArray();
+        var inputs = gift.Giver.Inputs;
         for (var i = 0; i < inputs.Length; i++)
         {
             inputs[i] = this.ImageOf(at, inputs[i], images);
@@ -271,16 +271,16 @@ public sealed partial class Binding
         return end is null || (this.MeetImage(end, ref image, out var none) is var read && none) ? null : read;
     }
 
-    // The callables that a value holds.
-    private void HandedBy(HeldWalk held, Koto owner)
+    // The callables that a value holds, which answer for `carried` too: the inputs of the callables whose results hold it, on every level.
+    private void HandedBy(HeldWalk held, Koto owner, BoundType[] carried)
     {
         foreach (var callable in held.Callables)
         {
             foreach (var (signature, binder, types) in this.types.Callables(callable))
             {
-                if (!ReferenceEquals(binder, owner) && !this.lendingHanded.Exists(x => ReferenceEquals(x.Signature, signature) && ReferenceEquals(x.Binder, binder)))
+                if (!ReferenceEquals(binder, owner) && !this.lendingHanded.Exists(x => ReferenceEquals(x.Signature, signature) && ReferenceEquals(x.Binder, binder) && !x.Carried.Except(carried).Any()))
                 {
-                    this.lendingHanded.Add(new(signature, signature, binder, null, types, null));
+                    this.lendingHanded.Add(new(signature, signature, binder, null, types, null) { Carried = carried });
                 }
             }
         }
@@ -295,15 +295,15 @@ public sealed partial class Binding
         return held;
     }
 
-    // The gifts of the callable whose parameters are the walks from `first` and whose result is the walk `result`: each Place that the result
-    // shows in an exclusive layer that the callable gives, a Loan's only where it gives each that the Loan's argument states. It gives a layer
-    // that lies in no other, or in a given one, where no parameter lends it, or one does through no shared layer. With a gift, the outermost
-    // exclusive layers through which a parameter lends the first of those layers that one lends. Whether each part was read, as far as it could
-    // decide a layer.
+    // The gifts of the callable whose inputs are the walks from `first` and whose result is the walk `result`: each Place that the result shows
+    // in an exclusive layer that the callable gives, a Loan's only where it gives each that the Loan's argument states at any depth and the
+    // argument was read whole. It gives a layer that lies in no other, or in a given one, where no input lends it, or one does through no
+    // shared layer. With a gift, the outermost exclusive layers through which an input lends the first of those layers that one lends. Whether
+    // each gift is decided: each part was read, as far as it could decide a layer, and the same ones lend each layer of a Loan that one lends.
     private bool Gifts(in LendingCase at, in HandedCallable giver, int first, int result)
     {
         var read = !this.heldWalks[result].Places.Exists(static x => x.Kind is HeldPlaceKind.Undecided or HeldPlaceKind.Left);
-        var (asked, given) = (new HashSet<HeldLayer>(), new List<(HeldLayer? Layer, List<HeldLayer> From)> { (null, []) });
+        var (asked, given) = (new HashSet<HeldLayer>(), new List<(HeldLayer? Layer, HashSet<HeldLayer> From)> { (null, []) });
         for (var i = 0; i < given.Count; i++)
         {
             foreach (var part in this.heldWalks[result].Places)
@@ -313,16 +313,16 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var (gives, from) = (true, given[i].From);
+                var (gives, differ, from) = (true, false, given[i].From);
                 foreach (var layer in part.Kind == HeldPlaceKind.Layer ? [part] : part.Kind == HeldPlaceKind.Any ? this.CallableValue(at, result + 1, part.Type!, stored: true).Places : [])
                 {
-                    if (layer is not { Kind: HeldPlaceKind.Layer, At.Shared: false, Type: { } referent, Own: { } own })
+                    if (layer is not { Kind: HeldPlaceKind.Layer, Type: { } referent, Own: { } own })
                     {
-                        gives &= layer.Kind != HeldPlaceKind.Layer || layer.At.Shared;
+                        gives &= layer.Kind is HeldPlaceKind.Shown or HeldPlaceKind.Any or HeldPlaceKind.Possible;
                         continue;
                     }
 
-                    var (sources, past, open) = (new List<HeldLayer>(), false, false);
+                    var (sources, past, open) = (new HashSet<HeldLayer>(), false, false);
                     for (var input = first; input < result; input++)
                     {
                         foreach (var place in this.heldWalks[input].Places)
@@ -331,7 +331,7 @@ public sealed partial class Binding
                             if (this.PathLasts(at, place.At, own) && this.Lends(at, place, referent, LendingSide.Takes, null) != LendingAnswer.No)
                             {
                                 past |= place.At.Shared;
-                                if (place.At is { Shared: false, Outer: { Referent: not null, Own: not null } taken } && !sources.Contains(taken))
+                                if (place.At is { Shared: false, Outer: { Referent: not null, Own: not null } taken })
                                 {
                                     sources.Add(taken);
                                 }
@@ -341,9 +341,12 @@ public sealed partial class Binding
 
                     read &= sources.Count > 0 || !open;
                     gives &= sources.Count > 0 || !(past || open);
+                    differ |= given[i].From.Count == 0 && from.Count > 0 && sources.Count > 0 && !from.SetEquals(sources);
                     from = from.Count > 0 ? from : sources;
                 }
 
+                read &= !(gives && differ);
+                gives &= !differ;
                 if (gives && part.Kind == HeldPlaceKind.Layer)
                 {
                     given.Add((new(part.Type, part.Own), from));
@@ -394,7 +397,7 @@ public sealed partial class Binding
         => new LendingImage(this, images, free).Origin(origin, OriginVariance.Invariant);
 
     // A place that a callable gives, and the exclusive borrows of which any one lends it to the call (none: it needs no borrow of the body's).
-    private readonly record struct LendingGift(HandedCallable Giver, HeldPlace Place, List<HeldLayer> From);
+    private readonly record struct LendingGift(HandedCallable Giver, HeldPlace Place, HashSet<HeldLayer> From);
 
     // What the names of callables stand for in one comparison (Parts, Origins), and the parts that ImageOf has made (Made).
     private sealed class LendingImages(LendingImages? from = null)

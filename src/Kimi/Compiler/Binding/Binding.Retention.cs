@@ -2023,6 +2023,10 @@ public sealed partial class Binding
         BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true)
     {
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
+
+        internal BoundType[] Carried { get; init; } = []; // SPEC 15.5: the inputs of the callables whose results hand it.
+
+        internal BoundType[] Inputs => [.. TyCtxt.Inputs(this.Signature), .. this.Carried];
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
