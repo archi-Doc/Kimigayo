@@ -47,22 +47,21 @@ public class BorrowStructEmissionTest
 
     // SPEC 6.3.6, 22.1: a construction of a Type without constructors is one Language absence at T.init whose Note names the reason:
     // an own Field without an initializer (related), a Kimi Type whose representation the compiler manages, or a Type that is no
-    // structure. Generic Wrapping<T> no longer receives a synthesized constructor that generation cannot lower. An identity premise asks
-    // the identified Type's constructor (SPEC 8.2.3, PLAN G3391: Unsupported_Kd before, another parameter's premise too); a group is no
-    // Type, a plain miss without a Note.
+    // structure. Generic Wrapping<T> no longer receives a synthesized constructor that generation cannot lower. A
+    // group is no Type: a plain miss without a Note (PLAN G3391: Unsupported_Kd before).
     [Theory]
     [InlineData("struct S\n    let n: i32\nlet s = S.init()", "S.init", "S has no constructor: its Field n has no initializer")]
     [InlineData("open struct Base\n    public var count: i32 = 1\nstruct Leaf: Base\n    public let extra: i32\nlet x = Leaf.init()", "Leaf.init", "Leaf has no constructor: its Field extra has no initializer")]
     [InlineData("enum E\n    A\n    B\nlet e = E.init()", "E.init", "E declares no constructor")]
     [InlineData("let x = Option<i32>.init()", "Option<i32>.init", "Option<i32> declares no constructor")]
     [InlineData("func make<T>() -> i32\n    let x = T.init()\n    return 1\nlet y = make<i32>()", "T.init", "The Type parameter T declares no constructor")]
+    [InlineData("func make<T, V>(v: V) -> i32\n    V is i32\n    let x = T.init()\n    return 1\nlet y = make<i32, i32>(1)", "T.init", "The Type parameter T declares no constructor")] // SPEC 8.2.3 (PLAN G3389): V's identity gives T none.
+    [InlineData("func make<T>() -> i32\n    T is i32\n    let x = T.init()\n    return 1\nlet y = make<i32>()", "T.init", "i32 declares no constructor")] // SPEC 8.2.3: T is i32 there.
+    [InlineData("struct S\n    let n: i32\nfunc make<T>() -> i32\n    T is S\n    let x = T.init()\n    return 1\nlet y = make<S>()", "T.init", "S has no constructor: its Field n has no initializer")] // As S.init.
     [InlineData("let x = Wrapping<i32>.init()", "Wrapping<i32>.init", "Wrapping<i32> is a Kimi Type whose representation the compiler manages")]
     [InlineData("func make<T>() -> Wrapping<T>\n    T is PrimitiveInteger\n    return Wrapping<T>.init()\nlet w = make<i32>()", "Wrapping<T>.init", "Wrapping<T> is a Kimi Type whose representation the compiler manages")]
     [InlineData("let x = Slice<i32>.init()", "Slice<i32>.init", "Slice<i32> is a Kimi Type whose representation the compiler manages")]
     [InlineData("let x = Dictionary<i32, i32>.init()", "Dictionary<i32, i32>.init", "Dictionary<i32, i32> is a Kimi Type whose representation the compiler manages")]
-    [InlineData("enum E\n    A\nfunc make<T>() -> i32\n    T is E\n    let x = T.init()\n    return 1\n()", "T.init", "E declares no constructor")]
-    [InlineData("struct S\n    let n: i32\nfunc make<T>() -> i32\n    T is S\n    let x = T.init()\n    return 1\n()", "T.init", "S has no constructor: its Field n has no initializer")]
-    [InlineData("func make<T, U>() -> i32\n    U is i32\n    let x = T.init()\n    return 1\n()", "T.init", "The Type parameter T declares no constructor")]
     [InlineData("group G\n    public func k() => ()\nlet x = G.init()", "G.init", "")]
     public void AConstructionWithoutAConstructorIsOneLanguageAbsence(string source, string at, string note)
     {
