@@ -333,39 +333,49 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver names a slot of the declaring
-    // Type, or a clause may. The receiver alone bounds any other occurrence, so each region of it would have the receiver's Origin as its value.
+    // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
+    // declaring Type, or a relation may. The receiver alone bounds any other occurrence, so each region of it would have the receiver's Origin as its value.
     private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)
     {
-        if (callee.TypeConstraints.Count != 0 || this.originDeclarations.ContainsKey(callee))
+        if (this.originDeclarations.ContainsKey(callee))
         {
             return true;
         }
 
-        var schema = HirTables.Symbol(container)!.Schema;
-        var slots = this.AllSlots(schema?.GenericSlots.Count ?? 0);
+        var slots = this.AllSlots(HirTables.Symbol(container)!.Schema?.GenericSlots.Count ?? 0);
         for (var i = 0; i < callee.Parameters.Count; i++)
         {
-            if (i == receiver || new FnSig(callee).Input(i) is not { } input)
-            {
-                continue;
-            }
-
-            if (this.MentionsSlots(input, container, slots))
+            if (i != receiver && Names(new FnSig(callee).Input(i)))
             {
                 return true;
             }
+        }
 
-            foreach (var origin in this.NamedOrigins(input))
+        for (var i = 0; i < callee.TypeConstraints.Count; i++)
+        {
+            if (callee.TypeConstraints[i] is not IsKoto clause || HirTables.Constraint(clause) is not { } constraint || States(constraint))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        bool States(BoundConstraint? clause)
+            => clause is not null && (Names(clause.Subject) || Names(clause.RequiredType) || Names(clause.Contract?.Type) || States(clause.Left) || States(clause.Right));
+
+        bool Names(BoundType? type)
+        {
+            foreach (var origin in this.NamedOrigins(type))
             {
                 if (origin.Kind == OriginKind.Parameter && origin.Binder is DeclarationContainerKoto)
                 {
                     return true;
                 }
             }
-        }
 
-        return false;
+            return type is not null && this.MentionsSlots(type, container, slots);
+        }
     }
 
     // The region of `call` for `origin`, an Origin that a parameter of the callee `function` names as declared: its declaring Type's slot
