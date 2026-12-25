@@ -42191,3 +42191,25 @@ current plan's prefix (R7-M* during R7).
     accepts. The mark for base clauses, conformance lines and associated specifications alone, or for an alias whose lookup had another answer
     without it: a base rests on access (`acc-trans-i`) and on a constant's initializer (`const-trans-i`) too. A comparison of the reads instead of the bases (R7-M9's notes): it judged a declaration by the first run and could only refuse. The reads of
     every clause kept and closed over, so that "a base on which the alias rests" is asked exactly: too much for programs at a limit.
+- **R7-M669 R7's exit: the gate (plan §10.1) item by item at 50ab36d3f, and the owner's review** (Coordinator, 2026-12-25; the owner's O-1200 (A),
+  verbatim 「O-1200 から O-1204 は、5 つとも (A)」; pages `artifacts/units/r7-exit/gate.md`, `artifacts/units/k-owner/r7-exit/exceptions.md`; counts by
+  `artifacts/units/r7-exit/gate.py`)
+  - **Item 1.** W-665's Session: 65,509 tests, 0 failed; natives 6,367 of 6,367; 40 milestones; 7 CLI harnesses; 0 snapshot differences. The
+    programs that moved since R7's start (dbc54e2c9e), 32,589 run on both: 4,947 accepted now, 988 refused now, by kind with an example in
+    `artifacts/units/r7-exit/x3-moves.md`; accepted by the owner with what is wrong in them. About 145 VALID programs, in 59 rows of PLAN §7,
+    were accepted at the start and are refused now, and 37 of one more kind (PLAN G3365; ten of twelve read are VALID); programs of 14 rows are
+    INVALID, accepted now, and answer wrongly when run. They are the phase of repairs (Q40), not conditions of the exit.
+  - **Item 2.** 0 names that R7 deletes, 0 `Supports*` gates, 0 `[Transitional("R7..")]`, `EnclosingInstance` at P42's two sites alone; no table of
+    Binding keyed by a node and no name of Binding in Syntax but at the sites that ArchitectureRulesTest fixes.
+  - **Item 3.** Time is no condition (Q34): each landing's RP8 slot is (W-665 within, after one reading beyond that its second did not confirm).
+    Memory over 17 programs against the start: cold at most 0.950, kept at most 0.960, a warm Bind 0 bytes
+    (`artifacts/units/r7-start/p-x1/bytes-last.tsv`). Scaling is the Session's four classes.
+  - **Item 4.** No owner cell of PLAN and no line of STATUS names a unit of R7. The temporary structures of C3 and I2 d are gone; G886 (R)'s are
+    not (93 lines), an exception below.
+  - **Item 5.** Area record `artifacts/benchmarks/r7-exit-areas.md`. The end-to-end review (`artifacts/units/r7-exit/review-e2e.md`) had nine blocking
+    findings, repaired in W-659 or made rows of their own (PLAN G3333, G3334).
+  - **Item 6.** PLAN G396 is closed (R7-M642) but for its (3), until P42's key (R7-M161).
+  - **Exceptions, each by the owner's word:** G886 (R) (O-1188 (A), Q41) and G1842's last step (O-1186 (A), Q41); the premises that a use supplies,
+    G3285 (O-1167 (A), Q39); G1459's second judge (O-1168 (A), Q39); a declaration's failed answer, G375 (O-1162 (A), Q37); G621's limit (O-1163
+    (A), Q37); H7's two 128-bit checks, G121 (O-1154 (A), Q35); I2 e2, G1947 (O-719 (A)); a static with several slots, G1200 and G300, until P42
+    (O-573 (a), O-617 (a)). Six `[Transitional]` marks stand in all, none of R7, each at the PLAN row that removes it (O-1172 (A), Q41).
