@@ -597,7 +597,7 @@ public sealed partial class Binding
                 this.ChildGroup(solution, done, out var childStart, out var childEnd);
                 if (childStart != childEnd)
                 {
-                    this.JudgePositionRows(source, rows[done] with { Type = operations[done].ParameterType }, solution, solution.OriginInference);
+                    this.JudgePositionRows(source, rows[done] with { Type = operations[done].ParameterType }, solution, solution.Pairs, solution.OriginInference);
                 }
                 else
                 {

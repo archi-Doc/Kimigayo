@@ -90,6 +90,43 @@ public class ForParseTest
         Assert.IsType<FieldKoto>(body.Items[2]);
     }
 
+    // SPEC 14.6.1, F.10.2: ForBinding := ForSlot | "(" ForSlot "," TrailingList<ForSlot>? ")".
+    [Theory]
+    [InlineData("(only,)", "(only,)")]
+    [InlineData("(var only,)", "(var only,)")]
+    [InlineData("(_,)", "(_,)")]
+    [InlineData("(a, b,)", "(a, b)")]
+    [InlineData("(\n    a,\n)", "(a,)")]
+    public void ATupleBindingEndsWithAnOptionalCommaAfterItsFirst(string binding, string unparsed)
+    {
+        var tree = ParseSuccess("for " + binding + " in values => ()");
+        var loop = Assert.Single(KotoTree.Walk(tree.RootKoto).OfType<ForKoto>());
+        Assert.True(loop.IsTupleBinding);
+        var builder = new IndentedStringBuilder();
+        try
+        {
+            loop.WriteTo(ref builder);
+            Assert.StartsWith("for " + unparsed + " in values", builder.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            builder.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("(x)", ",")]
+    [InlineData("(var x)", ",")]
+    [InlineData("()", "Name")]
+    [InlineData("(,)", "Name")]
+    [InlineData("(a,,)", "Name")]
+    public void ATupleBindingNeedsASlotAndItsComma(string binding, string expected)
+    {
+        var error = Assert.Single(TestDiagnostics.Of(Parse("for " + binding + " in values => ()")));
+        Assert.Equal(nameof(DiagnosticCode.ExpectedSyntax_Kd), error.Code);
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
+    }
+
     // SPEC 14.6.1: each slot keeps its own mutability, so a header has no binding limit.
     [Fact]
     public void KeepsTheMutabilityOfEverySlot()
