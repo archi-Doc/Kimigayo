@@ -1769,11 +1769,13 @@ public sealed partial class Binding
         }
     }
 
-    // The same for one edge (AddOwnedParts; FormContract's loop, which leaves out the edges to `static`).
+    // The same for one edge (AddOwnedParts; FormContract's loop, which leaves out the edges to `static`). A projection at some choice of a callable
+    // (Binding.ChoiceOf) stores nothing of its own to read: its edges tell what each one that it may be does (AddProjectionPremises).
     private void AddOwnedPart(OriginPremiseEnvironment environment, int edge)
     {
         var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
-        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge))
+        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge) ||
+            Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
         {
             return;
         }
