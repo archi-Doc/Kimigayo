@@ -371,16 +371,16 @@ public sealed partial class Binding
             plan.RequirementContract = requirement?.PropertyContracts[0];
             // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
             // value (Prepared 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
-            var judged = evaluated ? 1 : 0;
+            // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
+            var (signature, judged) = (new FnSig(accessor), evaluated ? 1 : 0);
             for (var i = judged; i < count; i++)
             {
-                rows[i] = new(i - judged, -1, 0, operations[i].Source!, operations[i].ParameterType, operations[i].ParameterType, Contribution.Evidence);
+                rows[i] = new(i - judged, -1, 0, operations[i].Source!, this.ParameterOf(signature, operations[i].ParameterIndex), operations[i].ParameterType, Contribution.Evidence);
             }
 
-            // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
             var solution = new SlotSolution
             {
-                Binding = this, Call = call, Binder = function, Signature = new(accessor), Origins = origins, Inputs = inputs, DeclaringType = declaringType,
+                Binding = this, Call = call, Binder = function, Signature = signature, Origins = origins, Inputs = inputs, DeclaringType = declaringType,
                 Rows = rows.AsSpan(judged, count - judged),
             };
             this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
