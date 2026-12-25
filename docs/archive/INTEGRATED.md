@@ -2211,7 +2211,7 @@ The owner's instruction (K's dialog, 2026-12-14, verbatim): 「G2179について
 The owner's instruction (K's dialog, 2026-12-26, verbatim): 「2026-10-10 Optional Closure Parameter Parentheses.md は非採用なので、docs/archiveの適切なフォルダーに移動してください。」
 
 - `Obsolete/2026-10-10 Optional Closure Parameter Parentheses.md`: 完了, not adopted. Nothing of it was taken into SPEC, IMPL or
-  the compiler, and it had no PLAN row and no earlier entry here. SPEC 7.6.1 and F.4 stand: a function expression's parameter list
+  the compiler, and it had no PLAN row and no earlier entry here. SPEC 7.7.1 and F.9.1 (7.6.1 and F.4 when the file was written) stand: a function expression's parameter list
   keeps its parentheses, with one parameter too. The file's status line calls the direction agreed; this entry supersedes it.
 
 ## 2026-12-26 — Four plans moved to docs/implementing

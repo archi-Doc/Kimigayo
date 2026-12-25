@@ -6,8 +6,8 @@
 | --- | --- | --- | --- | --- |
 | 1 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | 1. Q-1609：前提の先にある型の一致を、呼び出し側でも確かめる（漏れ）<br>2. Q-1612：射影した型を捕獲するときの、同一性の判定<br>3. Q-1613：制約を反証する前に、射影した型を正規化する（後半）<br>4. PLAN G3285 の残りのコミット<br>5. 最後の測定と、全項目の確認 | 1：全体テスト中<br>2：W-672 に向けて最終検査中<br>3：Q-1637 の後に入れる<br>4、5：1〜3 の後 |
 | 2 | [G172](<2026-10-20 G172 Associated Value Inference Plan.md>) | Front | Q-1611：除外した値を場所と一緒に示す診断と、不要なコードの削除 | 未着手 |
-| 3 | [Post-Reduction Work Items](<2026-10-12 Post-Reduction Work Items.md>) | Back | 1. Q-1610：小さな修正 4 件（C3b、C3c、C3f、C1m）<br>2. Q-1614：`task;` を 1 件の「未対応」にする（C4h） | 未着手 |
-| 4 | [Static Slots for P42](<2026-10-22 Static Slots for P42.md>) | Middle、Back | Q-1616 の S-1：静的フィールドの置き場所を決める鍵を `TyCtxt` と `MirStatic` に入れる | 設計書は完了。コードは未着手 |
+| 3 | [Post-Reduction Work Items](<2026-10-12 Post-Reduction Work Items.md>) | Back | 1. Q-1610：小さな修正 4 件（C3b、C3c、C3f、C1m）<br>2. Q-1614：`task;` を 1 件の「未対応」にする（C4h） | 最初に空く枠で Q-1610 に着手し、続けて Q-1614 に進む |
+| 4 | [Static Slots for P42](<2026-10-22 Static Slots for P42.md>) | Middle、Back | Q-1616 の S-1：静的フィールドの置き場所を決める鍵を `TyCtxt` と `MirStatic` に入れる | 設計書は完了。最初に空く枠で S-1 に着手する。コード生成の準備（PLAN G3454）は S-1 を待たずに進める |
 
 ## 決まり
 
