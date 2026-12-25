@@ -10,7 +10,8 @@ namespace Kimi.Compiler.Mir;
 //   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below,
 //   none where one non-Fixed operand is left alone (what outlives a meet bounds no operand of it: SPEC 15.3.6, a variable left out of a
 //   candidate "stays an operand of a meet that names it"; M's g2267 m-q13 8); and likewise each in-edge into a region whose value left a bound out
-//   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a meet or such a region with that same reading, whose own in-edges are related to it.
+//   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are
+//   related to it: a meet's or such a region's, and any one's that the reader took with this one, as every relation gives where none only checks it (OnlyChecked).
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
 //   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
 //   TyCtxt.ReadMeet, in the class's borrow binders.
@@ -90,7 +91,8 @@ internal sealed partial class MirOrigins
             var meet = this.IsMeet(edge.Head);
             if ((meet ? !this.OperandEdge(edge) : this.lawShorter[edge.Head]) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
                 (meet ? this.ClassKind(read, this.formedClass) == OriginAtomKind.Fixed || !this.OperandOf(edge.Head, read, edge.Site)
-                    : read != edge.Tail && (!(this.lawShorter[edge.Tail] || this.IsMeet(edge.Tail)) || types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read)))
+                    : read != edge.Tail && (types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read ||
+                        (types.OnlyChecked(this.slice.Atoms[edge.Head].Atom) && !this.lawShorter[edge.Tail] && !this.IsMeet(edge.Tail)))))
             {
                 this.Related(edge with { Head = read });
             }
