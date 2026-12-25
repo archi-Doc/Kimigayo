@@ -75,6 +75,11 @@ internal enum OriginPremiseRule : byte
     /// and lends nothing, as Domain, and it discharges no remaining condition of a conformance path, since the declaration that assumes it
     /// publishes it for conformance evidence (15.6.1, "Conditions of a conformance path"; Binding.Remains).</summary>
     Evidence,
+
+    /// <summary>SPEC 15.6, 15.2.3 (PLAN G3403): no premise, but a way of Loans alone: one at a slot of a Type goes to the part that the Type stores
+    /// there, which says nothing of who outlives whom. A contract's graph alone has such edges (Binding.FormContract), among its rows
+    /// (<see cref="ContractFlow.Rows"/>) and in no proof of it (<see cref="ContractFlow.Proven"/>, Binding.NotOfTypes).</summary>
+    Way,
 }
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
@@ -82,24 +87,24 @@ internal enum OriginPremiseRule : byte
 /// set-aside Result (WellFormedPremises.DefinitionProves), retention's untie test Associated, under which a reading of a contract also
 /// enters the Types its where clause names, the Origins that a Type identity makes equal and what the scope that wrote an instance's abstract
 /// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), Domain and Evidence, which
-/// SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut); Binding.Remains Evidence.</summary>
+/// SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut); Binding.Remains Evidence; what a contract's declarations prove Way.</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
-internal readonly record struct OriginPremiseRules(ushort Bits)
+internal readonly record struct OriginPremiseRules(uint Bits)
 {
     /// <summary>The set of one rule.</summary>
     /// <param name="rule">The rule.</param>
     /// <returns>The set.</returns>
-    internal static OriginPremiseRules Of(OriginPremiseRule rule) => new((ushort)(1 << (int)rule));
+    internal static OriginPremiseRules Of(OriginPremiseRule rule) => new(1u << (int)rule);
 
     /// <summary>This set and one more rule.</summary>
     /// <param name="rule">The rule.</param>
     /// <returns>The set.</returns>
-    internal OriginPremiseRules With(OriginPremiseRule rule) => new((ushort)(this.Bits | (1 << (int)rule)));
+    internal OriginPremiseRules With(OriginPremiseRule rule) => new(this.Bits | (1u << (int)rule));
 
     /// <summary>Whether the set holds a rule.</summary>
     /// <param name="rule">The rule.</param>
     /// <returns>Whether it does.</returns>
-    internal bool Contains(OriginPremiseRule rule) => (this.Bits & (1 << (int)rule)) != 0;
+    internal bool Contains(OriginPremiseRule rule) => (this.Bits & (1u << (int)rule)) != 0;
 }
 
 /// <summary>The answer of a request over the premise graph (OriginPremiseClosure.Entails), in the order a conjunction takes the least of and a

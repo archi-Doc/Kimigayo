@@ -356,7 +356,7 @@ func borrowPayload<T>(source: objref/T) -> ref/T during source
     return source@follow@ref
 ```
 
-**Pair layers.** A **pair layer** is a normalized Type whose outer Semantics is a pair binder `s` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): `s/T` with direct target `T`, or `s/U` with direct target `U`; the pair target `T` alone is not one. When the admitted set ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) of `s` is contained in `value or valueborrow`, a pair layer is one safe value-reference layer, present for `s = ref` or `uniq` and absent for `s = owner`, and `@follow` selects the Place storing the direct target; for any other admitted set it is an error. It is not the inverse of `x@s` ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)), which for `s = owner` Copies into a temporary. Each operation applies the rule of each admitted Semantics, and the body must be valid for all of them ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)). For an operand Place `P` with path dependencies `p` and the mode `M` reached so far ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)):
+**Pair layers.** A **pair layer** is a normalized Type whose outer Semantics is a pair binder `s` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): `s/T` with direct target `T`, or `s/U` with direct target `U`; the pair target `T` alone is not one. Where the admitted set ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) of `s` is `owner` alone, `s/T` is `T` and `s/U` is `U` ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)): neither is a pair layer, and every rule reads that Type itself. A pair layer **qualifies** when its admitted set is contained in `value or valueborrow`: it is one safe value-reference layer, present for `s = ref` or `uniq` and absent for `s = owner`, and `@follow` selects the Place storing the direct target; on any other pair layer `@follow` is an error. It is not the inverse of `x@s` ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)), which for `s = owner` Copies into a temporary. Each operation applies the rule of each admitted Semantics, and the body must be valid for all of them ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)). For an operand Place `P` with path dependencies `p` and the mode `M` reached so far ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)):
 
 | Aspect | `owner` | `ref` | `uniq` |
 | --- | --- | --- | --- |
@@ -369,6 +369,13 @@ func borrowPayload<T>(source: objref/T) -> ref/T during source
 | Mode past the layer | The weaker of `M` and Exclusive, only where the lending point can be exclusively acquired ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) | Shared | As for `owner` |
 
 A generic body gets the weakest capability and mode of the admitted cases, so Write needs `s is owner or uniq` and, with `owner` admitted, an exclusively writable `P`. Each case is checked with its own dependencies, derived from its whole path; `o` is the outer Origin of the followed occurrence ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Overload ranking uses the worst admitted case ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). Take is never offered, so a Pattern never binds by value past a qualifying pair layer ([§14.8.1](14-control-flow.md#1481-patterns)); a pair layer whose admitted set is not contained in `value or valueborrow`, such as one admitting Object Semantics, is not followed, and a Binding takes its slot by value. Instantiation does not change the selected Place or its legality. Following a pair layer adds no Copy, runtime branch or allocation. `@follow` on a concrete owned Place is an error.
+
+```kimi
+func read<s/T>(whole: s/T, part: s/i32) -> i32
+    s is owner
+    return part            // Valid: part has the Type i32.
+    // part@follow         // Error: s admits owner alone, so part has no layer to follow.
+```
 
 ```kimi
 func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c
@@ -509,7 +516,7 @@ In an ordinary expression, `value is T` and `value is not T` test the runtime ob
 
 The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin, `during` or binding set is written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
 
-The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
+The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
 
 ```kimi
 require value is Dog and value.isHealthy() else => return
@@ -519,19 +526,19 @@ value.bark()
 
 ### 13.6.5. Checked casts and target completion
 
-A checked cast to `V` succeeds exactly when `Supports` holds on the original object's Dynamic Type; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
+A checked cast to `V` succeeds exactly when the test of [§13.6.4](#1364-runtime-is-tests) is true; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
 
 An `objref/A` source gives `Option<objref/B>` and stays usable; an `objuniq/A` source gives `Option<objuniq/B>` by a child Reborrow, and a failure keeps no child Loan; an `obj`, `rc` or `arc` source `s/A` is Moved once into `Result<s/B, s/A>`, a failure holding the original View.
 
-**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)); a generic body judges it for every admitted binding.
+**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
 
 | Relation of `S` and `D` | Bindings of `D` | `is` test | Checked cast |
 | --- | --- | --- | --- |
-| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Always true; adds no fact | Always succeeds, as the upcast |
+| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Adds no fact | As the upcast; succeeds always, unless `S` has a fixed Origin where `D` has a per-call one: then as the test |
 | `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Refines ([§14.10.2](14-control-flow.md#14102-condition-facts-and-joins)) | Success holds the completed `D` |
 | Undecided (only in a generic body) | None | Adds no fact | Error |
 
-The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings and per-call callable Origins ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)) are never created, and the handle's Semantics, outer Origin and Loans are kept.
+The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created, and the handle's Semantics, outer Origin and Loans are kept. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); its other Origins follow the table.
 
 ```kimi
 open struct Base
@@ -545,6 +552,10 @@ func readValue(view: objref/Base) -> ref/i32 during static
     require view is Slot<ref/i32> else => $abort("Not a slot")
     // require view is Slot<ref/i32 during static> else => $abort("Not a slot") // Error: a target writes no Origin.
     return view.value // view is objref/Slot<ref/i32 during static>.
+
+func callValue(view: objref/Base, x: ref/i32)
+    require view is Slot<(ref/i32) -> ()> else => return
+    view.value(x)     // Valid: x has a per-call Origin.
 ```
 
 ## 13.7. Assignment

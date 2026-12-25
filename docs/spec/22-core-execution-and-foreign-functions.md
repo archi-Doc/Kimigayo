@@ -353,14 +353,14 @@ Static stored Properties ([§11.8](11-properties.md#118-static-storage)) initial
 
 | State | Action |
 | --- | --- |
-| Not started | Before shutdown: exactly one accessing thread marks the slot Initializing and runs the initializer; after normal completion it marks the slot Initialized, then performs the access. During shutdown: Abort with `KIMI_E_STATIC_SHUTDOWN` |
+| Not started | Before shutdown, or where shutdown passes over the slot (below): exactly one accessing thread marks the slot Initializing and runs the initializer; after normal completion it marks the slot Initialized, then performs the access. Otherwise: Abort with `KIMI_E_STATIC_SHUTDOWN` |
 | Initializing | Accessed by the initializing thread: Abort with `KIMI_E_STATIC_CYCLE`. Accessed by another thread: wait until the slot is Initialized; a cross-thread wait cycle may deadlock |
 | Initialized | Perform the access |
 | Finished | Abort with `KIMI_E_STATIC_SHUTDOWN` |
 
 A first write initializes before it replaces. Only accesses that execute initialize: a Type or function reference, an untaken branch or an effect summary initializes nothing. Every initializer is checked even if unused; an uninitialized slot is not destroyed. These rules apply to the slots of every Kotonoha, dependencies included.
 
-After the startup body completes and its locals are cleaned up, shutdown destroys every Initialized static `var` slot and then every Initialized static `let` slot, each phase in reverse order of the moment each slot became Initialized (one order across all threads), marking each slot Finished before destroying its value. When destroying a static `let` slot accesses another static `let` slot, the access succeeds if that slot finished initialization earlier (it is destroyed later), and otherwise Aborts with `KIMI_E_STATIC_SHUTDOWN`; the outcome depends on the run-time initialization order. An Abort during shutdown follows [§17.4.3](17-failure-handling.md#1743-termination-and-cleanup).
+Shutdown **passes over** a slot exactly when OwnedOrigins(T) of its Type `T` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)) is empty and `T` is a Scalar, Unit, Never or a Function Item Type, or a struct, enum, Tuple, fixed array or concrete Closure without a `drop` whose bases, stored Fields, payloads, components, elements and captures are all of such Types: it holds nothing that shutdown could end. The Type decides, not the value: `Option<string>` is not passed over even as `.None`, nor is any raw pointer, handle, common Function Type and owner of storage such as `Array<T>`, alone or as a part. A slot passed over is accessed, and initialized, during shutdown as before it; an access that its initializer makes to another slot follows the rule of that slot. After the startup body completes and its locals are cleaned up, shutdown destroys every other Initialized static `var` slot and then every other Initialized static `let` slot, each phase in reverse order of the moment each slot became Initialized (one order across all threads), marking each slot Finished before destroying its value. No body performs these destructions, so no Loan check ([§16.4](16-scope-exit-and-destruction.md#164-closure-environments-and-objects-under-destruction)) covers the destructions themselves: a `drop` that reaches the slot being destroyed Aborts by the table. When destroying a static `let` slot accesses another `let` slot that shutdown does not pass over, the access succeeds if that slot finished initialization earlier (it is destroyed later), and otherwise Aborts with `KIMI_E_STATIC_SHUTDOWN`; the outcome depends on the run-time initialization order. An Abort during shutdown follows [§17.4.3](17-failure-handling.md#1743-termination-and-cleanup).
 
 ```kimi
 group Registry
@@ -368,11 +368,12 @@ group Registry
     public let probe: Probe = Probe.init()   // Probe's drop reads Registry.names.
 // Initialized names, then probe: probe is destroyed first and its drop succeeds.
 // Initialized probe, then names: names is Finished first, so probe's drop Aborts.
+// If Registry also had `let limit: i32 = 7`, probe's drop could read it in either order, also as its first access.
 ```
 
 ### 22.4.4. Static storage keys
 
-A Field directly in a group is static even when the group is nested in a struct. Its **static storage key** is the Field declaration plus the enclosing Type arguments with Origins erased; Semantics layers and unused arguments still distinguish keys. Loan checking and effect summaries do not: all keys of one Field are one root ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts), [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Each key has one slot, with one initialization state and one destruction, whatever path reaches it. The stored value must be Owned and meet the static-storage conditions ([§11.8](11-properties.md#118-static-storage)); the enclosing Type arguments need not be Owned, and access keeps the full Origins for Loan and lifetime checking. The initializer and destruction must be valid for every Origin binding that shares the key (universal checking, [§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); otherwise the declaration is an error. The rules of [§22.4.3](#2243-static-initialization-and-shutdown) apply.
+A Field directly in a group is static even when the group is nested in a struct. Its **static storage key** is the Field declaration plus the enclosing Type arguments, compared as in a runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)); unused arguments still distinguish keys. Loan checking and effect summaries do not: all keys of one Field are one root ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts), [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Each key has one slot, with one initialization state and at most one destruction, whatever path reaches it. The stored value must be Owned and meet the static-storage conditions ([§11.8](11-properties.md#118-static-storage)); the enclosing Type arguments need not be Owned, and access keeps the full Origins for Loan and lifetime checking. The initializer and destruction must be valid for every Origin binding that shares the key (universal checking, [§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); otherwise the declaration is an error. The rules of [§22.4.3](#2243-static-initialization-and-shutdown) apply.
 
 ```kimi
 struct Cache<T>
@@ -468,7 +469,7 @@ Every Abort cause of [§17.4.1](17-failure-handling.md#1741-causes) and of the K
 | `KIMI_E_FORMAT: Formatting failed` | Formatting failure ([§22.10](#2210-formatting-and-interpolation)) |
 | `KIMI_E_REF_COUNT: Reference count limit exceeded` | Strong or weak count at its maximum in `clone`, `downgrade` or `upgrade` |
 | `KIMI_E_STATIC_CYCLE: Static initialization cycle` | Access to a slot that the same thread is initializing |
-| `KIMI_E_STATIC_SHUTDOWN: Static storage unavailable during shutdown` | Access to a Finished slot, or a first access during shutdown |
+| `KIMI_E_STATIC_SHUTDOWN: Static storage unavailable during shutdown` | Access to a Finished slot, or a first access during shutdown that [§22.4.3](#2243-static-initialization-and-shutdown) refuses |
 | `KIMI_E_ALLOC_SIZE: Allocation size exceeds limit` | A requested size overflows or exceeds the maximum object size |
 | `KIMI_E_ALLOC: Failed to allocate memory` | The allocator returns no memory |
 | `KIMI_E_FREE: Failed to free memory` | A detected release failure |

@@ -563,17 +563,10 @@ public sealed partial class Binding
             Complete(((MemberAccessKoto)call.Method!).Left, selectedType);
         }
 
-        // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
-        // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable). A result with no
-        // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it). Its result
-        // premises read the instance, the callee's result under the call's binding, never that form (WellFormedPremises' input contract).
-        if (symbol.Type is not { } returnType ||
-            this.CallType(returnType, selected, solveFrame.Types, evaluation.Scope, evaluation.Self, evaluation.OriginsOf(winner), evaluation.InputsOf(winner), selectedType, solveFrame.Lengths) is not { } instance)
+        if (symbol.Type is not { } returnType)
         {
             return this.RecordPending(call, BindingRequirement.MissingType, []);
         }
-
-        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
 
         var selectedOperations = evaluation.OperationsOf(winner);
         var receiverOperation = selectedOperations[argumentCount];
@@ -620,6 +613,18 @@ public sealed partial class Binding
         // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
         // lengths, the callee's Origins and per-call images, a requirement's Self); every reader below takes it, never a narrower copy.
         var solution = this.Solution(evaluation, winner, selected, selectedType);
+
+        // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
+        // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable), once the call's regions
+        // have their values (RecordOpenings), which a projection reads. A result with no
+        // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it). Its result
+        // premises read the instance, the callee's result under the call's binding, never that form (WellFormedPremises' input contract).
+        if (solution.Type(returnType) is not { } instance)
+        {
+            return this.RecordPending(call, BindingRequirement.MissingType, []);
+        }
+
+        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
         this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
