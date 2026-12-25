@@ -113,6 +113,55 @@ public sealed class HirColumnsTest
         Assert.Same(f, Assert.Single(HirTables.In(c.Kotonoha.Syntax).Broken!));
     }
 
+    // SPEC 22.4.4 (PLAN Q-1616 S-1): each name of a generic container's static publishes the container's occurrence with its Origins, whatever
+    // names the container: an open or closed qualifier, the group's own body, an accessor's storage, a nested group, an outer container's
+    // arguments, an alias, an opened group or a derived struct (and its declaration, the group's own). A static with one slot publishes none.
+    [Fact]
+    public void AStaticsNamePublishesItsContainersOccurrence()
+    {
+        const string Source = """
+            alias CS => Cache<i32>.S
+            alias Cache<bool>.S
+            group G
+                public var plain: i32 = 0
+            open struct Cache<T>
+                public group S
+                    public var hits: i32 = 0
+                    public var held: i32 = 0
+                        get() -> i32 => storage
+                    public group R
+                        public var deep: i32 = 0
+                    public func inside(n: i32 = hits) => R.deep = S.hits + n
+                public init() => ()
+                public func method(x: i32) => S.hits = held(x)
+                func held(x: i32) -> i32 => S.held + x
+            struct Outer<A>
+                public struct Inner<B>
+                    public group S
+                        public var both: i32 = 0
+            struct Derived: Cache<string>
+                public init(): base() => ()
+            func body<U>(x: ref/U, y: ref/i32 during a) -> ()
+                Cache<U>.S.hits = 1
+                Cache<ref/i32 during a>.S.R.deep = 1
+            public func main()
+                CS.hits = 1
+                hits = 1
+                Derived.S.hits = 1
+                Outer<i32>.Inner<bool>.S.both = 1
+                G.plain = 1
+            """;
+        var c = MirBuildTest.Compile(Source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var names = Reachable(c.Kotonoha).Where(static x => HirTables.StaticOwner(x) is not null).ToArray();
+        var owners = names.Select(static x => $"{Source.AsSpan(0, x.Span.Start).Count('\n') + 1}: {TyCtxt.Name(HirTables.StaticOwner(x)!)}").Distinct();
+        Assert.Equal(
+            "7: S<T> | 8: S<T> | 9: S<T> | 11: R<T> | 12: S<T> | 12: R<T> | 14: S<T> | 15: S<T> | 19: S<B, A> | 23: S<U> | 24: R<ref/i32> | 26: S<i32> | 27: S<bool> | " +
+            "28: S<string> | 29: S<bool, i32>",
+            string.Join(" | ", owners.OrderBy(static x => int.Parse(x.Split(':')[0]))));
+        Assert.Contains(names, static x => HirTables.StaticOwner(x)!.Components[0].Origin is { } origin && !ReferenceEquals(origin, BoundOrigin.Static));
+    }
+
     // DECISIONS BU-81 (R6-check H1a): a Final pass publishes between its failure producers and its counting. Publishing before the
     // ownership analysis is then no longer a choice, and the comparison this test made, the semantic snapshot with and without it
     // (PublishIsInvisible), compared two equal runs. It now checks what replaced the choice: the pass's own columns are there before
