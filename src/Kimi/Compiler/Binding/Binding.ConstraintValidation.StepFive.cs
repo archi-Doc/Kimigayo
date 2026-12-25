@@ -274,8 +274,8 @@ public sealed partial class Binding
         return this.IsCaseRegion(origin, bindings);
     }
 
-    // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one with an entry
-    // (OriginInference.Opened) that is no J2 evidence candidate, whose solution stays spelled `(E and region)`; after selection, one that its call has fixed (FixedAtCall).
+    // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one that EntryIn reads (J2's evidence candidate stays
+    // spelled `(E and region)`; one that is owed stays the region); after selection, one that its call has fixed (FixedAtCall).
     private bool IsCaseRegion(BoundOrigin region, in CandidateBindings bindings)
     {
         if (!IsCallRegion(region) || !ReferenceEquals(region.Binder, bindings.Call))
@@ -283,20 +283,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (bindings.Opened is not { } opened)
-        {
-            return this.FixedAtCall(region);
-        }
-
-        foreach (var (at, entry, waits) in opened.Opened)
-        {
-            if (ReferenceEquals(at, region) && !(waits && entry.Cases.IsEvery))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return bindings.Opened is { } opened ? opened.EntryIn(region, null) is not null : this.FixedAtCall(region);
     }
 
     // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue).

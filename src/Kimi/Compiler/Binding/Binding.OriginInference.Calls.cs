@@ -108,7 +108,7 @@ public sealed partial class Binding
             }
 
             this.callSolved = this.callNodes.Count;
-            foreach (var (region, entry, waits) in inference.Opened)
+            foreach (var (region, entry, waits, _) in inference.Opened)
             {
                 if (!this.callIndex.TryGetValue(region, out var node))
                 {
@@ -1422,7 +1422,7 @@ public sealed partial class Binding
                 solved = region;
                 for (var i = start; i < entries.Count; i++)
                 {
-                    inference.Opened.Add((region, entries[i] with { Owed = several }, waits || later));
+                    inference.Opened.Add((region, entries[i], waits || later, several));
                 }
             }
 

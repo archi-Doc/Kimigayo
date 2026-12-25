@@ -6736,10 +6736,6 @@ public sealed partial class Binding
         // (VarEqual), so its value is an equality (LocalRegion.Equality).
         public bool Equal { get; init; }
 
-        // SPEC 15.3.6, 10.8 (the owner's O-1183 (B)): of an opened variable, whether several Origins fix it whose equality the call's fits still owe (FixedBySeveral),
-        // so that no Type of the trial reads the value (SolvedRegionImage).
-        public bool Owed { get; init; }
-
         // SPEC 15.8.2: whether the region's own body put the entry at a meet of its regions, so that only what nested bodies supply at it counts there: its
         // recorded bounds are asked by the value's fit (DECISIONS R7-M312; ReadAbove).
         public bool Relayed { get; init; }
