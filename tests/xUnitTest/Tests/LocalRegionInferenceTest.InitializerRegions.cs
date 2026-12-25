@@ -243,9 +243,12 @@ public partial class LocalRegionInferenceTest
     // What is handed out so with the premise is read after the block that lent the other argument (PLAN G3166's natives, where the refused twin read freed memory).
     [Fact]
     public void AMeetHandedOutWithItsPremiseReadsItsValue()
-        => ScalarEmissionTest.EmitFixture("MeetReadAgain", MeetOfTwo + Lent + "    origin n outlives e\n" + OverD +
+    {
+        var source = MeetOfTwo + Lent + "    origin n outlives e\n" + OverD +
             "    let x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/i32 during (d and m.s)>) = (.None, a0, tri(a0, a1, .Some(n)))\n" + HandsOut + "    return c(got(x.2))\n" +
-            "func use() -> i32\n    let ok: i32 = 7\n    var keep: ref/i32 = ok@ref\n    if true\n        let gone: Array<i32> = [1, 2, 3]\n        keep = k(ok@ref, gone[0]@ref, ok@ref, ok@ref)\n    return keep@follow\nConsole.writeLine(\"\\(use())\")\n", "7\n");
+            "func use() -> i32\n    let ok: i32 = 7\n    var keep: ref/i32 = ok@ref\n    if true\n        let gone: Array<i32> = [1, 2, 3]\n        keep = k(ok@ref, gone[0]@ref, ok@ref, ok@ref)\n    return keep@follow\nConsole.writeLine(\"\\(use())\")\n";
+        ScalarEmissionTest.EmitFixture("MeetReadAgain", source, "7\n");
+    }
 
     // A warm rebind of a declaration and a call whose meets are read again allocates nothing: the bounds that wait are reused with their rows.
     [Fact]
