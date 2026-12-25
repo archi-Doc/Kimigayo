@@ -954,11 +954,9 @@ public class ArchitectureRulesTest
     // DependencyLock.Validate. The row counts only the contiguous spelling, so review reads the other spellings: the reversed order, an
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
-    // The R7-R9 plan's §10.1 item 2 (the owner's O-617 (a)): the gap's one report is a group-static Closure's, until P42 keys that storage.
-    [InlineData("Uses of P42's capability gap", "src/Kimi/Compiler", @"\bCapabilityGap\.EnclosingInstance\b", "Backend/Capability.cs=1;Backend/Instances/InstanceCollector.Admit.cs=1")]
-    // The same plan's §10.3 item 1 (DECISIONS Q41): the marks that outlive R9, one a file, for PLAN P42, G2705, G1589, G2962,
+    // The same plan's §10.3 item 1 (DECISIONS Q41): the marks that outlive R9, one a file, for PLAN G2705, G1589, G2962,
     // G262 and G3360. A unit that removes or adds one edits this row; review checks that the row of PLAN which it names is open.
-    [InlineData("Transitional marks", "src", @"\bTransitional(?:Attribute)?\s*\((?!string row)", "Kimi/Compiler/Backend/Capability.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.Chains.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.cs=1;Kimi/Compiler/Binding/Binding.OriginInference.Comparisons.cs=1;Kimi/Compiler/Binding/Binding.Problems.cs=1;Kimi/Compiler/Mir/Analysis/MirBorrows.Solve.cs=1")]
+    [InlineData("Transitional marks", "src", @"\bTransitional(?:Attribute)?\s*\((?!string row)", "Kimi/Compiler/Binding/Binding.LocalRegions.Chains.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.cs=1;Kimi/Compiler/Binding/Binding.OriginInference.Comparisons.cs=1;Kimi/Compiler/Binding/Binding.Problems.cs=1;Kimi/Compiler/Mir/Analysis/MirBorrows.Solve.cs=1")]
     public void SourcePatternStaysAtItsSites(string rule, string directory, string regex, string sites)
     {
         var expression = new Regex(regex);

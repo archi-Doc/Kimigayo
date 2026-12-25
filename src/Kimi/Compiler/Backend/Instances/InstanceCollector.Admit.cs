@@ -62,18 +62,10 @@ internal sealed partial class InstanceCollector
     private bool Requested(SourceRef site, BindingSymbol? definition, Subst? subst, out Subst? key)
     {
         key = null;
-        if (definition is not null && this.types.Instantiates(definition) && (subst is null || (key = this.types.Key(subst)) is null))
+        if (definition is not null && this.types.Instantiates(definition) &&
+            (subst is null || (key = this.types.Key(subst)) is null || !this.CarriesInstance(subst, definition)))
         {
-            this.Report(DiagnosticCode.InternalInvariant_Kd, site); // An instance without its substitution.
-            return false;
-        }
-
-        // SPEC 6.1.3, 8.13.3: an instance of a definition generic in its context holds the instance it instantiates in; a substitution that
-        // does not carry it is the EnclosingInstance gap (Capability's row: a Closure in no instance, the closure's own identity, R5-M157,
-        // BU-60).
-        if (key is not null && !this.CarriesInstance(subst!, definition!))
-        {
-            this.Report(Capability.Code(CapabilityGap.EnclosingInstance), site);
+            this.Report(DiagnosticCode.InternalInvariant_Kd, site); // An instance without its substitution, or without the one it instantiates in.
             return false;
         }
 
@@ -82,7 +74,7 @@ internal sealed partial class InstanceCollector
 
     // The item of a callee body requested at a site of an item's body (its located subject), admitted once per key (KD1): keyed by its
     // definition and, when it instantiates, its settled substitution, which represents it. A definition whose substitution does not carry the
-    // instance it instantiates in (CarriesInstance) is a capability gap, and a new key's instance needs its local Types (Instantiable); one
+    // instance it instantiates in (CarriesInstance) is a broken contract, and a new key's instance needs its local Types (Instantiable); one
     // past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken
     // contract. A target with a finding is refused without a record after the checks that read only the request (Requested): what reads its
     // body rests on the finding (DECISIONS R5-M183). -1 when refused.

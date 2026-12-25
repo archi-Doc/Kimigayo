@@ -256,7 +256,7 @@ public sealed partial class Binding
     // Cost).
     private (RegionPosition Position, DeclarationSchema? Schema) HeldSlotPosition(BoundType type, int slot)
         => ClosureDef.Of(type) is { Signature: not null, EnvironmentType: { } definition } closure &&
-            this.types.EnclosingDeclaration(type.Symbol!) is { Kind: BindingSymbolKind.Type } declaration
+            this.types.EnclosingDeclaration(type.Symbol!) is { } declaration && TyCtxt.HasInstance(declaration)
             ? (this.SlotOf(closure, definition.OriginArguments.Count + slot).Every, declaration.Schema)
             : (new(OriginVariance.Unused, default), null);
 

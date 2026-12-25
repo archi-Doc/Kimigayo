@@ -203,6 +203,11 @@ internal sealed partial class TyCtxt
         => definition.Scope.Owner is DeclarationContainerKoto && definition.Declaration is not FunctionKoto { IsAnonymous: true }
             ? null : this.EnclosingDeclaration(definition.Scope);
 
+    // SPEC 6.1.3, 9.7.1, 22.4.4: whether a container's occurrence is an instance, which a definition in it holds and a member's name selects
+    // it in: a struct's or an enum's, and a group's or a Contract's with generic slots, its own or inherited. Origins alone make none.
+    internal static bool HasInstance(BindingSymbol declaration)
+        => declaration.Declaration is StructKoto or EnumKoto || declaration is { Declaration: DeclarationContainerKoto, Schema.GenericSlots.Count: > 0 };
+
     // SPEC 6.1.3, 9.7.3 (R7-M153): a definition's chain of enclosing declarations, the one walk its readers read (Binding.InheritedArguments,
     // CallSubstitution's one pass): EnclosingDeclaration(definition), then each NextEnclosing, innermost first, up to and including the
     // first Container; empty for a member or a top-level declaration. Its numbering of columns: the definition's own slots, then each

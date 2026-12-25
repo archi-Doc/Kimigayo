@@ -112,8 +112,26 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(["Box<i32>", "Box<i64>"], items.Select(static x => TyCtxt.Name(x.Representative!.Declaring!)).Order(StringComparer.Ordinal));
     }
 
-    // DECISIONS R5-M157, BU-60 (N5): a generic container's group has no instance (its statics' storage is keyed by their symbols, X33 (a),
-    // R5-M82): the static-storage gap at the declaration and Binding's record at the access, whether or not the body names a slot.
+    // SPEC 6.1.3, 7.7.4, 22.4.4 (PLAN G300): the group of a generic container has an instance, so a Closure in a static's initializer, whether
+    // or not its body names a slot and also in a nested group, is closed in the occurrence of the static's slot, one Closure Type per slot.
+    [Theory]
+    [InlineData("    public group G\n        public let n: isize = (" + Sized + ")()\n", "G", "G<i32> | G<i64>")]
+    [InlineData("    public group G\n        public let n: isize = (" + Four + ")()\n", "G", "G<i32> | G<i64>")]
+    [InlineData("    public group G\n        public group H\n            public let n: isize = (" + Sized + ")()\n", "G.H", "H<i32> | H<i64>")]
+    public void AGroupStaticsClosureIsClosedInItsSlot(string members, string group, string contexts)
+    {
+        var c = MirBuildTest.Compile($"struct Box<T>\n{members}func read() -> isize => Box<i32>.{group}.n + Box<i64>.{group}.n\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var bodies = c.BuildMir().Bodies.ToArray();
+        var closure = bodies.Single(static x => x.Key.Kind == MirBodyKind.StaticInit && x.Key.Decl?.Name == "n").Locals.ToArray()
+            .Select(static x => x.Type).OfType<BoundType>().First(static x => x.Kind == BoundTypeKind.Closure);
+        var slots = bodies.Single(static x => x.Key.Decl?.Name == "read").Statics.ToArray();
+        var held = slots.Select(x => TyCtxt.HeldType(c.Types.Settled(closure, x.Slot).Type!)).ToArray();
+        Assert.Equal(contexts, string.Join(" | ", held.Select(static x => x is null ? string.Empty : TyCtxt.Name(x))));
+    }
+
+    // DECISIONS R5-M82, BU-60 (N5): the static-storage gap at the declaration and Binding's record at the access, whether or not the body
+    // names a slot.
     [Theory]
     [InlineData(Four)]
     [InlineData(Sized)]
