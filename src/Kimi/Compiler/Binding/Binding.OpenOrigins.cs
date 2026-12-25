@@ -601,7 +601,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 4.3.1 Places, 15.3.6 (PLAN G1421): the variable of the call's solve `solve` at the contravariant position `site` of a place of its evidence,
-    // the same one for the same parts (a slot variable, OfSkeleton), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
+    // the same one for the same parts (a slot variable, PlaceSlotVariables), bounded there by the parts' Origins `left` and `right`, one of which may be itself, in the cases of
     // `layer`'s outer slot; every case for an Origin argument.
     private BoundOrigin PlaceEvidence(PlaceSite site, OriginInference solve, BoundType? layer, BoundOrigin left, BoundOrigin right)
     {

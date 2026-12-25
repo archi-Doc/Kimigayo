@@ -746,8 +746,8 @@ public sealed partial class Binding
     // (OriginInference.Positions) from its instantiated signature: each input's Type (a parameter's, a payload's) and the result's
     // (ResultPattern: a constructor's owner Type, whose slots are no variable of the solve; a Case's enum over its slots, which are), the
     // frame's Type slots substituted (FrameType); a Type with a slot the frame has not bound is read as declared, its callee binders'
-    // layers in every case (PairSlotCondition names no binder of the call's scope: All, every case); the Origins inside the slots from
-    // their bindings (PlaceSlotVariables). A value call places its own signature's (SolveValueCallOrigins).
+    // layers in every case (PairSlotCondition names no binder of the call's scope: All, every case); the slot variables from the bounds of the
+    // evidence (PlaceSlotVariables). A value call places its own signature's (SolveValueCallOrigins).
     private void CollectPositions(OriginInference inference, in SlotSolution solution)
     {
         inference.NamePositions();
@@ -769,27 +769,27 @@ public sealed partial class Binding
         this.PlaceSlotVariables(inference);
     }
 
-    // Whether `variable` is an Origin inside a Type slot (SlotSkeleton), which the slot's bindings introduce: a slot variable, no evidence variable.
-    private bool OfSkeleton(OriginInference inference, BoundOrigin variable) => inference.SolvesSlotVariable(variable) && this.EvidenceOf(variable) is null;
-
     // SPEC 10.8 ("each binding places it at the polarity of its position"; "That the slot also appears in the result Type gives these Origins no
-    // further position or polarity"), 15.3.6 ("a position's polarity is the direction of the bound it gives"): the positions of the Origins inside
-    // the slots, each read from the bound that a binding gave it there (OriginInference.Bounds, no clause's), in the bound's cases: an upper bound is
-    // covariant, a lower one contravariant. A place that only names the slot (the result, a parameter given `.None`) gives no bound and is none.
+    // further position or polarity"), 15.3.6 ("a position's polarity is the direction of the bound it gives"): the positions of the slot variables,
+    // the Origins inside the slots and the evidence variables, each read from the bound that a binding or a signature comparison gave it there
+    // (OriginInference.Bounds, no clause's), in the bound's cases: an upper bound is covariant, a lower one contravariant, but of an evidence variable
+    // none ("A lower bound that a result gives makes no variable contravariant"; AddInputBound). A place that only names the slot (the result, a
+    // parameter given `.None`, another parameter's input whose slot holds an evidence variable) gives no bound and is none (PLAN G3372).
     private void PlaceSlotVariables(OriginInference inference)
     {
         for (var i = 0; inference.SlotVariableCount != 0 && i < inference.Positions.Count; i++)
         {
             var (variable, row) = inference.Positions[i];
-            if (!this.OfSkeleton(inference, variable))
+            if (!inference.SolvesSlotVariable(variable))
             {
                 continue;
             }
 
+            var lowers = this.EvidenceOf(variable) is null;
             foreach (var bound in inference.Bounds)
             {
                 var cases = default(PositionCases).With(bound.Clause is null ? bound.Cases.Fixed : null);
-                row = row.Join(new(ReferenceEquals(bound.Shorter, variable) ? cases : default, ReferenceEquals(bound.Longer, variable) ? cases : default));
+                row = row.Join(new(ReferenceEquals(bound.Shorter, variable) ? cases : default, lowers && ReferenceEquals(bound.Longer, variable) ? cases : default));
             }
 
             inference.Positions[i] = (variable, row);
@@ -797,7 +797,7 @@ public sealed partial class Binding
     }
 
     // The positions in `type`, one Type of a call's instantiated signature (its result where `result`), of each variable of its
-    // solve (OriginInference.NamePositions) that is no Origin inside a slot (PlaceSlotVariables), joined into its row: a declared Type's one
+    // solve (OriginInference.NamePositions) that is no slot variable (PlaceSlotVariables), joined into its row: a declared Type's one
     // walk of its rows (RowsOf), numbered at the call's use, its pair layers' outer slots' cases as its bounds' Conditions are (SlotScope.At).
     // SPEC 15.3.6's polarity of a per-call Origin, the direction of the bound the position gives: at an input, a covariant place is covariant
     // and a contravariant one contravariant; a result reverses the bound, so its contravariant places are covariant, and the lower bound its
@@ -813,7 +813,7 @@ public sealed partial class Binding
         for (var i = 0; i < inference.Positions.Count; i++)
         {
             var (variable, row) = inference.Positions[i];
-            var at = this.OfSkeleton(inference, variable) ? default : rows.GetValueOrDefault(variable);
+            var at = inference.SolvesSlotVariable(variable) ? default : rows.GetValueOrDefault(variable);
             inference.Positions[i] = (variable, row.Join(result ? new(at.Contravariant, default) : at));
         }
 
@@ -992,11 +992,11 @@ public sealed partial class Binding
         internal List<(BoundOrigin Origin, int Polarity)> Variables { get; } = new();
 
         // SPEC 15.3.6, 8.1.2 (the Middle's ruling 12-21 4r (a)): the row of each of a call's variables per Semantics case, as the call's instantiated
-        // signature places it (PlacePositions) and, for an Origin inside a slot, as the slot's bindings bound it (PlaceSlotVariables): RegionRow, the region
+        // signature places it (PlacePositions) and, for a slot variable, as the evidence bounds it (PlaceSlotVariables): RegionRow, the region
         // table's form, its covariant and contravariant positions each in the cases that have them (a position outside every pair layer's outer slot in
         // every case; a pair layer's outer slot in its binder's borrow cases, SlotCondition at the call's scope), with SPEC's polarity of a per-call
         // Origin. The solve reads a variable's row in a case from it, as it reads a body region's from the region table (RegionRow.At).
-        // - Key: a variable of the solve, by reference (NamePositions); one that no Type of the signature names and no binding bounds has a row without a position.
+        // - Key: a variable of the solve, by reference (NamePositions); one that no Type of the signature names and no evidence bounds has a row without a position.
         // - Writers: Binding.PlacePositions and PlaceSlotVariables alone, after the run's relations and before its solve (CollectPositions in SolveCallOrigins:
         //   a named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
         //   (BeginOriginInference). The solve takes the entry of a variable away whose value does not name its region (WriteCallValues), as nothing
