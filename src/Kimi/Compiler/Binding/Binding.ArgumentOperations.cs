@@ -289,15 +289,6 @@ public sealed partial class Binding
         => this.ErasureSignatureFits(actual, expected, use, scope) ? expected
             : this.ExpectedAdaptation(use, actual, expected, scope, recordPair: false) is var adapted && !ReferenceEquals(adapted, actual) ? adapted : null;
 
-    // SPEC 10.3, 7.7.4's second bullet, 10.1 step 5 (DECISIONS R7-M194): a candidate's known result admitted at the fixed Type `expected`
-    // as one more erased position, whose environment ErasedArgumentsEnvironment judges as an argument's: a Function Item or Closure root
-    // at a Function Type was admitted by the erasure row and is erased at `call`; any other is none. The Kind test restates the row's
-    // shape (ErasureSignatureFits, ErasedArgumentEnvironment), which is sound because 10.2's rows are disjoint by shape.
-    private BoundArgumentOperation ResultErasure(Koto call, BoundType? result, BoundType? expected, BindingScope scope)
-        => result is { Kind: BoundTypeKind.FunctionItem or BoundTypeKind.Closure } && expected is not null &&
-            this.ContractType(expected, scope) is { Kind: BoundTypeKind.Function } contract
-            ? new(call, result, contract, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure) : default;
-
     // SPEC 3.5.3 value read: the safe value-reference layers of an operand are followed to their terminal Type, which is
     // read only when it is a read Type; any other referent, Copy or not, is never read implicitly. The node keeps its
     // reference Type.

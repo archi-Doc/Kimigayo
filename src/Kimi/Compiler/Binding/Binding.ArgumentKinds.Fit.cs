@@ -498,8 +498,7 @@ public sealed partial class Binding
         if (this.ErasureSignatureFits(actual, type, core.Location, scope))
         {
             // SPEC 7.7.4: a concrete Closure value or a Function Item converts to the parameter's common Function Type, as at an
-            // initialization; a Closure's Owned environment is a Constraint of the candidate (ErasedArgumentsEnvironment, SPEC 10.1 step 5),
-            // the rest of either judged once the call is selected (SPEC 10.5, 15.6.1: ErasesToFunction).
+            // initialization, judged once the call is selected (SPEC 10.1, 10.5, 15.6.1: ErasesToFunction).
             operation = new(part.Node, actual, type, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure);
             return CandidateApplicability.Applicable;
         }

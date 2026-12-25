@@ -16,8 +16,7 @@ public sealed partial class Binding
 
     // SPEC 10.5.1: the operations of the element positions of each candidate's Tuple and array literal arguments, each element fitted as
     // an argument at its position, in each fit's order (BoundArgumentOperation.Positions; FitElement appends them): ranked by their
-    // classes (SPEC 10.4 step 1) and read by step 5 as the arguments' (ErasedArgumentsEnvironment); a candidate evaluation removes what
-    // it appended when it ends.
+    // classes (SPEC 10.4 step 1); a candidate evaluation removes what it appended when it ends.
     private readonly List<BoundArgumentOperation> positionOperations = new();
 
     private enum CandidateApplicability : byte

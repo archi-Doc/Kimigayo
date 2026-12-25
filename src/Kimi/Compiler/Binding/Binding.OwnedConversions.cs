@@ -10,9 +10,7 @@ namespace Kimi.Compiler;
 // on a failed part (an Error's cause, or the failed operand context of a subject no work judged) is derived from it (SPEC 23.1.2,
 // DECISIONS BU-75), else the record explains the member of the subject's OwnedOrigins through which a non-static Origin enters (RecordOwned's
 // facts), chosen where the erasure decides (OwnedMember), at the converted value (DECISIONS BU-107). A
-// call's applicability reads the same fact for its erased arguments at every argument position, a Tuple or array literal's elements
-// included (ErasedArgumentsEnvironment, SPEC 10.1 step 5, 10.5.1). Limit (SPEC 10.5.1's last paragraph): a join ranks as one value and records no positions (SPEC 10.4 step
-// 1), so step 5 sees none of its parts' erasures; each part's erasure is judged after selection, at its value.
+// selection never asks it (SPEC 10.1): a call's erased argument is judged here once the call is selected, as every other conversion is.
 // Input: the erasure's Owned proof with its rest (the subject's work, whose parts the capability engine records at every path,
 // CapabilityWork.Part; R4-M161), each leaf Origin judged by the relation judge at the use (JudgeOriginRelation with `static` as the
 // shorter end, SPEC 15.6.5); the call's retention for the result's independence of the receiver (ReceiverIndependence); the erasure's
@@ -20,8 +18,7 @@ namespace Kimi.Compiler;
 // Output: the explaining member and the Owned fact (Refuted, Final); the Owned record through the constraint family's recorder
 // (RecordOwned: the kept `S is Owned`, the member row, the Origin relation the erasure judged, a
 // captured binding's Borrow), or false when the erasure failed another part; a derived use, settled in Binding.Check's Final prologue
-// (SettleDerivedUses); a candidate's erased arguments' environment verdict, with a ComponentSite at each limited argument
-// (LimitErasedArgument, BU-22's L). The record must not prove Owned again, select a conversion or form text (the adapter's,
+// (SettleDerivedUses). The record must not prove Owned again, select a conversion or form text (the adapter's,
 // ReportOwnedConversion). The walk that explains a failed proof (RefutedLeaf) holds its depth on its own frames, never the host's stack
 // (DECISIONS BU-135).
 public sealed partial class Binding
@@ -238,105 +235,9 @@ public sealed partial class Binding
     // The part walks' frames (RefutedLeaf), each a work entered and its next part, kept across walks so a warm rebind allocates nothing.
     private readonly ScratchBuffers<(CapabilityWork Work, int Next)> ownedFrames = new();
 
-    // SPEC 7.7.4's second bullet, 10.1 step 5, 10.5.1, 15.6.1: the erased arguments' environment conditions at applicability, at every
-    // argument position: each argument, then the element positions each fit recorded (Positions: each element of a Tuple or array literal
-    // argument, recursively, is an argument at its position), then the known result its erasure admits at a fixed expected Type (SPEC
-    // 10.3: Owned Constraints still take part; ResultErasure), each verdict computed once (ErasedArgumentEnvironment): a refuted one makes
-    // the candidate inapplicable whatever another's limit says; else a limited one is the located limit at its source
-    // (LimitErasedArgument); else every verdict is judged after selection, an Unknown an obligation. A join records no positions
-    // (FitComposite), so none of its parts' erasures is read here (SPEC 10.5.1's last paragraph): the limit the file header names.
-    private ConstraintProof ErasedArgumentsEnvironment(ReadOnlySpan<BoundArgumentOperation> arguments, in BoundArgumentOperation result)
-    {
-        var positions = CollectionsMarshal.AsSpan(this.positionOperations);
-        var count = arguments.Length + 1;
-        foreach (ref readonly var argument in arguments)
-        {
-            count += positions[argument.Positions].Length;
-        }
-
-        var operations = this.argumentOperationScratch.Rent(count); // The arguments, each one's element positions, then the result's.
-        var limits = this.flagScratch.Rent(count); // Whether each position's verdict is the limit.
-        try
-        {
-            arguments.CopyTo(operations);
-            count = arguments.Length;
-            foreach (ref readonly var argument in arguments)
-            {
-                var elements = positions[argument.Positions];
-                elements.CopyTo(operations.AsSpan(count));
-                count += elements.Length;
-            }
-
-            operations[count++] = result;
-            var limited = false;
-            for (var i = 0; i < count; i++)
-            {
-                var verdict = this.ErasedArgumentEnvironment(operations[i]);
-                if (verdict == ConstraintProof.Refuted)
-                {
-                    return ConstraintProof.Refuted;
-                }
-
-                limits[i] = verdict == ConstraintProof.Error;
-                limited |= limits[i];
-            }
-
-            for (var i = 0; limited && i < count; i++)
-            {
-                if (limits[i])
-                {
-                    this.LimitErasedArgument(operations[i].Source!);
-                }
-            }
-
-            return limited ? ConstraintProof.Error : ConstraintProof.Proven;
-        }
-        finally
-        {
-            this.flagScratch.Return(limits, clearArray: true);
-            this.argumentOperationScratch.Return(operations, clearArray: true);
-        }
-    }
-
-    // An argument's environment condition, the erasure row's verdict at applicability and the one fact the record reads too
-    // (ErasesToFunction): its complete Owned fact (ProveErasedOwned, OwnedMember) and its result's independence of the receiver
-    // (ReceiverIndependence). Refuted: the engine's own Refuted (a decided leaf: raw storage's TryLeafCapability row, a summary excluding
-    // Owned), a refuted leaf or a dependence; Error: a part decided only once the body is bound (Final) or a retention past its limits;
-    // else Proven, its verdict judged after selection. An argument that is no Closure's or Function Item's erasure is Proven.
-    private ConstraintProof ErasedArgumentEnvironment(in BoundArgumentOperation operation)
-    {
-        if (operation is not { Adaptation: ArgumentAdaptation.Erasure, Source: { } source, SourceType: { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } actual })
-        {
-            return ConstraintProof.Proven;
-        }
-
-        var held = this.failedCause;
-        var proof = this.ProveErasedOwned(actual, source, this.formingBody, out var owned);
-        this.failedCause = held;
-        var independence = this.ReceiverIndependence(actual);
-        return proof == ConstraintProof.Refuted || (proof == ConstraintProof.Unknown && owned.Refuted) || independence == ConstraintProof.Refuted ? ConstraintProof.Refuted
-            : (proof == ConstraintProof.Unknown && owned.Final) || independence == ConstraintProof.Error ? ConstraintProof.Error
-            : ConstraintProof.Proven;
-    }
-
-    // The located limit at a limited erased argument (BU-22's L): a site of its own at `source`, each such argument its own (SPEC
-    // 23.1.2); the call rests on the first.
-    private void LimitErasedArgument(Koto source)
-    {
-        var site = new ComponentSite(this.neededSites) { Use = source };
-        if (this.failedCause is null)
-        {
-            this.failedCause = site;
-        }
-        else
-        {
-            site.Rest();
-        }
-    }
-
     // SPEC 7.7.4, 15.2.3: the erasure's one Owned proof (ErasesToFunction), of its subject (ErasureSubject), the channel cleared before it;
     // an Error's cause is held for the conversion's record (FailOwnedConversion), never rested here, and a failure names its member
-    // (OwnedMember), its record facts judged in `body`: the forming body at the literal and at applicability, the obligation's at Final.
+    // (OwnedMember), its record facts judged in `body`: the forming body at the literal, the obligation's at Final.
     private ConstraintProof ProveErasedOwned(BoundType actual, Koto node, ExecutableBody body, out OwnedFact owned)
     {
         this.failedCause = null;

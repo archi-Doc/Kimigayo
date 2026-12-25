@@ -816,14 +816,6 @@ public sealed partial class Binding
                 proof = ConstraintProof.Proven;
             }
 
-            // SPEC 10.1 step 5, 7.7.4: one ordering for the step: a candidate its own Constraints or premises refute is inapplicable whatever
-            // an erased argument's limit says, so the erasures' environment (which orders its own arguments so) is read only when nothing
-            // has refuted the candidate; the located limit only where nothing does.
-            if (proof != ConstraintProof.Refuted)
-            {
-                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations, this.ResultErasure(call, result, expected, scope)), true);
-            }
-
             // SPEC 8.3: a Pending candidate's explanation, published at the trial's final verdict (BU-240's split Unknown included), so a
             // clause record reads the owner's verdict (FailClauseRecord's ConstraintFailureOf; Records' invariant).
             row.ConstraintFailure = proof == ConstraintProof.Unknown && failure is { } clause ? clause with { Proof = proof } : null;

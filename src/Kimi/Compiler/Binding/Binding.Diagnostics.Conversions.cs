@@ -211,6 +211,6 @@ public sealed partial class Binding
 
     // An erasure's Owned fact (R4-M161; G379 R4, OwnedMember): an Error's held cause; the explaining member (-1 none, -2 no work) with
     // its Origin; whether a part at any depth is Refuted in the forming body; and whether one is decided only once the body is bound
-    // (Final: read by applicability, ErasedArgumentsEnvironment; the record keeps O-57's recorded limit).
+    // (Final: the record keeps O-57's recorded limit).
     private readonly record struct OwnedFact(ICheckCause? Cause, int Member, BoundOrigin? Origin, bool Refuted, bool Final);
 }
