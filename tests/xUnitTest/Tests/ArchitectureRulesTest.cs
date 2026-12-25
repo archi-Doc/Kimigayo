@@ -67,8 +67,7 @@ public class ArchitectureRulesTest
         "Binding.ReadTypes.cs=1;" +
         "Binding.RequirementWitness.cs=1;" +
         "Binding.Retention.cs=3;" +
-        "Binding.Sequences.cs=2;" +
-        "Binding.TypeIdentity.cs=1";
+        "Binding.Sequences.cs=2";
 
     // The callers of a conformance's proof (SourcePatternStaysAtItsSites' row of that name, whose comment reads each), one file a line.
     private const string ConformanceProofSites =
