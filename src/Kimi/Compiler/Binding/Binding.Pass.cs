@@ -79,6 +79,7 @@ public sealed partial class Binding
         this.obligations.Clear();
         this.itemRegions.Clear();
         this.ownAtomRows.Clear();
+        this.signatureRows.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
         this.undecidedUses.Clear();
         this.completedDefaults = 0;
         this.ResetLocalRegions();

@@ -216,6 +216,24 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.4, 15.6.5 (PLAN G2918): n nested signatures, each with a result over a `var` region that its input proves at the region's value, z:
+    // each region's own (own), or one of a chain (chain). Their rows wait for the body's end, where one round asks each (SettleSignatureRows). Each size
+    // is valid. The premise requests, the region reads and the candidate steps grow linearly (n = 16 to 128, asserted; every counter and the time are
+    // printed).
+    [Theory]
+    [InlineData("own")]
+    [InlineData("chain")]
+    public void NestedSignaturesRowsAreSettledLinearly(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n => Measured("func f<T>(z: ref/i32) -> ref/i32 during z\n    var r0 = z\n" + string.Concat(Enumerable.Range(1, n).Select(i =>
+            $"    var r{i} = {(form == "own" ? "z" : $"r{i - 1}")}\n    let d{i} = func [] (w: ref/T during z) -> Option<ref/T during r{i}> => .None\n" +
+            (form == "own" ? $"    let e{i}: Option<ref/(ref/i32 during r{i}) during z> = .None\n" : string.Empty))) +
+            $"    return r{n}\npublic func main() => ()\n")).ToArray();
+        output.WriteLine($"{form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.Requests, static x => x.RegionReads, static x => x.CandidateSteps);
+    }
+
     // RS-0b3 (RegionSolution's baseline: the `var` ring at b = 1; DECISIONS R7-M222, PLAN G1584; SPEC 15.2.3, 15.3.6, 8.15.2): the ring
     // above under b = 0 or 1 `owner or ref` binders, Owned judged over z1 alone or over every slot z1 .. z{n-1}. Each size is valid: in
     // each borrow pattern the ring is one outlives variable whose candidate is `static`. A slot's read reads the slots after it in turn.
