@@ -75,8 +75,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6 (DECISIONS: G572 U1): nested Closures with two regions per level, each bound by both of the level above, read at a fixed
     // Origin at the bottom. The oracle walks each region once per target (UniversalRelations' memo): without it the reads double per level.
     // PLAN G647 (SPEC 15.6.1): x of n nested ref layers returned as its own Type (accepted) and as y's, whose innermost Origin alone
-    // differs (c: d, unproven), past the 32 and 64 components the relation walks once counted. The walks' steps (TermWalkWork) grow with
-    // the layers where the Types differ, and do not grow where they are one Type, which the fit does not enter. n nested Origins have n(n-1)/2 outlives premises by SPEC, so the premise graph's nodes at most double and its edges at
+    // differs (c: d, unproven), past the 32 and 64 components the relation walks once counted. The walks' steps (TermWalkWork) do not grow with the
+    // layers: the fit does not enter one Type, and where the Types differ in Origins alone it ends at the first layer, whose referents it relates whole
+    // (ReachesReferent, SPEC 10.2). n nested Origins have n(n-1)/2 outlives premises by SPEC, so the premise graph's nodes at most double and its edges at
     // most quadruple (plus two a layer) per doubling; the summed proof work is not this row's (PLAN G647's design section 7).
     // PLAN G778: the same through pair layers (`x < x` under `s is value or valueborrow`, valid; its twin returns x as y's Type, which
     // needs c: d in the borrow cases) and through a call (returning first(x, y), valid; first(y, x) needs d: c). The declaration judge's
@@ -114,7 +115,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.Equal(valid ? [] : ["UnprovenOriginRelation_Kd"], codes.Distinct());
             return (Layers: layers, Work: (long)compilation.Binding.TermWalkWork, metrics.MaxNodes, metrics.MaxEdges, metrics.WrittenEdges, metrics.Environments);
         }).ToArray();
-        Assert.True(form != "ref" || ((valid || rows[1].Work > rows[0].Work) && MirBorrowsTest.Grows(rows.Select(static x => x.Work).ToArray(), 2)), string.Join(' ', rows));
+        Assert.True(form != "ref" || Array.TrueForAll(rows, x => x.Work == rows[0].Work), string.Join(' ', rows));
         Assert.True(rows[2].MaxNodes <= 2 * rows[1].MaxNodes && rows[2].MaxEdges <= (4 * rows[1].MaxEdges) + (2 * rows[2].Layers), string.Join(' ', rows));
         Assert.True(rows[2].WrittenEdges <= (4 * rows[1].WrittenEdges) + (4 * rows[2].Layers) && rows[2].Environments <= 2 * rows[1].Environments, string.Join(' ', rows));
     }
