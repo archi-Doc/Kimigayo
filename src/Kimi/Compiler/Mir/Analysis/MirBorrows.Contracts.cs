@@ -233,17 +233,16 @@ internal sealed partial class MirBorrows
         this.graphStarts.Add(this.graphNodes.Count - this.graphEnds[^1].Nodes);
     }
 
-    // The positions of a caller's Type, or of what it is a reference to (`lent`), that stand at each one of the contract's; all of them where the two are
-    // not one form, as a premise may give one of them (Binding.Pair).
+    // The positions of a caller's Type, or of what it is a reference to (`lent`), that stand at each one of the contract's (Binding.PairPositions).
     private void AddStands(BoundType own, BoundType type, bool lent)
     {
         this.standPairs.Clear();
-        var agree = types.PairPositions(own, type, lent, this.standPairs);
+        types.PairPositions(own, type, lent, this.standPairs);
         this.standPairs.Sort(static (a, b) => a.Given != b.Given ? a.Given.CompareTo(b.Given) : a.Taken.CompareTo(b.Taken));
         var next = 0;
         for (var p = 0; p < types.Positions(own).Length; p++)
         {
-            for (; agree && next < this.standPairs.Count && this.standPairs[next].Given == p; next++)
+            for (; next < this.standPairs.Count && this.standPairs[next].Given == p; next++)
             {
                 if (next == 0 || this.standPairs[next] != this.standPairs[next - 1])
                 {
@@ -251,7 +250,7 @@ internal sealed partial class MirBorrows
                 }
             }
 
-            this.EndStanding(agree ? null : type);
+            this.EndStanding(null);
         }
     }
 
@@ -507,7 +506,7 @@ internal sealed partial class MirBorrows
     }
 
     // An operand that an intrinsic's result retains beside its declaration (MirDescriptors.Retained): each of its places is a node of its own, which
-    // leads where MirContracts.Retained puts it in the result, and on from there; to every place where the two elements are not one form (AddStands).
+    // leads where MirContracts.Retained puts it in the result, and on from there.
     private void AddRetained(ContractFlow contract, in MirTerminator call, int first, int startsAt)
     {
         if (call.Callee.Kind != MirCalleeKind.Intrinsic || MirDescriptors.Of((IntrinsicId)call.Callee.Arg).Retained is not (>= 0 and var retained))
@@ -534,25 +533,13 @@ internal sealed partial class MirBorrows
         var closed = this.graphEdges.Count;
         this.Lead(given[0], taken[0], closed);
         this.standPairs.Clear();
-        if (types.PairPositions(sequence.Components[0], slice.Components[0], behind: false, this.standPairs))
+        types.PairPositions(sequence.Components[0], slice.Components[0], behind: false, this.standPairs);
+        var elements = types.ComponentPositions(sequence, 0);
+        var behind = ReferenceEquals(sequence, held) ? types.OwnPositions(held) : types.ComponentPositions(held, 0);
+        var slots = types.ComponentPositions(slice, 0);
+        foreach (var (one, other) in this.standPairs)
         {
-            var elements = types.ComponentPositions(sequence, 0);
-            var behind = ReferenceEquals(sequence, held) ? types.OwnPositions(held) : types.ComponentPositions(held, 0);
-            var slots = types.ComponentPositions(slice, 0);
-            foreach (var (one, other) in this.standPairs)
-            {
-                this.Lead(given[behind.Of(elements.Of(one)[0])[0]], taken[slots.Of(other)[0]], closed);
-            }
-
-            return;
-        }
-
-        foreach (var one in given)
-        {
-            foreach (var other in taken)
-            {
-                this.Lead(one, other, closed);
-            }
+            this.Lead(given[behind.Of(elements.Of(one)[0])[0]], taken[slots.Of(other)[0]], closed);
         }
     }
 

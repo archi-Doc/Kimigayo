@@ -554,22 +554,13 @@ public sealed partial class Binding
     private void PairPlaces(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
         this.placePairs.Clear();
-        var agree = this.PairPositions(left, right, behind: false, this.placePairs);
-        if (!agree)
-        {
-            this.placePairs.Clear();
-            for (var i = 0; i < this.Positions(left).Length * this.Positions(right).Length; i++)
-            {
-                this.placePairs.Add(new(i / this.Positions(right).Length, i % this.Positions(right).Length));
-            }
-        }
-
+        this.PairPositions(left, right, behind: false, this.placePairs);
         foreach (var (given, taken) in this.placePairs)
         {
             var (a, b) = (this.Positions(left)[given], this.Positions(right)[taken]);
             if (this.PlaceOrigin(a) is { } from && this.PlaceOrigin(b) is { } to)
             {
-                pairs.Add(new(from, to, a.Exclusive || b.Exclusive || !agree ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
+                pairs.Add(new(from, to, a.Exclusive || b.Exclusive ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
             }
         }
 

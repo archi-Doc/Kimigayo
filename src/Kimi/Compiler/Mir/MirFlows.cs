@@ -193,7 +193,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
     /// that its base does not have, and a position of the base that is a meet of the value's comes with each of them, one after the other.</summary>
     /// <param name="flow">The flow, whose two Types are within the limit (<see cref="TyCtxt.PastPositionLimit"/>).</param>
     /// <param name="pairs">Takes the pairs.</param>
-    /// <returns>Whether the two ends are one Type modulo Origins; if not, not every pair is there.</returns>
+    /// <returns>Whether the two ends are one form at their root, or neither has a position; a part below that is not has every pair (SPEC 8.2.3).</returns>
     internal bool Pairs(in MirFlow flow, List<PositionPair> pairs)
     {
         pairs.Clear();

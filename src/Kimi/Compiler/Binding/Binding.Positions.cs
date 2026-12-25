@@ -15,7 +15,8 @@
 // the whole it stands for: one, `static` (a value of its own), a meet's operands', all of an argument's where the instance normalizes a projection
 // over it or an identity premise gives the part another form, or none (behind a raw layer). PairPositions: of two Types
 // that agree modulo Origins (MirTypes.Agree), each position of one with each of the other at a common place: a relation, for places that are one
-// position in one Type may be several in the other (a `let` local opens a shared part once, a reassignable one at each place).
+// position in one Type may be several in the other (a `let` local opens a shared part once, a reassignable one at each place). Two parts of which an
+// identity premise makes one the other's form are one place: each position of the one is with each of the other, once per pair of parts.
 // Invariants: each position of either Type is in a pair. A Type without a place of its own has its list from its parts' lists, which are formed first;
 // one with a place of its own by one walk from the whole down, which carries what stands above each part (AbovePart), takes a part's list that is
 // there and forms none. Pairs and maps are found by the same walk, which asks parts' lists only where the whole has a layer that states no Origin, to
@@ -185,8 +186,9 @@ public sealed partial class Binding
     // The positions of a Type as those of the whole of it, each standing for itself.
     internal PositionMap OwnPositions(BoundType type) => new(null, this.OrdinalsTo(this.Listed(type).Count), 0, this.Listed(type).Count);
 
-    // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`); false where the two are
-    // not one form, and then not every one.
+    // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`); at two parts that are not one
+    // form, as a premise may give one of them (SPEC 8.2.3), each of the one with each of the other. False where the two themselves are not one, with the
+    // same pairs, or where only one of them has a position.
     internal bool PairPositions(BoundType given, BoundType taken, bool behind, List<PositionPair> pairs)
     {
         this.BeginPairs(this.Listed(given), this.Listed(taken));
@@ -405,29 +407,46 @@ public sealed partial class Binding
     {
         var (own, parts) = this.PlacesOf(given);
         var (gives, takes) = (this.HasPosition(given), this.HasPosition(taken));
-        if (!gives || !takes || (own, parts) != this.PlacesOf(taken) || (own > 1 && !ShowAlike(given, taken)))
+        if (!gives || !takes)
         {
             return !gives && !takes;
         }
 
+        var agree = (own, parts) == this.PlacesOf(taken) && (own <= 1 || ShowAlike(given, taken));
         if (!this.metParts.Add((given.Id, from, taken.Id, to)))
         {
-            return true;
+            return agree;
         }
 
         this.PairingWork++;
+        if (!agree)
+        {
+            this.formedFrom.Clear();
+            this.formedTo.Clear();
+            this.Stands(this.givers, given, from, this.formedFrom);
+            this.Stands(this.takers, taken, to, this.formedTo);
+            foreach (var one in this.formedFrom)
+            {
+                foreach (var other in this.formedTo)
+                {
+                    pairs.Add(new(one, other));
+                }
+            }
+
+            return false;
+        }
+
         for (var i = 0; i < own; i++)
         {
             pairs.Add(new(this.Stand(this.givers, given, from, i), this.Stand(this.takers, taken, to, i)));
         }
 
-        var agree = true;
-        for (var i = 0; agree && i < parts; i++)
+        for (var i = 0; i < parts; i++)
         {
-            agree = this.PairParts(Part(given, i), this.Below(this.givers, from, given, i), Part(taken, i), this.Below(this.takers, to, taken, i), pairs);
+            this.PairParts(Part(given, i), this.Below(this.givers, from, given, i), Part(taken, i), this.Below(this.takers, to, taken, i), pairs);
         }
 
-        return agree;
+        return true;
     }
 
     // The position of a whole at an own place of its part that stands at `at`.
@@ -663,13 +682,8 @@ public sealed partial class Binding
                 (given, from) = (Part(given, 0), this.Below(this.givers, from, given, 0));
             }
 
-            var formed = this.partPairs.Count;
-            if (this.PairParts(given, from, part, at, this.partPairs))
-            {
-                return;
-            }
-
-            this.partPairs.RemoveRange(formed, this.partPairs.Count - formed);
+            this.PairParts(given, from, part, at, this.partPairs);
+            return;
         }
         else if (!written.IsAbstract && written.Kind == part.Kind && written.Semantics == part.Semantics && ReferenceEquals(written.Symbol, part.Symbol) &&
             written.Components.Count == part.Components.Count && written.OriginArguments.Count == part.OriginArguments.Count)
