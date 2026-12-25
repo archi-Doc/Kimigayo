@@ -31,14 +31,15 @@ public sealed class MirFlowsTest
         "struct Taker {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
         "struct Flip<T>\n    public let call: (T) -> i32\n    public init(call: (T) -> i32) => self.call = call@move\n" +
         "contract Sized\n    func size(self: ref/Self) -> i32\n" +
+        "struct Cup<s2/U>\n    public let item: s2/U\n    public init(item: s2/U) => self.item = item@move\n" +
         "enum Slot<s2/U> {c}\n    s2 is owner or ref\n    Both(s2/U during c, ref/i32 during c)\n";
 
     // One program per form of the flows: a Field store, a constructor, an Enum Case, a fixed array and an Array of borrows, a Closure with a
     // capture, a call whose result borrows, a swap, an upcast through a generic base, a pair binder's Copy or Reborrow, an inlined default that
     // borrows an earlier argument, a chain through two regions, two Fixed Origins that a clause orders (no row; the premises prove it), a `let`
     // Pattern binding and a for slot of a value whose variable reaches nothing (R7-M305), calls of a Closure that a Closure returned and in a
-    // Closure's body, a pair layer with an owner case, one in an Enum's pair slot, a call that borrows its Closure by case, a Field whose Type a
-    // premise gives, a contravariant result, a function item called in its own body, an annotation's Origin with a bound of one case alone,
+    // Closure's body, a pair layer with an owner case, one in an Enum's pair slot, two whose targets premises make, a call that borrows its Closure by case, a
+    // Field whose Type a premise gives, a contravariant result, a function item called in its own body, an annotation's Origin with a bound of one case alone,
     // and calls of a Closure that keeps its argument in a captured binding: one that a maker gives
     // (PLAN G2664), one whose literal the body has, the same in a Closure's body, whose atoms are the Closure Type's Origin arguments, and one
     // whose maker gives it an Origin that each call solves.
@@ -66,6 +67,9 @@ public sealed class MirFlowsTest
         "func read<s3/W>(w: ref/Slot<s3/W>{v}) -> ref/i32 during v.c\n    s3 is owner or ref\n    return $abort(\"no\")\n" +
         "func slot<s/T>(p: ref/i32, z: s/i32 during m) -> i32\n    s is owner or ref\n    let w = Slot<s/i32>.Both(z@move, p)\n" +
         "    let t = read<s/i32>(w@ref)\n    return t@follow\n" +
+        "func premised<s/T, t/U, V>(v: s/T during b, w: t/U, x: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or uniq\n    T is ref/V during a\n    U is Pair<ref/i32 during a, i32>\n" +
+        "    var own = (w@move, 1)\n    let q = own.0@follow@ref\n    let n = q.first@follow\n    own.0@follow = Pair.init(x, second: n)\n" +
+        "    let c = Cup.init(v)\n    let l = c.item\n    return n\n" +
         "func nested() -> i32\n    var x: i32 = 1\n    var r = x@uniq\n    var inner = func [r] () => r\n    var outer = func [inner@uniq] () => inner@follow()\n" +
         "    let a = outer()\n    a@follow = 2\n    return 0\n" +
         "func taken<s/T>(value: s/T) -> i32\n    s is owner or uniq\n    T is Copy\n    var h = func [value] () -> ()\n        let local = value\n        _ = local\n" +

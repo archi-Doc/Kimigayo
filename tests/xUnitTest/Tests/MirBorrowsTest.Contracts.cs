@@ -494,6 +494,85 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4, 15.2.3 (PLAN G3403): `vw` leaves `k` at an Origin below a row of F. `s` shows that the heads of the row outlive `q`, which says nothing of the row, so `r` has
+    // no Loan of `k`; `p` shows it of the row itself. A part that its declaration stores in a second struct says no more.
+    [Theory]
+    [InlineData("Heads", "", "")]
+    [InlineData("Deep", "", "")]
+    [InlineData("Heads", "p: Option<ref/F.Row during q>, ", "ComparisonLoanConflict_Kd y@follow = []")]
+    public void WhatAPartOutlivesTheWholeDoesNot(string type, string whole, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Cells
+                associate Head
+            contract Lay
+                associate Row is Cells
+            struct Heads<V> {d}
+                V is Cells
+                public let at: Option<ref/V.Head during d>
+                public init(at: Option<ref/V.Head during d>) => self.at = at
+            struct Deep<V> {d}
+                V is Cells
+                public let at: Heads<V> during d
+                public init(at: Heads<V> during d) => self.at = at@move
+            contract Vw<F, U>
+                F is Lay
+                func vw(self: ref/Self, s: Option<ref/F.Row during d>, u: U) -> ref/i32 during d
+            func app<C, F, U>(c: ref/C, f: ref/F, s: Option<{{type}}<F.Row> during q>, {{whole}}h: ref/i32 during q, u: U) -> ref/i32 during q
+                F is Lay
+                C is Vw<F, U>
+                let n = c.vw(.None, u@move)
+                return h
+            func run<C, F>(c: ref/C, f: ref/F, s: Option<{{type}}<F.Row> during q>, {{whole}}h: ref/i32 during q, y: uniq/Array<i32> during v) -> i32
+                F is Lay
+                C is Vw<F, ref/i32 during v>
+                let k: ref/i32 during v = y@follow[0]@ref
+                let r = app(c, f, s@move, {{(whole.Length > 0 ? "p, " : string.Empty)}}h, k)
+                y@follow = []
+                return r@follow
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4, 15.3.5 (PLAN G3404): `vw` may leave `k` at `q` only where it may write there. The variance of a slot joins its places, so a part that names it,
+    // a signature or `obj/` makes it exclusive, but `S` itself is given by value and lends no more than a shared layer there; a `uniq/` that stands beside or
+    // above, of the same Origin, is a way to write.
+    [Theory]
+    [InlineData("let at: ref/V.Cell(d) during d", "Option<S<F.Row> during {0}>", "")]
+    [InlineData("let at: ref/V.Cell(d) during d", "Option<uniq/(S<F.Row> during {0}) during {0}>", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref/V.Cell(d) during d\n    let up: Option<uniq/(ref/i32 during d) during d>", "Option<S<F.Row> during {0}>", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref/i32 during d\n    let fn: (ref/i32 during d) -> ()", "S<F.Row> during {0}", "")]
+    [InlineData("let at: ref/i32 during d\n    let fn: (ref/i32 during d) -> ()\n    let up: Option<uniq/(ref/i32 during d) during d>", "S<F.Row> during {0}", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref/i32 during d", "obj/(S<F.Row> during {0})", "")]
+    [InlineData("let at: ref/i32 during d", "uniq/(obj/(S<F.Row> during {0})) during {0}", "ComparisonLoanConflict_Kd y@follow = []")]
+    public void ACallableWritesWhereOneWayIsWrittenThrough(string fields, string given, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Cells
+                associate Cell(a)
+            contract Lay
+                associate Row is Cells
+            struct S<V> {d}
+                V is Cells
+                let row: Option<ref/V during d>
+                {{fields}}
+            contract Vw<F, U>
+                F is Lay
+                func vw(self: ref/Self, s: {{string.Format(given, "d")}}, p: Option<ref/F.Row during d>, u: U) -> bool
+            func app<C, F, U>(c: ref/C, f: ref/F, s: {{string.Format(given, "q")}}, p: Option<ref/F.Row during q>, h: ref/i32 during q, u: U) -> ref/i32 during q
+                F is Lay
+                C is Vw<F, U>
+                let n = c.vw(s@move, p@move, u@move)
+                return h
+            func run<C, F>(c: ref/C, f: ref/F, s: {{string.Format(given, "q")}}, p: Option<ref/F.Row during q>, h: ref/i32 during q, y: uniq/Array<i32> during v) -> i32
+                F is Lay
+                C is Vw<F, ref/i32 during v>
+                let k: ref/i32 during v = y@follow[0]@ref
+                let r = app(c, f, s@move, p@move, h, k)
+                y@follow = []
+                return r@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6, 15.6.4: a requirement of an abstract Type may keep what it is given, but nothing past a shared layer, unless a part that stands there is in its result too.
     [Theory]
     [InlineData("uniq", "()", "ComparisonLoanConflict_Kd v@follow = 5")]

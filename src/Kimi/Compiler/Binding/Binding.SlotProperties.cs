@@ -10,6 +10,9 @@ public sealed partial class Binding
 {
     private const PositionLayers Signed = PositionLayers.Signature | PositionLayers.Gives;
 
+    // What a layer that is written through, or a part that may hold one, puts below it.
+    private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
+
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
@@ -198,7 +201,7 @@ public sealed partial class Binding
                         var origin = item.Schema.Origins[i];
                         if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
+                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | WrittenThrough | PositionLayers.Inline);
                         }
                         else if (origin.Variance != OriginVariance.Unused)
                         {
@@ -212,7 +215,7 @@ public sealed partial class Binding
                         var slot = item.Schema.GenericSlots[i];
                         if (slot.Phantom)
                         {
-                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
+                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | WrittenThrough | PositionLayers.Inline);
                         }
                         else
                         {
@@ -239,7 +242,7 @@ public sealed partial class Binding
                         var origin = item.Schema.Origins[i];
                         if (origin.Variance == OriginVariance.Unused)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
+                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | WrittenThrough | PositionLayers.Inline);
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
                             closed = true;
                         }

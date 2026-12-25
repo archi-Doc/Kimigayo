@@ -56,11 +56,16 @@ internal readonly record struct OriginPlace(
     /// callable alone, which no storage has. A call still passes Loans on at it.</summary>
     internal bool Held => Holds(this.Layers);
 
-    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer
-    /// only one that the signature of a stored callable names which gives a value at an Origin of the call (<see cref="PositionLayers.Gives"/>). That a
-    /// part is abstract, or that no declaration shows how it is stored, makes it none there: a call puts nothing at what stands in the target of a
-    /// shared layer alone (SPEC 15.6).</summary>
-    internal bool Written => this.Exclusive && !this.PastShared;
+    /// <summary>Gets a value indicating whether a call that is given the whole may leave a Loan there: an exclusive position, below an outermost shared
+    /// layer only one that the signature of a stored callable names which gives a value at an Origin of the call (<see cref="PositionLayers.Gives"/>).
+    /// That a part is abstract, or that no declaration shows how it is stored, makes it none there: a call puts nothing at what stands in the target
+    /// of a shared layer alone (SPEC 15.6). It joins the ways to the place: one may make it exclusive and another be the one past no shared
+    /// layer.</summary>
+    internal bool Takes => this.Exclusive && !this.PastShared;
+
+    /// <summary>Gets a value indicating whether a callable that is given the whole may write there (SPEC 15.6.4): <see cref="Takes"/> where one way to the
+    /// place is both written through and past no shared layer (<see cref="PositionLayers.Written"/>).</summary>
+    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.Written | PositionLayers.Gives)) != PositionLayers.None;
 
     /// <summary>Gets a value indicating whether it stands past a shared layer alone, where no call keeps anything (SPEC 15.6).</summary>
     internal bool PastShared => (this.Layers & (PositionLayers.BelowShared | PositionLayers.Gives)) == PositionLayers.BelowShared;
@@ -283,13 +288,15 @@ public sealed partial class Binding
         return index;
     }
 
-    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays. What stands in an
-    // argument that only a signature names, only that signature names; what only a signature in it names stands where the argument stands.
+    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays, and past a shared one nothing is
+    // Written. What stands in an argument that only a signature names, only that signature names; what only a signature in it names stands where the
+    // argument stands.
     private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
     {
         const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
         var under = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
-        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(PositionLayers.Exclusive | PositionLayers.Named);
+        under &= (under & PositionLayers.BelowShared) == PositionLayers.None ? under : ~PositionLayers.Written;
+        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(WrittenThrough | PositionLayers.Named);
     }
 
     // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
@@ -297,7 +304,7 @@ public sealed partial class Binding
     // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
     private static PositionLayers AtSlot(PositionLayers slot)
     {
-        var kept = slot & PositionLayers.Exclusive;
+        var kept = slot & WrittenThrough;
         kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
         return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
@@ -469,8 +476,8 @@ public sealed partial class Binding
     {
         if (type.IsAbstract && !type.IsPairLayer)
         {
-            return place == 0 ? new(null, type, OriginVariance.Covariant, true, PositionLayers.Exclusive) // It may hold a layer that is written through.
-                : new(this.ShownOrigins(type)[place - 1], null, OriginVariance.Invariant, true, PositionLayers.Exclusive, Part: type);
+            return place == 0 ? new(null, type, OriginVariance.Covariant, true, WrittenThrough) // It may hold a layer that is written through.
+                : new(this.ShownOrigins(type)[place - 1], null, OriginVariance.Invariant, true, WrittenThrough, Part: type);
         }
 
         if (HasOwnPosition(type) && place-- == 0)
@@ -615,7 +622,8 @@ public sealed partial class Binding
     // The one walk of a written Type: the positions of `part`, which stands at `at` in the stored part, over `written`, any Type that the declaration writes over
     // its own parameters, of which `part` is the Type in the instance. An own parameter's are its argument's, or behind the argument's layer for a pair's
     // target; a pair layer's own position is its argument's layer's, where the instance has that layer (a pair slot keeps one in every case, which its
-    // part has as the case gives it, unless that is a pair slot's too: Binding.CaseType); a constructor both sides share is walked part by part. Else the
+    // part has as the case gives it, unless that is a pair slot's too: Binding.CaseType), so an own pair whose argument is a layer goes layer by layer
+    // too: in the owner case its part is the target alone; a constructor both sides share is walked part by part. Else the
     // instance gives the written part a form of its own, a projection's or an identity premise's: each position stands for every one of what it names.
     private void MapWritten(in MappedInstance whole, BoundType written, BoundType part, in AbovePart at)
     {
@@ -626,10 +634,11 @@ public sealed partial class Binding
 
         this.PairingWork++;
         var argument = ArgumentOf(whole.Self, written);
-        if (argument < 0 && TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
+        if ((argument < 0 || whole.Type.Components[argument].IsPairLayer) &&
+            TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
         {
             var filled = whole.Type.Components[layered];
-            var cased = filled.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, filled.Symbol!) : null;
+            var cased = filled.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, filled.Symbol!)?.Semantics : null;
             if (cased is { } semantics ? IsBorrow(semantics) : HasBorrowLayer(filled))
             {
                 this.MapOrigin(whole, written.Origin ?? this.OuterOrigin(whole.Self.Components[layered]), this.Stand(this.takers, part, at, 0));

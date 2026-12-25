@@ -32,6 +32,29 @@ public class DeclaredOriginSlotTest
     // SPEC 8.1.1, 8.1.2 (G1466b): Whole stores its pair's original unannotated, so a pair argument's outer Origin with it.
     private const string Whole = "struct Whole<s/T>\n    s is owner or uniq\n    let item: s/T\n";
 
+    private const string SlotDeclarations = Marker +
+        "struct One {w}\n    let s: ref/i32 during w\nstruct Both {w}\n    let s: ref/i32 during w\n    let u: Option<uniq/(ref/i32 during w) during w>\n" +
+        "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
+        "struct Holds<X>\n    let at: X\nstruct Mut<X> {w}\n    let u: Option<uniq/X during w>\n" +
+        "struct View<X> {w}\n    let r: ref/X during w\nstruct Two<X> {w}\n    let r: ref/Array<X> during w\n    let u: uniq/Array<X> during w\n" +
+        "struct Pane<X> {w}\n    let v: View<X> during w\nstruct Chain<X> {w}\n    let r: ref/X during w\n    let next: Option<obj/(Chain<X> during w)>\n" +
+        "struct Reach<X> {w}\n    let loan: Loan<ref/X during w>\n    let p: raw/X\nstruct Pen<X> {w}\n    let r: ref/X during w\n    let p: raw/X\n" +
+        "struct Mix<X> {w}\n    let r: ref/Array<X> during w\n    let i: Mut<Array<X>> during w\nstruct Keep<X> {w}\n    let x: X\n    let r: ref/X during w\n" +
+        "struct Pu<s/T, U> {w}\n    s is ref or uniq\n    let p: Option<s/Array<U> during w>\nstruct Ps<s/T, U> {w}\n    s is ref\n    let p: Option<s/Array<U> during w>\nstruct Counted<X> {w}\n    let c: rc/(Mut<X> during w)\n" +
+        "struct Handler<X>\n    let show: (X) -> ()\nstruct Raws<X>\n    let p: raw/X\n    let show: (X) -> ()\nstruct Wrap<X>\n    let h: Handler<X>\nstruct Echo<X>\n    let f: (X) -> X\n" +
+        "struct Bag<T>\n    let item: T\n    let eq: (ref/T, ref/T) -> bool\nstruct Duo<X> {w}\n    let c: Cb<X, i32>\n    let u: uniq/X during w\nstruct Strip<X> {w}\n    let loan: Loan<uniq/X during w>\n    let see: ref/X during w\n" +
+        "struct Cord<X> {w}\n    let a: ref/(uniq/Cel<X> during w) during w\n    let f: (X) -> ()\nstruct Lean<X> {w}\n    let r: ref/Bare<X> during w\nstruct Slack<X> {w}\n    let r: ref/X during w\n    let b: Bare<X>\n" +
+        "struct Reader {w}\n    let r: Option<Reads during w>\nstruct Call<X>\n    let f: (uniq/X) -> ()\n" +
+        "struct Give<X>\n    let f: (ref/X) -> ref/X\nstruct Lend<X>\n    let x: X\n    let f: (ref/X) -> ref/X\nstruct Stock<X>\n    let x: X\n    let g: Give<X>\n" +
+        "struct Pick<s/T, X>\n    s is ref or uniq\n    let k: Option<s/T>\n    let x: X\n    let f: (ref/X) -> s/X\nstruct Told<X>\n    let x: X\n    let f: ((ref/X) -> ref/X) -> ()\n" +
+        "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
+        "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
+        "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
+        "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +
+        "struct Out {w}\n    let r: ref/i32 during w\n    let b: Both during w\nstruct Mid<X> {w}\n    let x: X\n    let r: ref/(Mut<X> during w) during w\nstruct Low<X> {w}\n    let m: Mid<X> during w\n" +
+        "struct Far<X> {w}\n    let p: raw/(ref/X during w) during self\n" +
+        "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
+
     [Theory]
     [InlineData("public struct View<T> {source}\n    private let data: ref/T during buffer\n", "buffer", "header", "{source}")]
     [InlineData("struct Pair {source}\n    let first: ref/i32 during source\n    let second: ref/i32 during souce\n", "souce", "header", "{source}")]
@@ -307,29 +330,39 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref/Told<ref/i32 during a> during b", "shared shared")]
     public void ADeclarationSaysWhatStandsAtASlot(string parameter, string places)
     {
-        const string declarations = Marker +
-            "struct One {w}\n    let s: ref/i32 during w\nstruct Both {w}\n    let s: ref/i32 during w\n    let u: Option<uniq/(ref/i32 during w) during w>\n" +
-            "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
-            "struct Holds<X>\n    let at: X\nstruct Mut<X> {w}\n    let u: Option<uniq/X during w>\n" +
-            "struct View<X> {w}\n    let r: ref/X during w\nstruct Two<X> {w}\n    let r: ref/Array<X> during w\n    let u: uniq/Array<X> during w\n" +
-            "struct Pane<X> {w}\n    let v: View<X> during w\nstruct Chain<X> {w}\n    let r: ref/X during w\n    let next: Option<obj/(Chain<X> during w)>\n" +
-            "struct Reach<X> {w}\n    let loan: Loan<ref/X during w>\n    let p: raw/X\nstruct Pen<X> {w}\n    let r: ref/X during w\n    let p: raw/X\n" +
-            "struct Mix<X> {w}\n    let r: ref/Array<X> during w\n    let i: Mut<Array<X>> during w\nstruct Keep<X> {w}\n    let x: X\n    let r: ref/X during w\n" +
-            "struct Pu<s/T, U> {w}\n    s is ref or uniq\n    let p: Option<s/Array<U> during w>\nstruct Ps<s/T, U> {w}\n    s is ref\n    let p: Option<s/Array<U> during w>\nstruct Counted<X> {w}\n    let c: rc/(Mut<X> during w)\n" +
-            "struct Handler<X>\n    let show: (X) -> ()\nstruct Raws<X>\n    let p: raw/X\n    let show: (X) -> ()\nstruct Wrap<X>\n    let h: Handler<X>\nstruct Echo<X>\n    let f: (X) -> X\n" +
-            "struct Bag<T>\n    let item: T\n    let eq: (ref/T, ref/T) -> bool\nstruct Duo<X> {w}\n    let c: Cb<X, i32>\n    let u: uniq/X during w\nstruct Strip<X> {w}\n    let loan: Loan<uniq/X during w>\n    let see: ref/X during w\n" +
-            "struct Cord<X> {w}\n    let a: ref/(uniq/Cel<X> during w) during w\n    let f: (X) -> ()\nstruct Lean<X> {w}\n    let r: ref/Bare<X> during w\nstruct Slack<X> {w}\n    let r: ref/X during w\n    let b: Bare<X>\n" +
-            "struct Reader {w}\n    let r: Option<Reads during w>\nstruct Call<X>\n    let f: (uniq/X) -> ()\n" +
-            "struct Give<X>\n    let f: (ref/X) -> ref/X\nstruct Lend<X>\n    let x: X\n    let f: (ref/X) -> ref/X\nstruct Stock<X>\n    let x: X\n    let g: Give<X>\n" +
-            "struct Pick<s/T, X>\n    s is ref or uniq\n    let k: Option<s/T>\n    let x: X\n    let f: (ref/X) -> s/X\nstruct Told<X>\n    let x: X\n    let f: ((ref/X) -> ref/X) -> ()\n" +
-            "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
-            "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
-            "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
-            "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +
-            "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
-        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
+        var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
-        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Shared ? "shared" : "uniq") + (x.Takes ? "!" : string.Empty))));
+    }
+
+    // SPEC 15.6.4 (PLAN G3404): a callable that is given the whole may write at a place where one way to it is both written through and past no shared
+    // layer. A slot joins its ways: that one of them is exclusive, a signature's or `obj/`'s variance or one past a shared layer, makes the inline one no
+    // such way (`Reads`, `Mid`), however deep the declarations nest, nor does one above the shared layer (`Far`); a signature that gives a value at an Origin
+    // of its call writes itself (`Lend`).
+    [Theory]
+    [InlineData("v: Both during a", "written")]
+    [InlineData("v: Out during a", "written")]
+    [InlineData("v: Reads during a", "taken")]
+    [InlineData("v: uniq/(Reads during a) during b", "- written")]
+    [InlineData("v: ref/(Both during a) during b", "- -")]
+    [InlineData("v: obj/(One during a)", "taken")]
+    [InlineData("v: obj/(Both during a)", "written")]
+    [InlineData("v: Mid<ref/i32 during a> during b", "- taken")]
+    [InlineData("v: Mid<uniq/(ref/i32 during a) during d> during b", "- taken written")]
+    [InlineData("v: Low<ref/i32 during a> during b", "- taken")]
+    [InlineData("v: Two<ref/i32 during a> during b", "- written")]
+    [InlineData("v: Keep<K> during b", "- written")]
+    [InlineData("v: Bag<ref/i32 during a>", "taken")]
+    [InlineData("v: Lend<ref/i32 during a>", "written")]
+    [InlineData("v: ref/Lend<ref/i32 during a> during b", "- written")]
+    [InlineData("v: Far<ref/i32 during a> during b", "written -")]
+    [InlineData("v: Cel<ref/i32 during a>", "written")]
+    [InlineData("v: Marker<ref/i32 during a>", "written")]
+    public void OneWayIsWrittenThroughAndPastNoSharedLayer(string parameter, string places)
+    {
+        var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K>({parameter}) -> i32\n    K is Keeper\n    return 1\n{Main}");
+        var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => x.Written ? "written" : x.Takes ? "taken" : "-")));
     }
 
     // The same of two declarations that name each other through a callable Field, in either order of them: what A's Field gives, B has by its A.
@@ -343,7 +376,7 @@ public class DeclaredOriginSlotTest
         {
             var c = CompilationTestHelper.BindSuccess($"{source}func f(v: ref/(A during a) during b, w: ref/(B during a) during b) -> i32 => 1\n{Main}");
             var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
-            Assert.All(f.Parameters, x => Assert.Equal(places, string.Join(" ", c.Types.Positions(x.Type.TypeOf()!).ToArray().Select(static x => (x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty)))));
+            Assert.All(f.Parameters, x => Assert.Equal(places, string.Join(" ", c.Types.Positions(x.Type.TypeOf()!).ToArray().Select(static x => (x.Shared ? "shared" : "uniq") + (x.Takes ? "!" : string.Empty)))));
         }
     }
 

@@ -13,9 +13,10 @@ public sealed partial class Binding
     private const int MaxOriginPremiseDepth = 16;
 
     // The rules EqualOrigins' proof rests on none of: the result's premise, a Type identity's, an anchor's top reading, a local's rows, a region's
-    // value, a handed relation and conformance evidence.
+    // value, a handed relation, conformance evidence and a way of Loans, which is no premise.
     private static readonly OriginPremiseRules NotOfTypes = OriginPremiseRules.Of(OriginPremiseRule.Result).With(OriginPremiseRule.Identity).With(OriginPremiseRule.Anchor)
-        .With(OriginPremiseRule.LocalPlace).With(OriginPremiseRule.Value).With(OriginPremiseRule.Handed).With(OriginPremiseRule.Evidence);
+        .With(OriginPremiseRule.LocalPlace).With(OriginPremiseRule.Value).With(OriginPremiseRule.Handed).With(OriginPremiseRule.Evidence)
+        .With(OriginPremiseRule.Way);
 
     // One reusable premise environment per active proof request (PLAN G74).
     private readonly List<OriginPremiseEnvironment> originPremiseEnvironments = new();
