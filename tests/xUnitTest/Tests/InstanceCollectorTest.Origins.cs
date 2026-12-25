@@ -156,10 +156,18 @@ public sealed partial class InstanceCollectorTest
         AtStaticHolder + "open struct Vb<T, V>\n    let g: Option<T>\n    public init() => self.g = .None\n    public virtual func h(self: objref/Self) -> i32\n        V is Has<T>\n        return 4\n" +
         "    public virtual func i(self: objref/Self) -> i32 => 9\nfunc c(o: objref/Vb<" + AtStatic + ", E>) -> i32 => o.h()\nlet o = Vb<" + PerCall + ", E>.init()@obj\nConsole.writeLine(\"\\(c(o@objref))\")\n";
 
-    // SPEC 3.8, 6.4.3 (DECISIONS R7-M659, PLAN G3368): `Vb<(ref/i32) -> i32, E>` has no `h`, but its object is viewed as the supertype
-    // `Vb<(ref/i32 during static) -> i32, E>`, which has one: both have one key, whose vtable holds the slot. dev ended with an access violation.
-    [Fact]
-    public void ASlotIsReachedByASubtypeView() => ScalarEmissionTest.EmitFixture("KeySlotSubtypeView", SubtypeView, "4\n");
+    private const string SecondInstance =
+        "contract Sel<F>\nstruct D\n    Self is Sel<" + PerCall + ">\n    public init() => ()\nopen struct Sv<T, E>\n    public let n: T\n    public let e: E\n    public init(n: T, e: E)\n        self.n = n@move\n        self.e = e@move\n" +
+        "    public virtual func f(self: objref/Self) -> i32\n        E is Sel<T>\n        return 5\nfunc pc(x: ref/i32) -> i32 => x@follow\nfunc ps(x: ref/i32 during static) -> i32 => 1\n" +
+        "public func main()\n    let s: " + AtStatic + " = ps\n    let p: " + PerCall + " = pc\n    let a = Sv.init(s@move, D.init())@obj\n    let b = Sv.init(p@move, D.init())@obj\n    Console.writeLine(\"\\(b.f())\")\n";
+
+    // SPEC 3.8, 6.4.3 (DECISIONS R7-M659, PLAN G3368): one key has one vtable, so a slot that some Type of the key has is there for each. `SecondInstance`:
+    // `Sv<(ref/i32) -> i32, D>` has `f` and the Type of its key that is created first has none. `SubtypeView`: `Vb<(ref/i32) -> i32, E>` has no `h`, but its
+    // object is viewed as `Vb<(ref/i32 during static) -> i32, E>`, which has one. dev ended with an access violation in both, at O0 and O2.
+    [Theory]
+    [InlineData("KeySlotSecondInstance", SecondInstance, "5\n")]
+    [InlineData("KeySlotSubtypeView", SubtypeView, "4\n")]
+    public void ASlotOfOneTypeIsThereForItsKey(string fixture, string source, string output) => ScalarEmissionTest.EmitFixture(fixture, source, output);
 
     private static void AssertInstances(string form, string source, string instances)
     {
