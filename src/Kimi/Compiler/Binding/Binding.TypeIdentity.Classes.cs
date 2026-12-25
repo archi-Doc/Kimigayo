@@ -165,6 +165,12 @@ public sealed partial class Binding
             SeedTypes(fact.Right, into);
         }
 
+        // An Origin quantified in a Function Type, or a meet with one among its operands (a result's omitted Origin is the meet of the
+        // per-call inputs, SPEC 8.10, 15.4.3): quantification structure (8.2.3's Function row).
+        internal static bool Quantifies(BoundOrigin? origin)
+            => origin is { Kind: OriginKind.Input or OriginKind.Parameter, Binder: FunctionTypeKoto } ||
+                (origin is { Kind: OriginKind.Intersection } && HasQuantifiedOperand(origin));
+
         internal void Read(Completion availability) => this.provisional |= availability == Completion.Provisional;
 
         // The uses of `owner`'s binding for `associated` on node n's chain (the grounds that added it, back to a premise's node; none for -1, a
@@ -821,12 +827,6 @@ public sealed partial class Binding
         // SPEC 8.2.3's pair row: a pair layer whose admitted set includes `owner` may be its target itself (PairHead, ProperPart,
         // MarkCycleEdges). An empty set (8.3.4's Error, 8.3.1's contradictory evidence) admits no `owner`; PairHead decides it first.
         private static bool MayBeItsTarget(SemanticsMask admitted) => (admitted & SemanticsMask.Owner) != 0;
-
-        // An Origin quantified in a Function Type, or a meet with one among its operands (a result's omitted Origin is the meet of the
-        // per-call inputs, SPEC 8.10, 15.4.3): quantification structure (8.2.3's Function row).
-        private static bool Quantifies(BoundOrigin? origin)
-            => origin is { Kind: OriginKind.Input or OriginKind.Parameter, Binder: FunctionTypeKoto } ||
-                (origin is { Kind: OriginKind.Intersection } && HasQuantifiedOperand(origin));
 
         private static bool HasQuantifiedOperand(BoundOrigin meet)
         {
