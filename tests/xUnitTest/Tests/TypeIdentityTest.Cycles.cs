@@ -606,8 +606,6 @@ public partial class TypeIdentityTest
         { "d1v-np", Pq + "func need<U, T>(u: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p2-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is T.(Pq).Up\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<T.(Pq).Up, T>()\npublic func main() => ()\n", string.Empty },
         { "p5-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<Option<T.(Pq).Next.(Pq).Next.(Pq).Up>, T>()\npublic func main() => ()\n", string.Empty },
-        { "g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
-        { "g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "g-int", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", string.Empty },
     };
 
@@ -618,6 +616,15 @@ public partial class TypeIdentityTest
         var c = MinimalEmissionTest.Analyze(source);
         var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
         Assert.True(codes == found, row + ": " + found);
+    }
+
+    // The theory's two longest rows in a class, so a collection, of their own: they run beside the others. They go back once PLAN G3277 makes them short.
+    public sealed class FractionLiteralTests
+    {
+        [Theory]
+        [InlineData("g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
+        [InlineData("g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
+        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes) => new TypeIdentityTest().ARoundBoundProgramHasItsRecords(row, source, codes);
     }
 
     // R7-C2c2 c2-4b commit (2) (design R3.5, R4.12; SPEC 8.2.3 Cycles and Identity premises): Triage8's rows, a parameter identical
