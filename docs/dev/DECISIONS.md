@@ -3402,6 +3402,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Superseded in part by R7-M242: the marking step in `KeptType`'s chain (`WithUnstatedOrigins`, BU-46's one producer), the read form
     `PartType` (`WithoutUnstated(KeptType)`), the "Clarification of BU-46" bullet and the conformance proved on a marked subject;
     readers outside a body read `KeptType` through `StoredType`, a body `PartTypeIn`; the one producer and its completion stand.
+  - Amended by R7-M689: a body reads a stored part in the form that its premises give (`CallableContractType`).
 
 - **BU-43 Where no source supplies a candidate, a join's Type is formed part by part; a call classifies such a join's results by
   position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97, BU-284, R7-M260 and R7-M292; PLAN G159 (2), unit bu47; SPEC
@@ -42403,6 +42404,17 @@ current plan's prefix (R7-M* during R7).
   - **Rule.** `IdentityClasses.Correspond` leaves two projections at corresponding positions of a Function pair as a part, as it leaves two Type parameters, and never walks their components: identical projections identify neither subjects nor Contract or Origin arguments. Walked, they joined the subjects of two premises (a T returned as a U) and made two projections of one Type known to differ (two conformance paths taken as apart).
   - **Known limit.** Two projections that carry a per-call Origin of the Function Type around them are `Structure`, though they may be one Type. No spelling reaches it: `MissingOriginBinding_Kd` refuses each before. Whoever repairs that record (PLAN G2974 (C), Q-1472's second step) gives this arm `Unsupported` or the binding's answer first.
   - **Rejected:** an arm at the path judge alone (`HeadsNeverMeet`), since the join is in the class graph and has no path; every pair with an abstract side as a part before any other question, which also moves the original `s/T` (its row is the pair row's) and is no shorter.
+- **R7-M689 A stored part, a borrow's target and a static's root are read in the form that the reader's scope gives** (Q-1646; 2026-12-26; Middle; PLAN G2510, G2644 and G3375 close; class 2, valid programs ended in
+  `InternalInvariant_Kd` or in a false `InvalidPattern_Kd`; an acceptance mover; amends BU-50) SPEC 8.2.3, 14.8, 15.6.
+  - Rule: a reader compares Types in the form that its scope's premises give them (`Binding.ClassForm`). Three readers did not. `Binding.PartTypeIn` (a stored part as a body reads it, a Case payload's pattern included) takes
+    `CallableContractType`, as a call's signature does, where BU-50 took `ContractType` alone; `MirBuilder.FollowTo` forms its target, which Binding publishes as written, where there is a layer to compare;
+    `MirBuilder.StaticRoot` forms the static's Type, the third point where a Type enters a Place.
+  - The internal error hid verdicts: INVALID programs beside the valid ones now have their own record (a Loan in use, an escape, a Move, a wrong Type, a missing Case), as the twin with the
+    Type written has it, or the record of the call where the caller does not prove the premise.
+  - A Closure whose premised capture is a borrow (`U is ref/i32 during static`, `func [z@ref] (y: ref/i32 during q) -> ref/i32 during q`) gives a result without the capture's Loan, as its written-out twin does (R7-M634,
+    which replaced the words of O-898 (I) and O-899 (a); SPEC 15.8.2).
+  - Rejected: a gate that forms a Closure's Type by its held instance too (`BoundType.TakesForm`): no program needs it, since a Field without a Type is a syntax error (R7-M580); a form in `KeptType` or in the interner (other
+    views read their results); `MirTypes.Agree` blind to an abstract part.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
