@@ -636,11 +636,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("Hb<ref/i32 during b>", "m.lock(x).sub().ev()", "Gq", "b")]
     [InlineData("Hb<ref/i32 during b>", "pick(m.lock(x))", "Gq", "b")]
     [InlineData("Kb<ref/i32 during b>", "m.lock(x).sup().sub().ev()", "Gr", "b")]
-    [InlineData("Es", "m.lock(x).ev()", "Ev", "static")]
+    [InlineData("Es", "m.lock(x).ev()", "Ev", "static")] // `static` takes no Loan.
     [InlineData("Hk\n    M.K is ref/i32 during b", "m.lock(x).sub().ev()", "Gq and Gz<Self.K>", "b")] // The form is a projection, whose own form another premise gives.
     public void AnIdentityMakesWhatAFamilyStatesGive(string premise, string result, string family, string origin)
     {
-        foreach (var (write, records) in new[] { ("h@follow = []\n    ", "ComparisonLoanConflict_Kd h@follow = []"), (string.Empty, string.Empty) })
+        foreach (var (write, records) in new[] { ("h@follow = []\n    ", origin == "static" ? string.Empty : "ComparisonLoanConflict_Kd h@follow = []"), (string.Empty, string.Empty) })
         {
             Assert.Equal(records, Records($$"""
                 contract Ev
@@ -948,6 +948,55 @@ public sealed partial class MirBorrowsTest
                 public func main() => ()
 
                 """));
+        }
+    }
+
+    // SPEC 15.6.4, 15.6, 15.2.3 (PLAN G3437): a function whose own premises make a guard's part a form with an Origin may give the Loan there, by its result or by
+    // what it writes, for its body may call the requirement that has the part. It comes to no Origin that is `static` at the call, by its name or by the caller's
+    // premises, and still to one that is there in one Semantics case alone (`k`, the Origin of a pair layer).
+    [Theory]
+    [InlineData("b", "", true)]
+    [InlineData("static", "", false)]
+    [InlineData("b", "origin b outlives static", false)]
+    [InlineData("b", "origin b outlives k", true)]
+    public void ALoanComesToNoOriginThatIsStaticAtTheCall(string origin, string premise, bool held)
+    {
+        foreach (var (call, use) in new[] { ("let r = go(m, h@follow[0]@ref, w)", "see(r)"), ("put(m, h@follow[0]@ref, u@follow@uniq)", "see(u@follow)") })
+        {
+            foreach (var write in new[] { "h@follow = []", "()" })
+            {
+                Assert.Equal(held && write != "()" ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records($$"""
+                    contract Gc
+                        associate G(a)
+                        func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                    struct Sl<T> {a}
+                        let t: Option<ref/i32 during a>
+                        public let v: T
+                        public init(v: T)
+                            self.t = .None
+                            self.v = v@move
+                        public func out(self: Self) -> T => self.v@move
+                    func see<X>(x: X) -> () => ()
+                    func go<M>(m: ref/M, x: ref/i32 during a, w: Option<ref/i32 during b>) -> Option<ref/i32 during b>
+                        M is Gc
+                        M.G(a) is Sl<Option<ref/i32 during b>> during a
+                        return m.lock(x).out()
+                    func put<M>(m: ref/M, x: ref/i32 during a, w: uniq/Option<ref/i32 during b>) -> ()
+                        M is Gc
+                        M.G(a) is Sl<Option<ref/i32 during b>> during a
+                        w@follow = m.lock(x).out()
+                    func run<M, s/T>(m: ref/M, h: uniq/Array<i32> during o, w: Option<ref/i32 during {{origin}}>, u: uniq/Option<ref/i32 during {{origin}}>, v: s/T during k) -> ()
+                        M is Gc
+                        s is owner or ref
+                        M.G(o) is Sl<Option<ref/i32 during {{origin}}>> during o
+                        {{premise}}
+                        {{call}}
+                        {{write}}
+                        {{use}}
+                    public func main() => ()
+
+                    """));
+            }
         }
     }
 

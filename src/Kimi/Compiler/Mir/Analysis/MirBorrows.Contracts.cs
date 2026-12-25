@@ -31,6 +31,7 @@ internal sealed partial class MirBorrows
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
     private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
+    private readonly List<bool> atStatic = []; // Of a call that hands its contract callables no one sees, by node: whether it is at `static` here.
     private bool formedRead;
 
     // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).
@@ -96,6 +97,7 @@ internal sealed partial class MirBorrows
         this.graphStarts.Add(places.Length);
         this.graphStarts.Add(places.Length); // No result.
         this.unseenPairs.Clear();
+        this.atStatic.Clear();
         for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
         {
             this.GatherGroup(row.Unseen.Slice(start, contract.Words));
@@ -317,9 +319,12 @@ internal sealed partial class MirBorrows
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
         var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
         var nodes = row.Premises.Origins;
+        this.atStatic.Clear();
         foreach (var node in nodes)
         {
             this.namingAt = types.NamedOrigins(node.OwnedType).IsEmpty ? this.namingAt : site;
+            var given = node.Operands.Count == 0 ? types.OriginBehind(node, behind) : null; // None for a hidden part, which may hold any Loan.
+            this.atStatic.Add(given is not null && !types.IsCalleeOrigin(given, null, this.body.Key.Body) && this.origins.AtStatic(given, site));
         }
 
         var (words, size) = (row.Premises.Words, row.Premises.GroupWords);
@@ -358,13 +363,14 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A node of a group with each other node that a Loan comes to by the entry that begins at `start` (ContractFlow.StatedUnseen).
+    // A node of a group with each other node that a Loan comes to by the entry that begins at `start` (ContractFlow.StatedUnseen); none comes to one at
+    // `static` (SPEC 15.6.4): what a callable leaves there is valid for `static`, and nobody writes over what was lent for so long (15.2.3).
     private void AddUnseenPairs(short from, ContractRow row, int start)
     {
         var into = row.Unseen.Slice(start + (2 * row.Premises.Words), row.Premises.Words);
         for (short to = 0; to < into.Length << 6; to++)
         {
-            if (from != to && (into[to >> 6] & (1UL << to)) != 0)
+            if (from != to && (into[to >> 6] & (1UL << to)) != 0 && (to >= this.atStatic.Count || !this.atStatic[to]))
             {
                 this.unseenPairs.Add((from, to));
             }
