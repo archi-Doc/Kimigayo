@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   storing an exclusive reference there, recorded as the node's one adaptation, exactly as an annotation of the same complete Type would
 //   record it: at once (StoredReborrow), or, at a position whose Type is decided later (AtClassifiedPosition), where the Place is only
 //   named (BareType), once its decider keeps the reference (RefusesReborrow); the Reborrow by the Place's per-case plan, a pair layer's
-//   included, is ReborrowedType's, which a nested capture entry and G721's interim row (1) read too (Binding.Captures).
+//   included, is ReborrowedType's, which a nested capture entry and G721's interim row read too (Binding.Captures).
 // - Inputs: the node, its bound Type, its Place (IsBarePlace), its position and Discard Context (IsValueContext), the common
 //   adaptation (ExpectedAdaptation), which names the Reborrow, and the reach of the Place (its containment walk under a case assignment).
 // - Outputs: the recorded adaptation and its Type, the Reborrow's Type or the stored Type, none where the acquisition is refused (a
