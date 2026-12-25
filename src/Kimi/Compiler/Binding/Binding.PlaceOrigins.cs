@@ -22,9 +22,9 @@ namespace Kimi.Compiler;
 //   to and including the first shared layer, every one when none is shared, and then also the containment of the root they are stored
 //   in, a Closure's receiver Origin ρ for an environment binding (SPEC 15.6.3, 15.8.2; EnvironmentContainment): under O-1051 (B) the
 //   meet is the candidate that every fixed reading of the Borrow's own region reads (15.6.4 step 3, 15.6.5); a reference read in
-//   place is its referent; a binding's own Place is the atom of its binder and slot, one atom per Borrow of a local, parameter or
-//   capture root (SPEC 15.6.5; PlaceAtom), and `static` where an immutable static anchors it (SPEC 11.8); a raw dereference ends the
-//   walk (raw Origins are Binding.RawOrigins').
+//   place is its referent; a binding's own Place is the atom of its binder and slot, one atom per Borrow of a local, parameter,
+//   capture or static var's `storage` root (SPEC 15.6.5; PlaceAtom), and `static` where an immutable static anchors it (SPEC 11.8); a
+//   raw dereference ends the walk (raw Origins are Binding.RawOrigins').
 // - Prohibitions: nothing here judges an Origin relation, selects an adaptation or reports a diagnostic; no other component meets the
 //   layers of a Borrow's path or a root's containment (a nested bare entry's Type reads EnvironmentContainment, Binding.Captures), and
 //   a Pattern position's layers (Binding.Patterns.Layers) meet through MeetLayer, this walk's step.
@@ -119,12 +119,16 @@ public sealed partial class Binding
 
     // SPEC 15.6.5: the atom of a Borrow that dereferences nothing, named by its Place's binder and Projection slot (PlaceOriginBinder,
     // PlaceOriginSlot; a capture entry's, Binding.Captures). The one form of such an atom. A Borrow whose root binding `root` is a local,
-    // a parameter (a constructor's or destructor's `self` among them) or an environment binding has its own finite Origin, so its root
-    // occurrence `at` is also its atom's identity (BorrowRoot), a capture entry's being its literal; any other root names the Place's one
-    // atom (PLAN G922 tms, envr R1.1). An environment binding's Borrow reads as its Closure's receiver Origin under a borrowed receiver
-    // (the receiver resolution, ResolveReceiver; DECISIONS R4-M133).
+    // a parameter (a constructor's or destructor's `self` among them), an environment binding or a static var's `storage` in its accessor
+    // (SPEC 15.2.3) has its own finite Origin, so its root occurrence `at` is also its atom's identity (BorrowRoot), a capture entry's
+    // being its literal; any other root names the Place's one atom (PLAN G922 tms, envr R1.1). An environment binding's Borrow reads as
+    // its Closure's receiver Origin under a borrowed receiver (the receiver resolution, ResolveReceiver; DECISIONS R4-M133).
     private BoundOrigin PlaceAtom(Koto binder, int slot, BindingSymbol? root, Koto at)
-        => this.OriginAtom(binder, OriginKind.Projection, slot, borrowRoot: root?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture ? at : null);
+    {
+        var finite = root?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture ||
+            (root?.Kind == BindingSymbolKind.Storage && Reassignable(root) && IsStatic(HirTables.Symbol(root.Declaration)));
+        return this.OriginAtom(binder, OriginKind.Projection, slot, borrowRoot: finite ? at : null);
+    }
 
     // SPEC 11.8, 15.6, 15.6.2: the static Field at the root of a Place's path, named or, in its own accessor, as `storage`, where own steps
     // alone lead from it to the Place (inline parts, elements and owning handles' payloads, over NextPathStep; a written follow of a handle
