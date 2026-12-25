@@ -509,7 +509,7 @@ In an ordinary expression, `value is T` and `value is not T` test the runtime ob
 
 The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin, `during` or binding set is written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
 
-The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
+The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
 
 ```kimi
 require value is Dog and value.isHealthy() else => return
@@ -519,19 +519,19 @@ value.bark()
 
 ### 13.6.5. Checked casts and target completion
 
-A checked cast to `V` succeeds exactly when `Supports` holds on the original object's Dynamic Type; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
+A checked cast to `V` succeeds exactly when the test of [§13.6.4](#1364-runtime-is-tests) is true; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
 
 An `objref/A` source gives `Option<objref/B>` and stays usable; an `objuniq/A` source gives `Option<objuniq/B>` by a child Reborrow, and a failure keeps no child Loan; an `obj`, `rc` or `arc` source `s/A` is Moved once into `Result<s/B, s/A>`, a failure holding the original View.
 
-**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)); a generic body judges it for every admitted binding.
+**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
 
 | Relation of `S` and `D` | Bindings of `D` | `is` test | Checked cast |
 | --- | --- | --- | --- |
-| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Always true; adds no fact | Always succeeds, as the upcast |
+| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Adds no fact | As the upcast; succeeds always, unless `S` has a fixed Origin where `D` has a per-call one: then as the test |
 | `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Refines ([§14.10.2](14-control-flow.md#14102-condition-facts-and-joins)) | Success holds the completed `D` |
 | Undecided (only in a generic body) | None | Adds no fact | Error |
 
-The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings and per-call callable Origins ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)) are never created, and the handle's Semantics, outer Origin and Loans are kept.
+The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created, and the handle's Semantics, outer Origin and Loans are kept. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); its other Origins follow the table.
 
 ```kimi
 open struct Base
@@ -545,6 +545,10 @@ func readValue(view: objref/Base) -> ref/i32 during static
     require view is Slot<ref/i32> else => $abort("Not a slot")
     // require view is Slot<ref/i32 during static> else => $abort("Not a slot") // Error: a target writes no Origin.
     return view.value // view is objref/Slot<ref/i32 during static>.
+
+func callValue(view: objref/Base, x: ref/i32)
+    require view is Slot<(ref/i32) -> ()> else => return
+    view.value(x)     // Valid: x has a per-call Origin.
 ```
 
 ## 13.7. Assignment

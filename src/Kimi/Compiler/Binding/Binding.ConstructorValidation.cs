@@ -234,8 +234,7 @@ public sealed partial class Binding
     {
         var call = evaluation.Call;
         var function = (FunctionKoto)query.Evaluated[i].Symbol!.Declaration;
-        var frame = query.Frames[i];
-        var mapping = query.MappingOf(i);
+        var solution = this.Solution(query, i, function, query.Construction);
         for (var a = 0; a < PartCount(call); a++)
         {
             if (!evaluation.CompletedWaiting[a])
@@ -243,9 +242,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            var pattern = this.ParameterOf(query.Evaluated[i].Signature, mapping[a])!;
+            var pattern = this.ParameterOf(solution.Signature, solution.Mapping[a])!;
             var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? this.ExpectedCallSignature(function, pattern) : pattern;
-            var context = contextPattern is null ? null : this.CallType(contextPattern, function, frame.Types, query.Scope, null, query.OriginsOf(i), query.InputsOf(i), query.Construction, frame.Lengths);
+            var context = contextPattern is null ? null : solution.Type(contextPattern);
             var used = evaluation.WaitingContexts[a];
             if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used)))
             {

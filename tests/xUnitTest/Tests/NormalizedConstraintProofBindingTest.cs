@@ -72,7 +72,7 @@ public class NormalizedConstraintProofBindingTest
     // and Derived (an identity view with the derived identity fact of `T is K`: K's state is Proven, so the fact's availability is
     // Complete (W6, R7-C2e2 e2-3a), the table Final and the entry Kept; 1,416 while W6 kept every derived fact Provisional and each
     // request formed the entry again), less the library's: exact, over the publications that form the entries again. Every row counts.
-    // PLAN G949 S1-1c (dev: the certificate rounds judge the environments again only after a failure) leaves this count: the entry is
+    // PLAN G949 S1-1c (the environments are judged again only after a failure) leaves this count: the entry is
     // formed once and Kept (dev's count, W6 Provisional: 1,416 before S1-1c, 912 after it).
     // R7-C3 (C7, design §13.1): one outermost request per proof and the readings under the class key: 220 -> 172 (1,416 -> 736 before
     // e2-3a's W6 kept the entry).
