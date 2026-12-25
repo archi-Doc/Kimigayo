@@ -33,6 +33,7 @@ public sealed partial class Binding
         private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same judged by Meet
         private readonly List<(BoundType A, BoundType B)> decomposition = new(); // the last round's agreeing meets' parts (Decomposition)
         private readonly HashSet<(int Node, BoundType Binding)> grounded = new(); // each projection node's binding instances joined (BindingGrounds, R7-C2c2 c2-4; per instance: O-639 (e) A1c)
+        private readonly HashSet<int> selected = new(); // the projection nodes joined with a binding's instance (BindingGrounds; FormClass)
         private readonly HashSet<int> resting = new(); // RS (O-639 (e) A1c): projection nodes resting in an inference's view, kept across the build's rounds (RestingPass)
         private readonly Dictionary<int, int> restReaders = new(); // RestingPass' readers: per class root, its first link, else none; reset each round in place
         private readonly List<(int Node, int Next)> restReaderLinks = new();
@@ -213,6 +214,7 @@ public sealed partial class Binding
             this.parts.Clear();
             this.decomposition.Clear();
             this.grounded.Clear();
+            this.selected.Clear();
             this.resting.Clear();
             this.familyGrounded.Clear();
             this.groundOrigin.Clear();
@@ -1270,6 +1272,7 @@ public sealed partial class Binding
 
                         var at = this.Add(instance);
                         this.pending.Add((n, at)); // each binding a ground of the node
+                        this.selected.Add(n);
                         this.Derive(at, count, use);
                     }
 
@@ -1759,10 +1762,12 @@ public sealed partial class Binding
         }
 
         // Two Origin slots by the Origin domain's rule (SPEC 8.2.3's compared attributes, 15.6.5): One where proven to agree, else
-        // Unproven. An Origin quantified in a Function Type is quantification structure, which only the Function row's correspondence
-        // compares (Pair); outside it (a pair application's layer at a Function position) it is no form of that domain: Unsupported.
+        // Unproven. One Origin agrees with itself, a quantified one too: two parts of one Function Type at it whose components are
+        // identical are one Type by replacement (`(ref/U) -> ref/V` with `U is V`, PLAN G3421). Two Origins of which a Function Type
+        // quantifies one are quantification structure, which only the Function row's correspondence compares (Pair); outside it (a pair
+        // application's layer at a Function position) they are no form of that domain: Unsupported.
         private byte OriginMeet(BoundOrigin? a, BoundOrigin? b)
-            => Quantifies(a) || Quantifies(b) ? Unsupported
+            => !ReferenceEquals(a, b) && (Quantifies(a) || Quantifies(b)) ? Unsupported
                 : binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
