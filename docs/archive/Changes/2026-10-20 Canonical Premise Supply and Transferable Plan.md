@@ -1,8 +1,14 @@
 # Canonical Premise Supply and Transferable Plan
 
-Status: 一部取り込み (open; implementation design, no specification integration).
+Status (2026-12-25): **closed, 取り込み済み** ([INTEGRATED](../INTEGRATED.md), 2026-12-25), moved from `proposals/` on the owner's instruction
+(verbatim 「完了したか調査してください。完了したら、docs\archive\Changes に移動してください。」). T0 to T3 (§5) are built: DECISIONS BU-22, R4-M89, R4-M165, R7-M642
+and the public Contract (71d535c6f5). §§2-4 and PS0 to PS5 were replaced by the G170 PlanB. Two parts wait elsewhere: a static of a
+non-scalar Type in PLAN P42, a function value that holds nothing inside a generic in PLAN G2986. Nothing below this paragraph changed except
+relative links, which follow the move.
+
+Status until then: 一部取り込み (open; implementation design, no specification integration).
 Owner direction: 2026-10-20, shared premise supply (option A); resolve G170 before connecting Transferable.
-Scope: the [G170 PlanB](2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) units C0–C4 replace this
+Scope: the [G170 PlanB](../../proposals/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) units C0–C4 replace this
 plan's premise-supply design (§§2–4), units PS0–PS5 and their matrix (§7.1); that text remains at `f373cd67`. This plan owns
 Transferable: §5, units T0–T3 and §7.2. Section numbers are kept for existing references.
 Baselines: investigated at `64649f97`; revised at `338831f7` against the Principles (§9). Line numbers name `338831f7`.
@@ -20,13 +26,13 @@ The required chain:
 
 | Authority | Obligation |
 | --- | --- |
-| [SPEC §8.3](../../docs/spec/08-generics-constraints-and-contracts.md#83-constraint-proof) | Four outcomes under Finality; abstract Types prove only from premises; Resource failure on exhausted proof resources. |
-| [SPEC §8.7.1](../../docs/spec/08-generics-constraints-and-contracts.md#871-compiler-intrinsic-contracts) | Transferable is a compiler-intrinsic Contract; `Self is Transferable` in a struct or enum declaration is an error, in a Contract a requirement; a user Contract of that name gains nothing. |
-| [SPEC §8.11.2](../../docs/spec/08-generics-constraints-and-contracts.md#8112-confined) | Reading or borrowing an immutable static is no environment effect only when its Type is proven Transferable. |
-| [SPEC §15.2.4](../../docs/spec/15-ownership-and-lifetime-analysis.md#1524-transferable) | Visits OwnedOrigins' components; `rc`, Weak of `rc`, raw pointers, common Function Types and erased views refute; only the Kimi collections and standard iterators exempt their internal raw storage; no Owned proof. |
-| [SPEC §15.3.5](../../docs/spec/15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins) | Computed once per declaration as a least fixed point, never by expanding instantiations, non-regular recursion included. |
-| [SPEC §22.1](../../docs/spec/22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) | `Kimi.Transferable` is public, with no parameters, parents or members. |
-| [DECISIONS R4-M83](../../docs/dev/DECISIONS.md) | Hold 2b-4/2b-5 until proof-input supply is resolved; never assume existing Facts complete or add local cases. |
+| [SPEC §8.3](../../../docs/spec/08-generics-constraints-and-contracts.md#83-constraint-proof) | Four outcomes under Finality; abstract Types prove only from premises; Resource failure on exhausted proof resources. |
+| [SPEC §8.7.1](../../../docs/spec/08-generics-constraints-and-contracts.md#871-compiler-intrinsic-contracts) | Transferable is a compiler-intrinsic Contract; `Self is Transferable` in a struct or enum declaration is an error, in a Contract a requirement; a user Contract of that name gains nothing. |
+| [SPEC §8.11.2](../../../docs/spec/08-generics-constraints-and-contracts.md#8112-confined) | Reading or borrowing an immutable static is no environment effect only when its Type is proven Transferable. |
+| [SPEC §15.2.4](../../../docs/spec/15-ownership-and-lifetime-analysis.md#1524-transferable) | Visits OwnedOrigins' components; `rc`, Weak of `rc`, raw pointers, common Function Types and erased views refute; only the Kimi collections and standard iterators exempt their internal raw storage; no Owned proof. |
+| [SPEC §15.3.5](../../../docs/spec/15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins) | Computed once per declaration as a least fixed point, never by expanding instantiations, non-regular recursion included. |
+| [SPEC §22.1](../../../docs/spec/22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) | `Kimi.Transferable` is public, with no parameters, parents or members. |
+| [DECISIONS R4-M83](../../../docs/dev/DECISIONS.md) | Hold 2b-4/2b-5 until proof-input supply is resolved; never assume existing Facts complete or add local cases. |
 
 Evidence (nothing was executed for this plan):
 
