@@ -1296,7 +1296,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if ((ReferenceEquals(type.Symbol, slot) && !IsWhole(type, slot)) || this.HoldsSlotSplit(type.Origin, slot))
+        if ((ReferenceEquals(type.Symbol?.Root, slot) && !IsWhole(type, slot)) || this.HoldsSlotSplit(type.Origin, slot))
         {
             return true;
         }
