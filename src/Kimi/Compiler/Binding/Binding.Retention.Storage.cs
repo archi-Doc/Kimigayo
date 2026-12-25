@@ -106,9 +106,9 @@ public sealed partial class Binding
     // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
     // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
     // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
-    // Identities: each Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
-    // (CallableContractType), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it. A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
+    // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
+    // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
+    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
     // one of them stores (to StorageBound, and none of a Type past its storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application than the instance's
     // `W.(Fam).View(o1)`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
@@ -143,34 +143,38 @@ public sealed partial class Binding
             State(type, 0);
         }
 
-        var shown = 0;
-        Show();
-        if (this.StatedClasses(own, seen) is not { } classes)
-        {
-            forms.Cut = true;
-            return forms;
-        }
-
-        for (var i = 0; i < walk.Count; i++, Show())
-        {
-            var (type, depth) = walk[i];
-            if (type.IsAbstractType && this.ClassForm(this.ContractType(type, own), classes) is var form && !ReferenceEquals(form, type))
-            {
-                forms.Identities.Add((type, form));
-                Bind(Image(type), Image(form));
-                State(form, depth);
-            }
-        }
-
-        return forms;
-
-        void Show()
+        var (shown, asked) = (0, 0);
+        IdentityClasses? classes;
+        do
         {
             for (; shown < walk.Count; shown++)
             {
                 Parts(walk[shown].Type, walk[shown].Depth);
             }
+
+            asked = walk.Count;
+            classes = this.StatedClasses(own, seen);
+            for (var i = 0; classes is not null && i < asked; i++)
+            {
+                State(Form(walk[i].Type), walk[i].Depth);
+            }
         }
+        while (walk.Count != asked); // What a form shows is stated too, and is asked for with the others.
+
+        forms.Cut = classes is null;
+        for (var i = 0; classes is not null && i < asked; i++)
+        {
+            var type = walk[i].Type;
+            if (type.IsAbstractType && Form(type) is var form && !ReferenceEquals(form, type))
+            {
+                forms.Identities.Add((type, form));
+                Bind(Image(type), Image(form));
+            }
+        }
+
+        return forms;
+
+        BoundType Form(BoundType type) => this.ClassForm(this.ContractType(type, own), classes!);
 
         void Parts(BoundType type, int depth)
         {

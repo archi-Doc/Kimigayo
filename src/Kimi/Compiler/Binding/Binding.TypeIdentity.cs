@@ -105,6 +105,7 @@ public sealed partial class Binding
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
     private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met (call scratch emptied before it returns: PLAN G949 S1-e)
     private readonly HashSet<BoundConstraint> suppliedMet = new(ReferenceEqualityComparer.Instance); // the same, each once
+    private readonly List<BoundConstraint> suppliedConjuncts = new(); // what one of them supplies (Supplied), emptied after each
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
@@ -913,167 +914,6 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3, 8.3.2, 15.6.4 (PLAN G3285, G3397): the classes that the premises of `scope` give the Types `stated` (each with its parts),
-    // whatever a use supplied: the declared identities and those that the declared Contract premises supply at any depth, Origins kept.
-    // A supplied subject that is no part of a stated Type is read no further where the same premise stands at an earlier link of its chain
-    // (a flat recursion repeats, SPEC 8.3.3): what it supplies is supplied there, moved. Only an identity of a Type that is itself stated
-    // to hold a Contract can join the two levels otherwise; then each such link is read as that earlier one, which may hold too much and
-    // never too little. Null, for a reader that then may not decide, where a supply is past OriginsAsideBudget, a class of it is in error
-    // or at a limit, or a table of the scope is being built. Its one reader is CalleeFormsOf.
-    private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
-    {
-        if (!this.identityBuilding.Add(scope))
-        {
-            return null;
-        }
-
-        var (rows, start) = (this.identityRows, this.identityRows.Count);
-        try
-        {
-            var (premises, met, holders) = (new List<BoundConstraint>(), new HashSet<(BoundType, BoundType)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
-            var repeated = new List<(BoundType Later, BoundType Earlier)>();
-            for (var current = scope; current is not null; current = current.Parent)
-            {
-                foreach (var fact in current.Constraints?.DeclaredFacts() ?? [])
-                {
-                    if (fact.Kind == ConstraintKind.Contract && this.AvailableConstraintFact(current.Constraints!, fact, out _))
-                    {
-                        Hold(fact);
-                    }
-                }
-            }
-
-            for (var i = 0; i < premises.Count; i++)
-            {
-                if (premises.Count + rows.Count - start > OriginsAsideBudget)
-                {
-                    return null;
-                }
-
-                if (premises[i].Contract is not { Contract: { } shape } contract || !this.AvailableContractPremise(contract, out _))
-                {
-                    continue;
-                }
-
-                var supply = new ContractSupply(this, shape, premises[i].Subject!, scope);
-                while (supply.MoveNext())
-                {
-                    if (supply.Current is not { Premise: { } premise } item || (item.Clause is { } clause && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null))
-                    {
-                        continue;
-                    }
-
-                    var first = this.conjuncts.Count;
-                    AddConjuncts(this.conjuncts, premise);
-                    for (var c = first; c < this.conjuncts.Count; c++)
-                    {
-                        if (this.conjuncts[c] is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } identity)
-                        {
-                            rows.Add(new(identity, null, null, null, Completion.Complete));
-                        }
-                        else if (this.conjuncts[c].Kind == ConstraintKind.Contract)
-                        {
-                            Hold(this.conjuncts[c]);
-                        }
-                    }
-
-                    this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
-                }
-            }
-
-            if (repeated.Count != 0 && (Joins(rows, start) || JoinsDeclared()))
-            {
-                foreach (var (later, earlier) in repeated)
-                {
-                    rows.Add(new(this.InternConstraint(new(ConstraintKind.TypeIdentity, later, earlier)), null, null, null, Completion.Complete));
-                }
-            }
-
-            var classes = this.ClassesOver(new IdentityClasses(this), scope, rows, start, this.identitySeeds.Count);
-            return classes.Worst == IdentityClasses.One ? classes : null;
-
-            void Hold(BoundConstraint premise)
-            {
-                var (subject, contract) = (premise.Subject!, premise.Contract!.Type!);
-                if (!met.Add((subject, contract)))
-                {
-                    return;
-                }
-
-                for (var link = subject; link is not null && holders.Add(link);)
-                {
-                    link = link.Kind == BoundTypeKind.AssociatedProjection ? link.Components[0] : null;
-                }
-
-                for (var later = subject; !stated.Contains(subject) && later.Kind == BoundTypeKind.AssociatedProjection; later = later.Components[0])
-                {
-                    for (var earlier = later.Components[0]; earlier.Kind == BoundTypeKind.AssociatedProjection; earlier = earlier.Components[0])
-                    {
-                        if (ReferenceEquals(earlier.Symbol, later.Symbol) && met.Contains((this.Exchanged(subject, later, earlier), this.Exchanged(contract, later, earlier))))
-                        {
-                            repeated.Add((later, earlier));
-                            return;
-                        }
-                    }
-                }
-
-                premises.Add(premise);
-            }
-
-            bool Joins(List<IdentityRow> identities, int from)
-            {
-                for (var i = from; i < identities.Count; i++)
-                {
-                    if (holders.Contains(identities[i].Fact.Subject!) || holders.Contains(identities[i].Fact.RequiredType!))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            bool JoinsDeclared()
-            {
-                for (var current = scope; current is not null; current = current.Parent)
-                {
-                    foreach (var fact in current.Constraints?.DeclaredIdentityFacts ?? [])
-                    {
-                        if (holders.Contains(fact.Subject!) || holders.Contains(fact.RequiredType!))
-                        {
-                            return true;
-                        }
-                    }
-                }
-
-                return false;
-            }
-        }
-        finally
-        {
-            rows.RemoveRange(start, rows.Count - start);
-            this.identityBuilding.Remove(scope);
-        }
-    }
-
-    // `type` with `to` for each part that is `from` (StatedClasses' links of one chain).
-    private BoundType Exchanged(BoundType type, BoundType from, BoundType to)
-    {
-        var parts = new ExchangeRewrite(this, from, to);
-        return parts.Part(type, OriginVariance.Covariant);
-    }
-
-    private readonly struct ExchangeRewrite(Binding binding, BoundType from, BoundType to) : IPartRewrite
-    {
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
-
-        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
-        {
-            var parts = this;
-            return ReferenceEquals(part, from) ? to : part.NamesAssociatedProjection ? binding.RebuildEachPart(part, OriginVariance.Covariant, ref parts) : part;
-        }
-    }
-
     // An implementation limit (F's ruling 10; DECISIONS R7-M306): the size of OriginsAside's table, its nodes and the supplied premises
     // read, past which AddSuppliedPremises stops and the table is Limited; fixed, so one reading's cost has one bound whatever the supply's
     // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
@@ -1086,9 +926,7 @@ public sealed partial class Binding
     // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
     // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
     // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the
-    // premise forming the growing set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's. False past
-    // OriginsAsideBudget. Each supply's Completion is the table's.
+    // join the levels past the first, the price). False past OriginsAsideBudget. Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -1110,56 +948,30 @@ public sealed partial class Binding
         var i = 0;
         for (; i < this.suppliedPremises.Count && into.Nodes + i <= OriginsAsideBudget; i++)
         {
-            if (this.suppliedPremises[i] is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
+            into.Read(this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts));
+            foreach (var supply in this.suppliedConjuncts)
             {
-                continue;
-            }
-
-            var available = this.AvailableContractPremise(contract, out var read);
-            into.Read(read);
-            var supply = new ContractSupply(this, shape, holder, scope);
-            while (supply.MoveNext())
-            {
-                var (_, _, premise, clause) = supply.Current;
-                if (!available || premise is not { } item)
+                var conjunct = supply;
+                if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                 {
-                    continue;
+                    into.Premise(this.types.Erase(subject), this.types.Erase(required), Completion.Complete);
                 }
-
-                if (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is { } refused)
+                else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
                 {
-                    this.ScopeReads.Limit ??= refused; // A clause refused in its Contract's view supplies nothing: an Unknown over it rests on the Contract's record.
-                    continue;
-                }
-
-                var first = this.conjuncts.Count;
-                AddConjuncts(this.conjuncts, item);
-                for (var c = first; c < this.conjuncts.Count; c++)
-                {
-                    var conjunct = this.conjuncts[c];
-                    if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+                    if (EarlierOnChain(supplied) is { } earlier)
                     {
-                        into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
+                        into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), Completion.Complete);
+                        conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
                     }
-                    else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
-                    {
-                        if (EarlierOnChain(supplied) is { } earlier)
-                        {
-                            into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
-                            conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
-                        }
 
-                        if (this.suppliedMet.Add(conjunct))
-                        {
-                            this.suppliedPremises.Add(conjunct);
-                        }
+                    if (this.suppliedMet.Add(conjunct))
+                    {
+                        this.suppliedPremises.Add(conjunct);
                     }
                 }
-
-                this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
             }
 
-            into.Read(supply.Completion);
+            this.suppliedConjuncts.Clear();
         }
 
         var whole = i == this.suppliedPremises.Count;
