@@ -89,7 +89,7 @@ public sealed partial class Binding
         var (carried, values, entries, first) = (this.carriedCases, this.carriedValues, this.caseEntries, this.caseEntries.Count);
         carried.Clear();
         values.Clear();
-        foreach (var literal in this.carriers.TryGetValue(body, out var literals) ? literals : [])
+        for (var literal = this.carriers.GetValueOrDefault(body); literal is not null; literal = this.nextCarriers[literal])
         {
             foreach (var (region, cases) in this.CarriedRegions(ClosurePlan(literal)!, literal))
             {
@@ -134,7 +134,11 @@ public sealed partial class Binding
             var row = this.Region(region)!;
             if (this.unboundTargets.Count == 0 || !ReferenceEquals(this.unboundTargets[^1].Row, row))
             {
-                this.unboundTargets.Add((row, [.. row.Targets]));
+                this.unboundTargets.Add((row, null));
+                foreach (var target in row.Targets)
+                {
+                    this.unboundTargets.Add((row, target));
+                }
             }
 
             CaseEntries(cases, varying, entries);
@@ -1001,11 +1005,17 @@ public sealed partial class Binding
     {
         public void Dispose()
         {
-            foreach (var (row, targets) in binding.unboundTargets)
+            foreach (var (row, target) in binding.unboundTargets)
             {
-                row.Targets.Clear();
-                row.Targets.AddRange(targets);
-                binding.regionVersion++;
+                if (target is { } entry)
+                {
+                    row.Targets.Add(entry);
+                }
+                else
+                {
+                    row.Targets.Clear();
+                    binding.regionVersion++;
+                }
             }
 
             binding.unboundTargets.Clear();

@@ -279,9 +279,9 @@ public sealed partial class Binding
             this.RecordCarriedWithin(entry.Origin, literal);
         }
 
-        if (plan.Carried.Count != 0 && ClosurePlan(literal) == plan && this.symbols[literal].DeclaringBody is var body)
+        if (plan.Carried.Count != 0 && ClosurePlan(literal) == plan && this.symbols[literal].DeclaringBody is var body && this.nextCarriers.TryAdd(literal, this.carriers.GetValueOrDefault(body)))
         {
-            (this.carriers.TryGetValue(body, out var literals) ? literals : this.carriers[body] = []).Add(literal);
+            this.carriers[body] = literal;
         }
     }
 
