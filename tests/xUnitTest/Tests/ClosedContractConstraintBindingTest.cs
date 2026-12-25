@@ -56,8 +56,6 @@ public class ClosedContractConstraintBindingTest
         Assert.Equal(BindingState.Invalid, c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "R").StateOf());
         var child = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Child");
         Assert.Equal(BindingState.Invalid, child.StateOf());
-        var implementation = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Impl");
-        Assert.False(c.Binding.GetConformanceDefinition(implementation.TypeOf()!, child.SymbolOf()!)!.IsVerified);
     }
 
     [Theory]

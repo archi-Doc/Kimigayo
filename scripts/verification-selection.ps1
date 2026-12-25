@@ -18,8 +18,8 @@ function Get-KimiTestAlternatives([string] $Pattern, [switch] $Method) {
             $Pattern.Insert($separator, '+AllocationTests')
         }
     }
-    elseif (-not $Pattern.EndsWith('*') -and -not $Pattern.EndsWith('+AllocationTests')) {
-        "$Pattern+AllocationTests"
+    elseif (-not $Pattern.EndsWith('*') -and -not $Pattern.Contains('+')) {
+        "$Pattern+*" # every nested class
     }
 }
 
