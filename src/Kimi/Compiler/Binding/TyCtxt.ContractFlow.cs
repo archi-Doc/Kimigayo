@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 
 // Owns what a call's contract is asked in (SPEC 15.6.4, 15.2.3; PLAN G3008): the numbering of a Type's positions by placeholders, so that an
 // answer is one per place, not one per Origin that stands there; the doors to what the declarations say of a contract so numbered (Premises,
-// formed by Binding.FormContract) with their memo; what a contract hands its body (Handed), each callable with its own graph; and the one
-// question whether a Loan can stand at a hidden position.
+// formed by Binding.FormContract) with their memo; what a contract hands its body (Handed), each callable with its own graph, and the atoms of
+// what such a callable chooses (Choice); and the one question whether a Loan can stand at a hidden position.
 // Input: an interned Type and its positions (TyCtxt.Positions); a call's Subst or a callee's Type, the definition that asks and its Semantics
 // case. Output: the same Type with a placeholder at each position; the graph, one per callee, numbered Subst, premise scope, case and retention
 // state (RetentionKey), so a Loan's Origin is in no key; a proof's answer.
