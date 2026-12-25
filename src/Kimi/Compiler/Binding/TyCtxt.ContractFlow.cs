@@ -112,7 +112,7 @@ internal sealed partial class TyCtxt
         {
             this.retentionSubjects.Clear();
             var formation = binding.AppliedFormation(type, key.View.Premises!);
-            flow = binding.FormContract(null, formation is null ? [type] : [type, formation], BoundType.Unit, null, null, [], key.View);
+            flow = binding.FormContract(null, formation is null ? [type] : [type, formation], BoundType.Unit, null, null, [], null, key.View);
             this.contracts.Add(key, flow);
         }
 
@@ -297,6 +297,11 @@ internal sealed partial class TyCtxt
     /// <returns>Its atom.</returns>
     internal BoundOrigin Choice(int number) => Atom(this.choices, OriginKind.Static, "some", number);
 
+    // The signature of a requirement as its Contract states it at a Self (AsDeclared), before a view gives its parts a form; null for a Property's accessor,
+    // which has none of its own, and where it does not form.
+    internal BoundType? StatedSignature(Subst requirement)
+        => requirement.Target.Property is null && this.Instances(requirement.Target, requirement, out var inputs) is { } result ? this.Unseen(inputs, result, null, null).Signature : null;
+
     // The atom of a number: one per compilation, so two Types numbered alike are one Type.
     private static BoundOrigin Atom(List<BoundOrigin> atoms, OriginKind kind, string name, int number)
     {
@@ -381,11 +386,12 @@ internal sealed partial class TyCtxt
         var asked = itself ? flow : this.ValueContract(signature, signature, view.Premises!, view.Cases, callable.Function);
         var (at, above) = (asked.Node(origin), new List<short>());
         var whole = at >= 0 && asked.State == FlowState.Whole;
+        var quantified = binding.Quantified(callable.Member, view);
         for (var x = 0; whole && x < asked.Shown; x++)
         {
             var from = asked.Origins[x];
             var own = Binding.NamesPerCall(from, callable.Binder) || Binding.NamesPerCall(from, signature.Binder);
-            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && (node >= 0 || !binding.Quantifies(callable.Member, from, view)))
+            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && (node >= 0 || !quantified.Contains(from)))
             {
                 above.Add(node >= 0 ? node : throw new InvalidOperationException($"`{from.Name}` of a handed signature has no node in its contract (InternalInvariant)."));
             }
@@ -426,7 +432,7 @@ internal sealed partial class TyCtxt
             var result = binding.InView(signature.Components[1], key.View);
             this.retentionBounds.Clear();
             this.retentionSubjects.Clear();
-            flow = binding.FormContract(null, inputs, result, member, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), key.View);
+            flow = binding.FormContract(null, inputs, result, member, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), null, key.View);
             this.contracts.Add(key, flow);
         }
 
@@ -463,10 +469,11 @@ internal sealed partial class TyCtxt
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
                 var stated = erased || binding.HandedSignatures(declaration, this.Declared(callee), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
-                var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
+                var unseenHands = erased ? this.HandedTypes(this.Stated(declaration, binding.ConstraintScope(declaration)) ?? []) : [];
+                var view = this.InstanceView(declaration, [.. declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), .. unseenHands], types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
-                    var unformed = erased ? this.Unseen(inputs, result, null, null).Signature : null;
+                    var unformed = types is null ? null : this.Unseen(inputs, result, null, null).Signature; // As the instance alone gives it, before the view gives its parts a form.
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
                     if (declaration.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
                     {
@@ -475,8 +482,8 @@ internal sealed partial class TyCtxt
 
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: its own Type parameters are of its group.
                     own?.ForEach(this.AddBound);
-                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types, Unformed = unformed } : null, view);
-                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
+                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
+                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, unformed, view);
                 }
             }
 
@@ -502,7 +509,7 @@ internal sealed partial class TyCtxt
                 if (this.HandedInstances(instance, view))
                 {
                     var (inputs, result) = (this.InputsInView([binding.ClosureReceiver(definition, receiver, environment), .. Inputs(signature)], view), binding.InView(signature.Components[1], view));
-                    flow = binding.FormContract(definition, inputs, result, instance, HeldType(closure), this.HandedBy(inputs, result, null, null, view), view);
+                    flow = binding.FormContract(definition, inputs, result, instance, HeldType(closure), this.HandedBy(inputs, result, null, null, view), null, view);
                 }
             }
 

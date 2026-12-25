@@ -799,8 +799,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("Nk", "M.G(q) is Nkh<T>", "g.link<T>()", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
     [InlineData("Nk", "M.G(q) is Nkh<T>\n    T is Nk", "match g.nx()\n            .Some(let r)\n                var c = r@move\n                c.end()\n            .None => ()", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
     [InlineData("Nk", "T is Copy", "g.end()", "")]
+    [InlineData("Nk", "M.G(q) is Nkh<T>", "hm(g@uniq, w@ref)", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
+    [InlineData("Nkh<E>", "T is Copy", "hm(g@uniq, w@ref)", "")] // What the premise of `hm` says, the family states.
+    [InlineData("Nk", "M.G(q) is Nkh<T>", "let r = hr(g@uniq)", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")] // Its caller sees what `It` is.
+    [InlineData("Nkh<E>", "T is Copy", "let r = hr(g@uniq)", "")]
     [InlineData("Nkh<E>", "T is Copy", "let r = g.nx()", "")]
     [InlineData("Nkh<E>", "T is ref/i32 during b", "let r = g.nx()", "")]
+    [InlineData("Nkh<E>", "T is ref/i32 during b", "g.link<T>()", "")]
+    [InlineData("Nkh<E>", "T is ref/i32 during b", "hm(g@uniq, w@ref)", "")]
     public void APremiseAtOneChoiceEndsWhatTheFamilyStatesForEach(string family, string premise, string body, string records)
         => Assert.Equal(records, Records($$"""
             contract Nk
@@ -819,6 +825,12 @@ public sealed partial class MirBorrowsTest
                 func lock(self: uniq/Self during a) -> Self.G(a)
                 func wipe(self: uniq/Self) -> ()
                 func show(self: ref/Self) -> ()
+            func hm<N, X>(n: uniq/N, w: ref/Option<X>) -> ()
+                N is Nkh<X>
+                n.link<X>()
+            func hr<N>(n: uniq/N) -> Option<N.(Nk).It>
+                N is Nk
+                return n.nx()
             func run<M, T>(m: uniq/M during q, w: Option<T>, z: ref/i32 during b) -> ()
                 M is Lk<T>
                 {{premise}}
@@ -827,6 +839,145 @@ public sealed partial class MirBorrowsTest
                     {{body}}
                 m.wipe()
                 m.show()
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4, 8.2.3 (PLAN G3437, G3499): a requirement that a body is handed has the same identities as one that is called: its own Type parameter, which
+    // each call of the body chooses, is there itself. So a premise at the guard's choice brings the Loan to what the parameter may be, wherever the call stands:
+    // in a function, in one that locks too, in a method and in a `drop` by the Constraint of their Type. `hi`
+    // calls what names no such part, and `nop` has no premise that says what its caller knows.
+    [Theory]
+    [InlineData("hm(g@uniq, w@ref)", true)]
+    [InlineData("hd(g@uniq, w@ref)", true)]
+    [InlineData("hs(g@uniq, w@ref)", true)]
+    [InlineData("hn(m, w@ref)", true)]
+    [InlineData("ho(j, w@ref)", true)]
+    [InlineData("let h = j.lock()\n        hv(h@move, w@ref)", true)] // `N.H` shows no Origin in `hv`: a premise alone gives its parts a form.
+    [InlineData("let o: Ops<M.G(q), T> = Ops.init(w@ref)\n        o.go(g@uniq)", true)]
+    [InlineData("let d = Dr.init(g@uniq, w@ref)", true)]
+    [InlineData("hi(g@uniq)", false)]
+    [InlineData("nop(g@uniq)", false)]
+    public void ARequirementThatABodyIsHandedKeepsItsOwnParameters(string body, bool tied)
+    {
+        foreach (var last in new[] { "wipe", "()" })
+        {
+            var lent = body.Contains('j') ? "j" : "m"; // `j`: a lock whose guard gives a guard.
+            Assert.Equal(tied && last != "()" ? $"ComparisonLoanConflict_Kd {lent}; ComparisonLoanConflict_Kd {lent}" : string.Empty, Records($$"""
+                contract Nk
+                    associate It
+                    associate In
+                    func link<X>(self: uniq/Self) -> ()
+                        X is Self.It
+                        X is Self.In
+                contract Nkh<E>: Nk
+                    Self.(Nk).It is E
+                    Self.(Nk).In is E
+                contract Sm
+                    func same<X>(self: uniq/Self) -> bool
+                        X is Copy
+                contract Lk
+                    associate G(a) is Nk and Sm for uniq/Self during a
+                    func lock(self: uniq/Self during a) -> Self.G(a)
+                    func wipe(self: uniq/Self) -> ()
+                    func show(self: ref/Self) -> ()
+                contract Gq
+                    associate H is Nk
+                    func sub(self: Self) -> Self.H
+                contract Gqh<E>: Gq
+                    Self.(Gq).H is Nkh<E>
+                contract Lq
+                    associate G(a) is Gq for uniq/Self during a
+                    func lock(self: uniq/Self during a) -> Self.G(a)
+                    func wipe(self: uniq/Self) -> ()
+                    func show(self: ref/Self) -> ()
+                struct Ops<N, X>
+                    N is Nkh<X>
+                    let n: i32
+                    public init(w: ref/Option<X>) => self.n = 1
+                    public func go(self: ref/Self, n: uniq/N) -> () => n.link<X>()
+                struct Dr<N, X> {u}
+                    N is Nkh<X>
+                    let n: uniq/N during u
+                    let w: Option<X>
+                    public init(n: uniq/N during u, w: ref/Option<X>)
+                        self.n = n@move
+                        self.w = .None
+                    drop => self.n.link<X>()
+                func hm<N, X>(n: uniq/N, w: ref/Option<X>) -> ()
+                    N is Nkh<X>
+                    n.link<X>()
+                func hd<N, X>(n: uniq/N, w: ref/Option<X>) -> ()
+                    N is Nkh<X>
+                    hm(n, w)
+                func hs<N, X>(n: uniq/N, w: ref/Option<X>) -> ()
+                    N is Nk
+                    X is N.(Nk).It
+                    X is N.(Nk).In
+                    n.link<X>()
+                func hi<N>(n: uniq/N) -> ()
+                    N is Sm
+                    if n.same<i32>() => ()
+                func nop<N>(n: uniq/N) -> ()
+                    N is Nk
+                    ()
+                func hn<L, X>(l: uniq/L during e, w: ref/Option<X>) -> ()
+                    L is Lk
+                    L.G(e) is Nkh<X>
+                    var g = l.lock()
+                    g.link<X>()
+                func ho<L, X>(l: uniq/L during e, w: ref/Option<X>) -> ()
+                    L is Lq
+                    L.G(e) is Gqh<X>
+                    let g = l.lock()
+                    var s = g@move.sub()
+                    s.link<X>()
+                func hv<N, X>(n: N, w: ref/Option<X>) -> ()
+                    N is Gqh<X>
+                    var s = n@move.sub()
+                    s.link<X>()
+                func run<M, J, T>(m: uniq/M during q, j: uniq/J during p, w: Option<T>) -> ()
+                    M is Lk
+                    M.G(q) is Nkh<T>
+                    J is Lq
+                    J.G(p) is Gqh<T>
+                    do
+                        {{(body.Contains("g@", System.StringComparison.Ordinal) ? "var g = m.lock()" : "()")}}
+                        {{body}}
+                    {{(last == "()" ? last : $"{lent}.wipe()\n    {lent}.show()")}}
+                public func main() => ()
+
+                """));
+        }
+    }
+
+    // SPEC 15.6.4, 8.5.4 (PLAN G3437): what the family states holds for each choice of a requirement that names no part which a premise gives a form (`add`), also
+    // where the callee names one (`go`) and another requirement does (`tag`): what that leaves at `static` is no Loan.
+    [Theory]
+    [InlineData("static", "")]
+    [InlineData("b", "ComparisonLoanConflict_Kd m")]
+    public void ARequirementThatNamesNoFormedPartHoldsForEachChoice(string origin, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Tg
+                associate N
+                func tag(self: ref/Self) -> Self.N
+                func add(self: uniq/Self, n: i32) -> i32
+            contract Tgh<E>: Tg
+                Self.(Tg).N is E
+            contract Gc
+                associate G(a) is Tg for uniq/Self during a
+                func lock(self: uniq/Self during a) -> Self.G(a)
+            func go<M>(m: uniq/M during a, z: ref/i32 during b) -> i32
+                M is Gc
+                M.G(a) is Tgh<ref/i32 during {{origin}}>
+                var g = m.lock()
+                let t = g.tag()
+                return g.add(1)
+            func run<M>(m: uniq/M during q, z: ref/i32 during b) -> ()
+                M is Gc
+                M.G(q) is Tgh<ref/i32 during {{origin}}>
+                let r = go(m, z)
+                let s = go(m, z)
             public func main() => ()
 
             """));

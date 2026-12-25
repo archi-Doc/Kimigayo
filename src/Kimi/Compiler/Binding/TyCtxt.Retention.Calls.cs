@@ -848,10 +848,15 @@ internal sealed partial class TyCtxt
     }
 
     // The instantiated reading of a callee's contract: `view` (its premises, InstanceScope's, and the key's cases) with the callee's own
-    // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and the
-    // signatures that it hands (retentionBounds, as HandedSignatures left them: before HandedInstances).
+    // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and those
+    // of what it hands (HandedTypes of retentionBounds, as HandedSignatures left them: before HandedInstances).
     private Binding.RetentionView InstanceView(FunctionKoto callee, ReadOnlySpan<BoundType> declared, Subst? instance, Binding.RetentionView view)
-        => new(view.Premises, view.Cases, view.Whose, binding.CalleeFormsOf(callee, [.. declared, .. this.retentionBounds.ConvertAll(static bound => bound.Signature)], instance, view.Premises!), view.Solved);
+        => new(view.Premises, view.Cases, view.Whose, binding.CalleeFormsOf(callee, [.. declared, .. this.HandedTypes(this.retentionBounds)], instance, view.Premises!), view.Solved);
+
+    // The Types that the callables which a body is handed state: each signature, and each part that a premise gives a form (HandedCallable.Formed), at its own
+    // choice and at another, where the caller asks whether the family states it (Binding.OneAtEach).
+    private IEnumerable<BoundType> HandedTypes(IEnumerable<Binding.HandedCallable> handed)
+        => handed.SelectMany(x => x.Formed is { } formed ? [x.Signature, .. formed.Components, .. formed.Components.Select(binding.AtStatic)] : (BoundType[])[x.Signature]);
 
     // The captures that a Closure's definition states beside its declared signature (Declared), in its enclosing declaration's terms; none for a
     // function, or where it did not bind.
@@ -958,12 +963,12 @@ internal sealed partial class TyCtxt
     // HandedInstances' step for one of them.
     private Binding.HandedCallable? HandedInstance(in Binding.HandedCallable entry, Subst? instance, Binding.RetentionView view)
     {
-        var unformed = this.Instance(entry.Signature, instance, null);
-        var signature = unformed is null ? null : binding.InView(unformed, view);
+        var signature = this.Instance(entry.Signature, instance, view);
         var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, view);
         var self = Key(entry.Member?.Self);
         var declaring = Key(entry.Member?.Declaring);
-        if (signature is null || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
+        var formed = Key(entry.Formed);
+        if (signature is null || (formed is null && entry.Formed is not null) || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
             (declaring is null && entry.Member?.Declaring is not null))
         {
             return null;
@@ -973,8 +978,8 @@ internal sealed partial class TyCtxt
         {
             Signature = signature,
             Instance = value,
+            Formed = formed,
             Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
-            Unformed = entry.Member is null ? null : unformed,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
@@ -1072,7 +1077,7 @@ internal sealed partial class TyCtxt
             inputs[i] = input;
         }
 
-        return result is not null && this.AddSignature(inputs, result, function.Declaration, subst, signatures);
+        return result is not null && this.AddSignature(inputs, result, function.Declaration, subst, scope, signatures);
     }
 
     // A present Property accessor's signature, `(receiver, input) -> result` with each it declares, under a Subst into `signatures`;
@@ -1099,21 +1104,34 @@ internal sealed partial class TyCtxt
         }
 
         var result = accessor.Result is null ? BoundType.Unit : this.HandedType(accessor.Result, subst, scope);
-        return result is not null && this.AddSignature(CollectionsMarshal.AsSpan(inputs), result, accessor.Binder, subst, signatures);
+        return result is not null && this.AddSignature(CollectionsMarshal.AsSpan(inputs), result, accessor.Binder, subst, scope, signatures);
     }
 
     // The erased signature of the Function Type `(inputs) -> result` with the Binder of its per-call Origins, of the requirement call
-    // `requirement`, into `signatures`, once, in the callee's terms (its Declared and Signature alike).
-    private bool AddSignature(ReadOnlySpan<BoundType> inputs, BoundType result, Koto binder, Subst requirement, List<Binding.HandedCallable> signatures)
+    // `requirement`, into `signatures`, once, in the callee's terms (its Declared and Signature alike), with what the callee's own premises, those of
+    // `scope`, make of what it names (HandedCallable.Formed).
+    private bool AddSignature(ReadOnlySpan<BoundType> inputs, BoundType result, Koto binder, Subst requirement, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         var type = this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.IsEmpty ? BoundType.Unit : this.Tuple(inputs), result]);
-        var signature = new Binding.HandedCallable(type, type, binder, null, requirement, null);
+        BoundType[]? formed = [];
+        if (Binding.HasTypeIdentity(scope))
+        {
+            formed = binding.PartsGivenForm(this.AsDeclared(requirement.Target, requirement.Self!, requirement.Declaring), type, new(scope, []), x => Has(x, requirement.Self!));
+            if (formed is null)
+            {
+                return false; // A Constraint without an image may relate anything.
+            }
+        }
+
+        var signature = new Binding.HandedCallable(type, type, binder, null, requirement, null) { Formed = formed.Length == 0 ? null : this.Tuple(formed) };
         if (!signatures.Contains(signature))
         {
             signatures.Add(signature);
         }
 
         return true;
+
+        static bool Has(BoundType type, BoundType part) => ReferenceEquals(type, part) || type.Components.Any(x => Has(x, part));
     }
 
     // HandedCallables' walk, to the depth bound past which a growing recursive Type's parts are a Limit Held reports: each part entered at
