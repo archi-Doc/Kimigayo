@@ -678,39 +678,22 @@ public sealed partial class Binding
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order
         // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments; every other
-        // Type reads as itself. Every answer reads it (ClassOf, Same, Refuted; Binding's ClassForm and ClassKey); no class joins
-        // after Close; kept per table.
+        // Type reads as itself, and so does an application whose form leads back to it (LeadsBack). Every answer reads it (ClassOf, Same,
+        // Refuted; Binding's ClassForm and ClassKey); no class joins after Close; kept per table.
         internal BoundType Applied(BoundType type)
         {
-            if (!this.closed || type.Kind != BoundTypeKind.AssociatedProjection || type.OriginArguments.Count == 0 || this.node.ContainsKey(type))
+            if (!this.IsApplied(type))
             {
                 return type;
             }
 
-            if (this.applied.TryGetValue(type, out var known))
+            if (!this.applied.TryGetValue(type, out var answer))
             {
-                return known;
+                HashSet<BoundType>? met = null;
+                var form = this.FamilyForm(type);
+                this.applied[type] = answer = !ReferenceEquals(form, type) && this.LeadsBack(form, type, ref met) ? type : form;
             }
 
-            var answer = type;
-            if (this.families.TryGetValue(this.FamilyKey(type), out var first))
-            {
-                for (var m = first; m >= 0; m = this.familyNext[m])
-                {
-                    if (this.SameFamily(this.types[m], type))
-                    {
-                        var root = this.Find(m);
-                        if (this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member)
-                        {
-                            answer = binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
-                        }
-
-                        break;
-                    }
-                }
-            }
-
-            this.applied[type] = answer;
             return answer;
         }
 
@@ -927,6 +910,46 @@ public sealed partial class Binding
             }
 
             return answer;
+        }
+
+        // Whether a closed table reads a Type by its family: an application with Origin arguments that is no node.
+        private bool IsApplied(BoundType type)
+            => this.closed && type.Kind == BoundTypeKind.AssociatedProjection && type.OriginArguments.Count != 0 && !this.node.ContainsKey(type);
+
+        // What the entry of an application's family gives it (Applied); the Type itself where it has none.
+        private BoundType FamilyForm(BoundType type)
+        {
+            if (this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first))
+            {
+                for (var m = first; m >= 0; m = this.familyNext[m])
+                {
+                    if (this.SameFamily(this.types[m], type))
+                    {
+                        var root = this.Find(m);
+                        return this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member
+                            ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
+                    }
+                }
+            }
+
+            return type;
+        }
+
+        // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X(o) is S<Self.X(o)>` makes
+        // X(o) its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
+        private bool LeadsBack(BoundType form, BoundType type, ref HashSet<BoundType>? met)
+        {
+            for (var i = 0; i < form.Components.Count; i++)
+            {
+                var part = this.Target(form.Components[i]);
+                if (ReferenceEquals(part, type) || (!this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part) &&
+                    this.LeadsBack(this.FamilyForm(part), type, ref met)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // A node that is a constructor of its class (R7-C2c2 c2-4b, design R4.1): no abstract Type (IsAbstractType; the original `s/T`
