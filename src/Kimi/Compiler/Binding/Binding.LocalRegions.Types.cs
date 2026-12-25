@@ -558,6 +558,13 @@ public sealed partial class Binding
                 return reading.OperandAt(exact, place.Position.Every);
             }
 
+            // SPEC 15.8.2 ("one supplied at a meet that meet"; PLAN G3212): a region without a source, which every key here holds in that meet alone, is
+            // published there as the meet: no slot reads the region by itself, so no relation of it alone is asked.
+            if (place.CommonMeet is { } held && ReferenceEquals(reading.Resolve(region), region))
+            {
+                return reading.Resolve(held);
+            }
+
             return OneOrigin(region, place.Position) is { } one ? reading.With(named, region, one) : this.RegionLimit(region);
         }
 
