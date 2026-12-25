@@ -140,12 +140,15 @@ public partial class TypeDagScalingTest
 
     // PLAN G2644 (SPEC 8.2.3): a Case payload whose premised Type is a Tuple tree of depth n (2^n paths), read in the body's scope
     // (Binding.PartTypeIn) and by the builder's Place: what a match on it adds to the same body without one, in Binding and the builder
-    // together, is linear in n. `.A(_)`: a payload bound to a local walks the paths (PLAN G3438).
-    [Fact]
-    public void AMatchOnAPremisedPayloadIsLinearInItsPremises()
+    // together, is linear in n. `(_, _)` fits the payload only in the form that the premises give it, `_` in any; a payload bound to a local
+    // walks the paths (PLAN G3438).
+    [Theory]
+    [InlineData("_")]
+    [InlineData("(_, _)")]
+    public void AMatchOnAPremisedPayloadIsLinearInItsPremises(string payload)
     {
-        var work = new[] { 16, 32, 64 }.Select(static n => Work(n, "    match v\n        .A(_) => return 1\n        _ => return 0\n") - Work(n, "    return 0\n")).ToArray();
-        Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
+        var work = new[] { 16, 32, 64 }.Select(n => Work(n, $"    match v\n        .A({payload}) => return 1\n        _ => return 0\n") - Work(n, "    return 0\n")).ToArray();
+        Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work, 2), $"{payload}: {string.Join(' ', work)}");
 
         static long Work(int n, string body)
         {
