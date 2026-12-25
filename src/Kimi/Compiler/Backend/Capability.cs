@@ -5,7 +5,8 @@
 // the capability check of COMPILER_ARCHITECTURE's closed vocabularies, which the instance collector reads, at the definition stage (A3b) and
 // per instance.
 // Rows: the instance gaps of a Closure no instance closed (a generic container's group static, until P42; DECISIONS R5-M157, BU-60)
-// and of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67);
+// and of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67) or whose key has several
+// witnesses (DECISIONS R7-M659);
 // the declaration row of a static whose storage P42 has not brought, a generic
 // container's included (DECISIONS R5-M82, superseding R5-M60's access row); the operation rows of IMPL
 // 21.3.3's 128-bit subset, division and remainder of i128 and u128 (a compound form builds as the same operation) and numeric conversions
@@ -34,6 +35,11 @@ internal enum CapabilityGap : byte
     // or owning requirement receiver (OCC-X, SPEC 12.7.1; Binding's refused witness, DECISIONS R5-M22, R5-M67).
     ExclusiveInheritedWitness,
 
+    // A requirement call at a key at which paths hold that map the requirement to different members (Binding.WitnessPath). SPEC 8.9.2 lets
+    // them, since their conditions exclude each other; but where a Function Type's quantification alone tells the conditions' Types apart,
+    // the key erases what does (SPEC 8.13.3): until a key keeps what a condition reads (DECISIONS R7-M659).
+    JoinedWitness,
+
     // A static whose storage P42 has not brought (SPEC 22.4, 22.4.4; STATUS "Static members"): one a root module declares that can be set,
     // whose Type is not a scalar, or in a generic container's group, whose storage the MIR keys by its symbol alone (X33 (a)), used or not,
     // since code generation reaches only what the output requires (DECISIONS R5-M77, R5-M82).
@@ -53,6 +59,7 @@ internal static class Capability
     {
         CapabilityGap.EnclosingInstance => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.ExclusiveInheritedWitness => DiagnosticCode.Unsupported_Kd,
+        CapabilityGap.JoinedWitness => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.StaticStorage => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideDivision => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideFloatConversion => DiagnosticCode.Unsupported_Kd,

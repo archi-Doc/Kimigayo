@@ -12,11 +12,12 @@ namespace Kimi.Compiler;
 //   its library group (Binding.LibraryWitnesses).
 // - Outputs: Builtin; Conformance (the witness, its declaring instance and verified mapping with its base path); Property (the
 //   verified path and operation, the implementing Type's instance); LibraryWitness (a group's function and its row); Refused (a
-//   base-path witness whose requirement receiver is not `ref`, OCC-X); None.
+//   base-path witness whose requirement receiver is not `ref`, OCC-X); Joined (paths that map the requirement to different members hold at
+//   one key, WitnessPath); None.
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
 //   definition's EffectPremises for a Self with an abstract part. The use proves the conformance (RequirementPremise) and the core proves it
-//   no second time: a Self with no abstract part may name an Origin of its use, which no later scope reads (WitnessPath).
+//   no second time: a Self with no abstract part is read after the pass at its key, which holds no Origin of its use (KeyView).
 // - Beside it: what a form of syntax takes from the conformance it selected, before any proof (ConformancePathAt): the member it maps a
 //   requirement to (ConformanceMember) and its binding of the Contract's associated Type (ConformanceBinding).
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond
@@ -32,6 +33,7 @@ public sealed partial class Binding
         Property,
         LibraryWitness,
         Refused,
+        Joined,
     }
 
     // Target: the built-in target, the conformance witness or the group's function; Declaring: a conformance or Property witness's declaring
@@ -53,7 +55,7 @@ public sealed partial class Binding
     {
         if (requirement.Declaration is FunctionKoto view && HirTables.Accessor(view) is { } accessor)
         {
-            return this.PropertyRequirementWitness(accessor, self, contract, scope, site);
+            return this.PropertyRequirementWitness(requirement, accessor, self, contract, scope, site);
         }
 
         // The built-in row of the requirement's own Contract (ImplTable.Builtin), keyed on it: a built-in Type's conformance has no
@@ -75,12 +77,13 @@ public sealed partial class Binding
             return default;
         }
 
-        if (this.ConformanceWitness(requirement, self, contract, scope, site, out var witness) is not { } declaring)
+        var (path, joined) = this.WitnessPath(requirement, self, contract.Type!, scope, site);
+        if (path is null || !path.WitnessMap.TryGetValue(new(requirement, path.Contract), out var witness) ||
+            witness.Function is not { ObjectCompatibility: ConstraintProof.Proven } function || this.StoredType(function.DeclaringType, self) is not { } declaring)
         {
-            return default;
+            return joined ? new(RequirementWitnessKind.Joined, null) : default;
         }
 
-        var function = witness.Function!;
         return Refused(function.BasePath, witness.Implementation.ReceiverIndex >= 0, function.RequirementReceiver)
             ? new(RequirementWitnessKind.Refused, null) : new(RequirementWitnessKind.Conformance, witness.Implementation, declaring, function);
     }
@@ -108,41 +111,55 @@ public sealed partial class Binding
         return this.ProveConstraint(judged, scope, site);
     }
 
-    // SPEC 8.11.3: the witness a verified conformance of a Self to a Contract maps a requirement to, and the instance of the Type
-    // that declares it (a base's for an inherited witness); null where none resolves.
-    private BoundType? ConformanceWitness(BindingSymbol requirement, BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundWitness witness)
-    {
-        witness = default;
-        return this.WitnessPath(self, contract.Type!, scope, site) is { } path &&
-            path.WitnessMap.TryGetValue(new(requirement, path.Contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
-            ? this.StoredType(function.DeclaringType, self) : null;
-    }
-
     // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract. The Type and the reference
     // select the conformance (SelectConformance), never its conditions: the call's check proved them (RequirementPremise), so on a Self with
     // no abstract part they are read as in an instance (InstanceProof); on one with an abstract part the definition's premises prove them
     // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
     // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
-    private BoundConformancePath? WitnessPath(BoundType self, BoundType reference, BindingScope scope, QuerySite site)
+    // At a key (KeyView) a path holds if it holds for a Type of the key, and the reference may name several conformances. So paths may hold
+    // there whose conditions exclude each other in every Type, and which 8.9.2 lets map `requirement` to different members. All are read: where
+    // they name one member, a path is given; where not, the key cannot tell its Types apart and none is, Joined, whatever their order.
+    private (BoundConformancePath? Path, bool Joined) WitnessPath(BindingSymbol? requirement, BoundType self, BoundType reference, BindingScope scope, QuerySite site)
     {
-        if (this.SelectConformance(self, reference, scope, site, out _) is not { Invalid: false } identity)
+        var key = ReferenceEquals(scope, this.keyView);
+        var selected = key ? null : this.SelectConformance(self, reference, scope, site, out _);
+        BoundConformancePath? found = null;
+        foreach (var identity in new ConformancesTo(this, self, reference.Symbol!.Declaration))
         {
-            return null;
-        }
-
-        var paths = this.impls.PathsOf(identity);
-        for (var i = 0; i < paths.Count; i++)
-        {
-            if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && paths[i].IsVerified &&
-                this.PathEvidence(paths[i], self, scope, site) is var condition &&
-                (self.HasAbstractPart ? condition : InstanceProof(condition)) == ConstraintProof.Proven)
+            if (identity.Invalid || !(key ? this.NamesReference(identity.Contract.Type!, self, reference, scope, site) : ReferenceEquals(identity, selected)))
             {
-                return paths[i];
+                continue;
+            }
+
+            foreach (var path in this.impls.PathsOf(identity))
+            {
+                if (this.VerifyConformance(path) != ConstraintProof.Proven || !path.IsVerified ||
+                    (this.PathEvidence(path, self, scope, site) is var condition && (self.HasAbstractPart ? condition : InstanceProof(condition)) != ConstraintProof.Proven))
+                {
+                    continue;
+                }
+
+                if (!key)
+                {
+                    return (path, false);
+                }
+
+                if (found is not null && requirement is not null && !ReferenceEquals(Mapped(found, requirement), Mapped(path, requirement)))
+                {
+                    return (null, true);
+                }
+
+                found ??= path;
             }
         }
 
-        return null;
+        return (found, false);
+
+        static BindingSymbol? Mapped(BoundConformancePath path, BindingSymbol requirement)
+            => requirement.Declaration is FunctionKoto view && HirTables.Accessor(view) is { } accessor
+                ? path.PropertyWitnessMap.TryGetValue((new(accessor.Property.Symbol, path.Contract), accessor.Kind), out var operation) ? operation.Implementation.Property.Symbol : null
+                : path.WitnessMap.TryGetValue(new(requirement, path.Contract), out var witness) ? witness.Implementation : null;
     }
 
     // SPEC 8.8.2, 8.9.2: the path of `conformance` that a form of syntax reads at `self`, as the path that declares it and the Type of `self`
@@ -182,12 +199,12 @@ public sealed partial class Binding
 
     // SPEC 11.9.2: the verified operation a conformance maps a Property requirement's accessor to, and the instance of the Type that
     // implements it. A standard witness is a member of the conforming Type itself, so only an accessor call can be inherited (OCC-X as above).
-    private RequirementWitness PropertyRequirementWitness(BoundAccessor requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
+    private RequirementWitness PropertyRequirementWitness(BindingSymbol requirement, BoundAccessor accessor, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
-        if (contract is null || this.WitnessPath(self, contract.Type!, scope, site) is not { } path ||
-            !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, path.Contract), requirement.Kind), out var witness))
+        var (path, joined) = contract is null ? default : this.WitnessPath(requirement, self, contract.Type!, scope, site);
+        if (path is null || !path.PropertyWitnessMap.TryGetValue((new(accessor.Property.Symbol, path.Contract), accessor.Kind), out var witness))
         {
-            return default;
+            return joined ? new(RequirementWitnessKind.Joined, null) : default;
         }
 
         if (witness.ObjectCompatibility != ConstraintProof.Proven || this.StoredType(witness.ImplementationType, self) is not { } declaring)

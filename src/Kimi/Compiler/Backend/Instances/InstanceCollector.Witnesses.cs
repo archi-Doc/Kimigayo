@@ -36,13 +36,13 @@ internal sealed partial class InstanceCollector
     }
 
     // K 4.5 rows 2, 3, 5, 6, 12 and 13: what a requirement's non-Body witness runs in the item's instance (Called's row for a Builtin,
-    // Storage, Refused or None target), TyCtxt.Witness of it with the Contract reference its call recorded and the call's closed
+    // Storage, Refused, Joined or None target), TyCtxt.Witness of it with the Contract reference its call recorded and the call's closed
     // substitution (X16): a requirement call's composed one, a compiler function's call on a Self or a requirement Item's call. A Builtin's
     // shim item, keyed by its compiler function and the settled Self; a Storage witness's property-witness item, keyed by its Field, the
     // settled Self and its operation (X14, X28), whose key's signature agrees with the requirement's in the instance; a shim item represented
     // by the call's substitution, a Builtin's and a Storage witness's, whose bound reference instantiates the requirement's signature (one
     // Abi for every call of a key: its Self erases to one Type, references are pointers, SPEC 13.3.3 fixes a built-in numeric Type's
-    // counterpart and Output; DECISIONS R5-M126). OCC-X's refusal and an arithmetic shim whose operation the capability table refuses
+    // counterpart and Output; DECISIONS R5-M126). OCC-X's refusal, a key with several witnesses and an arithmetic shim whose operation the capability table refuses
     // (ArithmeticGap; IMPL 21.3.3) are capability gaps at the call, each requesting site's, and refuse the edge; None, no answer for the
     // closed Self of an accepted program, and a Storage witness whose signature disagrees are broken contracts; a kind without a row is a
     // fault. The target's resolution formed: its caller read its cause where it called Witness (Formed, R7-T1 c4).
@@ -55,6 +55,7 @@ internal sealed partial class InstanceCollector
             RequirementTargetKind.Storage when this.Agrees(requirement, target) => null,
             RequirementTargetKind.Storage or RequirementTargetKind.None => DiagnosticCode.InternalInvariant_Kd,
             RequirementTargetKind.Refused => Capability.Code(CapabilityGap.ExclusiveInheritedWitness),
+            RequirementTargetKind.Joined => Capability.Code(CapabilityGap.JoinedWitness),
             _ => throw new InvalidOperationException($"The witness kind {target.Kind} has no edge row."), // Body is Called's.
         };
 

@@ -21,7 +21,7 @@
 // witness's executing accessor under its implementing Type's instance, a library group's function under its own slots.
 // Builtin: a compiler function under the call's substitution, whose bound reference instantiates the requirement's signature. Storage: a
 // standard property witness's implementing Field under the call's substitution, Access its operation (Copy, Borrow or Set; AccessorCall for
-// every other kind). Refused: OCC-X. None: no answer, also for an abstract Self; for a Formed Self with an abstract part, a conformance
+// every other kind). Refused: OCC-X. Joined: the key has several witnesses (Binding.WitnessPath). None: no answer, also for an abstract Self; for a Formed Self with an abstract part, a conformance
 // only a premise states, with no known concrete callee (SPEC 8.2.3, 8.11.3), which A4 judges by the premises' bound; for a closed accepted
 // Self a broken contract that its reader records as InternalInvariant_Kd. What a call runs does not depend on its Self's storage, so Witness reads no storage verdict:
 // a Self whose storage rests on a part Binding rejected or nests past Binding's bound has its witness's target, and the instance the
@@ -37,8 +37,8 @@
 // ProjectReceiver projects a selected call's from the core's path; code generation projects nothing, since a base subobject is a layout
 // prefix (Layout.Of, X1).
 // Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, or write a diagnostic, HIR or pass state. The instance
-// collector asks it with a settled substitution (TyCtxt.Settled), so a closed Self's conformance is found by its declared reference
-// (Binding.DeclaredReference), never by the Origins of the call's.
+// collector asks it with a settled substitution (TyCtxt.Settled), so a closed Self's conformance is found and its conditions are read at
+// the key (Binding.KeyView), never by the Origins of the call's.
 
 using Kimi.Compiler.Parsing;
 
@@ -53,6 +53,7 @@ internal enum RequirementTargetKind : byte
     Builtin,
     Storage,
     Refused,
+    Joined,
 }
 
 /// <summary>What a requirement call runs: <see cref="Target"/> under <see cref="Subst"/>, the target's instance for Body and the call's own
@@ -103,7 +104,7 @@ internal sealed partial class TyCtxt
             // or a conditional conformance's premise), whose refusal is the call's HeightLimit, recorded by its reader at the requesting
             // site; outside the frame it owns nothing.
             var formation = binding.OpenFormation();
-            target = this.Resolve(requirement, contract, subst, scope ?? binding.EffectPremises(null));
+            target = this.Resolve(requirement, contract, subst, scope ?? binding.KeyView);
             if (binding.CloseAnswer(formation))
             {
                 target = new(RequirementTargetKind.None, null, null, default, Formation.HeightLimit);
@@ -172,8 +173,7 @@ internal sealed partial class TyCtxt
             return default;
         }
 
-        var reference = self.HasAbstractPart || subst.Declaring is not { } called ? subst.Declaring : binding.DeclaredReference(self, called);
-        var instance = binding.InstanceContract(contract, self, reference, Binding.QuerySite.AfterPass);
+        var instance = binding.InstanceContract(contract, self, subst.Declaring, self.HasAbstractPart ? null : premises, Binding.QuerySite.AfterPass);
         var witness = binding.ResolveRequirementWitness(requirement, self, instance, premises, Binding.QuerySite.AfterPass);
         return witness.Kind switch
         {
@@ -182,6 +182,7 @@ internal sealed partial class TyCtxt
             Binding.RequirementWitnessKind.Property => this.Property(witness, subst),
             Binding.RequirementWitnessKind.LibraryWitness => this.LibraryWitness(witness, self, subst),
             Binding.RequirementWitnessKind.Refused => new(RequirementTargetKind.Refused, null, null, default),
+            Binding.RequirementWitnessKind.Joined => new(RequirementTargetKind.Joined, null, null, default),
             _ => default,
         };
     }

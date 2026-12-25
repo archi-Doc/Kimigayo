@@ -90,7 +90,56 @@ public sealed partial class InstanceCollectorTest
     [InlineData("quantified-stored", ItemPer + "struct Kh<T>\n    T is Sel<(ref/i32) -> i32>\n    public let v: Option<T." + ItemPerName + ">\n    public init(t: ref/T) => self.v = .Some(t.item())\nfunc f(d: ref/D) -> i32\n    let k = Kh.init(d)\n    return so(k.v@ref)\n", "Fn init [Kh<D>]")]
     [InlineData("heads-1", ItemHeads + "func f(a: ref/Dg<i32>) -> i32 => u1(a)\n", "Fn so [Option<i32>] | Fn u1 [Dg<i32>]")]
     [InlineData("heads-2", ItemHeads + "func f(b: ref/Dg<i64>) -> i32 => u2(b)\n", "Fn u2 [Dg<i64>]")]
-    public void AProjectionAndTheTypeItNamesAreOneInstance(string form, string source, string instances)
+    public void AProjectionAndTheTypeItNamesAreOneInstance(string form, string source, string instances) => AssertInstances(form, source, instances);
+
+    private const string PerCall = "(ref/i32) -> i32";
+    private const string AtStatic = "(ref/i32 during static) -> i32";
+    private const string Holder = "contract Has<G>\nstruct E\n    Self is Has<" + PerCall + ">\n    public init() => ()\n";
+    private const string Slots = "struct Vb<T, V>\n    public init() => ()\n    public virtual func h(self: objref/Self) -> i32\n        ";
+    private const string Slot = "open " + Slots + "V is Has<T>\n        return 4\n";
+    private const string PerSlot = "    let q = Vb<" + PerCall + ", E>.init()@obj\n    let a = q.h()\n";
+    private const string StaticSlot = "    let s = Vb<" + AtStatic + ", E>.init()@obj\n";
+    private const string ItemPath = "contract C\n    associate It\nstruct G<T>\n    Self is C when T is " + PerCall + "\n        associate It is i64\n    public init() => ()\n" +
+        "func k<U>(u: ref/U, x: U.(C).It) -> U.(C).It\n    U is C\n    return x@move\n";
+
+    // SPEC 6.4.3, 8.2.3, 8.8.2, 8.13.3 (DECISIONS R7-M659): a condition is read at the key of the instance (Binding.KeyView), whose Types a Function
+    // Type's quantification alone tells apart: a virtual has its slot and a requirement its witness where the condition holds for a Type of the
+    // key, a negated condition too, in either order of the instances, and a conditional conformance gives its Item. Fail-before, dev: `slot-sq`
+    // and `slot-qs` have the instances of the first object alone (a null entry, which `q.h()` called), `path` and `item` are refused. With the
+    // Types settled but not the conditions, `slot-*`, `not` and `path` had no `h` (a null entry without a record) or InternalInvariant_Kd.
+    [Theory]
+    [InlineData("slot-qs", Holder + Slot + "func f()\n" + PerSlot + StaticSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
+    [InlineData("slot-sq", Holder + Slot + "func f()\n" + StaticSlot + PerSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
+    [InlineData("not", "contract Has<G>\nstruct E\n    Self is Has<" + AtStatic + ">\n    public init() => ()\nopen " + Slots + "V is not Has<T>\n        return 4\nfunc f()\n" + PerSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
+    [InlineData("path", Holder + "contract Nm\n    func n(self: ref/Self) -> i32\nstruct W<T, V>\n    Self is Nm when V is Has<T>\n        public func n(self: ref/Self) -> i32 => 4\n    public init() => ()\nfunc u<X>(x: ref/X) -> i32\n    X is Nm\n    return x.n()\nfunc f()\n    let w = W<" + PerCall + ", E>.init()\n    let a = u(w@ref)\n", "Fn init [W<(ref/i32) -> i32, E>] | Fn n [W<(ref/i32) -> i32, E>] | Fn u [W<(ref/i32) -> i32, E>]")]
+    [InlineData("item", ItemPath + "func f()\n    let g = G<" + PerCall + ">.init()\n    let a = k(g@ref, 8)\n", "Fn init [G<(ref/i32) -> i32>] | Fn k [G<(ref/i32) -> i32>]")]
+    public void AConditionIsReadAtTheKey(string form, string source, string instances) => AssertInstances(form, source, instances);
+
+    private const string Paths =
+        Holder + "contract Mark\nstruct K<V, W>\n    Self is Mark when V is Has<W>\n    public init() => ()\nstruct M\n    Self is Mark\n    public init() => ()\n" +
+        "contract P<U>\n    func f(self: ref/Self, u: ref/U) -> i32\ncontract A<U>: P<U>\ncontract B<U>: P<U>\n";
+
+    private const string FirstPath = "    Self is A<T> when X is Mark\n        public func f(self: ref/Self, u: ref/T) -> i32 => 1\n";
+    private const string SecondPath = "    Self is B<V> when V is Mark\n        public func f(self: ref/Self, u: ref/V) -> i32 => 2\n";
+    private const string PathUse =
+        "    public init() => ()\nfunc u<X, U>(x: ref/X, u: ref/U) -> i32\n    X is P<U>\n    return x.f(u)\nfunc g()\n    let q = K<E, " + PerCall + ">.init()\n    let s = K<E, " + AtStatic + ">.init()\n";
+
+    private const string Joined = "    let d = D<K<E, " + AtStatic + ">, K<E, " + PerCall + ">, M>.init()\n    let a = u(d@ref, q@ref)\n";
+
+    // SPEC 8.9.2, 8.13.3 (DECISIONS R7-M659): two paths whose conditions exclude each other may map one requirement to two members. At a key at
+    // which both hold, since what excludes them is a quantification that the key erases, no member is the key's: the located limit at the call,
+    // once, in either order of the paths (CapabilityGap.JoinedWitness), never the first member (dev ran the first instance's for both). Where a
+    // head keeps them apart (`plain`), each runs.
+    [Theory]
+    [InlineData("joined-ab", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + Joined, "Unsupported_Kd: return x.f(u)")]
+    [InlineData("joined-ba", Paths + "struct D<T, V, X>\n    T is not Mark\n" + SecondPath + FirstPath + PathUse + Joined, "Unsupported_Kd: return x.f(u)")]
+    [InlineData("joined-both", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + Joined + "    let b = u(d@ref, s@ref)\n", "Unsupported_Kd: return x.f(u)")]
+    [InlineData("declared", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse, "")]
+    [InlineData("plain", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + "    let d = D<i32, M, M>.init()\n    let m = M.init()\n    let i: i32 = 3\n    let a = u(d@ref, i@ref)\n    let b = u(d@ref, m@ref)\n", "")]
+    public void AKeyWithTwoWitnessesIsTheLocatedLimit(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
+    private static void AssertInstances(string form, string source, string instances)
     {
         var c = MirBuildTest.Compile(source + "()");
         Assert.True(c.Binding.Result.IsComplete, form + ": " + MinimalEmissionTest.Describe(c));
