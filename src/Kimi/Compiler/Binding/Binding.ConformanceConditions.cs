@@ -571,8 +571,8 @@ public sealed partial class Binding
 
         this.AddCopyParts();
         this.AddClauseParts();
-        this.AddImplementationParts();
         this.AddProjectionParts();
+        this.AddImplementationParts(); // Last: a comparison assumes what the others publish (PublishColumns).
         var saved = this.EnterBody(ExecutableBody.Declarations);
         try
         {
@@ -699,16 +699,6 @@ public sealed partial class Binding
             var (rests, grew) = (awaits[column] = [], false);
             List<(Koto At, OriginRelation Row)> placed = [];
             column.Path?.PlacedConditions = placed;
-            foreach (var read in parts[column])
-            {
-                var (path, owner, use, _, _, inputs, _) = read[0];
-                this.evidenceAwaits = [];
-                var at = this.PartUse(path, use, inputs);
-                var own = this.PartRows(at, read, placed);
-                grew |= (this.evidenceAwaits.Count == 0 || grown.Contains(column)) && this.PublishRows(path, owner, at, own);
-                rests.UnionWith(this.evidenceAwaits);
-            }
-
             foreach (var parent in column.Path is { } child ? this.ParentPaths(child) : [])
             {
                 // Its rows are over the same Type and stand at the same clause, so they are read as they are.
@@ -717,7 +707,21 @@ public sealed partial class Binding
                 rests.UnionWith(stands ? [] : [new(parent)]);
             }
 
+            List<OriginRelation> taken = []; // By its implementations: published last, once the column stands or grows, so that no requirement sees another's.
+            foreach (var read in parts[column])
+            {
+                var (path, owner, use, _, _, inputs, _) = read[0];
+                this.evidenceAwaits = [];
+                var at = this.PartUse(path, use, inputs);
+                var own = this.PartRows(at, read, placed);
+                var takes = at.Comparison.Requirement.Binder is not null;
+                taken.AddRange(takes ? own : []);
+                grew |= !takes && (this.evidenceAwaits.Count == 0 || grown.Contains(column)) && this.PublishRows(path, owner, at, own);
+                rests.UnionWith(this.evidenceAwaits);
+            }
+
             rests.UnionWith(this.evidenceHeld.Count != 0 && placed.Count != 0 ? [column] : []);
+            grew |= taken.Count != 0 && (rests.Count == 0 || grown.Contains(column)) && this.PublishRows(column.Path, column.Path!.Type.Declaration!, new(column.Path.Scope, column.Path.Use), taken);
             return grown.Contains(column) ? grew :
                 rests.Count == 0 ? this.evidenceForming.Remove(column) : rests.Overlaps(this.evidenceHeld) && this.evidenceHeld.Add(column);
         }
