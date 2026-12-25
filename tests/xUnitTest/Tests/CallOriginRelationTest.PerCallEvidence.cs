@@ -18,6 +18,21 @@ public partial class CallOriginRelationTest
 
     private const string EatAndHeader = "eat, func [] (w: Option<ref/(ref/i32 during b) during e>) -> i32 => 0";
 
+    // A function handed to a Callable bound beside a borrow, whose result a header without evidence reads: B's one Origin is id's per-call one. `keep` gives it back.
+    private const string Id = "func id(p: ref/i32) -> ref/i32 => p\n";
+
+    private const string NameOf = "struct Person\n    public let name: string\n    public init(name: string) => self.name = name@move\nfunc nameOf(p: ref/Person) -> ref/string => p.name@ref\n";
+
+    private const string PipeI32 = "func pipe<A, B, F>(x: A, f: F, g: (B) -> i32) -> i32\n    F is Callable<(A) -> B>\n    return g(f(x@move))\n";
+
+    private const string PipeRev = "func pipe<A, B, F>(g: (B) -> i32, f: F, x: A) -> i32\n    F is Callable<(A) -> B>\n    return g(f(x@move))\n";
+
+    private const string Pipe = "func pipe<A, B, C, F>(x: A, f: F, g: (B) -> C) -> C\n    F is Callable<(A) -> B>\n    return g(f(x@move))\n";
+
+    private const string Keep = "func keep<A, B, F>(x: A, f: F, g: (ref/B) -> i32) -> B\n    F is Callable<(A) -> B>\n    let y = f(x@move)\n    let n = g(y@ref)\n    return y@move\n";
+
+    private const string KeepRev = "func keep<A, B, F>(g: (ref/B) -> i32, f: F, x: A) -> B\n    F is Callable<(A) -> B>\n    let y = f(x@move)\n    let n = g(y@ref)\n    return y@move\n";
+
     // SPEC 10.8 ("A per-call Origin never solves an Origin inside a slot"), 15.3.4, 15.3.6 (DECISIONS BU-221; PLAN G269 (C)): `(ref/i32) ->
     // i32` fits `(ref/i32 during c) -> i32` for every c, so the argument's own per-call Origin gives c no value, at any depth and by any
     // route to the callee. With no other candidate c is a region of the call, which the premise `c outlives x` bounds from below alone; an
@@ -169,6 +184,24 @@ public partial class CallOriginRelationTest
     [InlineData("b-init-noh-v", Eat + "struct N<T>\n    public let n: i32\n    public init(f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    let r = N.init(" + EatAndHeader + ")\n    return 0\n", "")]
     [InlineData("d-func-none-v", Eat + "func n<T>(h: Option<T>, f: (T) -> i32, g: (T) -> i32) -> i32 => 0\nfunc k(x: ref/i32 during b, o: ref/i32 during e) -> i32\n    origin b outlives e\n    let r = n(.None, " + EatAndHeader + ")\n    return 0\n", "")]
     public void AnOriginInsideASlotHasItsBindingsPositionsAlone(string form, string body, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // SPEC 15.3.6 ("a position's polarity is the direction of the bound it gives"), 10.8 (PLAN G3372): the per-call Origin of a function handed to a
+    // Callable bound is placed by the comparison that bounds it, here from above by the first argument's borrow. `g`'s input, whose slot B names it,
+    // gives it no bound and no position, so it is no contravariant variable without a value (dev: MissingOriginBinding_Kd at each call). Each -i
+    // has the borrow in what `keep` gives back, past a write of its Place or out of its function.
+    [Theory]
+    [InlineData("map-v", Id + PipeI32 + "func k() -> i32\n    let n: i32 = 5\n    return pipe(n@ref, id, func [] (w) => w@follow)\n", "")]
+    [InlineData("map-i", Id + Keep + "func k() -> i32\n    var n: i32 = 5\n    let r = keep(n@ref, id, func [] (w) => 0)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
+    [InlineData("map-clo-v", PipeI32 + "func k() -> i32\n    let n: i32 = 5\n    let c = func [] (p: ref/i32) => p\n    return pipe(n@ref, c, func [] (w) => w@follow)\n", "")]
+    [InlineData("map-clo-i", Keep + "func k() -> i32\n    var n: i32 = 5\n    let c = func [] (p: ref/i32) => p\n    let r = keep(n@ref, c, func [] (w) => 0)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
+    [InlineData("ret-v", Id + Pipe + "func k() -> i32\n    let n: i32 = 5\n    return pipe(n@ref, id, func [] (w) -> i32 => w@follow)\n", "")]
+    [InlineData("ret-i", Id + Keep + "func k(q: ref/i32) -> ref/i32 during q\n    let n: i32 = 5\n    return keep(n@ref, id, func [] (w) -> i32 => 0)\n", "UnsatisfiedOriginRelation_Kd keep(n@ref, id, func [] (w) -> i32 => 0)")]
+    [InlineData("rev-v", Id + PipeRev + "func k() -> i32\n    let n: i32 = 5\n    return pipe(func [] (w) => w@follow, id, n@ref)\n", "")]
+    [InlineData("rev-i", Id + KeepRev + "func k() -> i32\n    var n: i32 = 5\n    let r = keep(func [] (w) => 0, id, n@ref)\n    n = 6\n    return r@follow\n", "ComparisonLoanConflict_Kd n = 6")]
+    [InlineData("field-v", NameOf + PipeI32 + "func k() -> i32\n    let a = Person.init(\"Ada\")\n    return pipe(a@ref, nameOf, func [] (s) => 3)\n", "")]
+    [InlineData("field-i", NameOf + Keep + "func k(q: ref/string) -> ref/string during q\n    let a = Person.init(\"Ada\")\n    return keep(a@ref, nameOf, func [] (s) => 3)\n", "UnsatisfiedOriginRelation_Kd keep(a@ref, nameOf, func [] (s) => 3)")]
+    public void APerCallOriginHasThePositionsOfItsBounds(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
     // SPEC 10.8 ("A per-call Origin cannot itself be the solution of an Origin inside a slot. Bounds obtained through its instantiation
