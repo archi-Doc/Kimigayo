@@ -1346,3 +1346,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3376** (Front) by Q-1598 (W-668): an active `self`, `value` or `storage` is not redeclared in an accessor's or a function's body
   - **G3378** (Front) by Q-1598 (W-668): a `>=` and a `>>=` close a generic list where a Type is read, and in an expression where the rest spells `==` or `=>`; the source after the closer is lexed again
   - **G889** (Front) by Q-1598 (W-668): `for (only,) in xs` binds a one-element Tuple; `for (x) in xs` is refused
+  - **G2513** (Middle) by Q-1591 (W-668, DECISIONS R7-M674): a relation of a callee's contract that holds for every value as declared bounds no region of the call; two rests, an enum's own clause at a Case construction (PLAN G3413) and a clause on a local, on which SPEC 15.3.6 says nothing (`artifacts/units/repairs/g2905/rv/loc-cl-v`)
+  - **G2483** (Middle) by Q-1591 (W-668): `artifacts/units/repairs/m/p/g2483-default-i` is refused at `need(e)`, its twin accepted
