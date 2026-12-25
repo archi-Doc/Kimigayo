@@ -116,7 +116,7 @@ public sealed partial class Binding
         }
 
         var shown = origins.Count;
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, view));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -316,15 +316,15 @@ public sealed partial class Binding
 
     // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
     // in its Self or its Contract's arguments, nor in one that the member's Constraints make one with a Type that has another Origin (Identities), directly
-    // or through a further one: what stands there, the parameter has. The signature may name `static` itself.
-    internal bool Quantifies(Subst? member, BoundOrigin origin)
+    // or through a further one: what stands there, the parameter has. The signature may name `static` itself. `view`: the one that the signature is read in.
+    internal bool Quantifies(Subst? member, BoundOrigin origin, RetentionView view)
     {
         if (!this.StandsForParameter(member, origin))
         {
             return false;
         }
 
-        var identities = this.Identities(member!).ConvertAll(x => (List<BoundOrigin>)[.. this.PlaceOrigins(x.Left), .. this.PlaceOrigins(x.Right)]);
+        var identities = this.Identities(member!).ConvertAll(x => new[] { x.Left, x.Right, this.InView(x.Left, view), this.InView(x.Right, view) }.SelectMany(this.PlaceOrigins).ToList());
         var tied = identities.FindAll(x => x.Exists(y => !this.StandsForParameter(member, y))).SelectMany(static x => x).ToHashSet<BoundOrigin>(ReferenceEqualityComparer.Instance);
         for (var count = 0; count != tied.Count;)
         {
@@ -696,7 +696,7 @@ public sealed partial class Binding
     // neither. Any other callable may keep what it is given, but nothing past a shared layer. At a meet that a Type stores a part at it takes where it does
     // at a slot of the meet, for the part stands where the slots do; the slot may be such a meet itself, of the part around it. A signature past the
     // position limit shows no place, so each node takes what any has.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets)
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, RetentionView view)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -718,7 +718,7 @@ public sealed partial class Binding
                 past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin))
+                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin, view))
                     {
                         continue;
                     }
@@ -778,7 +778,7 @@ public sealed partial class Binding
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
     // called and is none. A signature past the position limit is read as one that does.
-    private bool Gives(BoundType signature, Koto? binder, Subst? member)
+    private bool Gives(BoundType signature, Koto? binder)
     {
         var inputs = TyCtxt.Inputs(signature);
         for (var i = 0; i <= inputs.Length; i++)
@@ -791,7 +791,7 @@ public sealed partial class Binding
 
             foreach (ref readonly var place in this.Positions(type))
             {
-                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && !this.Quantifies(member, origin) && this.Chooses(origin, binder, signature.Binder))
+                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && this.Chooses(origin, binder, signature.Binder))
                 {
                     return true;
                 }

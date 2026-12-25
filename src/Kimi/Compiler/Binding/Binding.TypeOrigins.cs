@@ -679,7 +679,7 @@ public sealed partial class Binding
         // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
         // subject and for its Origin arguments; nor does it show what a stored Closure holds. A Function Item's signature is read as one that gives.
         PositionLayers? alone = (above & Signed) != 0 ? above
-            : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotsSolved && this.Gives(type, null, null)) ? Signed
+            : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotsSolved && this.Gives(type, binder: null)) ? Signed
             : type.Kind == BoundTypeKind.Function ? PositionLayers.Signature
             : above == BehindRaw || (type.IsPointer && StepOf(type) != HoldStep.Own) ? BehindRaw : null;
         var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? WrittenThrough : this.LayersOf(type);

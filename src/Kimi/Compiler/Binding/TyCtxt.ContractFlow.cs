@@ -385,7 +385,7 @@ internal sealed partial class TyCtxt
         {
             var from = asked.Origins[x];
             var own = Binding.NamesPerCall(from, callable.Binder) || Binding.NamesPerCall(from, signature.Binder);
-            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && (node >= 0 || !binding.Quantifies(callable.Member, from)))
+            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && (node >= 0 || !binding.Quantifies(callable.Member, from, view)))
             {
                 above.Add(node >= 0 ? node : throw new InvalidOperationException($"`{from.Name}` of a handed signature has no node in its contract (InternalInvariant)."));
             }
