@@ -72,10 +72,12 @@ public class StaticInitializationTest
     }
 
     [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void WarmAnalysisAndEmissionReuseStorage()
+    [Theory]
+    [InlineData(DynamicScalar)]
+    [InlineData("group Values\n    public var value: i64 = initialize()\n    public var count: i32 = 0\n    func initialize() -> i64 => 42\nValues.count += 1\nValues.value = 3")]
+    public void WarmAnalysisAndEmissionReuseStorage(string source)
     {
-        var c = MinimalEmissionTest.Analyze(DynamicScalar);
+        var c = MinimalEmissionTest.Analyze(source);
         var valid = true;
         var bytes = AllocationMeasurement.Measure(() =>
         {
@@ -128,5 +130,21 @@ public class StaticInitializationTest
             """;
         ScalarEmissionTest.EmitFixture(
             "StaticInitializationCycle", Source, string.Empty, 1, "Hello.kimi:3:30: abort KIMI_E_STATIC_CYCLE: Static initialization cycle\n");
+    }
+
+    // SPEC 22.4.3, 22.5.1: a first write initializes before it replaces, so the initializer's own write of the static is the cycle.
+    [Fact]
+    public void AnInitializersWriteOfItsStaticIsACycle()
+    {
+        const string Source = """
+            group Values
+                public var value: i64 = initialize()
+                func initialize() -> i64
+                    value = 1
+                    return 2
+            Values.value = 3
+            """;
+        ScalarEmissionTest.EmitFixture(
+            "StaticInitializationWriteCycle", Source, string.Empty, 1, "Hello.kimi:4:9: abort KIMI_E_STATIC_CYCLE: Static initialization cycle\n");
     }
 }
