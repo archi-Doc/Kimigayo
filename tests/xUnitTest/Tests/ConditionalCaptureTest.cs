@@ -131,6 +131,27 @@ public sealed class ConditionalCaptureTest
     public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
+    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612): a capture whose Copy proof reads a table cut at the premises' limit is that limit's one
+    // record, at the literal, whether the premise that would prove it is written past the limit (the proof held while the body was
+    // bound, and MIR read the end's: an internal error) or none is; an entry that owes no Copy reaches no limit.
+    [Theory]
+    [InlineData("Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Owned", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Owned", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Copy", "func [x@move] () -> i32", null)]
+    [InlineData("Up is Copy", "func [x@ref] () -> i32", null)]
+    public void ACaptureOverACutReadingIsTheLimits(string premise, string literal, string? code)
+    {
+        var chain = string.Concat(Enumerable.Repeat("Next.(Pq).", 78));
+        var source = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+            $"func c<T>(x: T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
+            "public func main() -> ()\n    Console.writeLine(\"p\")\n";
+        Assert.Equal(
+            code is null ? [] : [(code, source.IndexOf(literal, StringComparison.Ordinal))],
+            DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Span!.Value.Start)));
+    }
+
     // SPEC 7.7.2, 8.2.3, 3.5.1 (PLAN G3389): the environment of a captured projection that premises make `uniq/i32` stores the reference:
     // the entry's Reborrow (a nested one contained in the outer call) writes through it, in generated code too.
     [Fact]

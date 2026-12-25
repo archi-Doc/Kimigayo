@@ -53,11 +53,11 @@ public sealed partial class Binding
         return this.captureFacts;
     }
 
-    // SPEC 8.3.3, 23.1.2: the input of a capture whose Copy is not proven: the failed Type or the refused analysis that the proof, made at
-    // `function`, rests on.
-    private void AddCopyCause(FunctionKoto function, List<ProblemFact> facts)
+    // SPEC 8.3.3, 23.1.2: the input of a capture whose Copy is not proven: the failed Type or the refused analysis that the proof rests on.
+    // A limit refused at the literal itself is one too: the capture's record is that limit's dependent.
+    private void AddCopyCause(List<ProblemFact> facts)
     {
-        if (this.TakeFailedCause().Use is { } input && !ReferenceEquals(input, function))
+        if (this.TakeFailedCause().Use is { } input)
         {
             facts.Add(this.Cause(input));
         }

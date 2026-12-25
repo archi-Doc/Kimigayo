@@ -352,21 +352,22 @@ public sealed partial class Binding
             facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
         }
 
-        this.AddCopyCause(function, facts);
+        this.AddCopyCause(facts);
         this.RecordCapture(capture, failure);
         return false;
     }
 
     // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function`, judged once (`plan` is published), Copies is
-    // judged again once every body is bound (ProduceFailures), where its Type may name an Origin: a conditional Copy may rest on Owned over a
-    // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
-    // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
+    // judged again once every body is bound (ProduceFailures), where its Type may name an Origin (a conditional Copy may rest on Owned over a
+    // region that a later line bounds) or is abstract (over a reading cut at the premises' limit, 8.3.3, a proof made while the body is
+    // bound may not hold at the end, as a call's: CheckCallObligation). Its record is the creation's own: the literal's, or the entry's, of
+    // which the literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
     private void JudgeCopiedCaptures(FunctionKoto function, ClosureDef plan)
     {
         for (var i = 0; this.RecordedFailure(function) == BindingRequirement.None && i < plan.Storage.Count; i++)
         {
             var row = plan.Storage[i];
-            if (row.Environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || !row.Acquired.MayNameOrigin)
+            if (row.Environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || row.Acquired is { MayNameOrigin: false, HasAbstractPart: false })
             {
                 continue;
             }

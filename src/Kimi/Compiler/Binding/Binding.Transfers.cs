@@ -186,7 +186,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.AddCopyCause(function, this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, row.Source));
+                this.AddCopyCause(this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, row.Source));
                 this.RecordCapture(function, BindingRequirement.TransferRequired);
                 failed = true;
             }
