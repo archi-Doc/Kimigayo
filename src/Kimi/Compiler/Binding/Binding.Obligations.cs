@@ -261,7 +261,12 @@ public sealed partial class Binding
             return;
         }
 
-        obligation = this.Stamped(obligation);
+        this.KeepRow(this.Stamped(obligation));
+    }
+
+    // `obligation`, stamped, becomes a row with the bound that it gives a region, unless it is one already.
+    private void KeepRow(in BindingObligation obligation)
+    {
         if (this.obligationSet.Add(new(obligation)))
         {
             this.obligations.Add(obligation);

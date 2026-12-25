@@ -631,9 +631,12 @@ public sealed partial class Binding
     // a bound of a region at its end. The premises start at a signature other than the body's own (PremiseSignature against BodyRoot; a
     // named function nested in a body has a body of its own; an accessor's own rows are taken too, where its body's root is its
     // function view, and proven from the premises that A5 reads).
-    private bool ProvenInSignature(in BindingObligation row)
-        => row is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter } && this.formingBody.IsBody &&
-            PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) && this.PublishedPremise(row, longer, shorter);
+    private bool ProvenInSignature(in BindingObligation row) => this.InSignature(row) && this.PublishedPremise(row, row.Longer!, row.Shorter!);
+
+    // Whether `row`, an Origin relation formed in a body, is judged in a nested signature: one other than the body's own (ProvenInSignature).
+    private bool InSignature(in BindingObligation row)
+        => row is { Kind: BindingObligationKind.OriginOutlives, Longer: { }, Shorter: { } } && this.formingBody.IsBody &&
+            PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody));
 
     // Whether the published premises where the row is judged entail its relation, both ways for an equality.
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
