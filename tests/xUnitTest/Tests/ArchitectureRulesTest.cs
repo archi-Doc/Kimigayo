@@ -528,6 +528,7 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.cs:CompatibleResult=1 kind",
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
         "Binding.TypeRelations.cs:RequiredResult=1 unchanged",
+        "Binding.TypeRelations.cs:SelectorBinding=1 unchanged",
         "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
