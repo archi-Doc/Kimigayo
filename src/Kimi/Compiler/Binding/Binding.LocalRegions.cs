@@ -4981,6 +4981,8 @@ public sealed partial class Binding
         {
             this.HandBound(region, values, above[i], this.formingBody);
         }
+
+        this.HandMeets(record);
     }
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2 (PLAN G3087): `bound`, an upper bound of `region`, whose value is `values`, goes on to each region
@@ -5855,6 +5857,7 @@ public sealed partial class Binding
             region.MeetTargets?.Clear();
             region.Supplied?.Clear();
             region.MeetParents?.Clear();
+            region.Unread?.Clear();
             region.Waited?.Clear();
             region.Sources.Clear();
             region.Row = default;
@@ -6251,16 +6254,30 @@ public sealed partial class Binding
     // So a `var`'s region that a call's value names takes each later bound of the slot, in the cases where the slot is that region alone.
     private void RecordRowParent(in BindingObligation row, RegionBound bound, BoundOrigin target, BoundOrigin named)
     {
-        this.RecordRegionParent(bound, target, row.Body);
-        if (target.Kind == OriginKind.Intersection && this.BoundableIn(bound.Origin, target, row.Body))
+        this.RecordParent(bound, target, named, row.Body);
+        if (!row.Compared || this.Region(target) is { EqualsValue: true })
         {
-            this.RecordOperands(bound, target, named, row.Body);
+            this.HandOn(bound, target, row.Body);
         }
+    }
 
-        var slot = this.Region(target);
-        if (PublishedValueIn(target, slot, BodyOwner(row.Use)) && (!row.Compared || slot.EqualsValue) && this.BoundableIn(bound.Origin, target, row.Body))
+    // RecordRowParent's first two steps: `bound` on the row of `target` itself and, where it is a meet, on its operands.
+    private void RecordParent(in RegionBound bound, BoundOrigin target, BoundOrigin named, ExecutableBody body)
+    {
+        this.RecordRegionParent(bound, target, body);
+        if (target.Kind == OriginKind.Intersection && this.BoundableIn(bound.Origin, target, body))
         {
-            this.HandBound(target, slot.Published, bound, row.Body);
+            this.RecordOperands(bound, target, named, body);
+        }
+    }
+
+    // RecordRowParent's last step: `bound`, of the slot `target`, on the entries of the value that the body of its evidence reads there.
+    private void HandOn(in RegionBound bound, BoundOrigin target, ExecutableBody body)
+    {
+        var slot = this.Region(target);
+        if (PublishedValueIn(target, slot, BodyOwner(bound.Evidence)) && this.BoundableIn(bound.Origin, target, body))
+        {
+            this.HandBound(target, slot.Published, bound, body);
         }
     }
 
@@ -6689,7 +6706,7 @@ public sealed partial class Binding
         public bool Own { get; init; }
 
         // SPEC 15.3.6, 15.6.5: of a bound recorded on a meet (LocalRegion.MeetParents), that meet as its operands are read in the bound's cases, so whether the bound is
-        // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there, and in every other bound.
+        // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there; of one to be read again (LocalRegion.Unread), the meet as named; null in every other bound.
         public BoundOrigin? Beside { get; init; }
 
         internal RegionEntry Entry => new(this.Origin, this.Cases) { Own = this.Own };
@@ -6828,6 +6845,10 @@ public sealed partial class Binding
         // The bounds recorded on a meet that names this region in some case (RecordOperands), null before the first. Apart from Parents, which the existence walk and
         // the outlives cycles read: such a bound counts only for a region that has a candidate without it, and is read by TakenBounds alone.
         internal List<RegionBound>? MeetParents { get; set; }
+
+        // The bounds of meets that name this region, taken before it had its value (RecordOperands), each beside its meet (RegionBound.Beside), null before the first: read again
+        // once it is published (HandMeets), and no bound of the region, so no walk and no candidate reads them.
+        internal List<RegionBound>? Unread { get; set; }
 
         internal List<RegionEntry> Targets { get; } = new();
 
