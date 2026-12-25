@@ -258,7 +258,7 @@ public sealed partial class Binding
     // under the walk's case assignment (PairCase.Cases, PathAuthority's rule); whether it is shared.
     private bool MeetPair(ref ContainmentWalk walk, BoundType? pair, SemanticsMask admitted)
     {
-        admitted = !walk.Cases.IsEmpty && TryPairLayer(pair, out var whole, out _) ? PairCase.Cases(walk.Cases, whole.Symbol!, admitted) : admitted;
+        admitted = !walk.Cases.IsEmpty && TryPairLayer(pair, out _, out _) ? PairCase.Cases(walk.Cases, pair!.Symbol!, admitted) : admitted;
         var slot = this.FollowedSlot(pair, admitted, out var shared, out var inPlace);
         walk.Dereferenced |= !inPlace;
         this.MeetOuter(ref walk, shared ? slot : null, shared ? null : slot, inPlace);

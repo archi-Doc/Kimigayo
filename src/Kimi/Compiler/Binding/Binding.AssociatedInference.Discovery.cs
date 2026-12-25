@@ -310,7 +310,7 @@ public sealed partial class Binding
                 for (var j = 0; j < i; j++)
                 {
                     var fact = HeldFactKey.Reference(type, held.References[i], held.References[j]);
-                    if (ReadsTypeHead(held.References[i], held.References[j]) && this.HeldEntryOf(fact) is null)
+                    if (this.ReadsTypeHead(held.References[i], held.References[j]) && this.HeldEntryOf(fact) is null)
                     {
                         this.AddHeldEntry(fact, held.Clause, null);
                     }

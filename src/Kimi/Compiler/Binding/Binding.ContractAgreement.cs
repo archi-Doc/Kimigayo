@@ -78,17 +78,18 @@ public sealed partial class Binding
     private static bool OneObject(BoundConformancePath a, BoundConformancePath b, BoundRequirement key)
         => a.AssociatedStorage.TryGetValue(key, out var x) && b.AssociatedStorage.TryGetValue(key, out var y) && ReferenceEquals(x, y);
 
-    // SPEC 8.9.1 step 1 (O-639 (e) A1b; DECISIONS R7-M271): whether the relation of two bound references `a` and `b` reads the Type head:
-    // two references of one Contract declaration, not one object, one of them with an abstract part. Any other pair is One (one object)
-    // or Apart (other declarations never collide; two closed interned Types differ) by its forms alone. Readers: ReferencesRelate,
-    // Discovery's reference entries (DiscoverReferences).
-    private static bool ReadsTypeHead(BoundType a, BoundType b)
-        => !ReferenceEquals(a, b) && ReferenceEquals(a.Symbol, b.Symbol) && (a.HasAbstractPart || b.HasAbstractPart);
-
     // The relation as a held fact's proof (O-639 (e) A1b): One Proven, Apart Refuted, MayMeet Unknown. Readers: the reference entry's judge
     // (JudgeHeldFact) and a pair without an entry (HeldReference).
     private static ConstraintProof RelationProof(ReferenceRelation relation)
         => relation switch { ReferenceRelation.One => ConstraintProof.Proven, ReferenceRelation.Apart => ConstraintProof.Refuted, _ => ConstraintProof.Unknown };
+
+    // SPEC 8.9.1 steps 1 and 3 (O-639 (e) A1b; DECISIONS R7-M271): whether the relation of two bound references `a` and `b` reads the Type
+    // head: two references of one Contract declaration, not one object, one of them with an abstract part or no known head or constant
+    // length of theirs apart (IdentityClasses.Distinct). Any other pair is One (one object) or Apart (other declarations and other heads
+    // never collide) by its forms alone; two closed ones that an Origin or a quantification structure alone tells apart may collide (step 4;
+    // PLAN G3338, G3345). Readers: ReferencesRelate, Discovery's reference entries (DiscoverReferences).
+    private bool ReadsTypeHead(BoundType a, BoundType b)
+        => !ReferenceEquals(a, b) && ReferenceEquals(a.Symbol, b.Symbol) && (a.HasAbstractPart || b.HasAbstractPart || !IdentityClasses.Distinct(this.types, a, b));
 
     // SPEC 8.9.2: the overlap of two paths of one Type over `a`'s conformance scope: `a`'s whole conditions and what holds where the pair's
     // references are one (FillOverlap over the relation's substitution; nothing within one reference). The pair's agreement is the Type's,
@@ -175,7 +176,7 @@ public sealed partial class Binding
     {
         (pending, read) = (false, null);
         this.collisionSubstitutions.Clear();
-        if (!ReadsTypeHead(a, b))
+        if (!this.ReadsTypeHead(a, b))
         {
             return ReferenceEquals(a, b) ? ReferenceRelation.One : ReferenceRelation.Apart;
         }
@@ -512,8 +513,8 @@ public sealed partial class Binding
 
     // R7-C3 (B2'; SPEC 8.9.1 step 1, 8.9.2): the collision conditions are the collision substitution together with all the Type's inputs,
     // never the specifications (CollisionScope). The inputs rule the intersection out when the judge finds that view contradictory: an
-    // identity class in Conflict, or an input the view's closed world refutes (Refuted, or Error: a premise against its closed world),
-    // alike for every input kind.
+    // identity class in Conflict (heads or constant lengths, as HeadsNeverMeet), or an input the view's closed world refutes (Refuted, or
+    // Error: a premise against its closed world), alike for every input kind.
     private bool RefutedOverlapInputs(BindingScope original, BindingScope overlap, QuerySite site)
     {
         var collision = this.CollisionScope(original, overlap);
@@ -952,10 +953,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.1 step 1 and 8.9.2 (14b) as revised, 8.3.2 (O-639 (e) A1a): two paths' heads never meet where their joint head scope is
-    // contradictory: its base table (HeadClasses, nothing asked) holds a class in Conflict, or on a cycle through a constructor (Cyclic:
-    // 8.2.3 Refuted, a proper part, O-639 (e) A3; a cycle only through pair layers that may be their target is Unproven and meets); two
-    // of its atoms of one subject cannot both hold (DisjointConformanceFacts over its own facts, which pairs TypeIdentity and Semantics
-    // facts only); or a head premise over identity atoms (`or`, `not`; HeadPremise's IdentityConnective arm; a top-level `and` is split
+    // contradictory: its base table (HeadClasses, nothing asked) holds a class in Conflict (known heads or constant lengths differ, 8.9.1
+    // step 3; in Structure, Function Types of other quantification structures, a compared attribute of step 4, they meet), or on a cycle
+    // through a constructor (Cyclic: 8.2.3 Refuted, a proper part, O-639 (e) A3; a cycle only through pair layers that may be their target
+    // is Unproven and meets); two of its atoms of one subject cannot both hold (DisjointConformanceFacts over its own facts, which pairs
+    // TypeIdentity and Semantics facts only); or a head premise over identity atoms (`or`, `not`; HeadPremise's IdentityConnective arm; a top-level `and` is split
     // into its atoms) reads Refuted under its classes (HeadReading). No case splitting: `A is i32 or u8` where A is string never meets; two
     // disjunctions whose sets share no Type meet (8.3.2: no case analysis). Its callers are AssociatedTypesAgree and AssociatedTypeAgrees,
     // once per joint head scope and before the pair's bindings join it (SeedBindings); it reads only that scope (no judgment, no overlap
@@ -1071,25 +1073,10 @@ public sealed partial class Binding
         return true;
     }
 
+    // As SameFunctionWitness: the operation's Types and Origins follow from the requirement and the receiver, so they tell no mapping apart.
     private bool SamePropertyWitness(BoundPropertyWitness x, BoundPropertyWitness y, BindingScope scope, QuerySite site)
-    {
-        if (!ReferenceEquals(x.Requirement, y.Requirement) || !ReferenceEquals(x.Implementation, y.Implementation) || x.Kind != y.Kind || !this.SameMemberPath(x.BasePath, y.BasePath, scope, site) || x.ObjectCompatibility != y.ObjectCompatibility ||
-            !this.SameConformanceType(x.ReceiverType, y.ReceiverType, scope, site) || !this.SameConformanceType(x.InputType, y.InputType, scope, site) ||
-            !this.SameConformanceType(x.ResultType, y.ResultType, scope, site) || !this.SameConformanceType(x.ImplementationType, y.ImplementationType, scope, site) || x.InputOrigins.Count != y.InputOrigins.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < x.InputOrigins.Count; i++)
-        {
-            if (!ReferenceEquals(x.InputOrigins[i], y.InputOrigins[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => ReferenceEquals(x.Requirement, y.Requirement) && ReferenceEquals(x.Implementation, y.Implementation) && x.Kind == y.Kind && this.SameMemberPath(x.BasePath, y.BasePath, scope, site) && x.ObjectCompatibility == y.ObjectCompatibility &&
+            this.SameConformanceType(x.ReceiverType, y.ReceiverType, scope, site) && this.SameConformanceType(x.ImplementationType, y.ImplementationType, scope, site);
 
     // ReferencesRelate's answer (O-639 (e) A1b; SPEC 8.6.1 (11), 8.9.1 (13a)): One, proven one in the Type head; Apart, never one there;
     // MayMeet, neither. A held reference entry stores it as its proof (Proven, Refuted, Unknown: JudgeHeldFact).

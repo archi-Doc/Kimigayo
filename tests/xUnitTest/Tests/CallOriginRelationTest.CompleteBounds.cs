@@ -8,6 +8,12 @@ namespace XunitTest;
 // candidate, the meet of those bounds. Labelled from SPEC before any build's output (artifacts/units/g2334/labels.md, case-arg/labels.md).
 public partial class CallOriginRelationTest
 {
+    // Two calls, the second of which reads what the first gave, and what bounds h1's region (ACallThatReadsAWaitingCallsRegionWaitsToo).
+    private const string TwoCalls = "    let h2 = idC(h1@ref)\n    let h3: Option<C{x3}> = idC(h2@ref)\n";
+    private const string Shorter = "    let t: Option<ref/(ref/i32 during x1.s) during m> = .None\n";
+    private const string Longer = "    let u: Option<ref/(ref/i32 during x1.s) during z> = .None\n";
+    private const string UseOfTheSecond = "    let e: Option<ref/i32 during x3.s> = .Some(kk)\n";
+
     // A callee whose result's x0 is bounded by what `e` gives: by one clause, by two, by its Type's own condition, by a borrow layer; `#` is a relation of f's.
     internal const string Waits = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
 
@@ -735,4 +741,20 @@ public partial class CallOriginRelationTest
         var declared = OneByClauses.Replace("func f<s/T>(x: ref/i32, z: ref/i32, v: s/i32 during a)", UnderTwoBinders, StringComparison.Ordinal);
         CompilationTestHelper.AssertRecordsAtLines(form, declared + "    r is owner or ref\n" + premise + call + $"    let k = func [t] () -> ref/i32 during {kept} => t\n    return 0\n" + Main, records);
     }
+
+    // SPEC 15.3.6 ("so no candidate depends on the order of reading"), 15.4.4: h2's `let` slot holds the first call's region, whose value waits for each later line that bounds h1's region.
+    // The second call reads it, so it waits too, wherever that line stands: solved at the call, it took m, which stood there alone. Labels: the author's.
+    [Theory]
+    [InlineData("before-v", "", Shorter + Longer + TwoCalls, "")]
+    [InlineData("between-v", "", Shorter + TwoCalls + Longer, "")]
+    [InlineData("after-v", "", TwoCalls + Shorter + Longer, "")]
+    [InlineData("stored-v", "", "    h1 = .Some(cm@move)\n" + TwoCalls + "    h1 = .Some(cz@move)\n", "")]
+    [InlineData("used-v", "    origin k0 outlives z\n", Shorter + TwoCalls + Longer + UseOfTheSecond, "")]
+    [InlineData("used-i", "    origin k0 outlives m\n", Shorter + TwoCalls + Longer + UseOfTheSecond, "UnprovenOriginRelation_Kd: let e: Option<ref/i32 during x3.s> = .Some(kk)")]
+    public void ACallThatReadsAWaitingCallsRegionWaitsToo(string form, string premise, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc idC(x: ref/Option<C during q0>) -> Option<C during q0> => .None\n" +
+            "func f(z: ref/i32, m: ref/i32, cz: C during z, cm: C during m, kk: ref/i32 during k0) -> i32\n    origin z outlives m\n" + premise + "    var h1: Option<C{x1}> = .None\n" + body + "    return 0\n" + Main,
+            records);
 }
