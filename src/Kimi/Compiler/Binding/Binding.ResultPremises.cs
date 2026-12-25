@@ -653,15 +653,26 @@ public sealed partial class Binding
     // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.
     private void SupplyHanded(BoundType type, Koto at)
     {
-        if (!type.CarriesOrigin || !this.formingBody.IsBody)
+        foreach (var row in this.Handed(type, at))
         {
-            return;
+            this.RecordContractSupply(this.Stamped(row));
+        }
+    }
+
+    // The relations of that supply: also of a Type that a condition of the callee names (SuppliedBy).
+    private List<BindingObligation> Handed(BoundType type, Koto at)
+    {
+        List<BindingObligation> rows = [];
+        if (!type.CarriesOrigin || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)
+        {
+            return rows;
         }
 
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             Part(type);
+            return rows;
         }
         finally
         {
@@ -674,7 +685,10 @@ public sealed partial class Binding
             {
                 if (part.Components[0].Components[i] is { FormsRelation: true } input)
                 {
-                    this.SupplyInput(input, default, input, at, null, solved: null);
+                    foreach (var premise in new WellFormedPremises(this, input, default, input, null, WellFormedSubject.Supplied, null, at, default))
+                    {
+                        rows.Add(WellFormedRow(premise, at) with { SupplyOnly = true });
+                    }
                 }
             }
 

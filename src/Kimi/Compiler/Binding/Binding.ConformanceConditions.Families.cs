@@ -119,13 +119,13 @@ public sealed partial class Binding
     {
         if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
         {
-            return new(path?.Scope ?? this.ConstraintScope(use), use, new(inputs, null, null), Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path), Supplies: path is not null);
+            return new(path?.Scope ?? this.ConstraintScope(use), use, new(inputs, null, null), Given: use is FunctionKoto { IsSpecialization: true }, Verified: new(path));
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
         BoundType[] written = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.WrittenSignaturePart(signature, i) ?? BoundType.Unit)];
         BoundType[] parts = [.. written.Select(x => this.RequirementPart(x, path, premises, self))];
-        return new(premises, path.Use, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], this.Compared(use, written.AsSpan(..^1), written[^1], path, self, premises)), Verified: new(path), Supplies: true);
+        return new(premises, path.Use, this.RequirementComparison(parts.AsSpan(..^1), parts[^1], this.Compared(use, written.AsSpan(..^1), written[^1], path, self, premises)), Verified: new(path));
     }
 
     // What a conformance needs and does not publish (PlacedConditions) is proven where PartRows placed it, by what the pass publishes too: a row over a
