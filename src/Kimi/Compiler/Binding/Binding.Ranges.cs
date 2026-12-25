@@ -72,25 +72,29 @@ public sealed partial class Binding
     private BoundType? LiteralPositionDefault(Koto node) => node switch
     {
         FromEndIndexKoto => this.FromEndType(BoundType.I32),
-        RangeKoto range => this.types.Intern(
-            BoundTypeKind.Constructed,
-            range.IsInclusive ? this.Library.ClosedRange : this.Library.Range,
-            SemanticsKind.Owner,
-            [this.LiteralBoundaryDefault(range.Start, this.StartType), this.LiteralBoundaryDefault(range.End, this.EndType)]),
+        RangeKoto range => this.RangeTypeOf(range, this.LiteralBoundaryDefault(range.Start, this.StartType), this.LiteralBoundaryDefault(range.End, this.EndType)),
         _ => null,
     };
 
     private BoundType LiteralBoundaryDefault(Koto? boundary, BoundType omitted)
         => boundary is null ? omitted : KotoHelper.UnwrapParentheses(boundary) is FromEndIndexKoto ? this.FromEndType(BoundType.I32) : BoundType.I32;
 
+    // SPEC 4.6.2: syntax alone fixes a range's shape, Range or ClosedRange: the Type of a range of these boundary Types, and whether a Type
+    // is one of the range's shape, whose components are the S and E of its boundaries.
+    private BoundType RangeTypeOf(RangeKoto range, BoundType start, BoundType end)
+        => this.types.Intern(BoundTypeKind.Constructed, range.IsInclusive ? this.Library.ClosedRange : this.Library.Range, SemanticsKind.Owner, [start, end]);
+
+    private bool IsRangeShape(RangeKoto range, BoundType? type)
+        => type is { Kind: BoundTypeKind.Constructed, Semantics: SemanticsKind.Owner, Components.Count: 2 } &&
+            ReferenceEquals(type.Symbol, range.IsInclusive ? this.Library.ClosedRange : this.Library.Range);
+
     // SPEC 4.6.2, 12.3: whether a literal-only `^a` or range fits a candidate Type: a range fits the Type of its shape
     // when each written boundary fits its S or E and each omitted one is Start or End.
     private bool FitsLiteralPosition(Koto node, BoundType type, BindingScope scope) => node switch
     {
         FromEndIndexKoto fromEnd => this.FromEndOffsetType(type) is { } offset && this.FitsInputLiteral(fromEnd.Operand, offset, scope),
-        RangeKoto range => type is { Kind: BoundTypeKind.Constructed, Components.Count: 2 } && ReferenceEquals(type.Symbol, range.IsInclusive ? this.Library.ClosedRange : this.Library.Range) &&
-            (range.Start is null ? ReferenceEquals(type.Components[0], this.StartType) : this.FitsInputLiteral(range.Start, type.Components[0], scope)) &&
-            (range.End is null ? ReferenceEquals(type.Components[1], this.EndType) : this.FitsInputLiteral(range.End, type.Components[1], scope)),
+        RangeKoto range => this.OperandTypesAt(range, type, scope, out var start, out var end) &&
+            (start is null || this.FitsInputLiteral(range.Start!, start, scope)) && (end is null || this.FitsInputLiteral(range.End!, end, scope)),
         _ => false,
     };
 
@@ -396,8 +400,12 @@ public sealed partial class Binding
             return this.Record(range, BindingRequirement.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
         }
 
-        var shape = range.IsInclusive ? this.Library.ClosedRange : this.Library.Range;
-        var fitted = expected is { Kind: BoundTypeKind.Constructed, Components.Count: 2 } && ReferenceEquals(expected.Symbol, shape) ? expected : null;
+        if (expected is null && this.WaitsAtBoundary(range, scope))
+        {
+            return this.CompleteUntyped(range, range.Start, range.End);
+        }
+
+        var fitted = this.IsRangeShape(range, expected) ? expected : null;
         var start = this.IndependentBoundary(range.Start, scope, range, ExpectedChild(range, 0, fitted), out var startInteger, out var startFailed);
         var end = this.IndependentBoundary(range.End, scope, range, ExpectedChild(range, 1, fitted), out var endInteger, out var endFailed);
         // SPEC 4.6.2, 23.1.2: beside a boundary whose own check failed the range rests on it. A literal-only boundary is still fitted
@@ -416,6 +424,11 @@ public sealed partial class Binding
 
         if (rests || start is null || end is null)
         {
+            if (this.AwaitsCall(range))
+            {
+                this.EndAwait(range); // As BindOperands: it gets no Type, so it rests on the boundary that failed (PartFailed).
+            }
+
             return this.CompleteUntyped(range, range.Start, range.End);
         }
 
@@ -424,7 +437,7 @@ public sealed partial class Binding
             return Complete(range, BoundType.Never);
         }
 
-        var type = this.types.Intern(BoundTypeKind.Constructed, shape, SemanticsKind.Owner, [start, end]);
+        var type = this.RangeTypeOf(range, start, end);
         var call = range.IsInclusive
             ? range.Start is null ? this.PositionSyntaxCall(range, "upTo", end, null, range.End, null) : this.PositionSyntaxCall(range, "through", start, end, range.Start, range.End)
             : range.Start is not null && range.End is not null ? this.PositionSyntaxCall(range, "between", start, end, range.Start, range.End)
@@ -434,10 +447,73 @@ public sealed partial class Binding
         return this.BindSynthesizedCall(range, call, scope) is null ? this.CompleteUntyped(range, call) : Complete(range, type);
     }
 
+    // SPEC 10.5.1, 4.6.2: whether a range at a classified position waits for its position's Type, as an operation whose operands wait does
+    // (BindOperands): it asks each written boundary that is not literal-only for its own Type, and one of them has none, beside no Never
+    // (whose range is Never). Its Alone is the range of its boundaries' own ones.
+    private bool WaitsAtBoundary(RangeKoto range, BindingScope scope)
+    {
+        if (!this.AtClassifiedPosition(range))
+        {
+            return false;
+        }
+
+        var waits = false;
+        var never = false;
+        foreach (var boundary in (ReadOnlySpan<Koto?>)[range.Start, range.End])
+        {
+            if (boundary is not null && !IsUnfittedLiteral(boundary))
+            {
+                never |= ReferenceEquals(this.BindOperand(range, boundary, scope), BoundType.Never);
+                waits |= this.Deferred(boundary);
+            }
+        }
+
+        return waits && !never && this.DeferNestedCall(range, null, this.AloneRangeType(range, scope));
+    }
+
+    // SPEC 10.5.1, 4.6.2: a mixed range as an argument part, prepared under its own probe: it waits for its call where a boundary waits
+    // (WaitsAtBoundary); else its typed boundary keeps its own Type and its literal-only one is fitted at each candidate's S or E. False
+    // when a boundary failed.
+    private bool PrepareRange(RangeKoto range, BindingScope scope)
+    {
+        var previous = this.argumentProbe;
+        this.argumentProbe = range;
+        try
+        {
+            if (this.WaitsAtBoundary(range, scope))
+            {
+                this.CompleteUntyped(range, range.Start, range.End);
+                return true;
+            }
+
+            return Prepared(range.Start) && Prepared(range.End);
+        }
+        finally
+        {
+            this.argumentProbe = previous;
+        }
+
+        static bool Prepared(Koto? boundary) => boundary is null || IsUnfittedLiteral(boundary) || HirTables.TypeOf(boundary) is not null;
+    }
+
+    // SPEC 14.9.2 step 3, 4.6.2: the Type a range that waits has when it is resolved alone, by the defaults of the literals inside it: a
+    // waiting boundary's alone, a typed one's own, and a literal-only one's by rules 2 and 3; null where a waiting one has none.
+    private BoundType? AloneRangeType(RangeKoto range, BindingScope scope)
+    {
+        var start = Own(range.Start, this.StartType);
+        var end = Own(range.End, this.EndType);
+        start ??= IsUnfittedLiteral(range.Start!) ? this.OtherBoundaryType(range.Start!, end) : null;
+        end ??= IsUnfittedLiteral(range.End!) ? this.OtherBoundaryType(range.End!, start) : null;
+        return start is null || end is null ? null : this.RangeTypeOf(range, start, end);
+
+        BoundType? Own(Koto? boundary, BoundType omitted) => boundary is null || IsUnfittedLiteral(boundary) || !this.Deferred(boundary)
+            ? this.IndependentRangeBoundary(boundary, omitted) : ComparisonReferent(this.AloneType(boundary, null, scope));
+    }
+
     // The Type of a written range boundary, checked against its expected S or E or known on its own, read through references; null
     // for an omitted or literal-only boundary, and for one whose own check failed (`failed`: RequireType gives no Type, and the range
     // rests on it). `integer` is the integer Type a literal-only other boundary takes from it.
-    private BoundType? IndependentBoundary(Koto? boundary, BindingScope scope, QuerySite site, BoundType? expected, out BoundType? integer, out bool failed)
+    private BoundType? IndependentBoundary(Koto? boundary, BindingScope scope, RangeKoto range, BoundType? expected, out BoundType? integer, out bool failed)
     {
         integer = null;
         failed = false;
@@ -446,14 +522,17 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = expected is null ? this.BindPositionKey(boundary, scope) : this.RequireType(boundary, scope, expected);
+        var type = expected is not null ? this.RequireType(boundary, scope, expected)
+            : HirTables.State(boundary) == BindingState.Unresolved && this.Deferred(boundary)
+            ? this.ReadReferent(boundary, this.BindAside(boundary, scope, this.OperandsType(range, boundary, null))) // It waited: its own Type now.
+            : this.BindPositionKey(boundary, scope);
         if (type is null || ReferenceEquals(type, BoundType.Never))
         {
             failed = type is null;
             return type;
         }
 
-        if (this.IsIntegerOperand(type, scope, site))
+        if (this.IsIntegerOperand(type, scope, range))
         {
             integer = type;
         }
@@ -461,7 +540,7 @@ public sealed partial class Binding
         {
             integer = offset;
         }
-        else if (!this.ProvesClosedContract(type, this.Library.Position, scope, site))
+        else if (!this.ProvesClosedContract(type, this.Library.Position, scope, range))
         {
             this.Record(boundary, ValueMismatch(boundary), []); // SPEC 4.6.2: each boundary satisfies Position.
             failed = true;

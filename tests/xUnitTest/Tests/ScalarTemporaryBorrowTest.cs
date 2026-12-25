@@ -198,8 +198,7 @@ public class ScalarTemporaryBorrowTest
     // value join at `ref/U`, a call's argument or a let's initializer, is one temporary of U, each source checked against U and the
     // selected source's value moved into it, borrowed once: the valid joins are accepted (fills, Tuple literals, a mixed range, an
     // independently typable source beside a fill, waiting calls), and a let's temporary ends with its statement (used after the let:
-    // the Loan record). A join of mixed ranges with waiting boundaries at a call (range-call) is not yet fitted by its sources' ranges
-    // (AF-2 phase 1: an open row).
+    // the Loan record).
     [Theory]
     [InlineData("arm-let", Fills + "    let x: ref/[2 of i64] = if c => [2 of idf(1)] else => [2 of idf(2)]\n", "")]
     [InlineData("arm32-call", Fills + "    let r = kf32(if c => [2 of idf(1)] else => [2 of idf(2)])\n", "")]
@@ -209,7 +208,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("mix-call", Fills + "    let r = kf(if c => [2 of idf(1)] else => a)\n", "")]
     [InlineData("mix-let", Fills + "    let x: ref/[2 of i64] = if c => [2 of idf(1)] else => a\n", "")]
     [InlineData("mix32-call", Fills + "    let r = kf32(if c => [2 of idf(1)] else => a32)\n", "")]
-    [InlineData("range-call", Fills + "    let r = kr(if c => idf(1)..3 else => idf(2)..4)\n", "NoApplicableOverload_Kd: let r = kr(if c => idf(1)..3 else => idf(2)..4)")]
+    [InlineData("range-call", Fills + "    let r = kr(if c => idf(1)..3 else => idf(2)..4)\n", "")]
     [InlineData("range-let", Fills + "    let x: ref/Range<i64, i64> = if c => idf(1)..3 else => idf(2)..4\n", "")]
     [InlineData("range32-call", Fills + "    let r = kr32(if c => idf(1)..3 else => idf(2)..4)\n", "")]
     [InlineData("call-let", Fills + "    let x: ref/[2 of i64] = if c => idf([2 of 1]) else => idf([2 of 2])\n", "")]

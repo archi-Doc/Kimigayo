@@ -289,6 +289,91 @@ public class OperandTypeTest
         Assert.Empty(Records("let k: string = byValue(1 + make(2) + small)"));
     }
 
+    // SPEC 4.6.2, 10.5.1, 12.3.1, 14.9.2: a range with a written boundary that has no Type of its own waits for its position's Type as an
+    // operation does, and each boundary is checked against its S or E there: as an argument by value and at `ref/U`, as a source of every
+    // join, in every literal, beside an overload, and beside a source, an element or a compared operand that has the Type. The invalid
+    // twin holds a boundary of another Type.
+    [Theory]
+    [InlineData("make(1)..3", "make(small)..3", "Range<i64, i64>")]
+    [InlineData("2..make(4)", "2..make(small)", "Range<i64, i64>")]
+    [InlineData("make(1)..=3", "make(small)..=3", "ClosedRange<i64, i64>")]
+    [InlineData("make(1)..", "make(small)..", "Range<i64, End>")]
+    [InlineData("..=make(4)", "..=make(small)", "ClosedRange<Start, i64>")]
+    [InlineData("make(1)..make(4)", "make(1)..make(small)", "Range<i64, i64>")]
+    [InlineData("make(1)..n", "make(small)..n", "Range<i64, i64>")]
+    [InlineData("r..parse(\"5\")", "r..make(small)", "Range<i64, i64>")]
+    [InlineData("make(1)..^1", "make(small)..^1", "Range<i64, FromEnd<i64>>")]
+    [InlineData("(1 + make(2))..3", "(1 + make(small))..3", "Range<i64, i64>")]
+    [InlineData("(if c => 1 else => make(2))..3", "(if c => 1 else => make(small))..3", "Range<i64, i64>")]
+    public void ARangeWaitsForItsPositionsTypeWhereABoundaryDoes(string range, string misfit, string type)
+    {
+        var header = $"""
+            func at(x: {type}) -> () => ()
+            func atRef(x: ref/{type}) -> () => ()
+            func atPair(x: ref/({type}, i32)) -> () => ()
+            func atArray(x: Array<{type}>) -> () => ()
+            func atFill(x: [2 of {type}]) -> () => ()
+            func atTable(x: Dictionary<string, {type}>) -> () => ()
+            func atOption(x: Option<{type}>) -> () => ()
+            func beside(x: {type}) -> () => ()
+            func beside(x: bool) -> () => ()
+            func g(c: bool, n: i64, small: i32, r: ref/i64, typed: {type})
+
+            """;
+        string[] uses =
+        [
+            "at(#)", "atRef(#)", "atPair((#, 1))", "atArray([#, typed])", "atFill([2 of #])", "atTable([\"a\": #])", "atOption(.Some(#))", "beside(#)",
+            "let k = [#, typed]", "let k = # == typed", "let k = typed == #", "let k = if c => typed else => #",
+        ];
+        var program = new System.Text.StringBuilder();
+        foreach (var value in new[] { "@", "(if c => @ else => @)", "(if c => (if c => @ else => typed) else => @)", "(do => @)", "(loop => exit @)", "(match c\n        true => @\n        false => @\n    )" })
+        {
+            foreach (var use in uses)
+            {
+                program.Append(use.Replace("let k", $"let k{program.Length}").Replace("#", value == "@" && use.Contains("==") ? "(@)" : value).Replace("@", range)).Append("\n    ");
+            }
+        }
+
+        Assert.Empty(Records(program + "()", header));
+        foreach (var use in uses)
+        {
+            Assert.NotEmpty(Records(use.Replace("#", $"(if c => {range} else => {misfit})"), header));
+        }
+    }
+
+    // SPEC 10.5.1, 14.9.2 step 3: at an open position, or where nothing gives it a Type, such a range takes its own by its literals'
+    // defaults; it is no whole of places (SPEC 4.3.1), so two sources give no Type that neither has.
+    [Theory]
+    [InlineData("spread(make(1)..3)")]
+    [InlineData("spread(make(1)..)")]
+    [InlineData("spread(make(1)..make(3))")]
+    [InlineData("spread(if c => make(1)..3 else => 2..make(4))")]
+    [InlineData("spread(if c => parse(\"5\")..3 else => 1..2)")]
+    [InlineData("spread(if c => make(1)..3 else => n..n)")]
+    [InlineData("let k: Range<i32, i32> = make(make(1)..3)")]
+    [InlineData("let k = if c => make(1)..3 else => 2..make(4)\n    let t: Range<i32, i32> = k")]
+    [InlineData("let k = if c => make(1)..n else => make(2)..4\n    let t: Range<i32, i64> = k")]
+    [InlineData("spread(parse(\"5\")..3)", "UnboundTypeArgument_Kd parse(\"5\")")]
+    [InlineData("let k = parse(\"5\")..3", "UnboundTypeArgument_Kd parse(\"5\")")]
+    [InlineData("let k = if c => make(1)..n else => n..make(2)", "TypeMismatch_Kd if c => make(1)..n else => n..make(2)")]
+    [InlineData("choice(make(1)..3)", "AmbiguousBinding_Kd choice(make(1)..3)")]
+    [InlineData("choice(if c => make(1)..3 else => make(2)..make(4))", "AmbiguousBinding_Kd choice(if c => make(1)..3 else => make(2)..make(4))")]
+    [InlineData("choice(if c => make(1)..n else => make(2)..make(4))")]
+    [InlineData("choice(make(1)..=3)", "NoApplicableOverload_Kd choice(make(1)..=3)")]
+    [InlineData("choice(make(1)..)", "NoApplicableOverload_Kd choice(make(1)..)")]
+    [InlineData("choice(if c => nope(5)..make(1) else => make(2)..n)", "UnresolvedBinding_Kd nope")]
+    public void ARangeThatWaitsTakesItsOwnTypeWhereNothingGivesOne(string statement, params string[] records)
+        => Assert.Equal(records, Records(statement, """
+            func spread<S, E>(x: Range<S, E>) -> ()
+                S is Position
+                E is Position
+                ()
+            func choice(x: Range<i32, i32>) -> () => ()
+            func choice(x: Range<i64, i64>) -> () => ()
+            func g(c: bool, n: i64)
+
+            """));
+
     // Nested operations over operands without a Type take linear work in their number, on either side.
     [Theory]
     [InlineData("make(1)")]

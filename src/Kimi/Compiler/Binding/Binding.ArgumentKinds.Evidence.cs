@@ -981,8 +981,7 @@ public sealed partial class Binding
         private readonly bool InferMixedRange(BoundType pattern, RangeKoto mixed, bool late)
         {
             var binding = this.Binding;
-            if (pattern is not { Kind: BoundTypeKind.Constructed, Components.Count: 2 } ||
-                !ReferenceEquals(pattern.Symbol, mixed.IsInclusive ? binding.Library.ClosedRange : binding.Library.Range))
+            if (!binding.IsRangeShape(mixed, pattern))
             {
                 return true; // Probing reports a shape mismatch once the target is fixed.
             }
@@ -1078,7 +1077,7 @@ public sealed partial class Binding
 
             if (own == PartKind.Aggregate && source.Node! is RangeKoto range && IsMixedRange(range))
             {
-                // SPEC 4.6.2: a literal-only boundary is a Literal part; a waiting boundary takes no own Type.
+                // SPEC 4.6.2: a literal-only boundary is a Literal part; the other one is typed (a range with a waiting one is a Call).
                 if (row.Kind != PartKind.Literal)
                 {
                     return null;
