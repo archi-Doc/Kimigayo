@@ -32,12 +32,13 @@ internal sealed partial class FunctionCodegen
     // validated MIR never has, or a layout or location its step lacks; DECISIONS R5-M146).
     private bool Address(MirPlace place, out Value address)
     {
-        address = default;
         if (place.Projection == 0)
         {
             address = place.IsStatic ? this.StaticAddress(~place.Root) : new('h', place.Root); // A zero-sized local's is the zero-sized symbol (WriteHome).
             return true;
         }
+
+        address = default;
 
         var prefix = place with { Projection = this.body.Projections[place.Projection].Prefix };
         return this.Address(prefix, out var start) && this.Step(place, prefix, start, out address);

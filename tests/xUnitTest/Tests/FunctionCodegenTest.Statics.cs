@@ -60,7 +60,7 @@ public sealed partial class FunctionCodegenTest
         },
         {
             // SPEC 11.8, 12.2, 13.7.1, 22.4.3: aggregates without destruction: a `var` a call writes in a loop, read by its parts; each part of a
-            // nested one its own bytes, by a constant and a checked position; an argument's Copy before the callee writes the static; a value
+            // nested one its own bytes, by a constant and a checked position, also after a write of the second alone; an argument's Copy before the callee writes the static; a value
             // rebuilt from its own parts; operands secured before a later one's initializer writes them; an enum a call writes after its
             // binding's last use; a raw pointer followed; a zero-sized one, initialized once.
             "StaticAggregateRows",
@@ -69,7 +69,8 @@ public sealed partial class FunctionCodegenTest
             "group G\n    public var acc: (i64, [3 of i32]) = (0, [1, 2, 3])\n" +
             "    public var cells: [2 of Cell] = [Cell.init(1, 2, 3, 4), Cell.init(5, 6, 7, 8)]\n    public var pair: (i32, i32) = (1, 2)\n" +
             "    public let late: (i32, i32) = made()\n    public var phase: Option<i32> = .Some(1)\n    public var pointer: raw/(i32, i64) = null\n" +
-            "    public let mark: Mark = Mark.init()\n    public let unit: () = ()\n    public func step(i: i32)\n" +
+            "    public let mark: Mark = Mark.init()\n    public let unit: () = ()\n    public var mixed: (i32, i64) = (1, 2)\n" +
+            "    public var held: (u8, Cell, bool) = (1, Cell.init(2, 3, 4, 5), true)\n    public func step(i: i32)\n" +
             "        acc = (acc.0 + i@i64, [acc.1[1], acc.1[2], i])\n    public func put(i: isize, j: isize, v: i32) => cells[i].at.1[j] = v\n" +
             "    public func taken(p: (i32, i32)) -> i32\n        pair = (7, 8)\n        return p.0 + p.1\n    func made() -> (i32, i32)\n" +
             "        pair = (9, 9)\n        return (4, 5)\n    public func next(n: i32) => phase = if n < 3 => .Some(n + 1) else => .None\n" +
@@ -84,6 +85,8 @@ public sealed partial class FunctionCodegenTest
             "var seen = 0\nvar going = true\nwhile going\n    match G.phase\n        .Some(let n)\n            let v = n@follow\n            seen += v\n" +
             "            G.next(v)\n        .None => going = false\nrequire seen == 6 else => $abort(\"phase\")\n" +
             "var local: (i32, i64) = (1, 2)\nG.pointer = local@raw\nunsafe => (*G.pointer).1 = 6\nrequire local.0 == 1 and local.1 == 6 else => $abort(\"raw\")\n" +
+            "G.mixed.1 = 0x0102030405060708\nrequire G.mixed.0 == 1 and G.mixed.1 == 0x0102030405060708 else => $abort(\"mixed\")\n" +
+            "G.held.1.at = (30, [40, 50])\nrequire G.held.0 == 1 and G.held.1.tag == 2 and G.held.1.at.0 == 30 and G.held.1.at.1[1] == 50 and G.held.2 else => $abort(\"held\")\n" +
             "let a = G.mark\nlet b = G.mark\nlet u = G.unit\nConsole.writeLine(\"done\")\n",
             "mark\ndone\n"
         },
