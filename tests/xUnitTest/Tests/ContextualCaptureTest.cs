@@ -83,10 +83,11 @@ public class ContextualCaptureTest
         const string Source = Counter + "    public func bump(self: uniq/Self) -> i32\n        var step = func [self] () => self.count += 1\n        step()\n        step()\n        return self.count\n\n" +
             "    public func peek(self: ref/Self) -> i32\n        let read = func [self] () => self.count\n        return read()\n\n" +
             "    public func outer(self: ref/Self) -> i32\n        let read = func [self] () => (func () => self.count)()\n        return read()\n\n" +
-            "var c = Counter.init(1)\nConsole.writeLine(\"\\(c.bump())\")\nConsole.writeLine(\"\\(c.peek())\")\nConsole.writeLine(\"\\(c.outer())\")\nlet value = 4\nlet add = func () => value + 1\nConsole.writeLine(\"\\(add())\")";
+            "var c = Counter.init(1)\nConsole.writeLine(\"\\(c.bump())\")\nConsole.writeLine(\"\\(c.peek())\")\nConsole.writeLine(\"\\(c.outer())\")\nlet value = 4\nlet add = func () => value + 1\nConsole.writeLine(\"\\(add())\")\n" +
+            "func plus(self: i32) -> i32 => (func () => self + 1)()\nConsole.writeLine(\"\\(plus(5))\")"; // SPEC 7.3.1: an ordinary parameter.
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete && c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
-        ScalarEmissionTest.EmitFixture("ContextualCaptureExplicit", Source, "3\n3\n3\n5\n");
+        ScalarEmissionTest.EmitFixture("ContextualCaptureExplicit", Source, "3\n3\n3\n5\n6\n");
     }
 
     // SPEC 16.3.1, 15.6, 15.6.5: a Closure created in a drop body captures neither the helper borrow self@ref nor a value that carries

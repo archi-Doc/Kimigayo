@@ -1644,6 +1644,20 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 - Revision 165 (2026-12-08, plan §14; R7-I2 h closed empty, K's Q-h1 on B's 05:07, `artifacts/units/r7-i2f/step0.md` §3): §5.0's
   I2 row: h is closed empty with no seat (its re-judges went in 5162d66be, 5230ca579 and df40cb50f). §5.1's I2 row: Diagnostics'
   unifier leaves the deletion list. No SPEC or IMPL text. Nothing frozen.
+- Revision 166 (2026-12-12, plan §14; R7-I2 f2 landed, Q-1162, DECISIONS R7-M289): §5.1's I2 row: f is f2; f1 is dropped, f3 waits
+  for PLAN G1884. No SPEC or IMPL text. Nothing frozen.
+- Revision 167 (2026-12-12, plan §14; the owner's O-719, verbatim 「O-719 A」): §5.0's and §5.1's I2 rows and §10.1 item 4: part e2
+  is parked and its removals are postponed past R7's exit to its restart (PLAN G1947), no standing exception. No SPEC or IMPL text.
+  Nothing frozen.
+- Revision 168 (2026-12-12, plan §14; R7-I2 i's step 0 and i-1, Q-1170, DECISIONS R7-M296): §5.0's I2 row: i is the three commits
+  i-1 (landed), i-2 and i-3. No SPEC or IMPL text. Nothing frozen.
+- Revision 169 (2026-12-12, plan §14; R7-I2 g-1 and the narrowed g, Q-1171, DECISIONS R7-M297; the owner's O-723 (A)): §5.0's I2
+  row: g is g-1 (landed), g-1a, g-1b, g-0, g-2 and g-3. No SPEC or IMPL text. Nothing frozen.
+- Revision 170 (2026-12-24, plan §14; R7-Y4 k19 and z landed, Q-1526, W-645, DECISIONS R7-M37): §5.1's Y4 row: k19 and z are
+  landed. C9's saving of 1,500 lines and its part c do not exist (DECISIONS R7-M16). No SPEC or IMPL text. Nothing frozen.
+- Revision 171 (2026-12-25, plan §14; the owner's O-1172, O-1186 and O-1188, verbatim 「7つとも (A) でお願いします」; DECISIONS Q41):
+  §10.3 item 1 and §5.3's X1 row: R9's exit counts the `[Transitional]` marks of R0 to R9 alone. PLAN G886 (R) and G1842's last step
+  leave R7 for the phase of repairs. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

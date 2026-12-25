@@ -53,6 +53,9 @@ public class DeclaredOriginSlotTest
         "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +
         "struct Out {w}\n    let r: ref/i32 during w\n    let b: Both during w\nstruct Mid<X> {w}\n    let x: X\n    let r: ref/(Mut<X> during w) during w\nstruct Low<X> {w}\n    let m: Mid<X> during w\n" +
         "struct Far<X> {w}\n    let p: raw/(ref/X during w) during self\n" +
+        "struct Cur {w}\n    let s: ref/i32 during w\n    let p: raw/(ref/i32 during w)\nstruct Tip {w}\n    let r: ref/(Cur during w) during w\nstruct Curs<X> {w}\n    let b: Bare<ref/X during w>\n    let x: X\n" +
+        "struct Tells<X> {w}\n    let r: ref/Bare<X> during w\n    let f: (X) -> ()\nstruct Hull<X> {w}\n    let t: Tells<X> during w\n" +
+        "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {w}\n    let m: Mid<X> during w\n    let p: raw/X\n" +
         "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
 
     [Theory]
@@ -338,7 +341,8 @@ public class DeclaredOriginSlotTest
     // SPEC 15.6.4 (PLAN G3404): a callable that is given the whole may write at a place where one way to it is both written through and past no shared
     // layer. A slot joins its ways: that one of them is exclusive, a signature's or `obj/`'s variance or one past a shared layer, makes the inline one no
     // such way (`Reads`, `Mid`), however deep the declarations nest, nor does one above the shared layer (`Far`); a signature that gives a value at an Origin
-    // of its call writes itself (`Lend`).
+    // of its call writes itself (`Lend`). A raw layer that owns nothing is such a way, wherever a declaration has it (`Cur`, `Tip`, `Lean`), unless each other way to
+    // the slot is past a shared layer (`Pen`): what is written behind it, its unsafe body says.
     [Theory]
     [InlineData("v: Both during a", "written")]
     [InlineData("v: Out during a", "written")]
@@ -358,6 +362,21 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Far<ref/i32 during a> during b", "written -")]
     [InlineData("v: Cel<ref/i32 during a>", "written")]
     [InlineData("v: Marker<ref/i32 during a>", "written")]
+    [InlineData("v: Cur during a", "written")]
+    [InlineData("v: ref/(Cur during a) during b", "- -")]
+    [InlineData("v: Tip during a", "written")]
+    [InlineData("v: Bare<ref/i32 during a>", "written")]
+    [InlineData("v: Bare<ref/(ref/i32 during a) during b>", "written -")]
+    [InlineData("v: Raws<ref/i32 during a>", "written")]
+    [InlineData("v: Pen<ref/i32 during a> during b", "- -")]
+    [InlineData("v: Slack<ref/i32 during a> during b", "- written")]
+    [InlineData("v: Lean<ref/i32 during a> during b", "- written")]
+    [InlineData("v: Curs<ref/i32 during a> during b", "written written")]
+    [InlineData("v: Hull<ref/i32 during a> during b", "- -")]
+    [InlineData("v: Crate<ref/i32 during a>", "written")]
+    [InlineData("v: ref/Crate<ref/i32 during a> during b", "- -")]
+    [InlineData("v: Heap<ref/i32 during a> during b", "- written")]
+    [InlineData("v: Reader during a", "taken")]
     public void OneWayIsWrittenThroughAndPastNoSharedLayer(string parameter, string places)
     {
         var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K>({parameter}) -> i32\n    K is Keeper\n    return 1\n{Main}");

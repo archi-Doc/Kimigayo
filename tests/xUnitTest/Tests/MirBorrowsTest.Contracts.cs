@@ -714,13 +714,16 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4, 15.3.5 (PLAN G3404): `vw` may leave `k` at `q` only where it may write there. The variance of a slot joins its places, so a part that names it,
     // a signature or `obj/` makes it exclusive, but `S` itself is given by value and lends no more than a shared layer there; a `uniq/` that stands beside or
-    // above, of the same Origin, is a way to write.
+    // above, of the same Origin, is a way to write, and so is a raw layer that owns nothing, of a nested declaration too.
     [Theory]
     [InlineData("let at: ref/V.Cell(d) during d", "Option<S<F.Row> during {0}>", "")]
     [InlineData("let at: ref/V.Cell(d) during d", "Option<uniq/(S<F.Row> during {0}) during {0}>", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref/V.Cell(d) during d\n    let up: Option<uniq/(ref/i32 during d) during d>", "Option<S<F.Row> during {0}>", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref/i32 during d\n    let fn: (ref/i32 during d) -> ()", "S<F.Row> during {0}", "")]
     [InlineData("let at: ref/i32 during d\n    let fn: (ref/i32 during d) -> ()\n    let up: Option<uniq/(ref/i32 during d) during d>", "S<F.Row> during {0}", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref/i32 during d\n    let p: raw/(ref/i32 during d)", "S<F.Row> during {0}", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref/i32 during d\n    let cur: Cur<ref/i32 during d>", "S<F.Row> during {0}", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref/i32 during d\n    let cur: Cur<i32>", "S<F.Row> during {0}", "")]
     [InlineData("let at: ref/i32 during d", "obj/(S<F.Row> during {0})", "")]
     [InlineData("let at: ref/i32 during d", "uniq/(obj/(S<F.Row> during {0})) during {0}", "ComparisonLoanConflict_Kd y@follow = []")]
     public void ACallableWritesWhereOneWayIsWrittenThrough(string fields, string given, string records)
@@ -733,6 +736,8 @@ public sealed partial class MirBorrowsTest
                 V is Cells
                 let row: Option<ref/V during d>
                 {{fields}}
+            struct Cur<T>
+                let p: raw/T
             contract Vw<F, U>
                 F is Lay
                 func vw(self: ref/Self, s: {{string.Format(given, "d")}}, p: Option<ref/F.Row during d>, u: U) -> bool

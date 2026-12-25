@@ -13,6 +13,9 @@ public sealed partial class Binding
     // What a layer that is written through, or a part that may hold one, puts below it.
     private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
 
+    // What a raw layer that owns nothing puts at what stands behind it, whatever stands above the layer.
+    private const PositionLayers BehindRaw = PositionLayers.Named | PositionLayers.Written;
+
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
