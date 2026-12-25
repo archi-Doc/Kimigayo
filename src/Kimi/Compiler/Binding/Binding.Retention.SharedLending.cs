@@ -338,7 +338,7 @@ public sealed partial class Binding
 
     // What a run of retentionLentLayers lends a position (`target`, its referent entry) on paths that last it (Lasts), past no Type
     // argument: through no shared layer (an own-authority lender with write authority, an undecided part, or an exclusive layer that can
-    // hold the referent, LayerHolds), past one (an own-authority lender without write authority), each also as met past a raw layer stating
+    // hold the referent, LayerHolds), past one (an own-authority lender without write authority, unless LendsOwned), each also as met past a raw layer stating
     // no Origin (RawThrough, RawShared: Lender.Raw), whether it met an exclusive layer with write authority (Punned's condition), and
     // whether it met a crossing no bound is read for (Unsupported, O-889 (A'), with no Lasts). A step (Past, Cross) is no lender.
     private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
@@ -356,12 +356,17 @@ public sealed partial class Binding
             var own = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
             var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || (own && this.LayerHolds(target, lender.Layer));
             (through, rawThrough) = (through || lends, rawThrough || (lends && lender.Raw));
-            (shared, rawShared) = (shared || lender.Kind == LenderKind.Shared, rawShared || (lender.Kind == LenderKind.Shared && lender.Raw));
+            var counts = lender.Kind == LenderKind.Shared && !LendsOwned(lender.Layer);
+            (shared, rawShared) = (shared || counts, rawShared || (counts && lender.Raw));
             layered |= own;
         }
 
         return (through, shared, layered, rawThrough, rawShared, unsupported);
     }
+
+    // An owning raw layer whose pointee states no Origin and has no abstract part shows Places of Owned Types alone (SPEC 15.5): it lends no
+    // referent that a row could refuse, one not proven Owned (JudgeLending).
+    private static bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false };
 
     // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where every node naming the layer's own value
     // (OwnNodes) outlives the position's Origin by the position's closure (marked `stamp`; OriginPremiseClosure.Outlives, which also
