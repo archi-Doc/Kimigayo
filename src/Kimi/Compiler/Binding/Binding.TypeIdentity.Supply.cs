@@ -13,6 +13,9 @@ public sealed partial class Binding
 
     internal sealed partial class IdentityClasses
     {
+        // The Origins that the nodes' families are applied at, each as often as it stands there.
+        internal IEnumerable<BoundOrigin> AppliedOrigins => this.types.Where(static type => type.Kind == BoundTypeKind.AssociatedProjection).SelectMany(static type => type.OriginArguments);
+
         // Whether `wider`, a table of this one's premises and others, makes the same of `asked`, each a node of both, and of what a
         // constructed Type of their classes shows: no more of them one, and no other constructed.
         internal bool Agrees(IdentityClasses wider, IEnumerable<BoundType> asked)
@@ -90,6 +93,9 @@ public sealed partial class Binding
     //   whichever partner each has.
     // - Where the two tables make the same of the stated Types, the supply, which lies between them, does too: nothing is missing. Else the
     //   shallowest subjects joined are read, and it is asked again; the second table's joins are never in the answer.
+    // - A fact of a family's pattern (`T.X(o) is C`) holds at every application (SPEC 8.5.3; PLAN G3417). It is said at every Origin that an
+    //   application in the table names, and at `static`, which stands for all others: what holds through one of those holds through it. So no
+    //   application has to be matched with a pattern, and nothing is said of the pattern itself.
     // - It ends: a supply that is finite is read whole at the latest, and what a flat recursion says of its links repeats along the chain, so
     //   that the joins say nothing new; what repeats nowhere meets the budget.
     private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
@@ -102,15 +108,16 @@ public sealed partial class Binding
         var (rows, start, seeds) = (this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
         try
         {
-            var (met, said, open) = (new HashSet<BoundConstraint>(ReferenceEqualityComparer.Instance), new HashSet<Koto>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+            var (met, said, open) = (new HashSet<BoundConstraint>(ReferenceEqualityComparer.Instance), new HashSet<(BoundType Root, Koto Contract)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
             var premises = new Dictionary<BoundType, List<BoundConstraint>>(ReferenceEqualityComparer.Instance); // what was said of each subject
             var (read, supplied, joins) = (new List<BoundConstraint>(), new List<BoundConstraint>(), new List<BoundType>());
+            var (patterns, origins) = (new List<BoundConstraint>(), new List<BoundOrigin> { BoundOrigin.Static });
             this.identitySeeds.AddRange(stated);
             for (var current = scope; current is not null; current = current.Parent)
             {
                 foreach (var fact in current.Constraints?.DeclaredFacts ?? [])
                 {
-                    if (fact.Kind == ConstraintKind.Contract && this.AvailableConstraintFact(current.Constraints!, fact, out _))
+                    if (Identifies(fact) && this.AvailableConstraintFact(current.Constraints!, fact, out _))
                     {
                         Say(fact);
                     }
@@ -138,12 +145,21 @@ public sealed partial class Binding
                     return classes.Final && (classes.Worst >= IdentityClasses.Structure || Recorded()) ? classes : null;
                 }
 
-                var (own, known, first) = (rows.Count, new HashSet<(int Subject, int Contract)>(), new Dictionary<int, BoundType>());
+                work += classes.Nodes;
+                var named = classes.AppliedOrigins.Where(origin => !this.NamesFamilyParameter(origin)).Except(origins).ToList();
+                if (named.Count != 0)
+                {
+                    origins.AddRange(named);
+                    patterns.ForEach(fact => Apply(fact, new BoundOrigin[fact.Subject!.OriginArguments.Count], 0));
+                    continue;
+                }
+
+                var (own, known, first) = (rows.Count, new HashSet<(int Subject, int Contract)>(), new Dictionary<(BoundType Root, int Contract), BoundType>());
                 foreach (var premise in read)
                 {
                     var contract = classes.ClassOf(premise.Contract!.Type!);
                     known.Add((classes.ClassOf(premise.Subject!), contract));
-                    first.TryAdd(contract, premise.Subject!);
+                    first.TryAdd((Chain(premise.Subject!).Root, contract), premise.Subject!);
                 }
 
                 joins.Clear();
@@ -167,7 +183,6 @@ public sealed partial class Binding
                     }
                 }
 
-                work += classes.Nodes;
                 if (alone.Count == 0)
                 {
                     if (joins.Count == 0)
@@ -176,21 +191,22 @@ public sealed partial class Binding
                     }
 
                     var joined = this.ClassesOver(this.identityJoined ??= new(this), scope, rows, start, seeds);
+                    work += joined.Nodes;
                     if (joined.Worst == IdentityClasses.One && classes.Agrees(joined, stated))
                     {
                         return classes;
                     }
 
-                    work += joined.Nodes;
-                    var shallowest = joins.Min(Links);
-                    alone.AddRange(joins.Where(subject => Links(subject) == shallowest));
+                    var shallowest = joins.Min(static subject => Chain(subject).Links);
+                    alone.AddRange(joins.Where(subject => Chain(subject).Links == shallowest));
                 }
 
                 rows.RemoveRange(own, rows.Count - own);
                 alone.ForEach(Open);
 
                 // The nearest subject on its own chain, itself included, of which premises were read that are by class all that is said of
-                // `subject`; else the first subject anywhere with its first Contract, where it is one. Null: `subject` has to be read.
+                // `subject`; else the first subject below the same root with its first Contract, where it is one: below another root it would make
+                // two Types one that nothing relates. Null: `subject` has to be read.
                 BoundType? Partner(BoundType subject)
                 {
                     for (var link = subject; ; link = link.Components[0])
@@ -206,7 +222,7 @@ public sealed partial class Binding
                         }
                     }
 
-                    return first.TryGetValue(classes.ClassOf(premises[subject][0].Contract!.Type!), out var other) && Holds(other, subject) ? other : null;
+                    return first.TryGetValue((Chain(subject).Root, classes.ClassOf(premises[subject][0].Contract!.Type!)), out var other) && Holds(other, subject) ? other : null;
                 }
 
                 bool Holds(BoundType link, BoundType subject)
@@ -215,12 +231,35 @@ public sealed partial class Binding
 
             return null;
 
-            // A supplied identity is a row. A subject is read, with every premise whose Contract reaches an identity (HoldsIdentity), where it
-            // is stated or is the first to have one of their Contracts' declarations; else it waits for the tables.
+            // Says a fact of a family's pattern at `origins`, for each of its parameters from `next` on.
+            void Apply(BoundConstraint fact, BoundOrigin[] at, int next)
+            {
+                if (next == at.Length)
+                {
+                    Say(this.FactAt(fact, at));
+                    return;
+                }
+
+                for (var i = 0; i < origins.Count && met.Count <= OriginsAsideBudget; i++)
+                {
+                    at[next] = origins[i];
+                    Apply(fact, at, next + 1);
+                }
+            }
+
+            // A supplied identity is a row. A subject is read, with every premise said of it, where it is stated or is the first below its root to
+            // have one of their Contracts' declarations; else it waits for the tables. A fact of a family's pattern is said at its applications (Apply).
             void Say(BoundConstraint fact)
             {
-                if (!met.Add(fact))
+                if (!Identifies(fact) || !met.Add(fact))
                 {
+                    return;
+                }
+
+                if (fact.Subject is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } family && UniversalAssociatedArguments(family))
+                {
+                    patterns.Add(fact);
+                    Apply(fact, new BoundOrigin[family.OriginArguments.Count], 0);
                     return;
                 }
 
@@ -228,7 +267,7 @@ public sealed partial class Binding
                 {
                     rows.Add(new(fact, null, null, null, Completion.Complete));
                 }
-                else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { Type: { } type } contract } && HirTables.Symbol(contract.Declaration)?.Contract is { HoldsIdentity: true })
+                else if (fact is { Subject: { } subject, Contract: { Type: { } type } contract })
                 {
                     this.identitySeeds.Add(subject);
                     this.identitySeeds.Add(type);
@@ -242,12 +281,17 @@ public sealed partial class Binding
                     {
                         read.Add(fact);
                     }
-                    else if (said.Add(contract.Declaration) || stated.Contains(subject))
+                    else if (said.Add((Chain(subject).Root, contract.Declaration)) || stated.Contains(subject))
                     {
                         Open(subject);
                     }
                 }
             }
+
+            // Whether a fact is an identity or a premise whose Contract reaches one (HoldsIdentity); no other is said.
+            static bool Identifies(BoundConstraint fact)
+                => fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null } ||
+                    (fact is { Kind: ConstraintKind.Contract, Subject: not null, Contract: { Type: not null } contract } && HirTables.Symbol(contract.Declaration)?.Contract is { HoldsIdentity: true });
 
             void Open(BoundType subject)
             {
@@ -266,7 +310,17 @@ public sealed partial class Binding
                 return current is not null;
             }
 
-            static int Links(BoundType subject) => subject.Kind == BoundTypeKind.AssociatedProjection ? 1 + Links(subject.Components[0]) : 0;
+            // The Type at the root of a subject's chain of projections, and the number of its links.
+            static (BoundType Root, int Links) Chain(BoundType subject)
+            {
+                var links = 0;
+                for (; subject.Kind == BoundTypeKind.AssociatedProjection; links++)
+                {
+                    subject = subject.Components[0];
+                }
+
+                return (subject, links);
+            }
         }
         finally
         {

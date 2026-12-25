@@ -123,6 +123,20 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 8.5.3: `fact`, whose subject is a family's pattern, at the application of that pattern to `arguments`.
+    private BoundConstraint FactAt(BoundConstraint fact, ReadOnlySpan<BoundOrigin> arguments)
+    {
+        var pattern = fact.Subject!;
+        var subject = this.types.Rebuild(pattern, (BoundType[])pattern.Components, pattern.Origin, arguments);
+        _ = this.FactStates(fact, subject, out var required);
+        return this.InternConstraint(new(fact.Kind, subject, required, fact.Contract is null ? null : this.AppliedAssociatedContract(fact, subject), fact.Mask));
+    }
+
+    // Whether `origin` is an Origin parameter of a family or a meet with one: it stands for every Origin and is none itself (SPEC 8.5.4).
+    private bool NamesFamilyParameter(BoundOrigin origin)
+        => origin.Kind == OriginKind.Intersection ? origin.Operands.Any(this.NamesFamilyParameter)
+            : origin is { Kind: OriginKind.Parameter, Binder: { } binder } && this.AssociatedParameters(binder).Length != 0;
+
     // A universal family capability is applied at the same Origins as its subject projection.
     private BindingSymbol AppliedAssociatedContract(BoundConstraint fact, BoundType subject)
         => fact.Subject is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } pattern &&
