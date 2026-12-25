@@ -121,8 +121,11 @@ public sealed partial class Binding
     // being its literal; any other root names the Place's one atom (PLAN G922 tms, envr R1.1). An environment binding's Borrow reads as
     // its Closure's receiver Origin under a borrowed receiver (the receiver resolution, ResolveReceiver; DECISIONS R4-M133).
     private BoundOrigin PlaceAtom(Koto binder, int slot, BindingSymbol? root, Koto at)
-        => this.OriginAtom(binder, OriginKind.Projection, slot, borrowRoot: root?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture ||
-            (root?.Kind == BindingSymbolKind.Storage && Reassignable(root) && IsStatic(HirTables.Symbol(root.Declaration))) ? at : null);
+    {
+        var finite = root?.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture ||
+            (root?.Kind == BindingSymbolKind.Storage && Reassignable(root) && IsStatic(HirTables.Symbol(root.Declaration)));
+        return this.OriginAtom(binder, OriginKind.Projection, slot, borrowRoot: finite ? at : null);
+    }
 
     // The dependency of a borrow prepared from a source: through an implicitly followed pair layer it is the layer's own
     // (SPEC 13.5.5), as the adaptation recorded it; otherwise the source Place's.

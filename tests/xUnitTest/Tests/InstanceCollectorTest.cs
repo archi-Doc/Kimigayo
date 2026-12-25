@@ -1374,12 +1374,12 @@ public sealed partial class InstanceCollectorTest
         Assert.All(set.Items.ToArray(), x => Assert.True(Closed(c, program, x), Label(program, x)));
     }
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G856): a Closure erased in `adder<T>` holds T in its instantiation,
-    // so `T is Copy` alone leaves the erasure invalid (AnErasureIsItsAdapterItem's program until G856, accepted then).
+    // SPEC 7.7.4 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595):
+    // a Closure erased in `adder<T>` holds no T, so `T is Copy` alone suffices (AnErasureIsItsAdapterItem's program without `T is Owned`).
     [Fact]
-    public void AnErasureInAGenericFunctionNeedsItsParameterOwned()
+    public void AnErasureInAGenericFunctionAsksNothingOfItsParameter()
         => Assert.Equal(
-            "UnprovenConstraint_Kd f",
+            string.Empty,
             CheckRecords("func adder<T>(x: T) -> T\n    T is Copy\n    let f = func [] (y: T) -> T => y\n    let e: (T) -> T = f\n    return e(x)\nrequire adder(1) == 1 else => $abort(\"erasure\")\n"));
 
     // K 4.5 row 13: an erasure of a Closure or function item to its Function Type is its ClosureErasure or ItemAdapter item, keyed by the
