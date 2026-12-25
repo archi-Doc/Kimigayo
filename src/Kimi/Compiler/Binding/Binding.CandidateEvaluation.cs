@@ -140,25 +140,6 @@ public sealed partial class Binding
         return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
     }
 
-    // SPEC 10.1, 8.3.3 (PLAN G2968): the selection committed at `use` dropped each candidate that a clause refuted. Refuted by the bounds
-    // that a region had so far (ClauseFact.SoFar: `not` of a Proven that a later line may take away), the clause is owed: it must refute the
-    // candidate still at Final (JudgeRefutation). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor
-    // where another clause refuted the candidate for good, which its fact names first (ClauseFact.Rank). A reference's candidates all have
-    // S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations (`stride` 0); `required` is S.
-    private void OweRefutations(Koto use, ReadOnlySpan<EvaluatedCandidate> candidates, int winner, BoundArgumentOperation[] operations, int stride, BoundType? required = null)
-    {
-        for (var i = 0; i < candidates.Length; i++)
-        {
-            if (candidates[i] is { State: CandidateApplicability.Inapplicable, ConstraintFailure: { SoFar: true } refuted } &&
-                !this.BetterCandidate(candidates[winner], candidates[i], Row(winner), Row(i)))
-            {
-                this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Type: required, Discharge: OriginDischarge.Refutation) { Refuted = refuted, Dropped = candidates[i].Symbol });
-            }
-        }
-
-        ReadOnlySpan<BoundArgumentOperation> Row(int candidate) => stride == 0 ? default : operations.AsSpan(candidate * stride, stride - 1);
-    }
-
     // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in `view`,
     // the candidates' (EvaluatedCandidate.Scope); a candidate's trial and re-trials write only its own.
     private SlotFrame[] RentFrames(int count, int capacity, Koto node, BindingScope view)
@@ -244,7 +225,7 @@ public sealed partial class Binding
     // (R > L > U > E), read where the trial left it and never proven again (AGENTS Diagnostics). None when the trial left no fact, as for
     // a candidate that failed before its Constraints were judged, or when the clause did not bind (its binding failure is its own record).
     private static ReferenceConstraintFailure? ClauseFailure(ClauseFact? fact, BindingSymbol? declaration)
-        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases, clause.SoFar) : null;
+        => fact is { Constraint: { } constraint } clause ? new(clause.Clause, constraint, clause.Outcome, declaration, clause.Conformance, clause.Cases) : null;
 
     // SPEC 10.2.2, 10.4 step 1: two adaptation classes at one argument or position; false when they are incomparable (an erasure and
     // any other row), which no other argument or tie-breaker rescues.

@@ -1032,7 +1032,7 @@ public sealed partial class Binding
 
         /// <summary>SPEC 8.3.3, 15.3.6 (PLAN G2331): the judgment at a node that hands over what it owes, and so alone may take an answer by the
         /// bounds a `var` region has so far (SolvedStatic). `owed` is judged again once every body is bound: a selection's use, by its winner's
-        /// obligation (CheckCallObligation, JudgeErasedOwned) and each clause that dropped a candidate (OweRefutations); an erased
+        /// obligation (CheckCallObligation, JudgeErasedOwned); an erased
         /// callable (JudgeErasedOwned); an operator, by its requirement's call; a conditional Property, by its accessor's; a Place or a capture that is Copied, by its acquisition (CheckTransfers, JudgeCopiedCaptures).</summary>
         /// <param name="node">The node whose judgment needs the answer.</param>
         /// <param name="owed">The node judged again.</param>

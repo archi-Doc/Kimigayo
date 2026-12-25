@@ -62,14 +62,14 @@ public sealed partial class Binding
             scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
-    // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked, where each has a substitution of its own (ApartArgumentProof).
-    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null)
+    // it contributes Proven, so only the clauses that can be judged decide.
+    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false)
     {
         var binder = substitution.Binder;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
         ClauseFact? best = null;
-        for (var i = only ?? 0; i < (only + 1 ?? clauses.Count); i++)
+        for (var i = 0; i < clauses.Count; i++)
         {
             var constraint = (IsKoto)clauses[i];
             var bound = HirTables.Constraint(constraint);
@@ -116,11 +116,7 @@ public sealed partial class Binding
         this.ScopeReads.Unknown = null; // The clause's own, taken below.
         var limit = this.ScopeReads.Limit;
         this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
-        var unbounded = this.readsUnboundedRegion;
-        this.readsUnboundedRegion = false; // The clause's own, taken below (ClauseFact.SoFar).
         var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
-        var soFar = this.readsUnboundedRegion;
-        this.readsUnboundedRegion |= unbounded;
         var conformance = this.ScopeReads.Conformance;
         this.ScopeReads.Conformance = null;
         if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !written.HasUnresolved)
@@ -135,7 +131,7 @@ public sealed partial class Binding
         this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && own is { OnLimit: false }) ? own : unknown;
         var outcome = written.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
         var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-        return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance, SoFar = soFar };
+        return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance };
     }
 
     // What a clause list says of a clause that is not bound. A condition of a conditional declaration is not bound yet, since that

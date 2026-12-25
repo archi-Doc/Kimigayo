@@ -91,7 +91,6 @@ public class ArchitectureRulesTest
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
-        "Binding.Obligations.cs=1;" +
         "Binding.Operators.cs=1;" +
         "Binding.PairCases.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
@@ -925,8 +924,7 @@ public class ArchitectureRulesTest
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
-    //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
-    //   JudgeRefutation), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Constraints' ninth (Q-1638): in a selection's view, whether a
     //   contradiction is one Type's own, asked in the view's own scope. PairCases' (Q-1638): a clause with `not` that is Unknown over its pairs' cases together,
     //   asked in each case (JoinCases). Dispatch proves nothing again (RequirementWitness' WitnessPath).

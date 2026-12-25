@@ -17,8 +17,7 @@ namespace Kimi.Compiler;
 // row after its body (FormLocalClause), which A5 judges; a Definition obligation still
 // recorded at Final fails its use; an Owned obligation is judged at Final by its discharge: an erasure's Owned condition deferred while
 // a body is bound (Judgment), its failure the erasure's Language record at its use (JudgeErasedOwned), or a result slot's default
-// deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault), or the clause that
-// dropped a candidate by the bounds so far (Refutation), its failure the selection's (JudgeRefutation); any other obligation
+// deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault); any other obligation
 // but an Origin relation with both ends is proven or discharged by Final unless it rests on a failed part, and one that is not fails
 // its use as InternalInvariant_Kd. Prohibitions: no consumer decides an obligation's verdict from its own reading; it reads Binding's.
 public sealed partial class Binding
@@ -82,10 +81,6 @@ public sealed partial class Binding
             {
                 this.JudgeDeferredDefault(obligation);
             }
-            else if (obligation is { Refuted: { } refuted, Discharge: OriginDischarge.Refutation })
-            {
-                this.JudgeRefutation(obligation, refuted);
-            }
             else if (obligation.Kind == BindingObligationKind.Owned)
             {
                 this.JudgeErasedOwned(obligation);
@@ -94,34 +89,6 @@ public sealed partial class Binding
             {
                 this.Record(obligation.Use, BindingRequirement.Internal, []);
             }
-        }
-    }
-
-    // The clause that dropped a candidate of the selection at `use` (OweRefutations), judged with every bound recorded. Unknown: the candidate
-    // is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record names it. Proven: the candidate applies,
-    // and a selection is not made again here, so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof
-    // answers Unknown for it still (PLAN G1032), so such a program, valid by its first candidate, has the clause's record here.
-    // A reference's candidate (`Type`: S) is asked whole, since the bounds decide what its slots have too: now every region has its answer (ReferenceSlots.Read).
-    private void JudgeRefutation(in BindingObligation owed, ReferenceConstraintFailure clause)
-    {
-        var (use, scope) = (owed.Use, this.ConstraintScope(owed.Use));
-        var proof = owed is not { Type: { } required, Dropped: { } dropped } ? this.ProveConstraint(clause.Constraint, scope, use) : this.ReferenceState(use, dropped, required, scope) switch
-        {
-            (CandidateApplicability.Applicable, var unknown) => unknown ? ConstraintProof.Unknown : ConstraintProof.Proven,
-            (CandidateApplicability.Error, _) => ConstraintProof.Error,
-            _ => ConstraintProof.Refuted,
-        };
-        if (proof == ConstraintProof.Proven)
-        {
-            this.Record(use, BindingRequirement.Unsupported, []);
-        }
-        else if (proof == ConstraintProof.Unknown)
-        {
-            this.FailClauseRecord(use, clause with { Proof = proof }, BindingState.Invalid);
-        }
-        else if (proof == ConstraintProof.Error)
-        {
-            this.RequireConstraint(use, proof, BindingMode.Final);
         }
     }
 
@@ -301,10 +268,10 @@ public sealed partial class Binding
     // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
     // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
     // relation), but for a pair's own layer beside a plain one, whose rows a holder reads apart (`Layer`).
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BoundConstraint? Refuted, BindingSymbol? Dropped, BindingSymbol? Layer)
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, RegionCases Cases, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared, bool Stated, BindingSymbol? Layer)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Refuted?.Constraint, obligation.Dropped, obligation.Layer)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Cases, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared, obligation.Stated, obligation.Layer)
         {
             Debug.Assert(
                 Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),

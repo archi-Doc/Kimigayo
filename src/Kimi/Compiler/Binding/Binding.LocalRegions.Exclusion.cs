@@ -31,7 +31,6 @@ public sealed partial class Binding
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private readonly List<BoundOrigin?> givingWork = new(); // KeepGiving's answers, a range per list, as a bound's read may form another.
     private readonly List<BoundOrigin> settledWork = new(); // Settled's Origins, a range per question.
-    private readonly List<(BoundOrigin Value, BorrowPattern Borrows)> caseValues = new(); // BoundValue's, each case that has one, a range per question.
     private readonly List<RegionEntry> givenWork = new(); // GivenEntries' lists while they are formed, a range each, as givingWork.
     private ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable), a store of the table (ExistenceAside).
     private ReachWalk? reachSpare; // DEBUG: the walk a check reads (ExistenceAside).

@@ -1,13 +1,12 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
 // The Origin part of the Type relation (SPEC 8.1.2, 15.6.1): the common Type of a place's parts (PlaceCommonType, StatedPlaceType), the
-// solution of a function reference's slots over their bindings and what its Constraints read (OwnPlaceType, ReferenceSlots), the common supertype of two Types that
+// solution of a function reference's slots over their bindings (OwnPlaceType, ReferenceSlots), the common supertype of two Types that
 // differ only in Origins (CommonOriginType) and the one decision on the outer Origins of a fit (FitOuterOrigins).
 // Contract (PLAN G1379): the place's common Type is decided here once; its readers (the array, Dictionary and element hole places, a
 // waiting part's default) record its failure at the part and fit each part to it, and none decides an Origin of it. Only Origins are
@@ -15,15 +14,12 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 15.3.6: a column's order: equalities, upper bounds, lower bounds, and in each row CompareOrigins, so what is formed over it is a function of the set.
-    private static readonly Comparison<(BoundOrigin Origin, OriginVariance At, bool Every)> ColumnOrder =
+    private static readonly Comparison<(BoundOrigin Origin, OriginVariance At)> ColumnOrder =
         static (a, b) => a.At == b.At ? CompareOrigins(a.Origin, b.Origin) : a.At == OriginVariance.Invariant ? -1 : b.At == OriginVariance.Invariant ? 1 : a.At.CompareTo(b.At);
 
     private readonly List<(BoundType Type, OriginVariance At)> columnTypes = new(); // OwnPlaceType's bindings of a part, a range per part.
 
-    // OwnPlaceOrigin's and ReferenceSlots' entries, a range per question; `Every` false: an Origin of some Semantics cases alone (BoundValue).
-    private readonly List<(BoundOrigin Origin, OriginVariance At, bool Every)> columnWork = new();
-
-    private readonly List<BoundOrigin> columnNames = new(); // ReferenceSlots.Named's Origins, a range per candidate.
+    private readonly List<(BoundOrigin Origin, OriginVariance At)> columnWork = new(); // OwnPlaceOrigin's entries, a range per question.
 
     // SPEC 4.3.1 Places, 14.9.2 step 2, 10.8, 15.3.6: the common Type of two parts whose structural parts agree. Its Origins are the place's
     // variables, each taking its candidate: the meet of the parts' Origins at a covariant position and at an invariant one (a bound a
@@ -169,11 +165,10 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 15.3.6 (PLAN G379 (b)): the Type of a function reference's slot over its bindings, columnTypes from `start`, each at its polarity, as the
-    // contract reads it (Place) and as the Constraints do (Read). They agree in structure with the first, and each Origin position takes the two over its column
-    // (OwnPlaceOrigin). Function Types quantify the same inputs (SPEC 15.3.4), so each is read with the first one's. A raw layer is the one they all state
+    // contract reads it. They agree in structure with the first, and each Origin position takes its own over its column (OwnPlaceOrigin). Function Types quantify the same inputs (SPEC 15.3.4), so each is read with the first one's. A raw layer is the one they all state
     // (SPEC 5.7, over the layer that states none: PairBinding). A part with an open slot in some binding is the first one's, and one that every binding
-    // has is its own place, read once for each variance (ReferenceSlots.Part). The range leaves the list.
-    private (BoundType Place, BoundType Read) OwnPlaceType(int start, Koto use, ref ReferenceSlots slots)
+    // has is its own place. The range leaves the list.
+    private BoundType OwnPlaceType(int start, Koto use, ref ReferenceSlots slots)
     {
         var (column, end) = (this.columnTypes, this.columnTypes.Count);
         var (own, at) = column[start];
@@ -192,11 +187,11 @@ public sealed partial class Binding
         if (settled || open)
         {
             column.RemoveRange(start, end - start);
-            return (own, slots.Part(own, at));
+            return own;
         }
 
         var from = this.columnWork.Count;
-        var (outer, value) = (own.Origin, own.Origin);
+        var outer = own.Origin;
         if (this.OuterOrigin(own) is { } slot)
         {
             for (var i = start; i < end; i++)
@@ -204,12 +199,12 @@ public sealed partial class Binding
                 var (fit, _, other) = this.FitOuterOrigins(own, column[i].Type, null, use, default);
                 if (fit == OuterOriginFit.Relation || ReferenceEquals(own.Origin, column[i].Type.Origin))
                 {
-                    this.columnWork.Add((fit == OuterOriginFit.Relation ? other : slot, column[i].At, true));
+                    this.columnWork.Add((fit == OuterOriginFit.Relation ? other : slot, column[i].At));
                 }
             }
 
-            (outer, value) = this.OwnPlaceOrigin(from, ref slots);
-            (outer, value) = (ReferenceEquals(outer, slot) ? own.Origin : outer, ReferenceEquals(value, slot) ? own.Origin : value);
+            outer = this.OwnPlaceOrigin(from, ref slots);
+            outer = ReferenceEquals(outer, slot) ? own.Origin : outer;
         }
         else if (own.IsPointer)
         {
@@ -218,13 +213,10 @@ public sealed partial class Binding
             {
                 outer = ReferenceEquals(outer, StatedOuter(column[i].Type)) ? outer : null;
             }
-
-            value = outer;
         }
 
         var parts = this.PartsOf(own);
-        var (places, reads) = (this.RentTypes(parts.Types.Count), this.RentTypes(parts.Types.Count));
-        var (origins, values) = (this.originScratch.Rent(parts.Origins.Count), this.originScratch.Rent(parts.Origins.Count));
+        var (places, origins) = (this.RentTypes(parts.Types.Count), this.originScratch.Rent(parts.Origins.Count));
         try
         {
             for (var i = 0; i < parts.Types.Count; i++)
@@ -235,7 +227,7 @@ public sealed partial class Binding
                     column.Add((this.PartsOf(column[k].Type).Types[i], ComposeVariance(column[k].At, variance)));
                 }
 
-                (places[i], reads[i]) = this.OwnPlaceType(end, use, ref slots);
+                places[i] = this.OwnPlaceType(end, use, ref slots);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
@@ -243,32 +235,27 @@ public sealed partial class Binding
                 var variance = this.OriginArgumentVariance(own, i);
                 for (var k = start; k < end; k++)
                 {
-                    this.columnWork.Add((this.PartsOf(column[k].Type).Origins[i], ComposeVariance(column[k].At, variance), true));
+                    this.columnWork.Add((this.PartsOf(column[k].Type).Origins[i], ComposeVariance(column[k].At, variance)));
                 }
 
-                (origins[i], values[i]) = this.OwnPlaceOrigin(from, ref slots);
+                origins[i] = this.OwnPlaceOrigin(from, ref slots);
             }
 
-            return (Rebuilt(places, outer, origins), Rebuilt(reads, value, values));
+            return this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), places.AsSpan(0, own.Components.Count), outer, origins.AsSpan(0, own.OriginArguments.Count)), places.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count));
         }
         finally
         {
             column.RemoveRange(start, end - start);
-            this.originScratch.Return(values, clearArray: true);
             this.originScratch.Return(origins, clearArray: true);
-            this.typeScratch.Return(reads, clearArray: true);
             this.typeScratch.Return(places, clearArray: true);
         }
-
-        BoundType Rebuilt(BoundType[] types, BoundOrigin? origin, BoundOrigin[] arguments)
-            => this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), types.AsSpan(0, own.Components.Count), origin, arguments.AsSpan(0, own.OriginArguments.Count)), types.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
     }
 
     // SPEC 15.3.6: OwnPlaceType's Origin at one position, over columnWork from `start`: what the bindings have there, each at its variance; a function of the set
-    // (ColumnOrder). Place, for the contract, which asks every binding against it by S's own conditions too: a name of the first row that has one, no region of the
-    // body where another name stands (PlaceVariable), the lower bounds' meet where none outlives every other. Read, for the Constraints, by the use's premises alone: ReferenceSlots.Read. `Differs`: the
+    // (ColumnOrder), for the contract, which asks every binding against it by S's own conditions too: a name of the first row that has one, no region of the
+    // body where another name stands (PlaceVariable), the lower bounds' meet where none outlives every other. `Differs`: the
     // strongest row, in OriginVariance's order, whose names the place leaves apart. The range leaves the list.
-    private (BoundOrigin Place, BoundOrigin Read) OwnPlaceOrigin(int start, ref ReferenceSlots slots)
+    private BoundOrigin OwnPlaceOrigin(int start, ref ReferenceSlots slots)
     {
         var (column, row, named) = (this.columnWork, start, false);
         CollectionsMarshal.AsSpan(column)[start..].Sort(ColumnOrder);
@@ -294,8 +281,8 @@ public sealed partial class Binding
             }
         }
 
-        var (place, one) = this.RowOrigin(end, at, ref slots, slots.Contract);
-        place = at == OriginVariance.Contravariant && !one ? this.RowOrigin(end, OriginVariance.Covariant, ref slots, slots.Contract).Best : place;
+        var (place, one) = this.RowOrigin(end, at, slots);
+        place = at == OriginVariance.Contravariant && !one ? this.RowOrigin(end, OriginVariance.Covariant, slots).Best : place;
         column.RemoveRange(end, column.Count - end);
         for (var i = start; at == OriginVariance.Invariant && row - start > 1 && slots.Supposes() && i < row; i++)
         {
@@ -307,195 +294,53 @@ public sealed partial class Binding
         var apart = at == OriginVariance.Invariant ? named && !one : at == OriginVariance.Covariant && row - start > 1;
         for (var i = start; at == OriginVariance.Contravariant && !apart && i < row; i++)
         {
-            apart = !slots.Outlives(place!, column[i].Origin, slots.Contract);
+            apart = !slots.Outlives(place!, column[i].Origin);
         }
 
         (slots.Equates, slots.Differs) = (slots.Equates || (at == OriginVariance.Invariant && end - start > 1), apart && at > slots.Differs ? at : slots.Differs);
-        var read = slots.Read(start);
         column.RemoveRange(start, end - start);
-        return (place!, read);
+        return place!;
     }
 
     // SPEC 15.3.6: the one former of a row's Origin, over columnWork from `start`, a function of the set (ColumnOrder): upper bounds' meet, the lower bound proven
-    // to outlive every other, an equality's least; none without an entry that stands in every case. `One`: every entry agrees with it. `supposed`: the comparison whose
-    // conditions are premises too.
-    private (BoundOrigin? Best, bool One) RowOrigin(int start, OriginVariance at, ref ReferenceSlots slots, in CallableInstance supposed = default)
+    // to outlive every other, an equality's least. `One`: every entry agrees with it.
+    private (BoundOrigin? Best, bool One) RowOrigin(int start, OriginVariance at, in ReferenceSlots slots)
     {
         var column = this.columnWork;
         BoundOrigin? best = null;
         CollectionsMarshal.AsSpan(column)[start..].Sort(ColumnOrder);
         for (var i = start; i < column.Count; i++)
         {
-            var (next, _, every) = column[i];
-            best = !every ? best : best is null ? next : at == OriginVariance.Covariant ? this.CandidateMeet(best, next)
-                : at == OriginVariance.Contravariant && slots.Outlives(next, best, supposed) && !slots.Outlives(best, next, supposed) ? next : best;
+            var next = column[i].Origin;
+            best = best is null ? next : at == OriginVariance.Covariant ? this.CandidateMeet(best, next)
+                : at == OriginVariance.Contravariant && slots.Outlives(next, best) && !slots.Outlives(best, next) ? next : best;
         }
 
         var one = best is not null;
         for (var i = start; one && i < column.Count; i++)
         {
             var entry = column[i].Origin;
-            one = (at == OriginVariance.Contravariant || slots.Outlives(entry, best!, supposed)) && (at == OriginVariance.Covariant || slots.Outlives(best!, entry, supposed));
+            one = (at == OriginVariance.Contravariant || slots.Outlives(entry, best!)) && (at == OriginVariance.Covariant || slots.Outlives(best!, entry));
         }
 
         return (best, one);
     }
 
-    // SPEC 15.3.6 (PLAN G379 (b); the owner's O-1183 (B)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots), and the one
-    // reading of every Type that a condition reads that names a slot bound apart by two parts of S (Part). `Body`: whose regions are variables, the one bound or at
-    // Final the use's. For the slot being read, `Differs`: its bindings are apart at such a place; `Equates`: an equality binds two Origins; `Open`: a region without
-    // an answer yet was met, so nothing read for it is an answer. By slot, `Apart`: S binds it more than one Type; `Upper`: they are apart at a contravariant place;
-    // `Waiting`: it was Open, the container by the number after the function's own slots (ApartArgumentProof).
-    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract, int count) : IPartRewrite
+    // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots). `Body`: whose regions are variables, the
+    // one bound or at Final the use's. For the slot being placed, `Differs`: its bindings are apart at such a place; `Equates`: an equality binds two Origins.
+    private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract)
     {
         internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
-        internal readonly CallableInstance Contract = contract; // S's input conditions are premises of the comparison with S alone, and of no Constraint (SPEC 15.3.4, 15.6.1).
         internal OriginVariance Differs;
         internal bool Equates;
-        internal bool Open;
-        internal SlotSet Apart = NewSlotSet(count);
-        internal SlotSet Upper = NewSlotSet(count);
-        internal SlotSet Waiting = NewSlotSet(count + 1);
-        internal uint Query; // The live query of partForms that Part reads.
-        private readonly int names = binding.columnNames.Count;
         private bool? supposes;
-        private int nones;
-
-        // A Type as the Constraints read it at `variance`, each distinct part once for each variance: the outer Origin of a pair layer as OpenPart has it, and
-        // every other part whole, a Function Type's and a projection's too.
-        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
-        {
-            if (current.Kind == BoundTypeKind.Parameter && binding.OuterOrigin(current) is { } outer)
-            {
-                return this.Origin(outer, variance) is var read && ReferenceEquals(read, outer) ? current
-                    : binding.types.Rebuild(current, (BoundType[])current.Components, read, (BoundOrigin[])current.OriginArguments);
-            }
-
-            if (!current.CarriesOrigin)
-            {
-                return current;
-            }
-
-            if (!binding.partForms.TryGet((current, variance), this.Query, out var form))
-            {
-                form = binding.RebuildEachPart(current, variance, ref this);
-                binding.partForms.Set((current, variance), this.Query, form);
-            }
-
-            return form;
-        }
-
-        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
-        {
-            var start = binding.columnWork.Count;
-            binding.columnWork.Add((origin, row, true));
-            var read = this.Read(start);
-            binding.columnWork.RemoveAt(start);
-            return read;
-        }
-
-        // No candidate: a rigid Origin of the reference for the place alone (InputSlot), which no premise names, so a Constraint that needs its value is Unknown.
-        internal BoundOrigin None() => binding.OriginAtom(use, OriginKind.Input, BoundOrigin.InputSlot(1, this.nones++));
 
         // Whether S's input conditions say more than the use proves (SPEC 15.3.4, 15.6.1). While a region of the body has no answer, any relation on it is more.
-        internal bool Supposes() => this.supposes ??= binding.SupposesMore(use, this.Body, this.Contract);
+        internal bool Supposes() => this.supposes ??= binding.SupposesMore(use, this.Body, contract);
 
-        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter, in CallableInstance supposed = default)
-            => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, supposed);
-
-        // What the Constraints read at a position, whose column is columnWork from `start` in ColumnOrder: the Origin of the first row that gives something
-        // (Give); where none does, the first row's as recorded (SPEC 15.3.6, "No candidate"), but lower bounds none. A position with an entry that has no answer yet
-        // reads the first row's names. None() where its entries do not agree.
-        internal BoundOrigin Read(int start)
-        {
-            var (column, end, at, met) = (binding.columnWork, binding.columnWork.Count, binding.columnWork[start].At, this.Open);
-            this.Open = false;
-            for (var i = start; i < end && (column.Count == end || column[i].At == at); i++)
-            {
-                at = column[i].At;
-                this.Give(column[i].Origin, at);
-            }
-
-            var (best, one) = binding.RowOrigin(end, at, ref this);
-            if (this.Open || (best is null && column[start].At != OriginVariance.Contravariant))
-            {
-                at = column[start].At;
-                column.RemoveRange(end, column.Count - end);
-                for (var i = start; i < end && column[i].At == at; i++)
-                {
-                    column.Add((this.Open ? column[i].Origin : binding.VariableName(column[i].Origin, this.Body), at, true));
-                }
-
-                (best, one) = binding.RowOrigin(end, at, ref this);
-            }
-
-            this.Open |= met;
-            column.RemoveRange(end, column.Count - end);
-            return one ? this.Named(best!) : this.None();
-        }
-
-        // Ends the reading of `slot`: whether it waits for a region's answer, whose forms no other slot takes then.
-        internal void Settle(int slot)
-        {
-            if (this.Open)
-            {
-                Debug.Assert(binding.formingBody.IsBody, "Every region has an answer once the bodies are bound, so what is owed is asked for good (InternalInvariant; JudgeRefutation).");
-                this.Waiting.Add(slot);
-                binding.partForms.End(this.Query);
-                (this.Open, this.Query) = (false, binding.partForms.Begin(binding.storageVersion));
-            }
-        }
-
-        // Ends what Part and Named keep for the candidate.
-        internal readonly void End()
-        {
-            binding.partForms.End(this.Query);
-            binding.columnNames.RemoveRange(this.names, binding.columnNames.Count - this.names);
-        }
-
-        // SPEC 15.6.5, 8.2.3: Origins that the premises prove equal are one, so each is read in every slot by the first of them read, and two Types over them are one Type.
-        private readonly BoundOrigin Named(BoundOrigin origin)
-        {
-            var names = binding.columnNames;
-            for (var i = this.names; i < names.Count; i++)
-            {
-                if (this.Outlives(names[i], origin) && this.Outlives(origin, names[i]))
-                {
-                    return names[i];
-                }
-            }
-
-            names.Add(origin);
-            return origin;
-        }
-
-        // SPEC 15.3.6: what one entry gives its row: its value (BoundValue), an upper bound's meet each operand's.
-        private void Give(BoundOrigin origin, OriginVariance at)
-        {
-            if (at == OriginVariance.Contravariant && IsLocalRegion(origin) &&
-                binding.ReadTarget(origin, binding.RegionBody(origin), BorrowPattern.None) is var node && IsLocalRegion(node) && !binding.FixedAtCall(node))
-            {
-                // "Lower bounds in an executable body": no bound. Where it leads on, its end is one, which no answer here reads; a later line may lead it on.
-                this.Open |= binding.formingBody.IsBody;
-                if (!this.Open && binding.ChainsOf(node, node, binding.RegionBody(node), binding.PairMask(node)) is { Count: > 0 } or { Conditions.IsNone: false })
-                {
-                    binding.columnWork.Add((this.None(), at, true));
-                }
-
-                return;
-            }
-
-            var operands = at == OriginVariance.Covariant ? origin.Operands.Count : 0;
-            for (var i = 0; i == 0 || i < operands; i++)
-            {
-                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], use, this.Body);
-                this.Open |= open;
-                if (value is not null)
-                {
-                    binding.columnWork.Add((value, at, every));
-                }
-            }
-        }
+        // By the premises at the use and S's input conditions, which are premises of the comparison with S (SPEC 15.3.4, 15.6.1).
+        internal readonly bool Outlives(BoundOrigin longer, BoundOrigin shorter)
+            => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, contract);
     }
 
     // PlaceCommonType over all the parts of a place at once.
