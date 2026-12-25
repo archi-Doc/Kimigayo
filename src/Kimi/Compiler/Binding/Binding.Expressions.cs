@@ -450,6 +450,11 @@ public sealed partial class Binding
 
         if (node is FunctionKoto testDefinition && TestDefinition.Marker(testDefinition) is not null && !TestDefinition.IsIncluded(this.compilation, testDefinition))
         {
+            if (TestDefinition.IsValidSyntax(testDefinition))
+            {
+                this.BindNode(testDefinition.AttributeChain!, scope); // Indexed with its declaration (IndexExcludedTest).
+            }
+
             return HirTables.TypeOf(testDefinition);
         }
 
@@ -612,6 +617,8 @@ public sealed partial class Binding
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
             case ParenthesizedKoto parent:
                 return this.CompleteGroup(node, parent.Operand, this.BindNode(parent.Operand, scope, expected));
+            case AttributeKoto { Kind: AttributeKind.Test }:
+                return null; // An excluded test's marker, which has no meaning in this build (IndexAttribute).
             case AttributeKoto unread: // IndexAttribute's fall-through: the attributes no kind's row took.
                 return this.BindUnreadAttribute(unread, scope);
             case UnaryKoto unary:

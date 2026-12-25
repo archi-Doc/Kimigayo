@@ -288,7 +288,7 @@ public sealed partial class Binding
 
         if (part == ErasurePart.Condition && fits)
         {
-            if (deferred || (this.formingBody.IsBody && this.ErasureSubject(actual).CarriesAnyOrigin))
+            if (deferred || (this.formingBody.IsBody && this.ErasureSubject(actual).MayNameOrigin))
             {
                 this.AddObligation(new(BindingObligationKind.Owned, node, BindingDeadline.BodyOrigins, actual));
             }
