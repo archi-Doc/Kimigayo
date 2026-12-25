@@ -90,9 +90,9 @@ public sealed partial class Binding
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet).
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met)> evidenceRows = new();
 
-    // SPEC 8.3.3: the declared conformances whose supply is being walked, each with the depth of its atom and its Type's height. One that is met
-    // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
-    private Dictionary<BoundConformance, (int Depth, int Height)> evidenceSupplies = new();
+    // SPEC 8.3.3: the declared conformances of which a body's use is reading what their verification proved (SupplyVerified), each with the depth of its atom. One
+    // that is met again there supplies nothing: it was verified without itself, "at whatever arguments", and a walk that followed it need not end.
+    private Dictionary<BoundConformance, int> evidenceVerified = new();
 
     // SPEC 8.3.3: what the rows being read rest on that is not known yet: atoms being walked, columns that do not stand, and that of the path being verified.
     private HashSet<EvidenceRest> evidenceAwaits = [];
@@ -348,11 +348,14 @@ public sealed partial class Binding
                 publishes = NamesCallable(HirTables.Constraint((IsKoto)path.Premises.Operands[i]));
             }
 
-            for (var container = path.Type.Declaration as DeclarationContainerKoto; !publishes && container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
+            foreach (var declaration in (ReadOnlySpan<Koto>)[path.Type.Declaration!, path.Contract.Declaration])
             {
-                for (var i = 0; !publishes && i < container.ConstraintNodes.Count; i++)
+                for (var container = declaration as DeclarationContainerKoto; !publishes && container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
                 {
-                    publishes = NamesCallable(HirTables.Constraint(container.ConstraintNodes[i]));
+                    for (var i = 0; !publishes && i < container.ConstraintNodes.Count; i++)
+                    {
+                        publishes = NamesCallable(HirTables.Constraint(container.ConstraintNodes[i]));
+                    }
                 }
             }
 
@@ -1275,8 +1278,8 @@ public sealed partial class Binding
             return rows;
         }
 
-        var enclosing = (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits);
-        (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits) = (new(), new(), []);
+        var enclosing = (this.evidenceRows, this.evidenceVerified, this.evidenceAwaits);
+        (this.evidenceRows, this.evidenceVerified, this.evidenceAwaits) = (new(), new(), []);
         try
         {
             foreach (var atom in atoms)
@@ -1289,7 +1292,7 @@ public sealed partial class Binding
         finally
         {
             enclosing.evidenceAwaits.UnionWith(this.evidenceAwaits.Where(x => x.Undecided || this.evidenceForming.Contains(x)));
-            (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits) = enclosing;
+            (this.evidenceRows, this.evidenceVerified, this.evidenceAwaits) = enclosing;
         }
     }
 
@@ -1444,43 +1447,24 @@ public sealed partial class Binding
             return;
         }
 
-        var enclosing = this.evidenceSupplies.GetValueOrDefault(identity, (Depth: int.MaxValue, Height: int.MaxValue));
-        if (type.Height >= enclosing.Height)
+        if (this.evidenceVerified.TryGetValue(identity, out var verifying))
         {
-            this.evidenceAwaits.Add(new(Depth: enclosing.Depth));
-            this.evidenceMet.Add(enclosing.Depth);
+            this.evidenceMet.Add(verifying);
             return;
         }
 
-        this.evidenceSupplies[identity] = (depth, type.Height);
-        List<BoundConstraint> assumed = [];
-        foreach (var (premise, _, formed) in new SupplyPremises(this, shape, type, at.Scope))
+        List<BoundConstraint> proven = [];
+        foreach (var (premise, ancestor) in new SupplyPremises(this, shape, type, at.Scope))
         {
-            if (formed)
-            {
-                assumed.Add(premise);
-            }
-            else
+            if (ancestor)
             {
                 Join(rows, this.EvidenceRows(premise, at));
             }
-        }
-
-        if (at.Supplies)
-        {
-            // SPEC 15.8.2 (PLAN G3093, G3151): the bodies of the conformance assume what forming its reference and its Type proves, so whatever that evidence rests on
-            // may be called there. Its rows, and what they wait for, are the formation's and the column's, not this use's; an atom met again stays met (evidenceMet).
-            this.AddFormationAtoms(assumed, type);
-            (var waits, this.evidenceAwaits) = (this.evidenceAwaits, []);
-            foreach (var atom in assumed)
+            else
             {
-                this.EvidenceRows(this.ContractConstraint(atom, at.Scope, self: null), at);
+                proven.Add(premise);
             }
-
-            this.evidenceAwaits = waits;
         }
-
-        this.evidenceSupplies[identity] = enclosing;
 
         var (awaits, verified) = (this.evidenceAwaits, at.Verified);
         var ways = this.PathsLeave(identity, type, ConstraintProof.Proven, at);
@@ -1514,7 +1498,30 @@ public sealed partial class Binding
             rows[i] = rows[i] with { OnOpenPath = true };
         }
 
+        if (at.Supplies)
+        {
+            // Last: the use has read all that it proved itself, that conformance at other arguments included, so only what its verification proved is read under the hold,
+            // and what that leaves out is forgotten with this atom (evidenceMet).
+            this.AddFormationAtoms(proven, contract.Type!);
+            this.evidenceVerified.Add(identity, depth);
+            this.SupplyAssumed(proven, at);
+            this.evidenceVerified.Remove(identity);
+        }
+
         static HashSet<OriginRelation> Relations(List<OriginRelation> rows) => rows.Select(x => x with { Syntax = rows[0].Syntax }).ToHashSet();
+    }
+
+    // SPEC 15.8.2, 15.6.4 (PLAN G3093, G3151): the bodies of a conformance assume `atoms`, which the forming of its Type, its verification or the forming of its reference
+    // proved, so a Callable condition that their evidence rests on supplies at this use. Their rows, and what they wait for, are the formation's and the column's.
+    private void SupplyAssumed(List<BoundConstraint> atoms, in EvidenceUse at)
+    {
+        (var awaits, this.evidenceAwaits) = (this.evidenceAwaits, []);
+        foreach (var atom in atoms)
+        {
+            this.EvidenceRows(this.ContractConstraint(atom, at.Scope, self: null), at);
+        }
+
+        this.evidenceAwaits = awaits;
     }
 
     // What each path of `identity` whose conditions are `judged` at `type` leaves, and what that rests on; of a Given reading, each that is available there.
@@ -1561,9 +1568,16 @@ public sealed partial class Binding
     private List<OriginRelation> PathRows(BoundConformancePath path, BoundType type, in EvidenceUse at)
     {
         List<OriginRelation> rows = [];
-        if (this.PathConditions(path, type, at) is not (var own, var premises))
+        if (this.PathConditions(path, type, at) is not (var own, var premises, var declared))
         {
             return rows;
+        }
+
+        if (at.Supplies)
+        {
+            List<BoundConstraint> clauses = [];
+            this.AddFormationAtoms(clauses, declared); // Its bodies' own Self, an heir's base (SPEC 8.6.2).
+            this.SupplyAssumed(clauses, at);
         }
 
         foreach (var column in path.InheritedFrom is null ? [new(path)] : (ReadOnlySpan<EvidenceRest>)[new(path), new(path.DeclaredPath)])
@@ -1615,7 +1629,7 @@ public sealed partial class Binding
     // conditions there as a Type's formation is read at its occurrence (RelationAt, its Semantics cases at `place`), each with its clause, and
     // its `when` premises as atoms, which the scope there only forms; null where the declared Self does not form. An inherited path's own conditions, at `type`,
     // stand beside its declared path's. It selects and proves nothing.
-    private (List<OriginRelation> Rows, List<BoundConstraint> Premises)? PathConditions(BoundConformancePath path, BoundType type, in EvidenceUse place)
+    private (List<OriginRelation> Rows, List<BoundConstraint> Premises, BoundType Declared)? PathConditions(BoundConformancePath path, BoundType type, in EvidenceUse place)
     {
         if (this.DeclaredPathAt(path, type) is not (var declared, var at))
         {
@@ -1632,7 +1646,7 @@ public sealed partial class Binding
             }
         }
 
-        return (this.ColumnsAt(path, type, (declared, at), place), premises);
+        return (this.ColumnsAt(path, type, (declared, at), place), premises, at);
     }
 
     // The columns of `path` at `type`, read at `at`: its declared path's at the declared Self, `declared`, and beside it an inherited path's own (SPEC 8.8.2).
@@ -1681,14 +1695,13 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom at `self` that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
-    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). Formed: a clause that forming
-    // the reference proves (RolePart), whose rows are in the column of each path to it (AddFormationAtoms), so no use owes them, and one in a body follows it for
-    // what it supplies alone (AddEvidenceRows): temporary, until that column holds every clause of the Contract and no use owes one. It selects and proves nothing.
+    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4). What a clause's evidence owes is in the column of
+    // each path to the reference (AddClauseParts), so a use follows a clause for what it supplies alone (AddEvidenceRows). It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
 
-        public (BoundConstraint Atom, bool Ancestor, bool Formed) Current { get; private set; }
+        public (BoundConstraint Atom, bool Ancestor) Current { get; private set; }
 
         public readonly SupplyPremises GetEnumerator() => this;
 
@@ -1700,8 +1713,7 @@ public sealed partial class Binding
                 if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
                     var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
-                    var formed = clause is not null && HirTables.Constraint(clause) is { } stated && ReferenceEquals(binding.RolePart(clause, stated, RoleColumn.Formed), stated);
-                    this.Current = (binding.ContractConstraint(atom, scope, null), premise is null, formed);
+                    this.Current = (binding.ContractConstraint(atom, scope, null), premise is null);
                     return true;
                 }
             }
