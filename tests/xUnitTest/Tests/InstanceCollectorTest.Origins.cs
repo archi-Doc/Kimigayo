@@ -11,6 +11,7 @@ namespace XunitTest;
 // instance, whose key binds no Origin, and in every order of the requests that make it. Fail-before: on dev `named` and `stored` are
 // InternalInvariant_Kd, `call`, `both`, `both-late` and `local` refused; with an instance's Type erased after its substitution alone, every row but
 // `both-late`, `stored` and `item-i` is InternalInvariant_Kd.
+// PLAN G3388: `region` and `visit` hold a premise at an Origin that their call publishes as its region; dev 50ab36d3f: InternalInvariant_Kd for both.
 public sealed partial class InstanceCollectorTest
 {
     private const string Select =
@@ -23,6 +24,8 @@ public sealed partial class InstanceCollectorTest
     private const string SelectCalls = "func st(d: ref/D, x: ref/i32 during static) -> i32 => use<D>(d, x)\nfunc own(e: ref/(E during a), x: ref/i32 during a) -> i32 => use<E during a>(e, x)\nlet m: i32 = 5\nlet r = m@ref\nlet e = E.init(r)\n_ = own(e@ref, r)\n";
     private const string SelectEqual = "func eq(d: ref/D, x: ref/i32 during a) -> i32\n    origin a outlives static\n    return use<D>(d, x)\n";
     private const string SelectStatic = "func st(d: ref/D, x: ref/i32 during static) -> i32 => use<D>(d, x)\n";
+    private const string SelectRegion = "func reg<T>(o: uniq/(ref/i32 during b), w: Option<(ref/i32 during q) -> i32>, t: ref/T, n: ref/i32 during q) -> i32\n    T is Sel<ref/i32 during b>\n    origin b outlives q\n    return t.get()\n";
+    private const string SelectVisit = "func visit<T>(t: ref/T, n: ref/i32 during k, see: (ref/i32 during k) -> i32) -> i32\n    T is Sel<ref/i32 during k>\n    return t.get() + see(n)\n";
 
     [Theory]
     [InlineData("closure", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\n" + SelectCalls, "")]
@@ -36,6 +39,10 @@ public sealed partial class InstanceCollectorTest
     [InlineData("both-late", Select + SelectUse + "    return t.get()\n" + SelectStatic + SelectEqual, "")]
     [InlineData("local", Select + SelectUse + "    let i: Option<T.(Sel<ref/i32 during k>).Item> = .Some(t.item())\n    return 1\n" + SelectEqual, "")]
     [InlineData("stored", Select + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: Option<D.(Sel<ref/i32 during a>).Item>\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a)\n        self.p = .None\n        self.v = v\nfunc hold(x: User during q) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
+    [InlineData("region", Select + SelectRegion + "func at(o: uniq/(ref/i32 during b), e: ref/(E during b)) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "")]
+    [InlineData("region-i", Select + SelectRegion + "func at(o: uniq/(ref/i32 during b), e: ref/(E during c)) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "UnprovenConstraint_Kd: return reg(o, .None, e, n)")]
+    [InlineData("visit", Select + SelectVisit + "func at(e: ref/(E during b), n: ref/i32 during b) -> i32 => visit(e, n, (func (x) => x@follow))\n", "")]
+    [InlineData("visit-i", Select + SelectVisit + "func at(e: ref/(E during c), n: ref/i32 during b) -> i32 => visit(e, n, (func (x) => x@follow))\n", "UnprovenConstraint_Kd: *")]
     [InlineData("item-i", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\nfunc half(d: ref/D, x: ref/i32 during a) -> i32 => use<D>(d, x)\n", "UnprovenConstraint_Kd: func half(d: ref/D, x: ref/i32 during a) -> i32 => use<D>(d, x)")]
     public void AnInstanceSelectsWithNoOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
