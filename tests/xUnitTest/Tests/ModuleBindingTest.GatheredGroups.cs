@@ -153,7 +153,7 @@ public partial class ModuleBindingTest
         ("tc2", "A B", "group A\n    public func apply(value: bool) -> i32 => 0\ngroup B\n    public func apply(action: (i32) -> i32, value: i32) -> i32 => action(value)\n" + Twice + "let n = apply(twice, 3)", string.Empty),
 
         // Lookup's own rules (SPEC 9.5), which the group reads and never decides.
-        ("lk", "A B", ABool + BVar + Reference, Unsupported + "," + Ambiguous),
+        ("lk", "A B", ABool + BVar + Reference, Ambiguous),
         ("la", "A B", APrivate + BI32 + Reference, string.Empty),
         ("lai", "A B", APrivate + BI32 + Item, string.Empty),
 

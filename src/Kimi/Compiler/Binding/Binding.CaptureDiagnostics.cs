@@ -53,6 +53,16 @@ public sealed partial class Binding
         return this.captureFacts;
     }
 
+    // SPEC 8.3.3, 23.1.2: the input of a capture whose Copy is not proven: the failed Type or the refused analysis that the proof rests on.
+    // A limit refused at the literal itself is one too: the capture's record is that limit's dependent.
+    private void AddCopyCause(List<ProblemFact> facts)
+    {
+        if (this.TakeFailedCause().Use is { } input)
+        {
+            facts.Add(this.Cause(input));
+        }
+    }
+
     // The one recorder of a failed capture check (R7-E4 E4b): the scratch's facts (CaptureFacts), numbered (RecordNumbered), so each repeat,
     // entry and use of one node is its own problem beside its node's other failures (SPEC 23.1.2) and an equal one found again its first's.
     private void RecordCapture(Koto node, BindingRequirement failure)
@@ -109,7 +119,7 @@ public sealed partial class Binding
                 case ProblemFactKind.Actual:
                     type = this.report.Value(facts[i]);
                     break;
-                default:
+                case ProblemFactKind.Reason:
                     moving = (SemanticsMask)facts[i].Value; // The second Reason.
                     break;
             }

@@ -304,7 +304,6 @@ public class ArchitectureRulesTest
         "Binding.CallableSelection.cs:SameProofPremise=1 key",
         "Binding.CallableSelection.cs:SelectValueCall=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 declared",
-        "Binding.Capabilities.cs:StructuralCapability=1 unchanged",
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
         "Binding.ClosureResults.cs:FittedPart=1 unchanged",
@@ -440,7 +439,7 @@ public class ArchitectureRulesTest
         "Binding.OriginDeclarations.cs:JoinAt=1 key", // R7-M259: the same place key, joining a place's groups into its own position.
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
-        "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
+        "Binding.OriginInheritance.cs:RestatesType=1 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
@@ -763,7 +762,9 @@ public class ArchitectureRulesTest
     // substitutes no Contract reference, whose Provisional it met.
     // O-639 (e) U6 c2: NormalizeProofTypeCore's start went with its member, a removed subject (Constraints.cs 2 -> 1): J1 reads a
     // proposition's Type as ContractType's answer (W4) in its class's form (W7).
-    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2")]
+    // PLAN G3285: TypeIdentity.Supply.cs's three: Supplied's answer for what is no Contract premise, an empty meet's identity; StatedClasses'
+    // test of it (a supply not Complete decides nothing); and Row, its one row of a fact that such a supply said.
+    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.Supply.cs=3")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
@@ -797,8 +798,10 @@ public class ArchitectureRulesTest
     // is ClassForm's own recursion. J2 reads the classes, no form. NormalizedForm, J1's reading through ClassForm, is counted with it, so its callers
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference), Contracts.Expansion.cs 2 ((iv): the parameters and each supplied reference).
+    // And (x) SPEC 15.6.4's Types that a contract states (PLAN G3285: Retention.Storage.cs, CalleeFormsOf): the form of each abstract one in the
+    // classes that the callee's own premises give at any depth (StatedClasses).
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -899,7 +902,8 @@ public class ArchitectureRulesTest
     // the Diagnostics row already counts.
     // PLAN G2646: ContractSolver.Rows 1 -> 2, PremiseRefinesDeclaration, the question by declaration that PremiseRefines no longer answers.
     // R7-C2c3: ContractSolver.Rows 2 -> 3, RefuseCut, for a walk cut at LinkRowLimit: one place for every reader, a hit's as well as a miss's.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=3;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    // Q-1612 (PLAN G3389): Structs 0 -> 1, FailConstructorAbsence: a Type parameter has no constructor only where its reading is whole.
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=3;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // IMPL A.4, 21.3.2 (Binding.TypeHeight): a Type past the height limit is refused at two calls: a substitution's, which names its binder for
     // the run's last owner, and a refused conformance's reader, which asks only where a site runs. So every refusal has an owner, and a new step
     // of a pass needs none of its own. The limit is read by the substitution, a node's Type (HeightChecked) and a written Type (BindType); a

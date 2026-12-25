@@ -1,6 +1,6 @@
 # G170 C1: executable design of C (ContractSolver premise supply)
 
-Unit C1 of [PlanB](../../../../proposals/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) (BU planning session, 2026-10-21),
+Unit C1 of [PlanB](../../../../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) (BU planning session, 2026-10-21),
 after [C0](../C0-evidence.md). Draft data only. Branch `claude/bu-g170-c1` from origin/dev `e0f24c83`; round 5 on `claude/g170-c1-short`
 (track S of the owner's brief, `artifacts/handoff/g170-c1-owner/`; the planning session's design and its proposal-B addendum under
 `artifacts/handoff/g170-c1-r5/design/`), revised after each independent review (§10). Type identity follows the owner's 2026-10-22 spec

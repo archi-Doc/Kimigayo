@@ -23,6 +23,10 @@ public partial class ClosureResultOriginTest
     // G3045). Each row is one body in two programs: as written, refused at the caller's use, which needs `b outlives o`, and with
     // that clause, valid. The region alone (region, region-call) gets the verdict of the meet that names it (result, call). The stated rows hold the same
     // relation, which a Type "only states", and hand out o's value alone: valid in both.
+    // before-the-value*: w supplies b at a slot whose value, h.s, is fixed only at the end of f's body; the value takes the supply too, else f publishes the
+    // place as `(o and r)`, r the call's own Origin, and nobody asks b (native: a freed value read, O0 and O2; PLAN G3429).
+    // own-before-the-value*: w supplies b at q.s, a `var`'s region, and f itself puts q.s at `(t.s and o)` before t.s has its value, h.s: a source of the value too (PLAN G3429); own-at-the-value: at h.s itself.
+    // beside-slot-*: b goes into u.s, whose value is the meet of b and t.s: it is no source of t.s until y takes it.
     // capture, let, supplied-meet, own-store: the record at `let w` is one too many (PLAN G3235; one failure, at the return: SPEC 15.8.2, 23.1.2).
     [Theory]
     [InlineData("region", "ref/i32", "", "h.s", "return func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z", "let g = f@move()|return g(b)", "UnprovenOriginRelation_Kd: return g(b)")]
@@ -64,11 +68,22 @@ public partial class ClosureResultOriginTest
     [InlineData("contravariant", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "return func [e] (z: ref/i32 during b, y: ref/i32 during h.s) -> ref/i32 during (h.s and o) => z", "let g = f@move()|return g(b, o)", "UnprovenOriginRelation_Kd: return func [e] (z: ref/i32 during b, y: ref/i32 during h.s) -> ref/i32 during (h.s and o) => z")]
     [InlineData("slot-in-turn", "ref/i32", "let tt: Option<D{t}> = .None|    origin t.s outlives h.s", "(t.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z|let r = w(b)|let q: ref/i32 during h.s = r|return func [q] (s: uniq/(ref/i32 during h.s)) => s@follow = q", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (t.s and o) => z | UnprovenOriginRelation_Kd: return x")]
     [InlineData("slot-at-meet", "ref/i32", "let jj: Option<D{j}> = .None|    origin j.s outlives o", "(j.s and o)", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during (j.s and o) => z|let q: ref/i32 during (j.s and o) = w(b)|return func [q] (s: uniq/(ref/i32 during (j.s and o))) => s@follow = q", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: let w = func [e] (z: ref/i32 during b) -> ref/i32 during (j.s and o) => z | UnprovenOriginRelation_Kd: return func [q] (s: uniq/(ref/i32 during (j.s and o))) => s@follow = q")]
+    [InlineData("before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("before-the-value-returned", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) -> ref/i32 during (h.s and o) => r2", "let g = f@move()|var x: ref/i32 = o|return g(x@uniq)", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) -> ref/i32 during (h.s and o) => r2 | UnprovenOriginRelation_Kd: return g(x@uniq)")]
+    [InlineData("before-the-value-in-turn", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s|let qq: Option<C{q}> = .None|    origin q.s outlives t.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("own-before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s|var qq: Option<C{q}> = .None|    origin q.s outlives t.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r2: ref/i32 during (t.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return x")]
+    [InlineData("own-before-the-value-returned", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s|var qq: Option<C{q}> = .None|    origin q.s outlives t.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r3: ref/i32 during (t.s and o) = r|let r2: ref/i32 during (h.s and o) = r3|return r2", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
+    [InlineData("own-before-the-value-in-turn", "ref/i32", "let uu: Option<C{u}> = .None|    origin u.s outlives h.s|let tt: Option<C{t}> = .None|    origin t.s outlives u.s|var qq: Option<C{q}> = .None|    origin q.s outlives t.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r2: ref/i32 during (t.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return x")]
+    [InlineData("own-at-the-value", "ref/i32", "var qq: Option<C{q}> = .None|    origin q.s outlives h.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("two-meets", "ref/i32", "", "h.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|var y: ref/i32 = p|g(x@uniq, y@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
+    [InlineData("two-meets-before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|var y: ref/i32 = p|g(x@uniq, y@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("stated", "ref/i32", "", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return x", "return f@move()", "")]
     [InlineData("stated-bound", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return x", "return f@move()", "")]
     [InlineData("stated-capture", "ref/i32", "let e1: Option<ref/(ref/i32 during o) during h.s> = .None", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return func [e, x] () => x", "let g = f@move()|return g()", "")]
     [InlineData("stated-inner", "ref/i32", "", "(h.s and o)", "let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|    let x: Option<ref/(ref/i32 during b) during t.s> = .None|    let y: ref/i32 during t.s = o|    return y|return w(b)", "return f@move()", "")]
     [InlineData("stated-clause", "ref/i32", "", "(h.s and o)", "let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|        origin b outlives t.s|    let y: ref/i32 during t.s = o|    return y|return w(b)", "return f@move()", "")]
+    [InlineData("beside-slot-kept", "ref/i32", "", "(h.s and o)", "let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|    var y: ref/i32 during t.s = o|    let uu: Option<D{u}> = .None|        origin b outlives u.s|        origin t.s outlives u.s|    let c1 = func [z, uu@move] () -> ref/i32 during u.s => z|    _ = c1()|    return y|return w(b)", "return f@move()", "")]
+    [InlineData("beside-slot-stored", "ref/i32", "", "(h.s and o)", "let w = func [e, o] (z: ref/i32 during b) -> ref/i32 during (h.s and o)|    var tt: Option<C{t}> = .None|    var y: ref/i32 during t.s = o|    let uu: Option<D{u}> = .None|        origin b outlives u.s|        origin t.s outlives u.s|    let c1 = func [uu@move] (x: ref/i32 during b) -> ref/i32 during u.s => x|    y = c1(z)|    return y|return w(b)", "return f@move()", "UnprovenOriginRelation_Kd: return f@move()")]
     [InlineData("stated-literal", "ref/i32", "", "(h.s and o)", "return func [e] (z: ref/i32 during o) -> ref/i32 during (h.s and o) => z", "let g = f@move()|return g(o)", "")]
     [InlineData("own-regions-slot", "ref/i32", "var jj: Option<D{j}> = .None|var tt: Option<D{t}> = jj@move", "(h.s and o)", "return func [] (s: uniq/(ref/i32 during t.s)) => ()", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "")]
     [InlineData("stated-none", "ref/i32", "", "(h.s and o)", "let x: Option<ref/i32 during (h.s and o)> = .None|return x", "return un(f@move(), o)", "")]
@@ -80,10 +95,26 @@ public partial class ClosureResultOriginTest
         string Program(string premise)
         {
             var before = bound.Length == 0 ? string.Empty : $"        {bound.Replace("|", "\n        ")}\n";
-            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, v: s/T during b) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
+            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, p: ref/i32, v: s/T during b) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
                 $"{before}        var cc: Option<C{{c}}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during {name}> = .None\n" +
                 $"        {lines.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
         }
+    }
+
+    // SPEC 15.8.2, 8.15.2 (PLAN G3429): the same supply where the value has b in the borrow case of `s` alone. The slot's value hands it on in that case, so f publishes b there, not the call's own Origin,
+    // which b was asked to outlive in f with and without the clause.
+    [Fact]
+    public void ASupplyBeforeTheValueIsHandedOnInEachCase()
+    {
+        const string Made = "return func [r2@move] (s: uniq/(ref/i32 during (h.s and o))) -> s/T during (h.s and o) => r2@move";
+        CompilationTestHelper.AssertRecordsAtLines("by-case-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {Made} | UnprovenOriginRelation_Kd: return g@move(x@uniq)");
+        CompilationTestHelper.AssertRecordsAtLines("by-case-v", Program("    origin b outlives o\n"), string.Empty);
+
+        static string Program(string premise)
+            => $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, v: s/T during b) -> s/T during o\n    s is owner or ref\n{premise}    let f = func [o, b, v@move] ()\n        var hh: Option<C{{h}}> = .None\n" +
+                "        let tt: Option<C{t}> = .None\n            origin t.s outlives h.s\n        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n" +
+                "        let e: Option<ref/(ref/i32 during c.s) during t.s> = .None\n        let w = func [e] (z: s/T during b) -> s/T during t.s => z@move\n        let r = w(v@move)\n" +
+                $"        let r2: s/T during (h.s and o) = r@move\n        {Made}\n    let g = f@move()\n    var x: ref/i32 = o\n    return g@move(x@uniq)\npublic func main() => ()\n";
     }
 
     // SPEC 15.6.4, 15.8.2 (PLAN G3130): what a call's result may hold is read from the callee's contract, which reads a returned Closure by the environment of its
@@ -116,7 +147,7 @@ public partial class ClosureResultOriginTest
     // written-argument, where no declaration states it; PLAN G3151), and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
     // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*); nor does a second place
     // of the same Origin, whose equality the regions take (two-places; PLAN G3122). A callable that `=` gives to a place is handed on too (stored-*; PLAN G3445): the Type of what holds it
-    // need not name it, and a destructor is no input. A struct or enum holds what its Fields, payloads and base do, a pointer whose Type names nothing too (holder-*; PLAN G3106). Taken as only stated, or not at all, b came out
+    // need not name it, and a destructor is no input. A struct or enum is a place where a slot of it with such an argument is not covariant (holder-*; PLAN G3106). Taken as only stated, or not at all, b came out
     // during o alone, and safe code read a freed value (O0 and O2; PLAN G3045, G3093).
     [Theory]
     [InlineData("clause", "hand(z, y@uniq)")]
@@ -155,10 +186,13 @@ public partial class ClosureResultOriginTest
     [InlineData("stored-through-a-pointer", "var bx: Bp<ref/i32 during b, ref/i32 during t.s, Option<ref/(ref/i32 during b) during t.s>> = Bp.init(g@ref)\n            bx.at()@follow = giving(z, y)\n            bx.call(z, y@uniq, g)")]
     [InlineData("stored-for-a-destructor", "if true\n                var bx: Bd<ref/i32 during b, ref/i32 during t.s, Option<ref/(ref/i32 during b) during t.s>> = Bd.init(z, y@uniq, g)\n                bx.f = giving(z, o)")]
     [InlineData("holder-of-a-pointer", "let h5 = Kc.init(Ce.init(y@raw))\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
-    [InlineData("holder-of-bytes", "let h5 = Kb.init(y@raw)\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
     [InlineData("holder-by-a-payload", "let h5: Ke<ref/i32 during t.s> = .One(1, y@uniq)\n            _ = has(func (x, w, s) => true, z, g@ref, h5@move)")]
     [InlineData("holder-by-a-base", "let h5 = Kd.init(Ce.init(y@raw))\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
     [InlineData("holder-by-an-argument", "let h5: Result<Result<Ce<ref/i32 during t.s>, i32>, i32> = .Ok(.Ok(Ce.init(y@raw)))\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
+    [InlineData("holder-that-shows-no-argument", "let h5 = Kn.init(y)\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
+    [InlineData("holder-that-shows-no-origin", "let h5 = Kf.init(y)\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
+    [InlineData("holder-by-a-projection", "let h5: Kp<Kh<ref/i32 during t.s>> = Kp.init(y)\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
+    [InlineData("holder-of-a-loan", "let h5 = Kw.init(y@uniq)\n            _ = has(func (x, w, s) => true, z, g@ref, h5@ref)")]
     public void WhatACalleeMayStoreByItsContractIsSupplied(string form, string call)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", CalleeProgram(string.Empty, call), "UnprovenOriginRelation_Kd: return f@move()");
@@ -216,13 +250,16 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.8.2 ("may supply"), 15.6.4: a contract that names no place to store in and gives no Borrow back supplies nothing, though it relates b and t.s, whether it is called,
     // converted or handed on (Binding.MayStore), and whether its argument is a literal or a local (called-*). handed-struct, handed-pointer, handed-result and literal-* above are the
-    // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A named nested function's signature alone names b and t.s as they
+    // twins of a contract that does; handed-option that of handed-number, whose slot no Borrow fits (PLAN G3106). A literal's layer has the meet of
+    // the Origins that its call signature stores, and one of them is no supply at the others there (Binding.RecordSupply). A named nested function's signature alone names b and t.s as they
     // are (15.3.4), so its call needs the same question (nested-function). An assignment asks it too (stored-number), and a holder into which no callable is put supplies nothing (stored-none; PLAN G3445).
-    // A struct or enum is no place by itself: what it holds is read (view, union, record and stored-view; their twins are holder-* above; PLAN G3106).
+    // A struct or enum is no place by itself: its slots are covariant here (view, union, record and stored-view; their twins are holder-* above; PLAN G3106).
     [Theory]
     [InlineData("handed", "let h5 = none\n            _ = test(h5@ref, g@ref)")]
     [InlineData("converted", "let h5: (ref/Option<ref/(ref/i32 during b) during t.s>) -> bool = none\n            _ = h5(g@ref)\n            _ = test(h5@ref, g@ref)")]
     [InlineData("literal", "_ = test(func (x) => true, g@ref)")]
+    [InlineData("literal-capture", "let n = 3\n            _ = test(func [n] (x) => n == 3, g@ref)")]
+    [InlineData("literal-alone", "_ = len(func (x: ref/Option<ref/(ref/i32 during b) during t.s>) -> bool => true)")]
     [InlineData("parts", "let h5 = [(g, 1), (g, 2)]\n            _ = test(func (x) => true, h5@ref)")]
     [InlineData("called-tuple", "let h5: ((Option<ref/(ref/i32 during b) during t.s>, i32)) -> bool = none2\n            _ = h5((g, 1))")]
     [InlineData("called-array", "let h5: ([2 of Option<ref/(ref/i32 during b) during t.s>]) -> bool = none3\n            _ = h5([g, g])")]
@@ -435,7 +472,10 @@ public partial class ClosureResultOriginTest
             "struct Bp<A, Q, W>\n    var p: raw/u8\n    public init(w: ref/W)\n        let p = Kimi.Raw.allocate<Option<(A, uniq/Q, W) -> ()>>(1)\n        unsafe => Kimi.Raw.initialize(p, .None)\n        self.p = p@raw/u8\n    public func at(self: uniq/Self) -> uniq/Option<(A, uniq/Q, W) -> ()> during self\n        unsafe => return (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@uniq\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        unsafe\n            match (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@ref\n                .Some(let f) => f(x@move, s, w@move)\n                .None => ()\n" +
             "struct Bd<A, Q, W> {e}\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    var x: Option<(A, W)>\n    var s: uniq/Q during e\n    public init(x: A, s: uniq/Q during e, w: W)\n        self.f = .None\n        self.x = .Some((x@move, w@move))\n        self.s = s\n    drop\n        let n: Option<(A, W)> = .None\n        let t = Kimi.Intrinsics.exchange(self.x@uniq, with: n@move)\n        match t@move\n            .Some((let x, let w))\n                match self.f@ref\n                    .Some(let f) => f(x@move, self.s, w@move)\n                    .None => ()\n            .None => ()\n" +
             "struct Kc<T>\n    public let c: Ce<T>\n    public init(c: Ce<T>) => self.c = c@move\n" +
-            "struct Ka\n    public let p: raw/u8\n    public init(p: raw/u8) => self.p = p\nstruct Kb<T>\n    let k: Ka\n    let t: Option<T>\n    public init(p: raw/T)\n        self.k = Ka.init(p@raw/u8)\n        self.t = .None\n" +
+            "struct Kn<T>\n    public let id: usize\n    public init(v: T) => self.id = 0\nstruct Kf {q}\n    public let id: usize\n    public init(v: ref/i32 during q) => self.id = 0\n" +
+            "contract Has\n    associate Item\n    associate Of\nstruct Kh<T>\n    Self is Has\n    associate Has.Item is i32\n    associate Has.Of is T\n" +
+            "struct Kp<I>\n    I is Has\n    let of: Option<I.Item>\n    public init(v: I.Of) => self.of = .None\n" +
+            "struct Kw<T> {q}\n    let at: usize\n    let l: Loan<uniq/T during q>\n    public init(p: uniq/T during q)\n        self.at = 0\n        self.l = Loan.init(p@move)\n" +
             "enum Ke<T> {e}\n    None\n    One(i32, uniq/T during e)\n" +
             "open struct Ko<T>\n    public let c: Ce<T>\n    public init(c: Ce<T>) => self.c = c@move\nstruct Kd<T>: Ko<T>\n    public init(c: Ce<T>): base(c@move) => ()\n" +
             "struct Vw<T> {source}\n    Self is Copy\n    public let item: ref/T during source\n    public init(item: ref/T during source) => self.item = item\n" +

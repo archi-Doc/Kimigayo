@@ -138,6 +138,29 @@ public partial class TypeDagScalingTest
         Assert.NotNull(c.Types.OwnRetains(f.SymbolOf()!));
     }
 
+    // PLAN G2644 (SPEC 8.2.3): a Case payload whose premised Type is a Tuple tree of depth n (2^n paths), read in the body's scope
+    // (Binding.PartTypeIn) and by the builder's Place: what a match on it adds to the same body without one, in Binding and the builder
+    // together, is linear in n. `(_, _)` fits the payload only in the form that the premises give it, `_` in any; a payload bound to a local
+    // walks the paths (PLAN G3438).
+    [Theory]
+    [InlineData("_")]
+    [InlineData("(_, _)")]
+    public void AMatchOnAPremisedPayloadIsLinearInItsPremises(string payload)
+    {
+        var work = new[] { 16, 32, 64 }.Select(n => Work(n, $"    match v\n        .A({payload}) => return 1\n        _ => return 0\n") - Work(n, "    return 0\n")).ToArray();
+        Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work, 2), $"{payload}: {string.Join(' ', work)}");
+
+        static long Work(int n, string body)
+        {
+            var source = IdentitySource("tree", n).Replace("func f<", "contract HasItem\n    associate Item\nenum En<T>\n    T is HasItem\n    A(T.(HasItem).Item)\n    B\nfunc f<T, ", StringComparison.Ordinal)
+                .Replace("(v: T0) -> i32\n", "(v: En<T>) -> i32\n    T is HasItem\n    T.(HasItem).Item is T0\n", StringComparison.Ordinal).Replace("    return 0\n", body, StringComparison.Ordinal);
+            var c = MirBuildTest.Compile(source);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            Assert.Empty(c.BuildMir().Findings);
+            return c.Binding.IdentityClassWork + c.Binding.IdentityKeyWork + c.Binding.ContractPartWork + c.Binding.TermWalkWork;
+        }
+    }
+
     // R7-C3a (the provisional path's bound, Binding.TypeIdentity's contract): a table read under a Provisional availability (a Contract's
     // supplied identity) is rebuilt at each read, so its work is the reads times the view's premise nodes: linear in the uses, and in
     // the premises their own clauses' reads times their nodes.
@@ -301,6 +324,52 @@ public partial class TypeDagScalingTest
             var declared = RetentionTest.Declared(c, "f");
             Assert.True((n > 8) == (declared == "limit"), $"fan {n}: {declared}");
             return c.Binding.IdentityClassWork - nodes + c.Binding.IdentitySupplyWork - reads;
+        }
+    }
+
+    // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
+    // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
+    // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of
+    // a family pays nothing for that rule: n applications of one ("free") cost what n plain associated Types do ("plain"). At 8, 16 and 32: 29, 53,
+    // 101 premises; 22, 38, 70 links; 217, 409, 793 applications; 24, 32, 48 free.
+    [Theory]
+    [InlineData("premises")]
+    [InlineData("links")]
+    [InlineData("applications")]
+    [InlineData("free")]
+    public void WhatACalleesPremisesSupplyIsReadInLinearWork(string grown)
+    {
+        var (w8, w16, w32) = (Work(grown, 8), Work(grown, 16), Work(grown, 32));
+        Assert.True(w8 != 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
+        Assert.True(grown != "free" || w32 == Work("plain", 32), $"{w32} for a family, {Work("plain", 32)} for plain associated Types");
+
+        // The nodes that the call of h adds to g's.
+        static int Work(string grown, int n) => Nodes(grown, n, "h<") - Nodes(grown, n, "// h<");
+
+        static int Nodes(string grown, int n, string call)
+        {
+            string Each(Func<int, string> part) => string.Concat(Enumerable.Range(0, n).Select(part));
+            string Links(string key) => $"    T is C0<{key}>\n";
+            string Applied(string key) => $"    T is Fk<{key}>\n";
+            var family = grown is "applications" or "free";
+            var contracts = grown switch
+            {
+                "premises" => "contract Pr<V>: H\n    Self.(H).I is Fa<V>\n",
+                "links" => Each(static i => $"contract C{i}<V>: H\n    Self.(H).I is C{i + 1}<V>\n") + $"contract C{n}<V>: Fa<V>\n",
+                "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
+                _ => $"contract Fam\n    associate X(o)\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X(o)")} is Fa<V>\n",
+            };
+            var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))
+                : (", T", grown == "links" ? Links : Applied);
+            string Inputs(string origin) => family ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X({origin}{i})")
+                : grown == "plain" ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X{i}") : string.Empty;
+            var c = MinimalEmissionTest.Analyze("contract H\n    associate N\n    associate I\ncontract Fa<V>: H\n    Self.(H).N is V\n" + contracts +
+                $"func h<A, B{parameters}>(k: uniq/A, v: B{Inputs("z")}) -> ()\n{premises("A")}    ()\n" +
+                $"func g<{parameters[2..]}>(w: ref/i32 during c{Inputs("e")}) -> ()\n{premises("ref/i32 during c")}    var k = w\n" +
+                $"    {call}ref/i32 during c, ref/i32 during c{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
+                "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityClassWork;
         }
     }
 

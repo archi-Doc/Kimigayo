@@ -336,23 +336,35 @@ public class IntrinsicCapabilityTest
         Assert.Equal(ConstraintProof.Refuted, c.Binding.ProveCopy(f.Parameters[1].Type.TypeOf()!, f));
     }
 
-    [Fact]
-    public void EnumPayloadsParticipateInStaticStorageValidation()
+    // SPEC 11.8, 15.2.3 (PLAN G1765): a static's complete storage Type is Owned, and nothing more is asked of it: one that stores a Borrow of
+    // `static`, itself, in a payload or a Field, behind a pointer or two layers of one declaration down, binds and has its certificate; the
+    // same Type with a finite Origin is not Owned.
+    [Theory]
+    [InlineData("ref/i32 during {o}")]
+    [InlineData("E<ref/i32 during {o}>")]
+    [InlineData("(Box<ref/i32 during {o}>, i32)")]
+    [InlineData("Box<Box<ref/i32 during {o}>>")]
+    [InlineData("PointerBox<ref/i32 during {o}>")]
+    [InlineData("View during {o}")]
+    public void AStaticStoresABorrowOfStaticAlone(string type)
     {
-        var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\ngroup Globals\n    var value: E<ref/i32 during static> = make()\n    func make() -> E<ref/i32 during static> => $abort(\"unused\")");
-        Assert.False(c.Bind().IsComplete);
-        // Owned is a language capability; retained static-borrow initialization remains an implementation boundary.
-        c.Binding.ReportDiagnostics();
-        var record = Assert.Single(TestDiagnostics.Of(c));
-        Assert.Equal("Unsupported_Kd", record.Code);
-        Assert.Equal("var value: E<ref/i32 during static> = make()", record.Text);
+        foreach (var (origin, valid) in new[] { ("static", true), ("a", false) })
+        {
+            var stored = type.Replace("{o}", origin, StringComparison.Ordinal);
+            var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\nstruct Box<T>\n    let value: T\nstruct PointerBox<T>\n    let value: raw/T\nstruct View {source}\n    let value: ref/i32 during source\n" +
+                $"struct S {{a}}\n    public group G\n        public var kept: {stored} = make()\n        func make() -> {stored} => $abort(\"unused\")");
+            c.Bind();
+            var kept = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.SymbolOf()?.Name == "kept");
+            Assert.Equal(valid ? [] : [(DiagnosticCode.UnprovenConstraint_Kd, kept)], c.Binding.Issues.Select(static x => (x.Code, x.Node)));
+            Assert.Equal((valid, valid), (c.Binding.Result.IsComplete, kept.SymbolOf()!.Property!.IsVerified));
+        }
     }
 
     [Fact]
-    public void OwnedDoesNotPermitStoredStaticBorrowsInGlobalStorage()
+    public void AnOriginEqualToStaticIsOwned()
     {
         var c = CompilationTestHelper.ParseSuccess("struct View {source}\n    let value: ref/i32 during source\nfunc inspect(x: View)\n    origin x.source == static\n    ()\ngroup Globals\n    var value: View{v} = make()\n        origin v.source == static\n    func make() -> View during static => $abort(\"unused\")");
-        Assert.False(c.Bind().IsComplete);
+        Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
     }
@@ -587,11 +599,9 @@ public class IntrinsicCapabilityTest
     [InlineData("C6", "g200-bad", GrowingCopy + Endless + Reads + "func bad() -> i32 => true\n", "Resource: let a = x | TypeMismatch_Kd: func bad() -> i32 => true")]
     // SPEC 7.7.2, 23.1.2 (F's C8 ruling 3, F3): an omitted capture list captures by Copy, so a closure whose capture's Copy reaches the
     // limit is the limit's record at the closure; a second closure of the same definition reads the refused proof and keeps no record
-    // of its own (one record a declaration, a closure being its definition's); a finite growth captures (the form's valid twin). The
-    // capture's TransferRequired_Kd beside the limit's record rests on it (Q13 class 4, F's R7-E4 rulings 34 and 40): it stays until
-    // ruling 34's open issue, IsDerived reading each numbered problem's own cause instead of the Closure node's one prerequisite.
-    [InlineData("C6", "g200-cap", GrowingCopy + Endless + Keep + "func hold(x: G<W<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    return\n", "Resource: let f = func () => keep(x@ref) | TransferRequired_Kd: let f = func () => keep(x@ref)")]
-    [InlineData("C6", "g200-cap2", GrowingCopy + Endless + Keep + "func hold(x: G<W<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    let g = func () => keep(x@ref)\n    return\n", "Resource: let f = func () => keep(x@ref) | TransferRequired_Kd: let f = func () => keep(x@ref)")]
+    // of its own (one record a declaration, a closure being its definition's); a finite growth captures (the form's valid twin).
+    [InlineData("C6", "g200-cap", GrowingCopy + Endless + Keep + "func hold(x: G<W<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    return\n", "Resource: let f = func () => keep(x@ref)")]
+    [InlineData("C6", "g200-cap2", GrowingCopy + Endless + Keep + "func hold(x: G<W<i32>>) -> ()\n    let f = func () => keep(x@ref)\n    let g = func () => keep(x@ref)\n    return\n", "Resource: let f = func () => keep(x@ref)")]
     // F's ruling 216's reading for a block (SPEC 8.3.3, BindingScope.Declaration): a read in an `if` body is its definition's, so it
     // rests on the definition's one record. A block and a closure are each their own capability scope, which evaluates the chain again:
     // the height limit inside a proof is the declaration's refusal (RefuseProof, F's C8 ruling 5 (b1)), so the later scope rests on it.

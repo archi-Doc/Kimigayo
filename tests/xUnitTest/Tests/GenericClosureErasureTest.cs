@@ -30,15 +30,11 @@ public class GenericClosureErasureTest
         ScalarEmissionTest.EmitFixture("GenericClosureErasureEmpty", Source, "second\n");
     }
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): the same erasure without `T is Owned` is invalid, the
-    // Closure's instantiation holding make's T (EmptyGenericEnvironmentErasesItsSubstitutedInputAndResult's program until G856).
+    // SPEC 7.7.4 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595):
+    // the same erasure without `T is Owned` is valid, for a T that is a borrow too: the Closure holds nothing.
     [Fact]
-    public void AnEmptyGenericEnvironmentsErasureNeedsTheEnclosingParameterOwned()
-    {
-        const string Source = "func make<T>(value: T) -> (T) -> T\n    let action = func [] (inner: T) -> T => inner@move\n    return action\nlet integer = make(1)\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
-        Assert.Equal(("UnprovenConstraint_Kd", "action"), (error.Code, Source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
-    }
+    public void AnEmptyGenericEnvironmentsErasureAsksNothingOfTheEnclosingParameter()
+        => Assert.Empty(DiagnosticCorpus.Check("func make<T>(value: T) -> (T) -> T\n    let action = func [] (inner: T) -> T => inner@move\n    return action\nlet integer = make(1)\nlet one: i32 = 1\nlet borrow = make(one@ref)\n").Diagnostics);
 
     [Fact]
     public void UnknownOwnedCannotBeSuppliedByAnInstantiation()

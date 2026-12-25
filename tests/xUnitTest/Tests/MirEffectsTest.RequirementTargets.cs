@@ -730,12 +730,12 @@ public sealed partial class MirEffectsTest
     // only at the top: i32's and Key's equality are pure, Compared's reads a mutable static, and an unbounded K at the top is unknown.
     [Theory]
     [InlineData(RowTupleI32, "")]
-    [InlineData(RowTupleEnvironment, "Unsupported_Kd@5:12 | IncompatibleContractImplementation_Kd@16:5")]
+    [InlineData(RowTupleEnvironment, "IncompatibleContractImplementation_Kd@16:5")]
     [InlineData(RowTuplePureWitness, "")]
     [InlineData(RowTupleTopUnbounded, "IncompatibleContractImplementation_Kd@6:5")]
     [InlineData(RowTupleTopBounded, "")]
     [InlineData(AtomTupleI32, "")]
-    [InlineData(AtomTupleEnvironment, "Unsupported_Kd@5:12 | IncompatibleContractImplementation_Kd@19:5")]
+    [InlineData(AtomTupleEnvironment, "IncompatibleContractImplementation_Kd@19:5")]
     [InlineData(AtomTuplePureWitness, "")]
     public void ARowsRequirementOnATupleWithAnAbstractPartComposesAtTheCaller(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
@@ -790,13 +790,12 @@ public sealed partial class MirEffectsTest
     // Self with an abstract part, or at T = Key, a closed Self, is a requirement Item on a Self that is not abstract, and runs what its
     // call runs (A4's Require) under the reading definition's premises (outer's `A is Equatable` proves S<A>'s conditional conformance),
     // so its effects reach put's confined obligation: a pure equals keeps put confined (X4-V, X4-Cv, V); one that reads a mutable static
-    // conflicts at `Self is Sink` beside P42's record at the static (X4-I, I), and one that writes the Console conflicts there alone
-    // (X4-Ee, X4-Ce, I). Labelled from SPEC before any run; fail-before: X4-V against dev, whose Item entered the requirement's
+    // conflicts at `Self is Sink` (X4-I, I), and so does one that writes the Console (X4-Ee, X4-Ce, I). Labelled from SPEC before any run; fail-before: X4-V against dev, whose Item entered the requirement's
     // declaration and was rejected at `Self is Sink`; X4-I, X4-Ee and X4-Ce against the arm that wrote the Item into Local's store
     // (`Item`), which no solve reads. Mutant: A4's Item arm removed rejects X4-V again.
     [Theory]
     [InlineData(ItemThroughDefaultCopy, "")]
-    [InlineData(ItemThroughDefaultCopyEnvironment, "Unsupported_Kd@5:12 | IncompatibleContractImplementation_Kd@23:5")]
+    [InlineData(ItemThroughDefaultCopyEnvironment, "IncompatibleContractImplementation_Kd@23:5")]
     [InlineData(ItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@21:5")]
     [InlineData(ClosedItemThroughDefaultCopy, "")]
     [InlineData(ClosedItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@18:5")]

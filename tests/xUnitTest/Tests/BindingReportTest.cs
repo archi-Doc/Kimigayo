@@ -196,13 +196,13 @@ public sealed class BindingReportTest
     // failed payload Type (SPEC 6.5.2), and a name that no parent has beside a failed one, or a Struct or an enum beside its failed
     // Constraint; a qualifier that formed no Type was not searched. A written argument's misfit, the argument count and a refused receiver
     // stay beside such an `if`, as the misfit under a written condition does, whatever failed in it and with an absent body (an omitted
-    // `else` is `else => ()`); so does the count of written parts, whatever failed in one. An omitted capture list's limit stays too, which
-    // reads no failed input (SPEC 7.7.2). Of a cycle of associated Types the first record stands (SPEC 8.5.5), and its uses rest on it.
+    // `else` is `else => ()`); so does the count of written parts, whatever failed in one. An omitted capture list of a projection that a
+    // premise proves Copy meets no limit (SPEC 7.7.2). Of a cycle of associated Types the first record stands (SPEC 8.5.5), and its uses rest on it.
     [Theory]
     [InlineData("contract Sh\n    func intoIterator(self: Self) -> i32\nfunc f<T>(b: T) -> ()\n    T is IntoIterable\n    T is Sh\n    for x in b@move => ()\n", "1*AmbiguousBinding_Kd")]
     [InlineData("func f()\n    var y = 1\n    missing(y, func (a) => a)\n", "1*UnresolvedBinding_Kd")]
     [InlineData("func f() -> ()\n    let x = (return)@objref\n", "1*Unsupported_Kd")]
-    [InlineData("contract C\n    associate X\nfunc c<T, U>(x: T.(C).X, u: ref/U) -> i32\n    T is C\n    U is C\n    U.(C).X is i32\n    T.(C).X is Copy\n    let g = func () -> i32\n        let k = x@ref\n        return 0\n    return g()\n", "1*InvalidCaptureBinding_Kd 1*Unsupported_Kd")]
+    [InlineData("contract C\n    associate X\nfunc c<T, U>(x: T.(C).X, u: ref/U) -> i32\n    T is C\n    U is C\n    U.(C).X is i32\n    T.(C).X is Copy\n    let g = func () -> i32\n        let k = x@ref\n        return 0\n    return g()\n", "clean")]
     [InlineData("func g(x: string, y: string = if (1 => x else => \"b\") => ()\n", "1*MissingSyntax_Kd 1*TypeMismatch_Kd")]
     [InlineData("contract C<T>\n    associate Item\nstruct S<U>\n    Self is C<i32> when U is Copy\n        associate C.Item is i32\n", "1*AssociatedTypeInferenceFailed_Kd 1*TypeMismatch_Kd")]
     [InlineData("struct Holder<s/T, U>\n    s is value or valueborrow\n    public let first: s/T\n    public let other: s/U\n    public init(first: s/T, other: s/U)\n        self.first = first@move\n        self.other = other@move\nfunc run(g: (string) -> i32) -> i32\n    let x: i32 = 1\n    let y: i64 = 2\n    let h = Holder<ref/i32, i64>.init(x@ref, y@ref)\n    return g(h.other)\n", "1*MissingOriginBinding_Kd")]
@@ -219,7 +219,7 @@ public sealed class BindingReportTest
     [InlineData("enum E\n    B(i32, i32)\nfunc f() -> ()\n    let a: E = .B(1, , 2)\n", "1*ExpectedSyntax_Kd")]
     [InlineData("func g(w: Missing) -> ()\n    let r = $tryWrite(w, \"p\")\n", "1*UnresolvedBinding_Kd")]
     [InlineData("struct N\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<N>\nfunc f() -> ()\n    let leaf = Leaf.init()\n", "1*UnsatisfiedConstraint_Kd")]
-    [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*UnprovenConstraint_Kd")]
+    [InlineData("struct Box\n    public let v: i32\nfunc stop() -> Never => $abort(\"stop\")\nfunc p<s/W>(m: s/W, n: (s/Box) -> i32) -> i32\n    return 0\nfunc f<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    U is Owned\n    return p<U>(u@move, func (x) => x.v)\n", "1*Unsupported_Kd")]
     [InlineData("public contract C\n    associate X\n    associate Y\npublic struct S\n    Self is C\n    public var next: Option<S.(C).X>\n    associate X is Option<S.(C).Y>\n    associate Y is Option<S.(C).X>\n", "1*InvalidAssociatedType_Kd")]
     [InlineData("struct Outer<T>\n    public contract C\n        associate Item(a) is i32\nfunc f<U>(value: ref/U during a) -> U.(Outer<Missing>.C).Item(a)\n    U is Outer<i32>.C\n    return 42\n", "1*UnresolvedBinding_Kd")]
     [InlineData("contract HasPair\n    func take(self: ref/Self, x: i32)\nstruct W\n    Self is HasPair\n    public init() => ()\n    public func take(self: ref/Self, x: ) => ()\n", "1*ExpectedSyntax_Kd")] // log-rec3: the pending match reads the failed signature.

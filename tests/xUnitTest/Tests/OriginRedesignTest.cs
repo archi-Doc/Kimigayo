@@ -333,7 +333,7 @@ public class OriginRedesignTest
     // clause over the declaring Type's Type slot (Gp, Gt), over both its Type and Origin slots (Hb) and over a parameter's elided Origin
     // beside them (Hi) takes each slot's image once. SPEC 10.5, 9.7.2, 7.7.4 (PLAN G457 (R1) (b)): a Function Item's signature is read
     // under the same one value, so an Item formed in its own member's body keeps the body's own slot (fr2): called, at an annotated
-    // Function Type (its erasure needs `U is Owned`: fr2-ann, fr2-annv), with its slot inferred there, beside a length slot and through a
+    // Function Type (its erasure asks nothing of U: fr2-ann, fr2-annv), with its slot inferred there, beside a length slot and through a
     // nested declaring occurrence; an Origin-carrying declaring Type is a located limit (fr2-he).
     [Theory]
     [InlineData("func f<U>(u: U, r: ref/i32)\n    U is ref/i32 during r\n    return\nfunc use(x: ref/i32) => f(x, x)", "")] // In1 V
@@ -381,7 +381,7 @@ public class OriginRedesignTest
     [InlineData(ItemInItsOwnBody + "        U is Owned\n        let g: " + ItemAtInt + " = G<U>.put2<i32>\n        g(gi, n, gi, gi, n)", "TypeMismatch_Kd")] // fr2-anno I
     [InlineData(ItemInItsOwnBody + "        U is Owned\n        let g: " + ItemAtOwn + " = G<U>.put2<i32>\n        g(gu, n, gi, gi, n)", "")] // fr2-annov V
     [InlineData(ItemInItsOwnBody + "        let g: " + ItemAtInt + " = G<U>.put2<i32>\n        g(gi, n, gi, gi, n)", "TypeMismatch_Kd")] // fr2-ann I (and U not Owned)
-    [InlineData(ItemInItsOwnBody + "        let g: " + ItemAtOwn + " = G<U>.put2<i32>\n        g(gu, n, gi, gi, n)", "UnprovenConstraint_Kd")] // fr2-annv I (U not Owned)
+    [InlineData(ItemInItsOwnBody + "        let g: " + ItemAtOwn + " = G<U>.put2<i32>\n        g(gu, n, gi, gi, n)", "")] // fr2-annv V (U not Owned)
     [InlineData(ItemInItsOwnBody + "        U is Owned\n        let g: " + ItemAtInt + " = G<U>.put2\n        g(gi, n, gi, gi, n)", "TypeMismatch_Kd")] // fr2-inf I
     [InlineData(ItemInItsOwnBody + "        U is Owned\n        let g: " + ItemAtOwn + " = G<U>.put2\n        g(gu, n, gi, gi, n)", "")] // fr2-infv V
     [InlineData(ItemInItsOwnBody + "        return\n    public func go<U>(self: ref/Self, gi: ref/G<i32>, gu: ref/G<U>, n: ref/i32)\n        let g = G<U>.put2<i32>\n        g(gi, n, gi, gi, n)", "NoApplicableOverload_Kd")] // fr2-go I (another method's own U)

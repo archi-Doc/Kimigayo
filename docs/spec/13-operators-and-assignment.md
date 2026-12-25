@@ -356,7 +356,7 @@ func borrowPayload<T>(source: objref/T) -> ref/T during source
     return source@follow@ref
 ```
 
-**Pair layers.** A **pair layer** is a normalized Type whose outer Semantics is a pair binder `s` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): `s/T` with direct target `T`, or `s/U` with direct target `U`; the pair target `T` alone is not one. When the admitted set ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) of `s` is contained in `value or valueborrow`, a pair layer is one safe value-reference layer, present for `s = ref` or `uniq` and absent for `s = owner`, and `@follow` selects the Place storing the direct target; for any other admitted set it is an error. It is not the inverse of `x@s` ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)), which for `s = owner` Copies into a temporary. Each operation applies the rule of each admitted Semantics, and the body must be valid for all of them ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)). For an operand Place `P` with path dependencies `p` and the mode `M` reached so far ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)):
+**Pair layers.** A **pair layer** is a normalized Type whose outer Semantics is a pair binder `s` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): `s/T` with direct target `T`, or `s/U` with direct target `U`; the pair target `T` alone is not one. Where the admitted set ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) of `s` is `owner` alone, `s/T` is `T` and `s/U` is `U` ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)): neither is a pair layer, and every rule reads that Type itself. A pair layer **qualifies** when its admitted set is contained in `value or valueborrow`: it is one safe value-reference layer, present for `s = ref` or `uniq` and absent for `s = owner`, and `@follow` selects the Place storing the direct target; on any other pair layer `@follow` is an error. It is not the inverse of `x@s` ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)), which for `s = owner` Copies into a temporary. Each operation applies the rule of each admitted Semantics, and the body must be valid for all of them ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)). For an operand Place `P` with path dependencies `p` and the mode `M` reached so far ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)):
 
 | Aspect | `owner` | `ref` | `uniq` |
 | --- | --- | --- | --- |
@@ -369,6 +369,13 @@ func borrowPayload<T>(source: objref/T) -> ref/T during source
 | Mode past the layer | The weaker of `M` and Exclusive, only where the lending point can be exclusively acquired ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) | Shared | As for `owner` |
 
 A generic body gets the weakest capability and mode of the admitted cases, so Write needs `s is owner or uniq` and, with `owner` admitted, an exclusively writable `P`. Each case is checked with its own dependencies, derived from its whole path; `o` is the outer Origin of the followed occurrence ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Overload ranking uses the worst admitted case ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). Take is never offered, so a Pattern never binds by value past a qualifying pair layer ([§14.8.1](14-control-flow.md#1481-patterns)); a pair layer whose admitted set is not contained in `value or valueborrow`, such as one admitting Object Semantics, is not followed, and a Binding takes its slot by value. Instantiation does not change the selected Place or its legality. Following a pair layer adds no Copy, runtime branch or allocation. `@follow` on a concrete owned Place is an error.
+
+```kimi
+func read<s/T>(whole: s/T, part: s/i32) -> i32
+    s is owner
+    return part            // Valid: part has the Type i32.
+    // part@follow         // Error: s admits owner alone, so part has no layer to follow.
+```
 
 ```kimi
 func view<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c

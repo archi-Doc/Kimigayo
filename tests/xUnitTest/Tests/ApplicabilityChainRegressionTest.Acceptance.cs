@@ -51,8 +51,8 @@ public partial class ApplicabilityChainRegressionTest
         "func apply<F>(action: F, other: bool = false) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(42)\n" +
         "func apply<G>(action: G, extra: i32 = 0) -> i32\n    G is Callable<owner, (i32) -> i32>\n    return 0\n";
 
-    // A pair target under an identity premise (`V is i32`), which Binding.Captures' interim row (2) refuses (PLAN G170); T is Copy.
-    private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T, V>(m: s/T, t: T, v: V) -> ()\n    s is owner or ref\n    T is Copy\n    V is i32\n";
+    // A pair layer t whose owner case Reborrows its target beside an invariant case, which Binding.Captures' interim row refuses (PLAN G254c).
+    private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T>(m: s/T, t: s/(uniq/i32 during b) during a, w: ref/i32 during a, z: ref/i32 during b) -> ()\n    s is owner or uniq\n";
 
     private const string Sink = "func sink<s/T>(q: s/T) -> i32 => 0\n";
 
@@ -304,7 +304,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R1e (2)", "oc1", "func makeText() -> string => \"a\"\n" + ApplyPair + "let text = makeText()\nlet n = apply(func (x) => text)\n", "AmbiguousBinding_Kd: let n = apply(func (x) => text)")]
     [InlineData("R1e (7)", "rc", "func run(action: (bool) -> i32) -> i32 => 0\nfunc run(action: (bool) -> i64) -> i32 => 1\nlet v = run(func (c: bool) => if c => return 1@i32 else => true)\n", "AmbiguousBinding_Kd: let v = run(func (c: bool) => if c => return 1@i32 else => true)")]
     [InlineData("R1e (6)", "c6", ApplyPair + Keep + "    let n = apply(func (x) => keep(t))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => keep(t)) | Unsupported_Kd: let n = apply(func (x) => keep(t)) | InvalidCaptureBinding_Kd: let n = apply(func (x) => keep(t))")]
-    [InlineData("guard", "c6sel", "func apply(f: (i32) -> i32) -> i32 => f(1)\n" + Keep + "    let n = apply(func (x) => keep(t))\n", "UnprovenConstraint_Kd: let n = apply(func (x) => keep(t)) | Unsupported_Kd: let n = apply(func (x) => keep(t)) | InvalidCaptureBinding_Kd: let n = apply(func (x) => keep(t))")]
+    [InlineData("guard", "c6sel", "func apply(f: (i32) -> i32) -> i32 => f(1)\n" + Keep + "    let n = apply(func (x) => keep(t))\n", "Unsupported_Kd: let n = apply(func (x) => keep(t)) | InvalidCaptureBinding_Kd: let n = apply(func (x) => keep(t))")]
     [InlineData("R1e (2)", "rcv-a", ApplyPair + Sink + "func g<s/T>(p: s/T) -> ()\n    let n = apply(func (x) => sink(p))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => sink(p)) | TransferRequired_Kd: let n = apply(func (x) => sink(p))")]
     [InlineData("guard", "rcv-r", ApplyPair + Sink + "func g<s/T>(p: s/T) -> ()\n    s is ref\n    let n = apply(func (x) => sink(p))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => sink(p))")]
     [InlineData("guard", "rcv-v", ApplyPair + "func g<s/T>(p: s/T) -> ()\n    s is ref\n    let n = apply(func (x) => p)\n", "AmbiguousBinding_Kd: let n = apply(func (x) => p)")]

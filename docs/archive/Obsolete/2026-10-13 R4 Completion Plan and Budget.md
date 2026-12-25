@@ -5,7 +5,7 @@ approve a representation, change a cap, grant a Binding exception or claim imple
 including cap revision among the options and subsequently chose M39 common-representation redesign. This revision includes
 its conditional design, prerequisite costs and remaining technical gates; authorization to redesign did not approve caps.
 
-The adopted [compiler reduction plan](2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md) remains the
+The adopted [compiler reduction plan](../Changes/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md) remains the
 stage plan. Its integrated text is unchanged. [DECISIONS](../../../docs/dev/DECISIONS.md), especially R4-M24 through R4-M30,
 governs over historical estimates and handoff notes. All sizes below are non-trivia C# tokens under the A1 counter.
 

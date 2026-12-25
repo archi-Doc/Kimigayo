@@ -30,9 +30,10 @@ public sealed partial class Binding
         private readonly List<(BoundOrigin A, BoundOrigin B)> correspondence = new(); // the walked Function pairs' quantified Origins, by position
         private readonly List<Koto> inside = new(); // the binders of the Function Types that a part's walk is inside (Carries)
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
-        private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same judged by Meet
+        private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same or Refuted judged by Meet
         private readonly List<(BoundType A, BoundType B)> decomposition = new(); // the last round's agreeing meets' parts (Decomposition)
         private readonly HashSet<(int Node, BoundType Binding)> grounded = new(); // each projection node's binding instances joined (BindingGrounds, R7-C2c2 c2-4; per instance: O-639 (e) A1c)
+        private readonly HashSet<int> selected = new(); // the projection nodes joined with a binding's instance (BindingGrounds; FormClass)
         private readonly HashSet<int> resting = new(); // RS (O-639 (e) A1c): projection nodes resting in an inference's view, kept across the build's rounds (RestingPass)
         private readonly Dictionary<int, int> restReaders = new(); // RestingPass' readers: per class root, its first link, else none; reset each round in place
         private readonly List<(int Node, int Next)> restReaderLinks = new();
@@ -60,7 +61,7 @@ public sealed partial class Binding
         private readonly List<int> open = new();
         private readonly List<byte> cycle = new();
         private readonly List<(int Root, int Member, int Component)> stack = new();
-        private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's and TypesWith's walk (R7-C3 C3d)
+        private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's, TypesWith's (R7-C3 C3d) and ProperPart's walk
         private readonly List<BoundType> groupWalk = new();
         private readonly List<int> reach = new(); // TypesWith's connected parts of the nodes (Reach): a node's parent, a part's root minus its size
         private readonly List<int> holders = new(); // Dec's up step (Holders): per class root, its first holder link, else -1; built at the first Deciding after Open
@@ -213,6 +214,7 @@ public sealed partial class Binding
             this.parts.Clear();
             this.decomposition.Clear();
             this.grounded.Clear();
+            this.selected.Clear();
             this.resting.Clear();
             this.familyGrounded.Clear();
             this.groundOrigin.Clear();
@@ -551,40 +553,19 @@ public sealed partial class Binding
         // a proper part; two constructors differ where their meet conflicts or a pair of their parts differs, or as a proper part.
         // The meet is the premises' own: a Function pair's quantification structure is a compared attribute (Correspond), while an
         // attribute's Unproven (Origins or lengths whose agreement is not proven) decides nothing.
+        // Each pair is judged once in a query (as Same): a Type shares its parts, and a walk of them as a tree doubles at each level.
         internal bool Refuted(BoundType a, BoundType b)
         {
-            (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
-            (a, b) = (this.Member(a) ?? a, this.Member(b) ?? b); // R7-C2c2 c2-4 (design R1.2): Member, with parameters too
-            if (ReferenceEquals(a, b) || (this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b)))
-            {
-                return false;
-            }
-
-            if (a.IsAbstractType || b.IsAbstractType)
-            {
-                return this.ProperPart(a, b) || this.ProperPart(b, a);
-            }
-
-            var start = this.parts.Count;
-            byte meet;
-            this.reading++;
-            try
-            {
-                meet = this.Meet(a, b);
-            }
-            finally
-            {
-                this.reading--;
-            }
-
-            var refuted = meet >= Structure;
+            var (start, refuted) = (this.parts.Count, false);
+            this.compared.Clear();
+            this.parts.Add((a, b));
             for (var i = start; !refuted && i < this.parts.Count; i++)
             {
-                refuted = this.Refuted(this.parts[i].A, this.parts[i].B);
+                refuted = this.RefutedPair(this.parts[i].A, this.parts[i].B);
             }
 
             this.parts.RemoveRange(start, this.parts.Count - start);
-            return refuted || this.ProperPart(a, b) || this.ProperPart(b, a);
+            return refuted;
         }
 
         // Applies every premise, joins congruent nodes, and meets each class's constructor pairs, whose agreeing parts join, to a fixpoint:
@@ -697,39 +678,22 @@ public sealed partial class Binding
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order
         // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments; every other
-        // Type reads as itself. Every answer reads it (ClassOf, Same, Refuted; Binding's ClassForm and ClassKey); no class joins
-        // after Close; kept per table.
+        // Type reads as itself, and so does an application whose form leads back to it (LeadsBack). Every answer reads it (ClassOf, Same,
+        // Refuted; Binding's ClassForm and ClassKey); no class joins after Close; kept per table.
         internal BoundType Applied(BoundType type)
         {
-            if (!this.closed || type.Kind != BoundTypeKind.AssociatedProjection || type.OriginArguments.Count == 0 || this.node.ContainsKey(type))
+            if (!this.IsApplied(type))
             {
                 return type;
             }
 
-            if (this.applied.TryGetValue(type, out var known))
+            if (!this.applied.TryGetValue(type, out var answer))
             {
-                return known;
+                HashSet<BoundType>? met = null;
+                var form = this.FamilyForm(type);
+                this.applied[type] = answer = !ReferenceEquals(form, type) && this.LeadsBack(form, type, ref met) ? type : form;
             }
 
-            var answer = type;
-            if (this.families.TryGetValue(this.FamilyKey(type), out var first))
-            {
-                for (var m = first; m >= 0; m = this.familyNext[m])
-                {
-                    if (this.SameFamily(this.types[m], type))
-                    {
-                        var root = this.Find(m);
-                        if (this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member)
-                        {
-                            answer = binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments);
-                        }
-
-                        break;
-                    }
-                }
-            }
-
-            this.applied[type] = answer;
             return answer;
         }
 
@@ -869,6 +833,11 @@ public sealed partial class Binding
         // abstract Type and a family end a route (ProperPart's walk).
         private bool Reaches(BoundType part, BoundType type)
         {
+            if (!this.groupSeen.Add(type))
+            {
+                return false; // read already in this query
+            }
+
             if (this.SameStructure(part, type))
             {
                 return true;
@@ -941,6 +910,46 @@ public sealed partial class Binding
             }
 
             return answer;
+        }
+
+        // Whether a closed table reads a Type by its family: an application with Origin arguments that is no node.
+        private bool IsApplied(BoundType type)
+            => this.closed && type.Kind == BoundTypeKind.AssociatedProjection && type.OriginArguments.Count != 0 && !this.node.ContainsKey(type);
+
+        // What the entry of an application's family gives it (Applied); the Type itself where it has none.
+        private BoundType FamilyForm(BoundType type)
+        {
+            if (this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first))
+            {
+                for (var m = first; m >= 0; m = this.familyNext[m])
+                {
+                    if (this.SameFamily(this.types[m], type))
+                    {
+                        var root = this.Find(m);
+                        return this.state[root] == One && !this.incompleteClass[root] && this.FamilyMember(root) is { } member
+                            ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
+                    }
+                }
+            }
+
+            return type;
+        }
+
+        // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X(o) is S<Self.X(o)>` makes
+        // X(o) its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
+        private bool LeadsBack(BoundType form, BoundType type, ref HashSet<BoundType>? met)
+        {
+            for (var i = 0; i < form.Components.Count; i++)
+            {
+                var part = this.Target(form.Components[i]);
+                if (ReferenceEquals(part, type) || (!this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part) &&
+                    this.LeadsBack(this.FamilyForm(part), type, ref met)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // A node that is a constructor of its class (R7-C2c2 c2-4b, design R4.1): no abstract Type (IsAbstractType; the original `s/T`
@@ -1270,6 +1279,7 @@ public sealed partial class Binding
 
                         var at = this.Add(instance);
                         this.pending.Add((n, at)); // each binding a ground of the node
+                        this.selected.Add(n);
                         this.Derive(at, count, use);
                     }
 
@@ -1705,12 +1715,42 @@ public sealed partial class Binding
             }
         }
 
+        // One pair of Refuted, the parts that its meet leaves to be judged left in `parts`.
+        private bool RefutedPair(BoundType a, BoundType b)
+        {
+            (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
+            (a, b) = (this.Member(a) ?? a, this.Member(b) ?? b); // R7-C2c2 c2-4 (design R1.2): Member, with parameters too
+            if (ReferenceEquals(a, b) || (this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b)) || !this.compared.Add((a, b)))
+            {
+                return false;
+            }
+
+            if (!a.IsAbstractType && !b.IsAbstractType)
+            {
+                this.reading++;
+                try
+                {
+                    if (this.Meet(a, b) >= Structure)
+                    {
+                        return true;
+                    }
+                }
+                finally
+                {
+                    this.reading--;
+                }
+            }
+
+            return this.ProperPart(a, b) || this.ProperPart(b, a);
+        }
+
         // SPEC 8.2.3 (Refuted, Cycles): whether `part` is a proper part of `whole` up to structure (Origins are never a known
         // difference): a route of steps into constructors' components, a pair layer's target included, with one step that is no pair
         // that may be its target (MayBeItsTarget), as the class graph's cycle edges count it (MarkCycleEdges); an abstract
         // Type and a family end a route (Reaches).
         private bool ProperPart(BoundType part, BoundType whole)
         {
+            this.groupSeen.Clear();
             if (whole.IsAbstractType || whole.Kind == BoundTypeKind.SemanticsAdaptation)
             {
                 return false;
@@ -1759,21 +1799,24 @@ public sealed partial class Binding
         }
 
         // Two Origin slots by the Origin domain's rule (SPEC 8.2.3's compared attributes, 15.6.5): One where proven to agree, else
-        // Unproven. An Origin quantified in a Function Type is quantification structure, which only the Function row's correspondence
-        // compares (Pair); outside it (a pair application's layer at a Function position) it is no form of that domain: Unsupported.
+        // Unproven. One Origin agrees with itself, a quantified one too: two parts of one Function Type at it whose components are
+        // identical are one Type by replacement (`(ref/U) -> ref/V` with `U is V`, PLAN G3421). Two Origins of which a Function Type
+        // quantifies one are quantification structure, which only the Function row's correspondence compares (Pair); outside it (a pair
+        // application's layer at a Function position) they are no form of that domain: Unsupported.
         private byte OriginMeet(BoundOrigin? a, BoundOrigin? b)
-            => Quantifies(a) || Quantifies(b) ? Unsupported
+            => !ReferenceEquals(a, b) && (Quantifies(a) || Quantifies(b)) ? Unsupported
                 : binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract
         // positions are its parts, where a quantified Origin would be carried out of its Function Type (Refuted); a pair application
-        // against a constructor carrying one is walked as a layer (CorrespondPair).
+        // against a constructor carrying one is walked as a layer (CorrespondPair). Two projections are such a part, never walked: identical
+        // ones identify neither subjects nor arguments (SPEC 8.2.3). A pair that carries a quantified Origin is Structure; no spelling forms it.
         private byte Correspond(BoundType x, BoundType y)
         {
             var paired = x.IsPairLayer || y.IsPairLayer;
             var structural = !x.IsAbstractType && !y.IsAbstractType && !paired;
-            if (!structural && !(x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Kind != BoundTypeKind.Parameter))
+            if (!structural && !(x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && !x.IsProofDecided))
             {
                 if (!this.Carries(x) && !this.Carries(y))
                 {
@@ -1954,8 +1997,8 @@ public sealed partial class Binding
         private byte PairOne(BoundOrigin a, BoundOrigin b)
         {
             var (x, y, first) = this.innermost;
-            var own = first == 0 || ReferenceEquals(a.Binder, x.Binder);
-            if (first != 0 && own != ReferenceEquals(b.Binder, y.Binder))
+            var own = ReferenceEquals(a.Binder, x.Binder);
+            if (own != ReferenceEquals(b.Binder, y.Binder))
             {
                 return Structure;
             }

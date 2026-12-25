@@ -64,9 +64,7 @@ public class VirtualEffectSelectionTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == DiagnosticCode.IncompatibleContractImplementation_Kd);
-
-        // The mutable group storage is outside generation (P42): the collector's StaticStorage record (DECISIONS R5-M82, R5-M156).
-        Assert.Equal((fails ? "IncompatibleContractImplementation_Kd Self is Getter | " : string.Empty) + "Unsupported_Kd public var count: i32 = 0", MinimalEmissionTest.Problems(c));
+        Assert.Equal(fails ? "IncompatibleContractImplementation_Kd Self is Getter" : string.Empty, MinimalEmissionTest.Problems(c));
     }
 
     [Fact]
