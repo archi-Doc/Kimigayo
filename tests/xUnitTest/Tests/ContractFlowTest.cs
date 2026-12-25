@@ -908,6 +908,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         c.Binding.OriginProofMetrics = new();
         var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
         Assert.Equal(flow.Origins.Length + count, c.Binding.OriginProofMetrics.ContractClosures);
+        output.WriteLine($"{count}: {c.Binding.OriginProofMetrics.FormedPlaces} places");
+        Assert.InRange(c.Binding.OriginProofMetrics.FormedPlaces, 2 * count, 8 * count); // PLAN G3437: two of each form, for each part at a choice.
     }
 
     // What a family states is read once for a contract, however many requirements it hands its body.

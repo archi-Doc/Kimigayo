@@ -616,6 +616,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("Hb<ref/i32 during b>", "pick(m.lock(x))", "Gq", "b")]
     [InlineData("Kb<ref/i32 during b>", "m.lock(x).sup().sub().ev()", "Gr", "b")]
     [InlineData("Es", "m.lock(x).ev()", "Ev", "static")]
+    [InlineData("Hk\n    M.K is ref/i32 during b", "m.lock(x).sub().ev()", "Gq and Gz<Self.K>", "b")] // The form is a projection, whose own form another premise gives.
     public void AnIdentityMakesWhatAFamilyStatesGive(string premise, string result, string family, string origin)
     {
         foreach (var (write, records) in new[] { ("h@follow = []\n    ", "ComparisonLoanConflict_Kd h@follow = []"), (string.Empty, string.Empty) })
@@ -633,12 +634,23 @@ public sealed partial class MirBorrowsTest
                     func sub(self: ref/Self) -> Self.H
                 contract Hb<E>: Gq
                     Self.(Gq).H is Eb<E>
+                contract Zz
+                    associate W
+                contract Zk<E>: Zz
+                    Self.(Zz).W is E
+                contract Lk: Ev, Zz
+                    Self.(Ev).It is Self.(Zz).W
+                contract Gz<E>: Gq
+                    Self.(Gq).H is Zk<E>
+                contract Hk: Gq
+                    Self.(Gq).H is Lk
                 contract Gr
                     associate K is Gq
                     func sup(self: ref/Self) -> Self.K
                 contract Kb<E>: Gr
                     Self.(Gr).K is Hb<E>
                 contract Gc
+                    associate K
                     associate G(a) is {{family}}
                     func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
                 func pick<T>(t: T) -> T.(Gq).H.(Ev).It
@@ -653,6 +665,73 @@ public sealed partial class MirBorrowsTest
                     M.G(q) is {{premise.Replace("during b", "during q")}}
                     let w: Option<ref/i32 during q> = .None
                     let r = go(m, h@follow[0]@ref, w)
+                    {{write}}Console.writeLine("\(r@follow)")
+                public func main() => ()
+
+                """));
+        }
+    }
+
+    // SPEC 15.6.4, 15.6, 8.2.3 (PLAN G3437): what a callable leaves at a part at some choice of it, it leaves at each place of the Type that a premise makes the
+    // part, whoever supplies the identity, whichever Type is the other side, however deep the Origin stands in it, whether the value is a result, an input's or a
+    // known callable's, and by a second identity. The identity alone, or one that the family fixes for each choice, brings nothing from `a` to `b`.
+    [Theory]
+    [InlineData("M.G(a) is Sl<ref/i32 during b> during a", "return m.lock(x).out()", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("N is Rel<M.G(a), Sl<ref/i32 during b> during a>", "return m.lock(x).out()", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("N is Hc\n    M.G(a) is N.H(b)", "return n.get(w, m.lock(x))", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("M.G(a) is Sl<Sl<ref/i32 during b> during a> during a", "return m.lock(x).out().out()", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("M.G(a) is Sl<ref/i32 during b> during a", "var o: Option<M.G(a)> = .None\n    m.fill(x, o@uniq)\n    match o@move\n        .Some(let g) => return g@move.out()\n        .None => return w", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("N is Mk<M>\n    M.G(a) is Sl<ref/i32 during b> during a", "return n.fin(x).out()", "ComparisonLoanConflict_Kd h@follow = []", "Kk<M, N>")]
+    [InlineData("N is Hc\n    M.G(a) is Sl<N.H(b)> during a\n    N.H(b) is ref/i32 during b", "return m.lock(x).out()", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("N is Gn\n    N.J(a) is Sl<ref/i32 during b> during a", "return w", "")]
+    [InlineData("N is Gf<ref/i32 during b>", "return n.lend(x).out()", "")]
+    public void WhatACallableLeavesAtItsChoiceItLeavesInTheFormOfThePart(string premises, string body, string records, string guard = "N")
+    {
+        foreach (var write in new[] { "h@follow = []\n    ", string.Empty })
+        {
+            Assert.Equal(write.Length == 0 ? string.Empty : records, Records($$"""
+                contract Gc
+                    associate G(a)
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                    func fill(self: ref/Self, x: ref/i32 during a, o: uniq/Option<Self.G(a)>) -> ()
+                contract Gn
+                    associate J(a)
+                contract Gf<E>
+                    associate F(a) is Sl<E> during a
+                    func lend(self: ref/Self, x: ref/i32 during a) -> Self.F(a)
+                contract Hc
+                    associate H(z)
+                    func get(self: ref/Self, y: ref/i32 during z, g: Self.H(z)) -> ref/i32 during z
+                contract Rel<P, L>
+                    P is L
+                contract Mk<F>
+                    F is Gc
+                    func fin(self: ref/Self, i: ref/i32 during e) -> F.G(e)
+                struct Kk<F, K>
+                    F is Gc
+                    K is Mk<F>
+                    Self is Mk<F>
+                    let k: K
+                    let f: Option<F>
+                    public init(k: K)
+                        self.k = k@move
+                        self.f = .None
+                    public func fin(self: ref/Self, i: ref/i32 during e) -> F.G(e) => self.k.fin(i)
+                struct Sl<T> {a}
+                    let t: Option<ref/i32 during a>
+                    public let v: T
+                    public init(v: T)
+                        self.t = .None
+                        self.v = v@move
+                    public func out(self: Self) -> T => self.v@move
+                func go<M, N>(m: ref/M, n: ref/{{guard}}, x: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during b
+                    M is Gc
+                    {{premises}}
+                    {{body}}
+                func run<M, N>(m: ref/M, n: ref/{{guard}}, h: uniq/Array<i32> during q, w: ref/i32 during q) -> ()
+                    M is Gc
+                    {{premises.Replace("during b", "during q").Replace("during a", "during q").Replace("(a)", "(q)").Replace("(b)", "(q)")}}
+                    let r = go(m, n, h@follow[0]@ref, w)
                     {{write}}Console.writeLine("\(r@follow)")
                 public func main() => ()
 

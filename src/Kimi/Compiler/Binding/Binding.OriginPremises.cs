@@ -1049,11 +1049,17 @@ public sealed partial class Binding
     // one in both, without a choice, is not walked, and two parts are walked once: one choice is one Origin wherever it stands.
     private bool AtEachPlace(BoundType a, BoundType b, Func<BoundOrigin, BoundOrigin, bool> holds)
     {
-        var met = (HashSet<(int A, int B)>?)null; // By Id.
-        return (ReferenceEquals(a, b) && !this.NamesChoice(a)) || Walk(a, b);
+        var met = (HashSet<(int A, int B)>?)null; // By Id, the parts below the whole.
+        return Walk(a, b);
 
         bool Walk(BoundType one, BoundType other)
         {
+            if ((ReferenceEquals(one, other) && !this.NamesChoice(one)) || met?.Add((one.Id, other.Id)) == false)
+            {
+                return true;
+            }
+
+            met ??= new();
             this.OriginProofMetrics?.ComparedPart();
             var (x, y) = (this.PartsOf(one), this.PartsOf(other));
             var all = Holds(one.Origin, other.Origin);
@@ -1064,8 +1070,7 @@ public sealed partial class Binding
 
             for (var i = 0; all && i < x.Types.Count; i++)
             {
-                var (p, q) = (x.Types[i], y.Types[i]);
-                all = (ReferenceEquals(p, q) && !this.NamesChoice(p)) || !(met ??= new()).Add((p.Id, q.Id)) || Walk(p, q);
+                all = Walk(x.Types[i], y.Types[i]);
             }
 
             return all;

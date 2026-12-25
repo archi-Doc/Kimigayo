@@ -412,6 +412,7 @@ public sealed partial class Binding
         {
             foreach (ref readonly var place in this.Positions(type))
             {
+                this.OriginProofMetrics?.FormedPlace();
                 if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin)
                 {
                     left.Add((some, this.PremiseNode(environment, origin)));
@@ -533,7 +534,7 @@ public sealed partial class Binding
         {
             foreach (var fact in scope.Constraints?.Facts ?? [])
             {
-                if (fact is { Kind: ConstraintKind.Contract, Contract.Type: { } stated } && ReferenceEquals(fact.Subject, projection.Symbol.Type))
+                if (fact is { Kind: ConstraintKind.Contract, Contract.Type: { } stated } && this.FactStates(fact, projection.Symbol.Type!, out _))
                 {
                     references.Add(this.AtApplication(stated, projection, premises));
                 }

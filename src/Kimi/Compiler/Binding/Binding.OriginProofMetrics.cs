@@ -131,6 +131,9 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the pairs of parts that the comparisons of two projections walked (<c>Binding.AtEachPlace</c>), the projections among them.</summary>
     internal long ComparedParts { get; private set; }
 
+    /// <summary>Gets the places of the Types that premises make one with a part at some choice of a callable (<c>Binding.FormPlaces</c>).</summary>
+    internal long FormedPlaces { get; private set; }
+
     /// <summary>Gets the readings of what families state (<c>Binding.StatedReferences</c>).</summary>
     internal long FamilyReadings { get; private set; }
 
@@ -194,6 +197,7 @@ internal sealed class OriginProofMetrics
         this.ContractClosures = 0;
         this.ComparedParts = 0;
         this.FamilyReadings = 0;
+        this.FormedPlaces = 0;
         Array.Clear(this.edges);
     }
 
@@ -210,6 +214,8 @@ internal sealed class OriginProofMetrics
     internal void ComparedPart() => this.ComparedParts++;
 
     internal void FamilyReading() => this.FamilyReadings++;
+
+    internal void FormedPlace() => this.FormedPlaces++;
 
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 
