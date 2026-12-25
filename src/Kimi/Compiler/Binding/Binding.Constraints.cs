@@ -267,10 +267,13 @@ public sealed partial class Binding
             if (this.DependentType(subject) || this.DependentType(required))
             {
                 // SPEC 8.2.3, 8.3.2 ("Refuted ... also with unbound Type arguments"): each side normalized, a difference known at a
-                // corresponding position. An input that may still make the two one is none. TEMPORARY, until PLAN G2974 (C) with G3422: a
-                // nested signature that omits an Origin in a projection's subject holds another declaration's Origin there and not its own,
-                // so a difference that is gone without the Origins (Erase) is left unproven, never read as one.
-                if (this.IdentityRefuted(subject, required, scope, out _) && this.IdentityRefuted(this.types.Erase(subject), this.types.Erase(required), scope, out _))
+                // corresponding position. An input that may still make the two one is none, and a part that rests on a recorded failure, as a
+                // projection whose binding failed, has no Type to differ in (IdentityPremiseErrorRead, once the judge has read the two).
+                // TEMPORARY, until PLAN G2974 (C) with G3422: a nested signature that omits an Origin in a projection's subject holds another
+                // declaration's Origin there and not its own, so a difference that is gone without the Origins (Erase) is left unproven,
+                // never read as one.
+                if (this.IdentityRefuted(subject, required, scope, out _) && this.IdentityPremiseErrorRead(scope, subject, required) is null &&
+                    this.IdentityRefuted(this.types.Erase(subject), this.types.Erase(required), scope, out _))
                 {
                     return ConstraintProof.Refuted;
                 }
