@@ -650,6 +650,14 @@ public sealed partial class Binding
                 // `instance`), composed with this position's; an Open mark's parts are never walked (Relate stops on it) (B's rulings
                 // (m), (z15)).
                 var position = ComposeVariance(variance, this.owner.PartVariance(sub, i, this.binding, this.use, instance));
+                if (position != OriginVariance.Invariant && this.part != OriginPart.Everywhere && KeepsQuantification(sub, i) &&
+                    !this.owner.OneButForFreeOrigins(subParts.Types[i], supParts.Types[i], this.owner.RelationScope(this.use, instance)))
+                {
+                    // SPEC 15.3.5, Virtual slots: an argument that has to keep its per-call Origins is compared as an invariant one where it is not
+                    // shown to, so its Function Types' two comparisons name what differs.
+                    position = OriginVariance.Invariant;
+                }
+
                 var child = this.parts?.Count ?? 0;
                 var fits = this.Fits(actualParts.Types[i], expectedParts.Types[i], position, instance: instance);
                 if (this.parts is { } kept && kept.Count > child)

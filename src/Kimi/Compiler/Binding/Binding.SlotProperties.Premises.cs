@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 // polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
 // declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
 // SPEC 15.3.6). A struct's virtual original counts as such an F at +1 (SPEC 15.3.5, Virtual slots; PLAN G2278): its inputs but the
-// receiver, and also its result's well-formedness, its `origin` clauses and what its Constraints name (JoinVirtualPremises).
+// receiver, and also its result's well-formedness, its `origin` clauses and what its Constraints name (JoinVirtualPremises):
+// invariant, or only to keep its quantification (GenericSlot.KeepsQuantification).
 // Inputs: the Type and its polarity; the use whose constraint scope gives a pair layer's cases (the declaration, or a Closure's literal).
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance;
 // at Virtual also the Occurrence), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
@@ -19,7 +20,7 @@ namespace Kimi.Compiler;
 // Invariants: each distinct part once per polarity per query (visitedParts), and each borrow layer's premises up to the next layer that
 // RelatedBelow names, so a chain of n such layers is n premises, not n of them per layer (a layer at a meet, a conditional pair or a body
 // region is read in full); every join is monotone, so the fixed point terminates as before; another declaration is read only through
-// PartVariance, whose edges CollectSlotEdges records.
+// PartVariance and its slots' KeepsQuantification (SlotPropertyPart), whose edges CollectSlotEdges records.
 // Must not: expand an instance's storage (a declared Type's own Function Types are its variance, never its consumer's); judge, record
 // or oblige; read a Closure's call receiver (SPEC 15.3.7 checks it); or run for a written Function Type at a fit (SPEC 3.8's
 // comparison).
@@ -92,7 +93,7 @@ public sealed partial class Binding
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): the premises a virtual original's body is given, joined at +1 and
     // Virtual as a stored Function Type's (SchemaPremises): its inputs' but the receiver's and its result's well-formedness (InputPremises;
     // SPEC 15.6.1: a definition assumes its result well formed) and its `origin` clauses (JoinRelation, an equality both ways); and what its
-    // Constraints name (JoinNamed). Each input and the result as the original's scope reads it (StoredForm), each
+    // Constraints and its conditional Block's name (JoinNamed). Each input and the result as the original's scope reads it (StoredForm), each
     // Type entered once (premiseScanTypes, emptied once per original as PremisePart empties it per Function Type). Whether a join changed
     // the schema.
     private bool JoinVirtualPremises(FunctionKoto original, DeclarationSchema schema)
@@ -113,40 +114,54 @@ public sealed partial class Binding
             this.JoinInputPremises(this.StoredForm(result, scope), 1, original, ref join);
         }
 
-        if (this.originDeclarations.GetValueOrDefault(original) is { } declaration)
+        var declaration = this.originDeclarations.GetValueOrDefault(original);
+        foreach (var relation in declaration is null ? default : declaration.Relations)
         {
-            foreach (var relation in declaration.Relations)
+            JoinRelation(relation.Longer, relation.Shorter, 1, ref join);
+            if (relation.Equality)
             {
-                JoinRelation(relation.Longer, relation.Shorter, 1, ref join);
-                if (relation.Equality)
-                {
-                    JoinRelation(relation.Shorter, relation.Longer, 1, ref join);
-                }
+                JoinRelation(relation.Shorter, relation.Longer, 1, ref join);
             }
         }
 
-        // PLAN G3447: a Constraint is evidence, not its premises alone (a member's signature, a well-formed argument, a conformance's condition
-        // relate what it names as well), so one that names an Origin which a call chooses fixes all that it names. Any other counts for
-        // nothing: an object seen through a base view was Owned at its upcast (SPEC 15.8.1), and what the view proves of its Types holds with
-        // `static` for each Origin. The struct's Constraints and a conditional Block's (SPEC 6.4.3) name no such Origin.
+        // PLAN G3447, G3474: a Constraint is evidence, not its premises alone (a member's signature, a well-formed argument, a conformance's
+        // condition relate what it names as well), so one that names an Origin which a call chooses fixes all that it names. Of any other, what a
+        // view proves holds with `static` for each free Origin too, as in an object seen through a base view (Owned at its upcast, SPEC 15.8.1),
+        // but not with another quantification: its Type slots keep that alone. So does the conditional Block's condition (SPEC 6.4.3), which has no
+        // Origin of a call: a set of its own holds for every choice, whatever a clause of the member says (SPEC 15.3.4). The struct's own
+        // Constraints are proven where each instance is formed.
+        var kept = new KeptQuantifications(schema);
         if (scope.Constraints is { } constraints)
         {
             foreach (var constraint in constraints.DirectFacts)
             {
-                var named = new CallNames(original);
+                var named = new CallNames(original, declaration);
                 this.JoinNamed(constraint, ref named);
                 if (named.Found)
                 {
                     this.JoinNamed(constraint, ref join);
                 }
+                else
+                {
+                    this.JoinNamed(constraint, ref kept);
+                }
             }
         }
 
-        return join.Changed;
+        if (HirTables.Symbol(original)!.ConditionalDeclaration is { } block && this.scopes[block].Constraints is { } conditions)
+        {
+            foreach (var condition in conditions.DirectFacts)
+            {
+                this.JoinNamed(condition, ref kept);
+            }
+        }
+
+        return join.Changed || kept.Changed;
     }
 
     // SPEC 15.3.5, Virtual slots (PLAN G3447): each Origin and each Type slot that `constraint` names, anywhere in its Types (PartsOf: below a
-    // projection, in a Contract's arguments, in a Callable's signature), at 0: into the schema, or as the question which it names (CallNames).
+    // projection, in a Contract's arguments, in a Callable's signature), at 0: into the schema (SchemaPremises), as slots that keep their
+    // quantification (KeptQuantifications), or as the question which Origins they are (CallNames).
     private void JoinNamed<TJoin>(BoundConstraint? constraint, ref TJoin join)
         where TJoin : struct, IPremiseJoin
     {
@@ -170,10 +185,12 @@ public sealed partial class Binding
         }
     }
 
+    // The same of one Type in a query of visitedParts, by a bit that the slot fixed point's walk leaves free (SlotPropertyPart's VisitState),
+    // which hands an argument's slots on in its own query.
     private void JoinNamed<TJoin>(BoundType? type, ref TJoin join, uint query)
         where TJoin : struct, IPremiseJoin
     {
-        if (type is not { CarriesOriginOrSlot: true } || !this.FirstVisit(type, query))
+        if (type is not { CarriesOriginOrSlot: true } || !this.FirstVisit(type, query, 1 << 7))
         {
             return;
         }
@@ -334,18 +351,48 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), the slot of a set of its own Constraint included.
-    private struct CallNames(FunctionKoto original) : IPremiseJoin
+    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or a set's that a clause of the original relates to one or
+    // to another set. A set that no clause relates quantifies every choice (SPEC 15.3.4), so no call chooses it.
+    private struct CallNames(FunctionKoto original, OriginDeclaration? declaration) : IPremiseJoin
     {
         internal bool Found;
 
         public void Origin(BoundOrigin origin, BoundOrigin by, int polarity)
         {
-            this.Found |= NamesPerCall(origin, original) || (origin is { Kind: OriginKind.ConstraintSet, Binder: { } set } && IsWithin(set, original));
+            this.Found |= NamesPerCall(origin, original);
+            for (var i = 0; !this.Found && origin.Kind == OriginKind.ConstraintSet && i < declaration?.Relations.Length; i++)
+            {
+                var (longer, shorter) = (declaration.Relations[i].Longer, declaration.Relations[i].Shorter);
+                this.Found = (ContainsOrigin(longer, origin) && this.Chosen(shorter)) || (ContainsOrigin(shorter, origin) && this.Chosen(longer));
+            }
         }
+
+        private readonly bool Chosen(BoundOrigin end) => end.Kind == OriginKind.ConstraintSet || NamesPerCall(end, original);
 
         public readonly void Slot(BindingSymbol slot, int polarity)
         {
+        }
+    }
+
+    // The slots a Constraint names that keep their quantification alone (GenericSlot.KeepsQuantification); an Origin has none.
+    private struct KeptQuantifications(DeclarationSchema schema) : IPremiseJoin
+    {
+        internal bool Changed;
+
+        public readonly void Origin(BoundOrigin origin, BoundOrigin by, int polarity)
+        {
+        }
+
+        public void Slot(BindingSymbol slot, int polarity)
+        {
+            for (var i = 0; i < schema.GenericSlots.Count; i++)
+            {
+                if (schema.GenericSlots[i] is { KeepsQuantification: false } generic && ReferenceEquals(generic.Symbol, slot))
+                {
+                    generic.KeepsQuantification = true;
+                    this.Changed = true;
+                }
+            }
         }
     }
 

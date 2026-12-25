@@ -779,7 +779,7 @@ public sealed partial class Binding
     // declares or inherits an associated Type (15.2.3's second implication; owner O-830 (A); PLAN G2452): each Origin the bound reference
     // stores, its Type arguments' and its own Origin arguments, enclosing declarations' included, outlives A's atom. A Type identity
     // `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A) is OwnedOrigins(Y), so A's atom outlives the meet of what Y
-    // stores, exactly per Semantics case (AddMeetPremises), and each Origin Y stores outlives A's atom in its cases (AddStoredPremises);
+    // stores, exactly per Semantics case (IdentityPremises), and each Origin Y stores outlives A's atom in its cases (AddStoredPremises);
     // both sides of a fact are read, so neither member a request names decides.
     // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
     // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
@@ -811,12 +811,12 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var premise in new ConstraintPremises(constraints))
+            this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
+            for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
-                if (types is null || !premise.Identity)
-                {
-                    this.AddConstraintPremise(environment, premise, from, types, OriginPremiseRule.Declaration);
-                }
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
+                this.IdentityPremises(environment, subject, required, from, null);
+                this.IdentityPremises(environment, required, subject, from, null);
             }
         }
 
@@ -827,8 +827,8 @@ public sealed partial class Binding
 
         foreach (var (type, form) in callee.Identities)
         {
-            this.AddConstraintPremise(environment, new(type, form, Identity: true), from, callee.Types, OriginPremiseRule.Declaration);
-            this.AddConstraintPremise(environment, new(form, type, Identity: true), from, callee.Types, OriginPremiseRule.Declaration);
+            this.IdentityPremises(environment, type, form, from, callee.Types);
+            this.IdentityPremises(environment, form, type, from, callee.Types);
             if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
             {
                 List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
@@ -846,39 +846,31 @@ public sealed partial class Binding
         }
     }
 
-    // The edges of one premise of a Constraint scope (ConstraintPremises; AddConstraintPremises), whose ends are Types: an abstract Type's end is
-    // its owned atom (OwnedAtomNode), any other's what it stores. A longer end that is an atom outlives the meet of S, what the shorter stores in
-    // every case, and each pair slot where its binder is a borrow: for each borrow pattern B over the binders j the slots name, the meet of S
-    // and the slots present in B, under Exact(B, j): exact in each case, so a request in every case is proven case by case
-    // (OriginPremiseClosure.Entails, A5's classes). The slots' binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field
-    // and a function's own node need no rule of their own. Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every
-    // slot in, which only shortens the right end (AddMeetPremises). A shorter end that is an atom is outlived by each Origin that the longer
-    // stores, a pair slot only in its binder's borrow cases (AddStoredPremises). An identity's edges are of rule Identity, which identity's own
-    // Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never through that identity
-    // or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them. `P is Owned` is of `rule`, a Contract
-    // reference's bound of rule Associated. Under a call's substitution (`types`) both ends are instantiated.
-    private void AddConstraintPremise(OriginPremiseEnvironment environment, in ConstraintPremise premise, Koto from, Subst? types, OriginPremiseRule rule)
+    // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`.
+    private void AddContractFacts(OriginPremiseEnvironment environment, ConstraintEnvironment constraints, Koto from, Subst? types, OriginPremiseRule rule)
     {
-        var longer = this.OwnedAtomNode(environment, premise.Longer, from, types);
-        if (premise.Shorter is not { } shorter)
+        foreach (var fact in constraints.Facts)
         {
-            if (longer >= 0)
+            if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
             {
-                AddPremiseEdge(environment.Closure, longer, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
+                continue;
             }
 
-            return;
-        }
+            var bounds = shape.AssociatedTypes.Count != 0 && HasArguments(contract);
+            if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
+            {
+                continue;
+            }
 
-        rule = premise.Identity ? OriginPremiseRule.Identity : OriginPremiseRule.Associated;
-        if (longer >= 0 && this.Instantiated(shorter, types) is { } within)
-        {
-            this.AddMeetPremises(environment, longer, within, [], rule, from);
-        }
+            if (shape.ImpliesOwned)
+            {
+                AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
+            }
 
-        if (this.OwnedAtomNode(environment, shorter, from, types) is >= 0 and var owned && this.Instantiated(premise.Longer, types) is { } stored)
-        {
-            this.AddStoredPremises(environment, stored, owned, rule);
+            if (bounds && this.Instantiated(constraints.Stated(contract.Type!), types) is { } reference)
+            {
+                this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
+            }
         }
     }
 
@@ -932,6 +924,25 @@ public sealed partial class Binding
 
     // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
     private BoundType? Instantiated(BoundType type, Subst? types) => types is null ? type : this.types.Apply(type, types).Type;
+
+    // A Type identity's premises from its side `side`, when abstract, to the other side `other` (AddConstraintPremises; SPEC 8.2.3, 15.2.3,
+    // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
+    // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under Exact(B, j):
+    // exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
+    // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
+    // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
+    // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
+    // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
+    // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
+    // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
+    private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)
+    {
+        if (this.OwnedAtomNode(environment, side, from, types) is >= 0 and var atom && this.Instantiated(other, types) is { } instance)
+        {
+            this.AddMeetPremises(environment, atom, instance, [], OriginPremiseRule.Identity, from);
+            this.AddStoredPremises(environment, instance, atom, OriginPremiseRule.Identity);
+        }
+    }
 
     // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
@@ -1026,7 +1037,7 @@ public sealed partial class Binding
         }
     }
 
-    // `longer outlives` the meet of what `within` stores and `arguments`, exact per Semantics case (AddConstraintPremise).
+    // `longer outlives` the meet of what `within` stores and `arguments`, exact per Semantics case: IdentityPremises' forward edges.
     private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
     {
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
