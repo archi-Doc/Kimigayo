@@ -492,7 +492,13 @@ public sealed partial class Binding
         this.ValidateConstraintUses(mode);
         this.ClearCapabilityResults();
         this.CollectCallableEffectUses();
-        this.InvalidateProjectionCertificates(mode);
+        // The declarations' own judgments, once each, after the clauses' records that they read. A failure here fails its declaration with a
+        // record, so a verdict formed before it differs only in a rejected program (SPEC 23.1.2; DECISIONS Q13).
+        this.ValidateClosedTypeConstraints(mode);
+        this.ValidateDeclarationProjectionInputs(mode);
+        this.ValidateContractAncestors(mode);
+        this.ValidateConstraintEnvironments(mode, DeclarationRank, BodyRank);
+        this.ClearCapabilityResults();
         this.ValidateIterationWitnesses();
         this.ValidateExpressionProjectionInputs(mode);
         this.CompleteEnumAcquisitions();
