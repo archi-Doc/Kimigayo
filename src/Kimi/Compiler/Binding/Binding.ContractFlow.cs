@@ -105,7 +105,7 @@ public sealed partial class Binding
             }
         }
 
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, view));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -452,7 +452,7 @@ public sealed partial class Binding
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
     // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
     // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets, RetentionView view)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -515,9 +515,10 @@ public sealed partial class Binding
             }
         }
 
+        var brought = callable.Member is { Types.Length: > 0, Declaring: not null } requirement ? this.types.Reached(requirement, view) : [];
         foreach (ref readonly var place in this.Positions(callable.Member is { Types.Length: > 0, Declaring: { } contract } ? contract : null))
         {
-            if (this.PlaceOrigin(place) is { } origin && node(origin, true) is var at && !nodes.Contains(at))
+            if (this.PlaceOrigin(place) is { } origin && brought?.Exists(x => this.CallableOrigins(x).Contains(origin)) != false && node(origin, true) is var at && !nodes.Contains(at))
             {
                 nodes.Add(at); // What a Constraint of a parameter of its own brings to an argument of its Contract goes on to its Self.
             }
@@ -554,7 +555,7 @@ public sealed partial class Binding
 
     // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
     // in its Self or its Contract's arguments. The signature may name `static` itself.
-    private bool Quantifies(Subst? member, BoundOrigin origin)
+    internal bool Quantifies(Subst? member, BoundOrigin origin)
     {
         var own = false;
         for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)

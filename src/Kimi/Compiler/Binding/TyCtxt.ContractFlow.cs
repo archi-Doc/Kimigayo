@@ -278,6 +278,15 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
+        if (callable.Member is { Types.Length: > 0, Declaring: { } contract } && own.Instance?.Declaring is { } declaring)
+        {
+            // What a Constraint of a parameter of its own brings to an argument of its Contract, no input shows (CallableNodes).
+            for (var i = 0; i < contract.Components.Count; i++)
+            {
+                this.Meet(contract.Components[i], declaring.Components[i], OriginVariance.Invariant, own, Stated, places);
+            }
+        }
+
         this.TakeChosen(flow, callable, chosen, places, view);
         return new(own, [.. places], []);
 
@@ -331,7 +340,7 @@ internal sealed partial class TyCtxt
         var whole = at >= 0 && asked.State == FlowState.Whole;
         for (var x = 0; whole && x < asked.Origins.Length; x++)
         {
-            var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder);
+            var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder) || binding.Quantifies(callable.Function, asked.Origins[x]);
             if (!own && asked.Proven(x, at))
             {
                 above.Add((short)flow.Node(asked.Origins[x]));
@@ -537,6 +546,32 @@ internal sealed partial class TyCtxt
     {
         var handed = this.Stated(declaration, scope) is { } stated ? Array.ConvertAll(stated, x => this.HandedInstance(x, instance, view)) : [null];
         return Array.Exists(handed, static x => x is null) ? null : [.. handed.Select(static x => x!.Value with { Declared = null })];
+    }
+
+    // SPEC 15.6.4: the Types between which a requirement with parameters of its own may pass something: its inputs and its result, and what the callables that its own
+    // Constraints state give and take, all read with the identities among these; null where one does not substitute.
+    internal List<BoundType>? Reached(Subst requirement, Binding.RetentionView around)
+    {
+        var declaration = (FunctionKoto)requirement.Target.Declaration;
+        var scope = binding.ConstraintScope(declaration);
+        var declared = this.Stated(declaration, scope)?.Select(static x => x.Signature) ?? [];
+        var view = this.InstanceView(declaration, [.. this.Declared(requirement.Target), .. declared], requirement, around);
+        if (this.Instances(requirement.Target, requirement, out var inputs) is not { } result || this.StatedIn(declaration, scope, requirement, view) is not { } stated)
+        {
+            return null;
+        }
+
+        var reached = new List<BoundType>([.. inputs, result]);
+        foreach (var callable in stated)
+        {
+            reached.Add(callable.Signature);
+            if (callable.Member is { Types.Length: > 0, Declaring: { } contract })
+            {
+                reached.Add(contract); // Its own Constraints may name any of these.
+            }
+        }
+
+        return reached.ConvertAll(x => binding.InView(x, view));
     }
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a

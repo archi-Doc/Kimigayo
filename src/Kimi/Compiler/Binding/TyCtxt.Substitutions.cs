@@ -261,6 +261,26 @@ internal sealed partial class TyCtxt
     internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
         => this.Intern(requirement, self, reference, [], [], [], []);
 
+    // SPEC 15.6.4, 8.15.1: a requirement that a contract hands its body, which gives its own Type and length parameters itself at each call
+    // of it: each of them stands for itself, abstract under the requirement's own Constraints.
+    internal Subst Quantified(BindingSymbol requirement, BoundType self, BoundType? reference)
+    {
+        if (requirement.Declaration is not FunctionKoto { GenericArguments: { Count: > 0 } own })
+        {
+            return this.Synthesized(requirement, self, reference);
+        }
+
+        var (types, lengths) = (new BoundType?[own.Count], new BoundLength?[own.Count]);
+        for (var i = 0; i < own.Count; i++)
+        {
+            var slot = HirTables.Symbol(own[i])!;
+            types[i] = own[i] is LengthParameterKoto ? null : slot.WholeType;
+            lengths[i] = own[i] is LengthParameterKoto ? this.SlotLength(slot) : null;
+        }
+
+        return this.Intern(requirement, self, reference, types, lengths, [], []);
+    }
+
     // SPEC 4.4.1, 8.1.3: a length in the instance a substitution makes, Binding.InstanceLength, the one statement of an instance's length
     // (Compose's lengths), which a default's copy and code generation's Length constant read (MirBuilder.Instantiates and Inline,
     // InstanceCollector.LengthOf); the identity keeps it; null where the substitution does not complete it. A bare read, no formation:

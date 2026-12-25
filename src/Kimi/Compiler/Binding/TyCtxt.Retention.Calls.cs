@@ -149,7 +149,7 @@ internal sealed partial class TyCtxt
                 continue; // An inherited requirement is its ancestor's row's, whose reference is at `self` (DECISIONS R7-M30).
             }
 
-            var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
+            var subst = this.Quantified(requirement.Symbol, self, contract.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -491,7 +491,7 @@ internal sealed partial class TyCtxt
         {
             // At a Self with evidence, through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
             var reference = recorded.Row == Binding.HandedRow.Conformance ? binding.ConformanceReference(member.Self!, member.Declaring!) : null;
-            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.Synthesized(member.Target, member.Self!, reference), scope, cases, definition, view.Solved) };
+            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.Intern(member.Target, member.Self, reference, member.Types, member.Lengths, [], []), scope, cases, definition, view.Solved) };
         }
 
         return recorded with { Record = Numbered(this.ErasedRetention(view, Inputs(signature), signature.Components[1], new(binder, entry.Member, Relates: true, Host(definition)))) };
@@ -972,7 +972,7 @@ internal sealed partial class TyCtxt
         {
             Signature = signature,
             Instance = value,
-            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
+            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, member.Types, member.Lengths, [], []) : null,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
