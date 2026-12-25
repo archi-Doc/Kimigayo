@@ -1454,7 +1454,7 @@ resumed by R4-M86 (2026-10-20).
   no Place, and for a conversion that converts the value (`@follow`, `x@i32`, an object creation, `@wrap`, `@bits`); an explicit
   acquisition of a Place of Type Never keeps its operation and its effect: `@move` a Transfer, `@copy` and `x@Never` an Identity (Never
   is Copy, BU-4), `x@ref`, `x@uniq`, `x@(ref/Never)`, `x@(uniq/Never)` and `x@raw` a Borrow or Address of the slot, which `@ref`,
-  `@uniq` and `@raw` take whatever it stores, Never included (`BorrowsWrittenSlot`); `AdaptInput`'s shortcut, a noncompleting argument
+  `@uniq` and `@raw` take whatever it stores, Never included (without a list of Types since Q-1610); `AdaptInput`'s shortcut, a noncompleting argument
   forms no borrow, is for implicit adaptations only. So the HIR publishes the inner Place of `x@move` acquired by Move and a later bare
   read as a Copy, and `pass(x@(ref/Never), x@move)` is a Loan conflict on the assumed path. The old analysis reports `MovedPlace_Kd`
   and the Loan conflict where it analyzes the body; MIR's A1 does too since R5's F12 (PLAN G139, DECISIONS R5-M38). Why: Never has no
