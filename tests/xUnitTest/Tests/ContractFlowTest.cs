@@ -45,6 +45,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
+    private const string Chained =
+        "contract Ev\n    associate It is Ev\n    associate Nu(b) is Ev\ncontract Gc\n    associate G(a) is Ev\n    associate H(a) is Ev\n";
+
     private const string PickBody = "x: ref/i32 during o, y: ref/i32 during m, z: ref/i32 during q) -> ref/i32 during q\n        origin m outlives q\n" +
         "        return pick(x, y)";
 
@@ -90,6 +93,45 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(c.Types.Positions(type).ToArray().Select(static x => (x.Variance, x.Exclusive)), c.Types.Positions(numbered).ToArray().Select(static x => (x.Variance, x.Exclusive)));
         Assert.True(MirTypes.Agree(c.Types, type, numbered));
         Assert.Same(numbered, c.Types.Numbered(type, first));
+    }
+
+    // SPEC 15.6: a projection gives its Loans to each Origin of its subject and arguments, so it shows those of the projections in its subject after its own; the
+    // numbered Type shows the same number of them, each at its place.
+    [Theory]
+    [InlineData("M.G(a)", "M.G(#0)! #1!")]
+    [InlineData("M.G(a).It", "M.G(#0).It! #1!")]
+    [InlineData("M.G(a).Nu(b).Nu(c)", "M.G(#0).Nu(#0).Nu(#0)! #1! #2! #3!")]
+    [InlineData("M.G(a).Nu(b).It.It", "M.G(#0).Nu(#0).It.It! #1! #2!")]
+    [InlineData("M.G(a).Nu(b).Nu(a)", "M.G(#0).Nu(#0).Nu(#0)! #1! #2!")]
+    [InlineData("(M.G(a), M.G(a).It)", "M.G(#0)! #1! M.G(#0).It! #3!")]
+    public void AProjectionShowsTheOriginsOfItsSubject(string type, string positions)
+    {
+        var (c, body) = Built($"{Chained}func f<M>(x: {type}, y: ref/i32 during a, z: ref/i32 during b, w: ref/i32 during c)\n    M is Gc\n    ()\n");
+        var part = body.Locals[1].Type!;
+        var numbered = c.Types.Numbered(part);
+        Assert.Equal(positions, Positions(c.Types, numbered));
+        Assert.Equal(c.Types.Positions(part).ToArray().Select(static x => (x.Variance, x.Exclusive, x.Repeated)), c.Types.Positions(numbered).ToArray().Select(static x => (x.Variance, x.Exclusive, x.Repeated)));
+    }
+
+    // A chain of n projections: the list of one shares its subject's where it has no Origin of its own (`It`), and copies it once where it has (`Nu`).
+    [Theory]
+    [InlineData("It", 32)]
+    [InlineData("It", 64)]
+    [InlineData("Nu", 32)]
+    [InlineData("Nu", 64)]
+    public void AProjectionsShownOriginsAreListedOnce(string step, int count)
+    {
+        var steps = string.Concat(Enumerable.Range(1, count).Select(i => step == "It" ? ".It" : $".Nu(b{i})"));
+        var (c, body) = Built($"{Chained}func f<M>(x: M.G(a){steps}{string.Concat(Enumerable.Range(1, count).Select(static i => $", y{i}: ref/i32 during b{i}"))}, z: ref/i32 during a)\n    M is Gc\n    ()\n");
+        var shown = 0;
+        for (var type = body.Locals[1].Type!; type.Kind == BoundTypeKind.AssociatedProjection; type = type.Components[0])
+        {
+            shown += c.Types.Positions(type).Length - 1;
+        }
+
+        output.WriteLine($"{step} {count}: {shown} shown, {c.Binding.PositionWork} walked");
+        Assert.Equal(step == "It" ? count + 1 : (count + 1) * (count + 2) / 2, shown);
+        Assert.True(c.Binding.PositionWork <= (4 * count) + 64 + (step == "It" ? 0 : shown), $"{c.Binding.PositionWork} walked");
     }
 
     // A Type without a position is its own numbered form, and so is one with more positions than a graph is asked over (FlowBound).
@@ -572,15 +614,20 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4: what stands at one place of two Types: a position of either may be with several of the other, `a` is `p` and `q` here, and two Types
-    // that are not one form meet everywhere, both ways (`=`). The inputs of a Function part meet the other way (`<`).
+    // that are not one form meet everywhere, both ways (`=`). The inputs of a Function part meet the other way (`<`). Two projections are one form where the
+    // projections in their subjects are the same ones, whose Origins they show.
     [Theory]
     [InlineData("(ref/i32 during a, ref/i32 during a, ref/i32 during b)", "(ref/i32 during p, ref/i32 during q, ref/i32 during q)", "a>p a>q b>q")]
     [InlineData("(ref/i32 during a, ref/i32 during a, ref/i32 during b)", "(ref/i32 during p, ref/i32 during q, ref/i32 during r)", "a>p a>q b>r")]
     [InlineData("(ref/i32 during a, ref/i32 during b)", "ref/i32 during p", "a=p b=p")]
     [InlineData("((ref/i32 during a) -> ref/i32 during b, ref/i32 during a, ref/i32 during b)", "((ref/i32 during p) -> ref/i32 during q, ref/i32 during q, ref/i32 during p)", "a<p a>q b>p b>q")]
+    [InlineData("M.G(a).It", "M.G(p).It", "?")]
+    [InlineData("M.G(a).It", "T", "?")]
+    [InlineData("M.G(a).It", "M.H(p).It", "?")]
+    [InlineData("M.G(a).Nu(b)", "M.G(p).Nu(q)", "?")]
     public void APositionMeetsEachOneAtItsPlaces(string given, string taken, string pairs)
     {
-        var (c, body) = Built($"func f(x: {given}, y: {taken}) => ()\n");
+        var (c, body) = Built($"{Chained}func f<M, T>(x: {given}, y: {taken}, z: (ref/i32 during a, ref/i32 during b, ref/i32 during p, ref/i32 during q, ref/i32 during r))\n    M is Gc\n    ()\n");
         Assert.Equal(pairs, Pairs(c, body.Locals[1].Type!, body.Locals[2].Type!).Distinct().Order(StringComparer.Ordinal).Aggregate((a, b) => $"{a} {b}"));
     }
 

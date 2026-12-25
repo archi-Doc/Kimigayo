@@ -686,7 +686,7 @@ internal sealed partial class TyCtxt
     private BoundType Number(BoundType type, ReadOnlySpan<int> at)
     {
         var hidden = type.IsAbstract && !type.IsPairLayer;
-        if (at.IsEmpty || (hidden && type.OriginArguments.Count == 0))
+        if (at.IsEmpty || (hidden && binding.ShownOrigins(type).IsEmpty))
         {
             return type;
         }
@@ -702,19 +702,19 @@ internal sealed partial class TyCtxt
         }
 
         var closure = type.Kind == BoundTypeKind.Closure;
-        var (origin, own) = (type.Origin, hidden ? 1 : 0); // The abstract part's own place is the first.
+        var (origin, own) = (type.Origin, 0);
         if (!hidden && Binding.HasOwnPosition(type))
         {
             origin = this.Place(binding.OuterOrigin(type), at[this.OwnPosition(type, own++)]);
         }
 
         var origins = (BoundOrigin[])[.. type.OriginArguments];
-        for (var i = 0; i < origins.Length && !closure; i++)
+        for (var i = 0; i < origins.Length && !closure && !hidden; i++)
         {
             origins[i] = this.Place(origins[i], at[this.OwnPosition(type, own++)]);
         }
 
-        // An abstract part's components are its subject and its Contract reference, no parts of its value: they hold no position.
+        // An abstract part's components are its subject and its Contract reference, no parts of its value.
         var components = (BoundType[])[.. type.Components];
         for (var i = 0; i < components.Length && !hidden; i++)
         {
@@ -728,9 +728,26 @@ internal sealed partial class TyCtxt
             components[i] = this.Number(components[i], numbers);
         }
 
-        var result = this.Rebuild(closure ? this.NumberContext(type, at) : type, components, origin, origins);
+        var result = hidden ? this.NumberShown(type, type, 1, at) : this.Rebuild(closure ? this.NumberContext(type, at) : type, components, origin, origins);
         made.Add((at.ToArray(), result));
         return result;
+    }
+
+    // An abstract part, or a projection in its subject, whose Origins the whole part shows from its own place `own` on (Binding.ShownOrigins).
+    private BoundType NumberShown(BoundType whole, BoundType part, int own, ReadOnlySpan<int> at)
+    {
+        var (components, origins) = ((BoundType[])[.. part.Components], (BoundOrigin[])[.. part.OriginArguments]);
+        for (var i = 0; i < origins.Length; i++)
+        {
+            origins[i] = this.Place(origins[i], at[this.OwnPosition(whole, own + i)]);
+        }
+
+        if (binding.ShownOrigins(part).Length > origins.Length)
+        {
+            components[0] = this.NumberShown(whole, components[0], own + origins.Length, at);
+        }
+
+        return this.Rebuild(part, components, part.Origin, origins);
     }
 
     // A Closure under the numbered Type arguments of the function's instance that closed it, which its captures' Types name: an Origin of an argument

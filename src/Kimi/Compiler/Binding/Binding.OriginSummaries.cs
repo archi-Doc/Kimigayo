@@ -4,9 +4,10 @@ namespace Kimi.Compiler;
 
 // Owns the Origin summary of an interned Type (DECISIONS BU-63): the Origin expression nodes its parts' Origins and Origin arguments
 // state (Nodes) and those its raw layers state (RawNodes), each distinct, a meet node and its operands included, in the order a walk of
-// the parts meets them first (its own Origin, its Origin arguments, then each component's), and whether it holds a `during self` layer in
-// its inline storage (HoldsHolder: the layer itself, or a Tuple or fixed array with a component holding one). Binding's walks that fold a
-// test over the Origins a Type names read the summary instead of walking the parts, which an interned DAG reaches along many paths.
+// the parts meets them first (its own Origin, its Origin arguments, then each component's), the Origins that it shows beside its components
+// (Shown; ShownOrigins), and whether it holds a `during self` layer in its inline storage (HoldsHolder: the layer itself, or a Tuple or
+// fixed array with a component holding one). Binding's walks that fold a test over the Origins a Type names read the summary instead of
+// walking the parts, which an interned DAG reaches along many paths.
 // Input: an interned Type. Output: its summary, formed on its first read from its components' summaries, which are read first.
 // Invariants: a summary is a function of the Type alone (an interned Type and its Origins never change; a test that reads a binding state
 // runs on the nodes when a walk reads them), so an entry never goes stale and the table is never cleared, as interning is not; a Type
@@ -71,7 +72,15 @@ public sealed partial class Binding
             rawArray ??= part.RawNodes.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(raw)) ? part.RawNodes : null;
         }
 
-        var summary = new OriginSummary(nodeArray ?? nodes.ToArray(), rawArray ?? raw.ToArray(), holder);
+        var shown = (BoundOrigin[])type.OriginArguments;
+        if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Kind == BoundTypeKind.AssociatedProjection)
+        {
+            var subject = this.SummaryOf(type.Components[0]).Shown;
+            shown = shown.Length == 0 ? subject : subject.Length == 0 ? shown : [.. shown, .. subject];
+            this.PositionWork += ReferenceEquals(shown, subject) ? 0 : shown.Length;
+        }
+
+        var summary = new OriginSummary(nodeArray ?? nodes.ToArray(), rawArray ?? raw.ToArray(), shown, holder);
         nodes.Clear(); // The forming's scratch is empty at its end (PLAN G949 S1-e's rule): the last summary's nodes are no fact.
         raw.Clear();
         this.originSummaries.Add(type, summary);
@@ -108,8 +117,8 @@ public sealed partial class Binding
     }
 
     // A Type's Origin summary (Binding.OriginSummaries).
-    private readonly record struct OriginSummary(BoundOrigin[] Nodes, BoundOrigin[] RawNodes, bool HoldsHolder)
+    private readonly record struct OriginSummary(BoundOrigin[] Nodes, BoundOrigin[] RawNodes, BoundOrigin[] Shown, bool HoldsHolder)
     {
-        internal static readonly OriginSummary Empty = new([], [], false);
+        internal static readonly OriginSummary Empty = new([], [], [], false);
     }
 }

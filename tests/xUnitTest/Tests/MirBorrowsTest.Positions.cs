@@ -269,6 +269,38 @@ public sealed partial class MirBorrowsTest
                 "func both(x: ref/i32 during a, y: ref/i32 during b) -> (ref/i32 during a, ref/i32 during b)\n    origin a outlives b\n    return (x, x)\n" +
                 "func f(flag: bool) -> i32\n    let q: i32 = 3\n    var y: i32 = 7\n    " + body + "\n    y = 5\n    return " + read + "\npublic func main() => ()\n"));
 
+    // SPEC 15.6: a projection gives its Loans to each Origin of its subject and arguments, but to none where it is proven Owned: by its family's own statement
+    // (`associate G(a) is Owned`), or by its Contract's, whose subject shows `a`, for what a function or the member itself returns.
+    [Theory]
+    [InlineData("is Owned", "", "let x = m.lock()", "")]
+    [InlineData("is Rd", "", "let x = m.lock()", "ComparisonLoanConflict_Kd m.wipe()")]
+    [InlineData("is Ev", "Self.Nu is Owned", "let x = gnu(m.lock())", "")]
+    [InlineData("is Ev", "Self.Nu is Owned", "let x = m.lock().nu()", "")]
+    [InlineData("is Ev", "", "let x = gnu(m.lock())", "ComparisonLoanConflict_Kd m.wipe()")]
+    public void AProjectionThatIsOwnedHoldsNoLoanAtWhatItShows(string family, string owned, string made, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Rd
+            contract Ev
+                associate Nu
+                {{(owned.Length == 0 ? "associate It" : owned)}}
+                func nu(self: ref/Self) -> Self.Nu
+            contract Gc
+                associate G(a) {{family}} for uniq/Self during a
+                func lock(self: uniq/Self during a) -> Self.G(a)
+                func wipe(self: uniq/Self) -> ()
+            func gnu<T>(g: T) -> T.Nu
+                T is Ev
+                return g.nu()
+            func see<X>(x: X) -> () => ()
+            func f<M>(m: uniq/M) -> ()
+                M is Gc
+                {{made}}
+                m.wipe()
+                see(x@move)
+            public func main() => ()
+
+            """));
+
     // The storage behind a call's result ends with the last holder that leads to it, not with the temporary of a later call: k's Loan is in it while
     // the holder that has it is used later, the first one or the one that it moved to. A local's own storage ends with the local, not with the last
     // pointer that leads to it (SPEC 15.6).

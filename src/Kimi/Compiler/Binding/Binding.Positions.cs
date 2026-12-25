@@ -7,8 +7,8 @@
 // OriginArgumentVariance); a declared Type's stored parts and its own parts as its declaration writes them (AdtDef over SelfType), and what
 // its declaration puts at each slot (GenericSlot.Layers, OriginParameter.Layers).
 // Output: Positions, in Type order: a borrow layer's, Slice's or pair layer's own Origin, then its target's; a declared Type's Origin arguments,
-// then its Type arguments', every written one, whatever the declaration does with it; an abstract part's one hidden position, then its Origin
-// arguments; every other Type's components'. None behind a raw layer or in a callable's signature. Two places with one Origin, or one abstract
+// then its Type arguments', every written one, whatever the declaration does with it; an abstract part's one hidden position, then the
+// Origins that it shows (ShownOrigins); every other Type's components'. None behind a raw layer or in a callable's signature. Two places with one Origin, or one abstract
 // part, are one position (OriginPlace.Joins) where everything that a reader asks of an entry agrees: a fact that it is to ask is a member of the
 // entry. A Loan at one is at both, and a store into one ends none. Many: this exclusive position stands at more than one place of the Type; whoever
 // asks whether something came from another place counts the position itself as another place. PositionMap: per position of a part, the positions of
@@ -45,8 +45,9 @@ namespace Kimi.Compiler;
 /// <param name="ExclusiveLayers">How many exclusive layers stand above it in the whole Type, 2 for two or more: `uniq`, `objuniq`, and an invariant pair layer or
 /// slot of a declared Type, which can be or hold one; not `obj`, which owns its target.</param>
 /// <param name="Repeated">Whether it stands at more than one place of the Type, exclusive or not: a layer above can make it exclusive.</param>
+/// <param name="Part">The abstract part that shows the Origin (Binding.ShownOrigins), which holds no Loan there where it is proven Owned; null for any other position.</param>
 internal readonly record struct OriginPlace(
-    BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, PositionLayers Layers, BindingSymbol? Pair = null, int ExclusiveLayers = 0, bool Repeated = false)
+    BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, PositionLayers Layers, BindingSymbol? Pair = null, int ExclusiveLayers = 0, bool Repeated = false, BoundType? Part = null)
 {
     /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show.</summary>
     internal bool Shared => (this.Layers & PositionLayers.Exclusive) == 0;
@@ -119,7 +120,8 @@ public sealed partial class Binding
     private ulong[] held = []; // By BoundType.Id, of a Type without a place of its own: twice the version, and one more where it has a position.
     private int rowsFormed;
 
-    /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts; a list that is there already costs none.</summary>
+    /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts, and the Origins listed for the projections that show them (<see cref="ShownOrigins"/>);
+    /// a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
 
     /// <summary>Gets the pairs of parts that the walks of the pairings and of the maps have taken.</summary>
@@ -171,6 +173,10 @@ public sealed partial class Binding
         return new(null, row.IsPlaced ? row.Places : this.OrdinalsTo(row.Count), first, count);
     }
 
+    // The Origins that a Type shows beside its components: its Origin arguments, then those of the projections in its subject, the outer one's first
+    // (SPEC 15.6: a projection gives its Loans to each Origin of its subject and arguments). Its summary has the list (SummaryOf).
+    internal ReadOnlySpan<BoundOrigin> ShownOrigins(BoundType type) => this.SummaryOf(type).Shown;
+
     // The positions of a Type as those of the whole of it, each standing for itself.
     internal PositionMap OwnPositions(BoundType type) => new(null, this.OrdinalsTo(this.Listed(type).Count), 0, this.Listed(type).Count);
 
@@ -189,7 +195,7 @@ public sealed partial class Binding
     // several of the payload's comes with each, one after the other.
     internal bool PairUpcast(BoundType given, BoundType taken, in PositionMap bases, List<PositionPair> pairs)
     {
-        var (from, to) = (PlacesOf(given).Own, PlacesOf(taken).Own);
+        var (from, to) = (this.PlacesOf(given).Own, this.PlacesOf(taken).Own);
         for (var i = 0; i < Math.Min(from, to); i++)
         {
             pairs.Add(new(this.OwnPosition(given, i), this.OwnPosition(taken, i)));
@@ -261,29 +267,6 @@ public sealed partial class Binding
         _ => false,
     };
 
-    // How many places of its own a Type has, which come first, and how many parts its other ones are in.
-    private static (int Own, int Parts) PlacesOf(BoundType type)
-    {
-        if (type.IsPointer || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
-        {
-            return default; // SPEC 15.6, 5: a raw pointer's value carries no Loan; SPEC 15.6.4: a callable carries none in its signature's Origins.
-        }
-
-        if (TryPairLayer(type, out _, out _))
-        {
-            return (1, 1);
-        }
-
-        if (type.IsAbstract && !type.IsPairLayer)
-        {
-            return (1 + type.OriginArguments.Count, 0);
-        }
-
-        // A Closure's components are its captures; its Origin arguments are what its signature names, no part of the value.
-        return IsWalked(type.Kind) ? ((HasOwnPosition(type) ? 1 : 0) + (type.Kind == BoundTypeKind.Closure ? 0 : type.OriginArguments.Count), type.Components.Count)
-            : throw new InvalidOperationException($"`{type}` ({type.Kind}) has no row of positions (InternalInvariant).");
-    }
-
     // The slots of a struct's or an enum's declaration, which a Type of it gives its arguments to; null for every other Type.
     private static DeclarationSchema? DeclaredSlots(BoundType type) => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed ? type.Symbol?.Schema : null;
 
@@ -321,10 +304,44 @@ public sealed partial class Binding
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
+    // Whether the Origins that two Types show stand at the same places: of two abstract parts, in the same projections.
+    private static bool ShowAlike(BoundType one, BoundType other)
+    {
+        while (one.Kind == BoundTypeKind.AssociatedProjection && other.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(one.Symbol, other.Symbol))
+        {
+            (one, other) = (one.Components[0], other.Components[0]);
+        }
+
+        return one.Kind != BoundTypeKind.AssociatedProjection && other.Kind != BoundTypeKind.AssociatedProjection;
+    }
+
+    // How many places of its own a Type has, which come first, and how many parts its other ones are in.
+    private (int Own, int Parts) PlacesOf(BoundType type)
+    {
+        if (type.IsPointer || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+        {
+            return default; // SPEC 15.6, 5: a raw pointer's value carries no Loan; SPEC 15.6.4: a callable carries none in its signature's Origins.
+        }
+
+        if (TryPairLayer(type, out _, out _))
+        {
+            return (1, 1);
+        }
+
+        if (type.IsAbstract && !type.IsPairLayer)
+        {
+            return (1 + this.ShownOrigins(type).Length, 0);
+        }
+
+        // A Closure's components are its captures; its Origin arguments are what its signature names, no part of the value.
+        return IsWalked(type.Kind) ? ((HasOwnPosition(type) ? 1 : 0) + (type.Kind == BoundTypeKind.Closure ? 0 : type.OriginArguments.Count), type.Components.Count)
+            : throw new InvalidOperationException($"`{type}` ({type.Kind}) has no row of positions (InternalInvariant).");
+    }
+
     // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's.
     private bool HasPosition(BoundType type)
     {
-        var (own, parts) = PlacesOf(type);
+        var (own, parts) = this.PlacesOf(type);
         if (own > 0 || parts == 0)
         {
             return own > 0;
@@ -378,9 +395,9 @@ public sealed partial class Binding
     // PairPositions' walk of two parts, at `from` and `to` in the wholes of `givers` and `takers`; two that it has taken at such places give nothing new.
     private bool PairParts(BoundType given, in AbovePart from, BoundType taken, in AbovePart to, List<PositionPair> pairs)
     {
-        var (own, parts) = PlacesOf(given);
+        var (own, parts) = this.PlacesOf(given);
         var (gives, takes) = (this.HasPosition(given), this.HasPosition(taken));
-        if (!gives || !takes || (own, parts) != PlacesOf(taken))
+        if (!gives || !takes || (own, parts) != this.PlacesOf(taken) || (own > 1 && !ShowAlike(given, taken)))
         {
             return !gives && !takes;
         }
@@ -453,7 +470,7 @@ public sealed partial class Binding
         if (type.IsAbstract && !type.IsPairLayer)
         {
             return place == 0 ? new(null, type, OriginVariance.Covariant, true, PositionLayers.Exclusive) // It may hold a layer that is written through.
-                : new(type.OriginArguments[place - 1], null, OriginVariance.Invariant, true, PositionLayers.Exclusive);
+                : new(this.ShownOrigins(type)[place - 1], null, OriginVariance.Invariant, true, PositionLayers.Exclusive, Part: type);
         }
 
         if (HasOwnPosition(type) && place-- == 0)
@@ -509,7 +526,7 @@ public sealed partial class Binding
     // cost the square of the levels: it is one walk from the whole down, where what stands above a part is known as the part is met.
     private void FormList(BoundType type, TypePositions row)
     {
-        var (own, parts) = PlacesOf(type);
+        var (own, parts) = this.PlacesOf(type);
         var past = false;
         for (var i = 0; own == 0 && i < parts; i++)
         {
@@ -546,7 +563,7 @@ public sealed partial class Binding
     private void WalkPart(BoundType type, in AbovePart at)
     {
         var row = this.forming.Row;
-        var (own, parts) = PlacesOf(type);
+        var (own, parts) = this.PlacesOf(type);
         var again = this.walked.TryGetValue((type.Id, at), out var twice);
         if (row.IsPast || twice || !this.HasPosition(type))
         {
@@ -582,7 +599,7 @@ public sealed partial class Binding
     // The positions that those of each component stand for, of a Type with a position at two places.
     private void FormPlaces(BoundType type, TypePositions row)
     {
-        var parts = PlacesOf(type).Parts;
+        var parts = this.PlacesOf(type).Parts;
         var places = row.Place();
         this.givers.Begin(row);
         for (var i = 0; i < parts; i++)
@@ -677,9 +694,9 @@ public sealed partial class Binding
                 this.partPairs.Add(new(one, to));
             }
 
-            for (var k = 0; k < written.OriginArguments.Count; k++)
+            foreach (var shown in this.ShownOrigins(written))
             {
-                this.MapOrigin(whole, written.OriginArguments[k], to);
+                this.MapOrigin(whole, shown, to);
             }
         }
     }
