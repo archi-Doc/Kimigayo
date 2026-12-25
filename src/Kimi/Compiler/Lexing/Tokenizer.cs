@@ -259,6 +259,109 @@ internal ref struct Tokenizer
             _ => SyntaxForm.CloseBracket,
         };
 
+    // SPEC F.9.3, for a list that a '>=' would close, which is a comparison otherwise: whether the tokens of the text form TypeArguments or
+    // GenericParameters. Forms that it does not know (an OriginApplication, a projection of a grouped Type, a comment) leave the comparison.
+    private static bool FormsTypeArguments(ReadOnlySpan<char> text)
+    {
+        const int Start = 0, Prefix = 1, Path = 2, Number = 3, Group = 4, Name = 5, Word = 6; // The last token; from Number on, something has ended.
+        var (state, groups, literals) = (Start, 0, 0);
+        ReadOnlySpan<char> last = default;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var next = i + 1 < text.Length ? text[i + 1] : default;
+            switch (text[i])
+            {
+                case Constants.SpaceChar or Constants.CrChar or Constants.LfChar:
+                    break;
+
+                case Constants.MinusChar when next == Constants.GreaterThanChar && state == Group: // `->`, after its parameters.
+                    i++;
+                    state = Start;
+                    break;
+
+                case Constants.CommaChar:
+                case Constants.PlusChar or Constants.MinusChar or Constants.AsteriskChar or Constants.PercentChar or Constants.SlashChar when groups > 0: // Of a length.
+                    state = Start;
+                    break;
+
+                case Constants.SlashChar when state == Word: // After a Semantics, which is one Name.
+                    state = Prefix;
+                    break;
+
+                case Constants.ColonChar when next == Constants.ColonChar && state <= Prefix:
+                    i++;
+                    state = Path;
+                    break;
+
+                case Constants.DotChar when next == Constants.OpenParenthesisChar && state >= Name && text[i..].IndexOf(").") is > 0 and var contract: // `.(C).`
+                    i += contract + 1;
+                    state = Path;
+                    break;
+
+                case Constants.DotChar when state >= Name:
+                    state = Path;
+                    break;
+
+                case Constants.LessThanChar when state >= Name:
+                    state = Start;
+                    break;
+
+                case Constants.GreaterThanChar when state != Path:
+                    state = Name;
+                    break;
+
+                case Constants.OpenParenthesisChar or Constants.OpenBracketChar when state <= Prefix: // After a Name, a call or an index.
+                    groups++;
+                    literals += text[i] == Constants.OpenBracketChar ? 1 : 0;
+                    state = Start;
+                    break;
+
+                case Constants.CloseParenthesisChar:
+                case Constants.CloseBracketChar when literals == 0: // A '[' without its `of` is an array literal.
+                    groups--;
+                    state = Group;
+                    break;
+
+                case Constants.QuestionChar when state > Number:
+                    state = Group;
+                    break;
+
+                case Constants.OpenBraceChar when state >= Name && text[i..].IndexOf(Constants.CloseBraceChar) is > 0 and var binding: // No expression has braces.
+                    i += binding;
+                    state = Group;
+                    break;
+
+                default:
+                    var word = text.Slice(i, TokenHelper.WordLength(text[i..]));
+                    var kind = TokenHelper.GetKeywordOrIdentifierKind(word);
+                    if (state >= Number && word is "of" or "during")
+                    {
+                        literals -= word is "of" ? 1 : 0;
+                        state = Start;
+                    }
+                    else if (state == Start && word.IndexOfAnyExcept("0123456789_") < 0 && word is not ("" or "_"))
+                    {
+                        state = Number;
+                    }
+                    else if ((state < Number || (state == Word && last is "length")) && !word.IsEmpty && !char.IsAsciiDigit(word[0]) &&
+                        (kind.IsIdentifierOrContextualKeyword() || kind.IsPrimitiveType() || kind is TokenKind.Self or TokenKind.Underscore))
+                    {
+                        state = state == Path ? Name : Word;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+
+                    i += word.Length - 1;
+                    last = word;
+                    break;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Measures the ASCII identifier prefix: letters, digits, and underscores.</summary>
     /// <remarks>
     /// Eight characters are classified per step, which covers most identifiers in a single step.
@@ -581,11 +684,12 @@ Loop:
 
                 case Constants.GreaterThanChar:
                     {// > >= >> >>=
-                        // The longest spelling is kept; '>' and '>>' close one or two recognized Type argument lists, and the parser
-                        // splits '>>' and '>>=' where it reads Types (SPEC 2.4). '>=' closes none.
+                        // The longest spelling is kept; each '>' of it closes one recognized Type argument list, and the parser splits the
+                        // token where it reads Types (SPEC F.2.1).
                         var next = this.NextChar;
                         if (next == Constants.EqualsChar)
                         {
+                            this.CloseTypeArguments(1);
                             this.AddTokenAndSlice(TokenKind.GreaterThanEquals, 2);
                         }
                         else if (next == Constants.GreaterThanChar)
@@ -1175,8 +1279,8 @@ EndOfFile:
                 case Constants.GreaterThanChar when nesting == 0:
                     if (i + 1 < this.span.Length && this.span[i + 1] == Constants.EqualsChar && this.span[i - 1] != Constants.GreaterThanChar)
                     {
-                        i++; // '>=' is one token and closes nothing.
-                        continue;
+                        // The '>' of a '>=' is the closer where the text before it can be Type arguments: `a<b and c>=d` compares.
+                        return depth == 1 && FormsTypeArguments(this.span[1..i]);
                     }
 
                     if (--depth == 0)

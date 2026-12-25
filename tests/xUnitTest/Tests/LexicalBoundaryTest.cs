@@ -40,71 +40,97 @@ public class LexicalBoundaryTest(ITestOutputHelper output)
     public void TupleIndicesKeepTheirDecimalBoundaries(string expression)
         => ScalarEmissionTest.EmitFixture("TupleIndexBoundary" + expression.Length, "let t = ((2, 3), 4)\nrequire " + expression + " == 3 and 0.1 < 1.0 else => $abort(\"index\")", string.Empty);
 
-    [Fact]
-    public void AStandaloneComparisonTokenIsNotAGenericCloser()
-    {
-        var c = Compilation.CreateForTest();
-        var source = new SourceDocument("boundary.kimi", ">=");
-        var context = new CodeContext(c.Kotonoha, sourceDocument: source);
-        var tokenizer = new Tokenizer(context.DiagnosticCollection, source);
-        try
-        {
-            tokenizer.ReadAll();
-            var reader = new TokenReader(context, ref tokenizer);
-            Assert.False(reader.TryConsumeTypeClose(out _, report: false));
-            Assert.Equal(TokenKind.GreaterThanEquals, reader.CurrentTokenKind);
-            Assert.Equal(new SourceSpan(0, 2), reader.CurrentTokenRange);
-        }
-        finally
-        {
-            tokenizer.Dispose();
-        }
-    }
-
-    [Fact]
-    public void ShiftAssignmentCanCloseTwoGenericLevelsWithoutMutatingTokens()
-    {
-        var c = Compilation.CreateForTest();
-        var source = new SourceDocument("boundary.kimi", ">>=");
-        var context = new CodeContext(c.Kotonoha, sourceDocument: source);
-        var tokenizer = new Tokenizer(context.DiagnosticCollection, source);
-        try
-        {
-            tokenizer.ReadAll();
-            var reader = new TokenReader(context, ref tokenizer);
-            Assert.True(reader.TryConsumeTypeClose(out var first));
-            Assert.Equal(new SourceSpan(0, 1), first);
-            Assert.Equal(TokenKind.GreaterThanEquals, reader.CurrentTokenKind);
-            Assert.True(reader.TryConsumeTypeClose(out var second));
-            Assert.Equal(new SourceSpan(1, 1), second);
-            Assert.Equal(TokenKind.Equals, reader.CurrentTokenKind);
-            Assert.Equal(TokenKind.GreaterThanGreaterThanEquals, tokenizer.Tokens[0].Kind);
-            Assert.Equal(new SourceSpan(0, 3), tokenizer.Tokens[0].Span);
-        }
-        finally
-        {
-            tokenizer.Dispose();
-        }
-    }
-
+    // SPEC F.2.1: a closer takes the first '>' of its token, and the source after it is lexed again by the longest spelling.
     [Theory]
-    [InlineData("let a: Array<i32>= []")]
-    [InlineData("func f<T>= ()")]
-    public void GenericDeclarationsRequireTheirOwnClosingToken(string source)
+    [InlineData(">", "")]
+    [InlineData(">=", "=")]
+    [InlineData(">==", "==")]
+    [InlineData(">=>", "=>")]
+    [InlineData(">>", ">", "")]
+    [InlineData(">>=", ">=", "=")]
+    [InlineData(">>==", ">=", "==")]
+    [InlineData(">>=>", ">=", "=>")]
+    [InlineData(">>>", ">>", ">", "")]
+    [InlineData(">>>=", ">>=", ">=", "=")]
+    [InlineData(">>>=>", ">>=", ">=", "=>")]
+    [InlineData("> =", "=")]
+    [InlineData(">= =", "=")]
+    public void AGenericCloserLexesTheRestAgain(string text, params string[] rests)
     {
-        var tree = Parse(source + "\nlet next = 1");
-        var error = Assert.Single(TestDiagnostics.Of(tree));
-        Assert.Equal(nameof(DiagnosticCode.ExpectedSyntax_Kd), error.Code);
-        Assert.Equal(">=", error.Text);
-        Assert.Contains("'>'", error.Message, StringComparison.Ordinal);
+        var c = Compilation.CreateForTest();
+        var source = new SourceDocument("boundary.kimi", text);
+        var context = new CodeContext(c.Kotonoha, sourceDocument: source);
+        var tokenizer = new Tokenizer(context.DiagnosticCollection, source);
+        try
+        {
+            tokenizer.ReadAll();
+            var tokens = tokenizer.Tokens.ToArray();
+            var reader = new TokenReader(context, ref tokenizer);
+            for (var i = 0; i < rests.Length; i++)
+            {
+                Assert.True(reader.TryConsumeTypeClose(out var closer));
+                Assert.Equal(new SourceSpan(i, 1), closer);
+                Assert.Equal(rests[i], reader.CanRead ? text.Substring(reader.CurrentTokenRange.Start, reader.CurrentTokenRange.Length) : string.Empty);
+                Assert.Equal(rests[i], reader.CanRead ? reader.CurrentTokenKind.ToText() : string.Empty);
+            }
+
+            Assert.Equal(tokens, tokenizer.Tokens.ToArray()); // The shared tokens stay as they were read.
+        }
+        finally
+        {
+            tokenizer.Dispose();
+        }
     }
 
     [Theory]
     [InlineData("let a: Array<i32> = []")]
+    [InlineData("let a: Array<i32>= []")]
     [InlineData("let a: Array<Array<i32>>= []")]
+    [InlineData("let a: Array<Array<Array<i32>>>= []")]
+    [InlineData("let a: Array<[(1 + 2) of i32]>= []")]
+    [InlineData("let a: Dictionary<\n    ref/::Kimi.Option<S.(C<i32>).A?>,\n    [2 of [2 of (ref/i32 during static, u8)]]>= [:]")]
+    [InlineData("let a: Dictionary<\n    i32,\n    [2 of (i32) -> ref/i32]\n>= [:]")]
+    [InlineData("func f<T>(a: Option<T>= .None) -> Option<T>=> .None")]
+    [InlineData("func f<T>() -> Option<Option<T>>=> .None")]
+    [InlineData("struct S {o}\n    let x: ref/i32 during o\nfunc f(x: ref/i32) -> Option<S{x}>=> .None")]
     [InlineData("let a = f<i32>>= 4")]
+    [InlineData("let a = x@wrap<i8>==y")]
+    [InlineData("let a = x@wrap<i8>>>1")]
+    [InlineData("let a = if o is Box<i32>=> 1 else => 2")]
+    public void EveryCloserSpellingClosesAGenericList(string source)
+        => Assert.Contains(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x is GenericsKoto);
+
+    // SPEC F.9.3: a '<' without a TypeArguments after it compares, and so does the '>=' that follows.
+    [Theory]
     [InlineData("let a = value >= 4\nlet b = value >> 2\nvalue >>= 1")]
-    public void OtherPunctuationBoundariesRemainValid(string source) => AssertValid(Parse(source));
+    [InlineData("let a = i<n and c>=d")]
+    [InlineData("let a = i<n or c>=d")]
+    [InlineData("let a = (i<n)==(c>=d)")]
+    [InlineData("let a = two(i < n, c>=d)")]
+    [InlineData("let a = two(x: i<n, y: c>=d)")]
+    [InlineData("let a = two(i<a[0], c>=d)")]
+    [InlineData("let a = two(i<f(1), c>=d)")]
+    [InlineData("let a = two(i<length(1), c>=d)")]
+    [InlineData("let a = two(i<p.0, c>=d)")]
+    [InlineData("let a = two(i<1.5, c>=d)")]
+    [InlineData("let a = two(i<1e5, c>=d)")]
+    [InlineData("let a = two(i<4/2, c>=d)")]
+    [InlineData("let a = two(i<n/2, c>=d)")]
+    [InlineData("let a = two(i<p.x/n, c>=d)")]
+    [InlineData("let a = two(i<(p).x, c>=d)")]
+    [InlineData("let a = two(i<[1, 2].length, c>=d)")]
+    [InlineData("let a = two(i<n + 1, c>=d)")]
+    [InlineData("let a = two(i<-1, c>=d)")]
+    [InlineData("let a = two(i<n@i64, c>=d)")]
+    [InlineData("let a = two(i<.Low, c>=d)")]
+    [InlineData("while i<n\n    if c>=d => i += 1")]
+    public void AComparisonIsNoGenericCloser(string source)
+        => Assert.DoesNotContain(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x is GenericsKoto);
+
+    // SPEC F.9.3: the tokens `<n, c>` form TypeArguments, and the '=' after them cannot begin an expression.
+    [Fact]
+    public void AnAmbiguousListIsReadAsTypeArguments()
+        => Assert.Contains(KotoTree.Walk(Parse("let a = two(i<n, c>=d)").RootKoto), static x => x is GenericsKoto);
 
     [Trait("Purpose", "Allocation")]
     [Fact]
