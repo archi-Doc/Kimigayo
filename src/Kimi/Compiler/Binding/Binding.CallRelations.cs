@@ -287,7 +287,9 @@ public sealed partial class Binding
     {
         if (solved is null || !((longer is not null && solved.ReadsMarked(longer)) || (shorter is not null && solved.ReadsMarked(shorter))))
         {
-            this.FormBodyRelation(row.Equality || row.SupplyOnly ? row : row with { Shorter = this.OwedShorter(row.Longer!, row.Shorter!) });
+            // One that holds as declared is no check and no bound: the callee may only store by it (HoldsAsDeclared; SPEC 15.3.6, 15.8.2).
+            this.FormBodyRelation(HoldsAsDeclared(longer, shorter, row.Equality) ? row with { SupplyOnly = true }
+                : row.Equality || row.SupplyOnly ? row : row with { Shorter = this.OwedShorter(row.Longer!, row.Shorter!) });
             return;
         }
 

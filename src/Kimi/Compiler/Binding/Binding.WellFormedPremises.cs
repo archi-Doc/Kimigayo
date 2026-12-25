@@ -212,7 +212,8 @@ public sealed partial class Binding
             while (this.depth > 0)
             {
                 ref var frame = ref this.frames[this.depth - 1];
-                if (frame.Stored ? this.NextStored(ref frame) : this.NextPart(ref frame))
+                if ((frame.Stored ? this.NextStored(ref frame) : this.NextPart(ref frame)) &&
+                    (this.subject != WellFormedSubject.Bounds || !HoldsAsDeclared(this.Current.Longer, this.Current.Outer, this.Current.Equality)))
                 {
                     return true;
                 }

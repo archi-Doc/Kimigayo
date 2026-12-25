@@ -15,6 +15,8 @@ public partial class CallOriginRelationTest
 
     private const string FreshMaker = "func mk<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0) -> Inv{r}\n" + FreshClauses + "    return $abort(\"no\")\n";
 
+    private const string HeldTypes = "struct S {a}\n    origin static outlives a\n    public let v: Option<ref/i32 during a>\nstruct R<T> {b}\n    public let d: ref/T during b\n";
+
     // SPEC 8.1.2, 15.3.6, 15.6.4 (PLAN G2905): where the call binds a pair to an owner, its occurrence has no outer Origin, so an argument that waits
     // names none there, as its typed twin gives none: the callee's other bounds alone fix the call's region. `*`: the argument.
     [Theory]
@@ -64,5 +66,45 @@ public partial class CallOriginRelationTest
         var program = "contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pick<V, s2/U>(u: V, wp: ref/i32 during p0, wa: s2/U during a0) -> ref/i32 during q\n    V is Eats<ref/i32 during q>\n    s2 is owner or ref\n" +
             $"    origin p0 outlives q\n    origin a0 outlives q\n    return $abort(\"no\")\nfunc f<T>(u: T, wp: ref/i32 during p, n: i32) -> i32\n    T is Eats<ref/i32 during p>\n    var t = pick<T, i32>(u@move, wp, {argument})\n    return 0\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(argument, program, string.Empty);
+    }
+
+    // SPEC 15.3.6 ("A relation of a callee's contract that holds unconditionally as declared .. gives no bound"; the owner's O-948 (2); PLAN G2513): the clause, a
+    // published condition and a layer of a parameter Type alike. Where s is owner, q has no other bound: with none t's region has no candidate, and
+    // (t and r) outlives r is no premise. A relation that only the call makes one over `static` stays q's bound (PLAN G1944).
+    [Theory]
+    [InlineData("none", "", "", "", false)]
+    [InlineData("clause", "", "    origin static outlives q\n", "", false)]
+    [InlineData("published", ", p: Option<S during q>", "", ", .None", false)]
+    [InlineData("layer", ", p: Option<ref/(ref/i32 during static) during q>", "", ", .None", false)]
+    [InlineData("formation", ", p: Option<R<ref/i32 during static> during q>", "", ", .None", false)]
+    [InlineData("equality", "", "    origin q == static\n", "", true)]
+    [InlineData("clause-at-call", ", p: ref/i32 during m0", "    origin static outlives q\n    origin m0 outlives q\n", ", o", true)]
+    [InlineData("layer-at-call", ", p: ref/i32 during m0, u: Option<ref/(ref/i32 during m0) during q>", "", ", o, .None", true)]
+    [InlineData("formation-at-call", ", p: ref/i32 during m0, u: Option<R<ref/i32 during m0> during q>", "", ", o, .None", true)]
+    public void ARelationThatHoldsAsDeclaredGivesNoCandidate(string form, string parameter, string clause, string argument, bool bounds)
+    {
+        var position = form == "equality" ? "u" : "q"; // The equality fixes q to `static`, which z's Origin is not.
+        foreach (var call in (string[])["    let t = g5<s/i32>(", "    let g = g5<s/i32>\n    let t = g("])
+        {
+            var program = HeldTypes + $"func g5<s/U>(x: Option<ref/i32 during q>, y: s/U during {position}{parameter}) -> ref/i32 during q\n    s is owner or ref\n{clause}    return $abort(\"no\")\n" +
+                "func k<s/T>(z: s/i32 during m, r: ref/i32, n: ref/i32 during m, o: ref/i32 during static) -> ref/i32 during r\n    s is owner or ref\n    origin m outlives r\n" +
+                call + $".None, z@move{argument})\n    let d = func [t] (w: ref/i32 during (t and r)) -> ref/i32 during r => w\n    return d(n)\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines(form, program, bounds ? string.Empty : "UnprovenOriginRelation_Kd: let d = func [t] (w: ref/i32 during (t and r)) -> ref/i32 during r => w");
+        }
+    }
+
+    // The other way round: read as `static`, a would leave d alone in (a and d), which r does not outlive.
+    [Theory]
+    [InlineData("none", "", "", "")]
+    [InlineData("clause", "", "    origin static outlives a\n", "")]
+    [InlineData("meet", "", "    origin a outlives (a and d)\n", "")]
+    [InlineData("published", ", q: Option<S during a>", "", ", .None")]
+    [InlineData("layer", ", q: Option<ref/(ref/i32 during static) during a>", "", ", .None")]
+    [InlineData("formation", ", q: Option<R<ref/i32 during static> during a>", "", ", .None")]
+    public void ARelationThatHoldsAsDeclaredFixesNoOperandOfAMeet(string form, string parameter, string clause, string argument)
+    {
+        var program = HeldTypes + "func mk(p: Option<ref/(ref/i32 during a) during f>, y: uniq/(ref/i32 during f), w: Option<ref/(ref/i32 during d) during g>, z: uniq/(ref/i32 during g), x: ref/i32 during (a and d)" +
+            $"{parameter}) -> i32\n{clause}    return 0\nfunc k(r: ref/i32, e: ref/i32, ur: uniq/(ref/i32 during r), ue: uniq/(ref/i32 during e)) -> i32 => mk(.None, ur, .None, ue, r{argument})\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
     }
 }

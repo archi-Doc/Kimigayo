@@ -133,6 +133,14 @@ public sealed partial class Binding
     // JoinOwnerBounds, Enums).
     private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
 
+    // SPEC 15.3.6 ("What a bound gives"; the owner's O-948 (2); PLAN G2513): whether a relation of a callee's contract, over its ends as declared (null for an
+    // end that the call's own Type gives), holds for every value of its Origins, such as `static outlives a`: it gives a solve no bound. Never
+    // asked of an end as the call reads it: `x outlives a` where the call makes x `static` is a's upper bound (HeldAlone, PLAN G1944). Its
+    // readers: a binder's clauses (CollectDeclaredRelations), the relations of a signature's Types (WellFormedSubject.Bounds) and the selected
+    // call's checks of both, whose rows bound the body's regions (OweOverMarks).
+    private static bool HoldsAsDeclared(BoundOrigin? longer, BoundOrigin? shorter, bool equality)
+        => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
+
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
     // the use (BoundOrigins, the solves, CallBound).
     private static bool HoldsOwnedAtom(BoundOrigin origin)
@@ -834,9 +842,9 @@ public sealed partial class Binding
 
         foreach (var relation in declaration.Relations)
         {
-            if (relation.Rule == OriginPremiseRule.Evidence)
+            if (relation.Rule == OriginPremiseRule.Evidence || HoldsAsDeclared(relation.Longer, relation.Shorter, relation.Equality))
             {
-                continue; // It bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
+                continue; // A conformance's condition bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);
