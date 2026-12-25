@@ -144,7 +144,9 @@ public sealed partial class Binding
             State(type, 0);
         }
 
-        var (shown, asked) = (0, 0);
+        // Only the abstract ones are asked for: a constructed Type is what its parts make it, and a part of a Function Type may hold an Origin
+        // quantified there, which no table compares outside it (IdentityClasses.OriginMeet).
+        var (shown, asked) = (0, new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         IdentityClasses? classes;
         do
         {
@@ -153,20 +155,22 @@ public sealed partial class Binding
                 Parts(walk[shown].Type, walk[shown].Depth);
             }
 
-            asked = walk.Count;
-            classes = this.StatedClasses(own, seen);
-            for (var i = 0; classes is not null && i < asked; i++)
+            asked.UnionWith(walk.Select(static x => x.Type).Where(static x => x.IsAbstractType));
+            classes = this.StatedClasses(own, asked);
+            for (var i = 0; classes is not null && i < shown; i++)
             {
-                State(Form(walk[i].Type), walk[i].Depth);
+                if (walk[i].Type.IsAbstractType)
+                {
+                    State(Form(walk[i].Type), walk[i].Depth);
+                }
             }
         }
-        while (walk.Count != asked); // What a form shows is stated too, and is asked for with the others.
+        while (walk.Count != shown); // What a form shows is stated too, and is asked for with the others.
 
         forms.Cut = classes is null;
-        for (var i = 0; classes is not null && i < asked; i++)
+        foreach (var type in classes is null ? [] : asked)
         {
-            var type = walk[i].Type;
-            if (type.IsAbstractType && Form(type) is var form && !ReferenceEquals(form, type))
+            if (Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
                 Bind(Image(type), Image(form));

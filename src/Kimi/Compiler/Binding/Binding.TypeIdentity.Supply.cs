@@ -83,14 +83,15 @@ public sealed partial class Binding
     // premises supply at any depth. Null where they are not decided, for a reader that then may not decide: past OriginsAsideBudget, a supply
     // or a class not final, at a limit or unproven, or a table of the scope being built. Its one reader is CalleeFormsOf.
     // A Contract supplies itself again at the next link without end (`T is Node` gives `T.Next is Node`, SPEC 8.3.3), and many at many
-    // places. So a premise whose Contract was said of an earlier subject is left unread, only where that is shown to give the stated Types nothing:
+    // places. So a subject whose Contracts were said before is left unread, only where that is shown to give the stated Types nothing:
     // - Every row of the table is supplied, so what it joins is one: it holds nothing false.
-    // - A second table also joins the subject of each premise left unread with that earlier one, whose premise was read. What a premise supplies
-    //   is made of its subject and its Contract alone, so, step by step, the second table holds the whole endless supply.
+    // - A second table also joins each subject left unread with a partner, one of whose premises was read for each of its own (Partner). What
+    //   a premise supplies is made of its subject and its Contract alone, so, step by step, the second table holds the whole endless supply,
+    //   whichever partner each has.
     // - Where the two tables make the same of the stated Types, the supply, which lies between them, does too: nothing is missing. Else the
-    //   premises are read, and it is asked again one step deeper; the second table's joins are never in the answer.
-    // - It ends: a supply that is finite is read whole at the latest, and what a flat recursion says repeats, so that the joins say nothing
-    //   new; what repeats nowhere meets the budget.
+    //   shallowest subjects joined are read, and it is asked again; the second table's joins are never in the answer.
+    // - It ends: a supply that is finite is read whole at the latest, and what a flat recursion says of its links repeats along the chain, so
+    //   that the joins say nothing new; what repeats nowhere meets the budget.
     private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
     {
         if (!this.identityBuilding.Add(scope))
@@ -101,9 +102,9 @@ public sealed partial class Binding
         var (rows, start, seeds) = (this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
         try
         {
-            var met = new HashSet<BoundConstraint>(ReferenceEqualityComparer.Instance);
-            var first = new Dictionary<BoundType, BoundType>(ReferenceEqualityComparer.Instance); // the subject of which each Contract was said first
-            var (read, unread, supplied) = (new List<BoundConstraint>(), new List<BoundConstraint>(), new List<BoundConstraint>());
+            var (met, said, open) = (new HashSet<BoundConstraint>(ReferenceEqualityComparer.Instance), new HashSet<Koto>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+            var premises = new Dictionary<BoundType, List<BoundConstraint>>(ReferenceEqualityComparer.Instance); // what was said of each subject
+            var (read, supplied, joins) = (new List<BoundConstraint>(), new List<BoundConstraint>(), new List<BoundType>());
             this.identitySeeds.AddRange(stated);
             for (var current = scope; current is not null; current = current.Parent)
             {
@@ -137,36 +138,85 @@ public sealed partial class Binding
                     return classes.Final && (classes.Worst >= IdentityClasses.Structure || Recorded()) ? classes : null;
                 }
 
-                // One that is by class a premise read needs no join.
-                var (own, known) = (rows.Count, read.ConvertAll(premise => Key(classes, premise)).ToHashSet());
-                foreach (var premise in unread)
+                var (own, known, first) = (rows.Count, new HashSet<(int Subject, int Contract)>(), new Dictionary<int, BoundType>());
+                foreach (var premise in read)
                 {
-                    if (!known.Contains(Key(classes, premise)))
+                    var contract = classes.ClassOf(premise.Contract!.Type!);
+                    known.Add((classes.ClassOf(premise.Subject!), contract));
+                    first.TryAdd(contract, premise.Subject!);
+                }
+
+                joins.Clear();
+                var alone = new List<BoundType>();
+                foreach (var subject in premises.Keys)
+                {
+                    if (open.Contains(subject))
                     {
-                        Join(premise.Subject!, first[premise.Contract!.Type!]);
+                        continue;
+                    }
+
+                    var partner = Partner(subject);
+                    if (partner is null)
+                    {
+                        alone.Add(subject);
+                    }
+                    else if (!ReferenceEquals(partner, subject))
+                    {
+                        joins.Add(subject);
+                        rows.Add(new(this.InternConstraint(new(ConstraintKind.TypeIdentity, subject, partner)), null, null, null, Completion.Complete));
                     }
                 }
 
-                if (rows.Count == own)
+                work += classes.Nodes;
+                if (alone.Count == 0)
                 {
-                    return classes;
+                    if (joins.Count == 0)
+                    {
+                        return classes;
+                    }
+
+                    var joined = this.ClassesOver(this.identityJoined ??= new(this), scope, rows, start, seeds);
+                    if (joined.Worst == IdentityClasses.One && classes.Agrees(joined, stated))
+                    {
+                        return classes;
+                    }
+
+                    work += joined.Nodes;
+                    var shallowest = joins.Min(Links);
+                    alone.AddRange(joins.Where(subject => Links(subject) == shallowest));
                 }
 
-                var joined = this.ClassesOver(this.identityJoined ??= new(this), scope, rows, start, seeds);
                 rows.RemoveRange(own, rows.Count - own);
-                if (joined.Worst == IdentityClasses.One && classes.Agrees(joined, stated))
+                alone.ForEach(Open);
+
+                // The nearest subject on its own chain, itself included, of which premises were read that are by class all that is said of
+                // `subject`; else the first subject anywhere with its first Contract, where it is one. Null: `subject` has to be read.
+                BoundType? Partner(BoundType subject)
                 {
-                    return classes;
+                    for (var link = subject; ; link = link.Components[0])
+                    {
+                        if (Holds(link, subject))
+                        {
+                            return link;
+                        }
+
+                        if (link.Kind != BoundTypeKind.AssociatedProjection)
+                        {
+                            break;
+                        }
+                    }
+
+                    return first.TryGetValue(classes.ClassOf(premises[subject][0].Contract!.Type!), out var other) && Holds(other, subject) ? other : null;
                 }
 
-                work += joined.Nodes;
-                read.AddRange(unread);
-                unread.Clear();
+                bool Holds(BoundType link, BoundType subject)
+                    => premises[subject].TrueForAll(premise => known.Contains((classes.ClassOf(link), classes.ClassOf(premise.Contract!.Type!))));
             }
 
             return null;
 
-            // A supplied identity is a row; a premise whose Contract reaches an identity (HoldsIdentity) is read, or left unread.
+            // A supplied identity is a row. A subject is read, with every premise whose Contract reaches an identity (HoldsIdentity), where it
+            // is stated or is the first to have one of their Contracts' declarations; else it waits for the tables.
             void Say(BoundConstraint fact)
             {
                 if (!met.Add(fact))
@@ -182,8 +232,27 @@ public sealed partial class Binding
                 {
                     this.identitySeeds.Add(subject);
                     this.identitySeeds.Add(type);
-                    (first.TryAdd(type, subject) || stated.Contains(subject) ? read : unread).Add(fact);
+                    if (!premises.TryGetValue(subject, out var own))
+                    {
+                        premises.Add(subject, own = []);
+                    }
+
+                    own.Add(fact);
+                    if (open.Contains(subject))
+                    {
+                        read.Add(fact);
+                    }
+                    else if (said.Add(contract.Declaration) || stated.Contains(subject))
+                    {
+                        Open(subject);
+                    }
                 }
+            }
+
+            void Open(BoundType subject)
+            {
+                open.Add(subject);
+                read.AddRange(premises[subject]);
             }
 
             bool Recorded()
@@ -197,9 +266,7 @@ public sealed partial class Binding
                 return current is not null;
             }
 
-            void Join(BoundType a, BoundType b) => rows.Add(new(this.InternConstraint(new(ConstraintKind.TypeIdentity, a, b)), null, null, null, Completion.Complete));
-
-            static (int Subject, int Contract) Key(IdentityClasses table, BoundConstraint premise) => (table.ClassOf(premise.Subject!), table.ClassOf(premise.Contract!.Type!));
+            static int Links(BoundType subject) => subject.Kind == BoundTypeKind.AssociatedProjection ? 1 + Links(subject.Components[0]) : 0;
         }
         finally
         {
