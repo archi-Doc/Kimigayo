@@ -314,7 +314,8 @@ public enum PositionLayers : byte
     /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
     Signature = 8,
 
-    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
+    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it that the declaration shows (then with Written), or, beside
+    /// Signature, anywhere else.</summary>
     Named = 16,
 
     /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
@@ -324,6 +325,11 @@ public enum PositionLayers : byte
     /// <summary>Beside Signature: such a signature gives a value at an Origin that each call of it chooses, so a call that is given the callable may put a
     /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
     Gives = 64,
+
+    /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
+    /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
+    /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    Written = 128,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
@@ -472,6 +478,12 @@ public sealed class BoundOrigin
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
 
+    // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
+    // holds in the place of an Origin that a call of it chooses, by the number of that Origin in the part (TyCtxt.Choice), its slot. It is `static` to every
+    // relation and every meet, like Closed, but may be any Origin, the same one at each place in the part, so no part that names it is proven equal to one
+    // that does not: none of them, one at `static` included, outlives what it does (Binding.EqualOrigins).
+    internal bool IsChoice => this.Kind == OriginKind.Static && this.Slot > 0;
+
     internal Koto? Occurrence { get; init; }
 
     // SPEC 15.2.3, 15.6.1 (PLAN G2134): the abstract Type whose owned atom this is (Binding.OwnedOrigin, its one writer): the meet of
@@ -615,6 +627,7 @@ internal sealed class ComparisonPremises(BoundType required, Koto? binder, Compa
 // carries it. The declaration itself is no place of the comparison, which is made
 // at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
 // the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+// Evidence: what the publication gives a request beside these while no column stands (PremiseEvidence); null in every judged comparison.
 internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
 {
     internal Koto? Binder { get; } = binder;
@@ -632,8 +645,32 @@ internal readonly struct ComparedRequirement(Koto binder, BoundType declared, Bo
 
     internal BindingScope? Scope { get; } = scope;
 
-    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope.
-    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance);
+    internal PremiseEvidence? Evidence { get; init; }
+
+    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope, beside the same evidence.
+    internal bool Same(in ComparedRequirement other)
+        => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance) && ReferenceEquals(this.Evidence, other.Evidence);
+}
+
+// SPEC 8.6.1 (PLAN G3186): what the evidence for the premises of a compared signature gives (Rows), which each request made in the comparison assumes too
+// (Binding.Assume), and what a whole comparison made with it takes: each relation that the same comparison without the rows (Without) leaves unproven and that they prove (Taken; Binding.Take).
+internal sealed class PremiseEvidence(List<Binding.OriginRelation> rows)
+{
+    private PremiseEvidence? without;
+
+    internal List<Binding.OriginRelation> Rows { get; } = rows;
+
+    internal List<Binding.OriginRelation> Taken { get; } = [];
+
+    // One object, by which the requests without the rows share their environment (ComparedRequirement.Same); inside nested signatures it holds what their inputs give.
+    internal PremiseEvidence Without
+    {
+        get => this.without ??= new([]);
+        init => this.without = value;
+    }
+
+    // The same evidence inside nested signatures, by the set of their inputs (Binding.EvidenceAround).
+    internal Dictionary<BoundType, PremiseEvidence> Around { get; } = [];
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the

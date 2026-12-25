@@ -53,7 +53,7 @@ public sealed partial class Binding
     // a use of the compared contract proves. (1) For a conformance's, what its requirement states and what the conformance publishes, in every
     // Semantics case: each call through the Contract, and each use of the conformance, owes it (AddRequirementPremises); (2) the own
     // well-formedness of each other required signature, the comparison's and those around it, which each call of that Function Type owes
-    // (AddRequiredPremises). No other request sees them.
+    // (AddRequiredPremises); and what the publication gives beside them (PremiseEvidence). No other request sees them.
     private void Assume(OriginPremiseEnvironment environment, in CallableInstance comparison)
     {
         var requirement = comparison.Requirement;
@@ -67,6 +67,8 @@ public sealed partial class Binding
         {
             this.AddRequiredPremises(environment, outer.Required, outer.Binder, requirement);
         }
+
+        this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(requirement.Evidence?.Rows));
     }
 
     // Whether what `comparison` assumes of its required signatures alone (Assume) says more than the premises at `use` prove, in `body`.
@@ -171,9 +173,9 @@ public sealed partial class Binding
             this.AddTypePremises(environment, arguments[i], OriginPremiseRule.Associated);
         }
 
-        if (this.publishesConditions == true && this.SelfType(conformance.Type) is var self && this.DeclaredPathAt(conformance, self) is { } declared)
+        if ((this.publishesConditions == true || environment.Comparison.Requirement.Evidence is not null) && this.SelfType(conformance.Type) is var self && this.DeclaredPathAt(conformance, self) is { } declared)
         {
-            // Read at the use as another use's conditions are (PathConditions).
+            // Read at the use as another use's conditions are (PathConditions); while the column forms, what it has already for what an implementation takes (TakenEvidence).
             this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.ColumnsAt(conformance, self, declared, new(environment.Comparison.Scope!, environment.Use, environment.Comparison))));
         }
     }
@@ -356,15 +358,15 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`), the conditions it states of
+    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared `clauses`, the conditions it states of
     // its Types' evidence included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS
     // R7-M516) or proven from the premises at `use`: the comparison's failure for the first that is neither, substituted, that is no limit,
     // else the first limit (Decides), none where each holds.
-    private ComparisonFailure OweClauses(in ComparedContract implementation, OriginDeclaration declaration, Koto use, in CallableInstance comparison)
+    private ComparisonFailure OweClauses(in ComparedContract implementation, ReadOnlySpan<OriginRelation> clauses, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
         var pairs = implementation.Pairs;
-        foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use, comparison))
+        foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), clauses, use, comparison))
         {
             var condition = RequiredCondition(row.Cases.Fixed);
             if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison))))
@@ -466,6 +468,7 @@ public sealed partial class Binding
     //   conjunct that leaves no row.
     // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
+    // - a comparison made with the evidence for its requirement's premises takes what that alone proves, a meet at the shorter end whole (Take).
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
     // leaf moves OriginRelationDiagnosticTest's def, eq and con (a deferred pair layer's per-call Origin in a result's meet) from
     // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
@@ -474,6 +477,12 @@ public sealed partial class Binding
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
         {
+            return true;
+        }
+
+        if (comparison.Requirement.Evidence is not null)
+        {
+            this.Take(new(longer, shorter, false, use, new(condition)), use, comparison);
             return true;
         }
 
@@ -547,9 +556,14 @@ public sealed partial class Binding
 
         // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown (CompareCallableContracts).
         if ((comparison.Requirement.Conformance is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
-            Decides(this.OweClauses(implementation, stated, use, comparison), comparison, ref limit) is { } clause)
+            Decides(this.OweClauses(implementation, stated.Relations, use, comparison), comparison, ref limit) is { } clause)
         {
             return clause;
+        }
+
+        if (comparison.Requirement.Evidence is not null)
+        {
+            _ = this.OweClauses(implementation, CollectionsMarshal.AsSpan(this.SignatureEvidence(function)), use, comparison); // Its clauses too, once the columns stand (StateEvidence).
         }
 
         // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause

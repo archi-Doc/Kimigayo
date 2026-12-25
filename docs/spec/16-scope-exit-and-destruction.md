@@ -217,11 +217,24 @@ let job = func [first@move, second@move] () => ()
 // Destroying job destroys second, then first.
 ```
 
-**Objects under destruction.** Runtime dispatch, Type tests and checked casts need a handle or object view, which the destruction receiver cannot become ([§16.3.1](#1631-destruction-receiver)), so none of them applies to the object being destroyed. `upgrade` of a Weak to that object returns `None` ([§13.6.3](13-operators-and-assignment.md#1363-weak-references)). Destruction holds an exclusive Loan on the destroyed storage until it completes, as a call holds its `uniq` receiver; any other access to that storage, including through a static Field, is a Loan conflict. No further check applies to calls in `drop`: a foreign function or a Function value is checked only by the ordinary Origin, Loan and static-effect rules. Violating these restrictions through a raw pointer is undefined behavior ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)).
+**Objects under destruction.** Runtime dispatch, Type tests and checked casts need a handle or object view, which the destruction receiver cannot become ([§16.3.1](#1631-destruction-receiver)), so none of them applies to the object being destroyed. `upgrade` of a Weak to that object returns `None` ([§13.6.3](13-operators-and-assignment.md#1363-weak-references)). Destruction holds an exclusive Loan on the destroyed storage until it completes, as a call holds its `uniq` receiver; any other access to that storage, including through a static Field, is a Loan conflict. So in mutable static storage, replacing a value whose destruction has unknown effects ([§16.3.3](#1633-handles-and-object-release)), such as one of a common Function Type, by `=` or `Kimi.Intrinsics.replace` is an error, and so is calling a value of a common Function Type in place, since the call's effects are unknown while it holds a Loan on that storage ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)); use `Kimi.Intrinsics.exchange` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)), which stores the new value and returns the old one. No further check applies to calls in `drop`: a foreign function or a Function value is checked only by the ordinary Origin, Loan and static-effect rules. Violating these restrictions through a raw pointer is undefined behavior ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)).
 
 ```kimi
 struct File
     var handle: isize
     drop
         Native.close(self.handle)   // Allowed: a foreign call checked by the ordinary rules.
+```
+
+```kimi
+group Events
+    public let onStart: () -> () = func [] () => ()
+    public var onTick: () -> () = func [] () => ()
+
+func tick()
+    Events.onStart()                      // Valid: no effect conflicts with a Loan on immutable static storage.
+    // Events.onTick = func [] () => ()   // Error: destroying the old value could run code that uses Events.onTick.
+    // Events.onTick()                    // Error: the called code could replace Events.onTick.
+    let old = Kimi.Intrinsics.exchange(Events.onTick@uniq, with: func [] () => ())
+    old()                                 // Valid: old is a local.
 ```

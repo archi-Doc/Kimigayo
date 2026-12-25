@@ -70,18 +70,99 @@ public sealed class ConditionalCaptureTest
     public void ACapturedPairLayerIsAcquiredAsItsInitializationWouldBe(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
-    // Interim (DECISIONS BU-184 amended by G254b): (1) until the bare Reborrow rule names an adaptation family (PLAN G254's family limit),
-    // a family `p@s` whose bare acquisition Reborrows in some admitted case is not captured: a located Unsupported_Kd at a written entry,
-    // since a body's bare use of it would Reborrow uncontained in the call receiver. (2) Until PLAN G170's identity query, a pair target or a
-    // projection is not captured where an identity premise is available in scope (t14: `T is r/i32 during a`), an unrelated one included
-    // (y14, y15: `V is i32`), so G170's removal turns both kinds of row.
+    // Interim (DECISIONS BU-184 amended by G254b): until the bare Reborrow rule names an adaptation family (PLAN G254's family limit) and
+    // carries its limit (PLAN G254c), a family `p@s` whose bare acquisition Reborrows in some admitted case, or a layer whose owner case
+    // Reborrows its target beside an invariant case, is not captured: a located Unsupported_Kd at a written entry, since a body's bare use
+    // of it would Reborrow uncontained in the call receiver.
+    [Fact]
+    public void AReborrowingFamilyIsUnsupportedUntilTheFamilyRow()
+        => Assert.Equal("Unsupported_Kd", Codes(UniqFamily + "    let g = func [y] () -> i32 => 1\n    return g()\n"));
+
+    // SPEC 7.7.2, 8.2.3 (PLAN G3389; DECISIONS BU-184 as amended): an entry initializes its binding as `let v = v` would, and identical Types are
+    // one Type, so a captured v of the Type X, written as X, as a Type parameter, as a projection, as a projection through another parameter and
+    // as a pair's target, has X's records: a Copy (3.5.2), the Reborrow of an exclusive reference (3.5.1), a Move and what is refused after it, the
+    // containment of a nested entry's Reborrow in the outer call's receiver (15.8.2), and the interim limit of a layer (above).
     [Theory]
-    [InlineData(UniqFamily + "    let g = func [y] () -> i32 => 1\n    return g()\n", "Unsupported_Kd")]
-    [InlineData("func f<s/T, r/U>(m: s/T, n: r/U, t: T, w: ref/i32 during a) -> i32\n    s is owner or ref\n    r is owner or ref\n    T is r/i32 during a\n    let g = func [t] () -> i32 => t + 0\n    return g()\n", "Unsupported_Kd")]
-    [InlineData("func f<s/T, V>(m: s/T, t: T, v: V) -> i32\n    s is owner or ref\n    T is Copy\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "Unsupported_Kd")]
-    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    T.Tag is Copy\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "Unsupported_Kd")]
-    public void AReborrowingFamilyOrPremiseMadePairLayerIsUnsupportedUntilTheFamilyRowOrG170(string function, string codes)
+    [InlineData("i32", "    let c = func [v] () -> i32 => v\n    let d = c\n    return c() + d() + v\n", "")]
+    [InlineData("i32", "    let c = func () -> i32 => v\n    return c() + c()\n", "")]
+    [InlineData("Res", "    let c = func [v@move] () -> i32 => v.n\n    return c() + c()\n", "")]
+    [InlineData("Res", "    let c = func [v] () -> i32 => v.n\n    return c()\n", "TransferRequired_Kd")]
+    [InlineData("Res", "    let c = func () -> i32 => v.n\n    return c()\n", "TransferRequired_Kd")]
+    [InlineData("Res", "    let c = func [v@move] () -> i32 => v.n\n    let d = c@move\n    return c() + d()\n", "MovedPlace_Kd")]
+    [InlineData("ref/i32 during a", "    let c = func [v] () -> ref/i32 during a => v\n    return c()@follow\n", "")]
+    [InlineData("ref/i32 during a", "    let c = func [v] () -> ref/i32 during b => v\n    return c()@follow\n", "UnprovenOriginRelation_Kd")]
+    [InlineData("uniq/i32 during a", "    var c = func [v] () => v@follow += 1\n    c()\n    c()\n    return v@follow\n", "")]
+    [InlineData("uniq/i32 during a", "    let c = func () -> i32 => v@follow + 0\n    return c()\n", "TransferRequired_Kd")]
+    [InlineData("uniq/i32 during a", "    let c = func [v@move] () => v@follow += 1\n    c()\n    return 0\n", "InvalidAssignment_Kd")]
+    [InlineData("uniq/i32 during a", "    var c = func [v] () -> i32 => v@follow + 0\n    v@follow = 5\n    return c()\n", "ComparisonLoanConflict_Kd")]
+    [InlineData("uniq/i32 during a", "    var c = func [v@move] () -> uniq/i32 during a => v\n    c()@follow = 1\n    return 0\n", "UnprovenOriginRelation_Kd")]
+    [InlineData("uniq/i32 during a", "    var c = func [v@move] () => func [v] () => v@follow += 1\n    var p = c()\n    var q = c()\n    p()\n    q()\n    p()\n    return 0\n", "ComparisonLoanConflict_Kd")]
+    [InlineData("s/i32 during a", "    var c = func [v] () -> i32 => v + 0\n    return c() + c()\n", "")]
+    [InlineData("s/i32 during a", "    let c = func () -> i32 => v + 0\n    return c()\n", "TransferRequired_Kd")]
+    [InlineData("s/(uniq/i32 during b) during a", "    let c = func [v] () -> i32 => 1\n    return c()\n", "Unsupported_Kd")]
+    public void ACapturedTypeIsTheOneThatPremisesGiveIt(string type, string body, string codes)
+    {
+        const string Declarations = "contract K\n    associate A\nstruct Res\n    public var n: i32\n    public init(n: i32) => self.n = n\n";
+        const string Inputs = "m: s/S, w: ref/i32 during a, x: ref/i32 during b";
+        const string Cases = ") -> i32\n    s is owner or uniq\n";
+        foreach (var function in new[]
+        {
+            $"<s/S>({Inputs}, v: {type}{Cases}",
+            $"<s/S, T>({Inputs}, v: T{Cases}    T is {type}\n",
+            $"<s/S, T>({Inputs}, v: T.(K).A{Cases}    T is K\n    T.(K).A is {type}\n",
+            $"<s/S, T, U>({Inputs}, u: ref/U, v: T.(K).A{Cases}    T is K\n    T.(K).A is U\n    U is {type}\n",
+            $"<s/S, r/T>({Inputs}, u: r/T, v: T{Cases}    r is ref\n    T is {type}\n",
+        })
+        {
+            Assert.Equal((function, codes), (function, Codes($"{Declarations}func f{function}{body}")));
+        }
+    }
+
+    // SPEC 8.2.3 (PLAN G3389): an identity that concerns another Type gives a captured one nothing: it is captured as without the identity.
+    // SPEC 8.2.3 Premise errors, 23.1.2: a captured Type of contradictory identities rests on their record; the entry adds none.
+    [Theory]
+    [InlineData("func f<s/T, V>(m: s/T, t: T, v: V) -> i32\n    s is owner or ref\n    T is Copy\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    T.Tag is Copy\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    V is i32\n    let g = func [t@move] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    V is T.Tag\n    V is i32 or bool\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData("func f<T>(t: T) -> i32\n    T is string\n    T is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "InvalidConstraint_Kd")]
+    [InlineData(Tag + "func f<T>(t: T.Tag) -> i32\n    T is Iter<i32>\n    T.Tag is string\n    T.Tag is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "InvalidConstraint_Kd")]
+    public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
+
+    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612): a capture whose Copy proof reads a table cut at the premises' limit is that limit's one
+    // record, at the literal, whether the premise that would prove it is written past the limit (the proof held while the body was
+    // bound, and MIR read the end's: an internal error) or none is; an entry that owes no Copy reaches no limit.
+    [Theory]
+    [InlineData("Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Owned", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Owned", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Up is Copy", "func [x@move] () -> i32", null)]
+    [InlineData("Up is Copy", "func [x@ref] () -> i32", null)]
+    public void ACaptureOverACutReadingIsTheLimits(string premise, string literal, string? code)
+    {
+        var chain = string.Concat(Enumerable.Repeat("Next.(Pq).", 78));
+        var source = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+            $"func c<T>(x: T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
+            "public func main() -> ()\n    Console.writeLine(\"p\")\n";
+        Assert.Equal(
+            code is null ? [] : [(code, source.IndexOf(literal, StringComparison.Ordinal))],
+            DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Span!.Value.Start)));
+    }
+
+    // SPEC 7.7.2, 8.2.3, 3.5.1 (PLAN G3389): the environment of a captured projection that premises make `uniq/i32` stores the reference:
+    // the entry's Reborrow (a nested one contained in the outer call) writes through it, in generated code too.
+    [Fact]
+    public void ACapturedProjectionStoresWhatItsPremisesMakeIt()
+    {
+        const string Source = "contract K\n    associate A\nstruct Src{p}\n    Self is K\n    associate K.A is uniq/i32 during p\n    public let z: ref/i32 during p\n    public init(z: ref/i32 during p) => self.z = z\n" +
+            "func f<T>(t: ref/T, w: ref/i32 during a, v: T.(K).A) -> i32\n    T is K\n    T.(K).A is uniq/i32 during a\n    var c = func [v] () -> i32\n        var d = func [v] () => v@follow += 1\n        d()\n        return v@follow\n    return c() + c() + v@follow\n" +
+            "func go(x: ref/i32, y: uniq/i32 during x) -> i32\n    let s: Src during x = Src.init(x)\n    return f<Src during x>(s@ref, x, y@move)\n" +
+            "public func main()\n    let m: i32 = 3\n    var n: i32 = 10\n    require go(m@ref, n@uniq) == 35 and n == 12 else => $abort(\"capture\")\n";
+        ScalarEmissionTest.EmitFixture("ConditionalCaptureProjectedUniq", Source, string.Empty);
+    }
 
     [Fact]
     public void ABareEntryOfAPairBindingBindsAsBare()

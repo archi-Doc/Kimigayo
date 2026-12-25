@@ -55,12 +55,16 @@ public sealed partial class Binding
     // function of the rows, so of no reader's order.
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
         => this.SourcesAreValue(origin) ? this.OnlyChecked(origin) || this.ValueSources(origin) != this.LocalRegionSources(origin)
-            : RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } row &&
-                (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0 && (row.OnlyChecked || this.LeavesOut(origin, borrows));
+            : this.TakenIn(origin, borrows) && (this.OnlyChecked(origin) || this.LeavesOut(origin, borrows));
 
     // SPEC 15.3.6 ("What is only checked"): whether a relation that gives `origin` no bound has it at its shorter end (LocalRegion.OnlyChecked): no reader of the
     // region's candidate took with it what that relation names (MarkTaken).
     internal bool OnlyChecked(BoundOrigin origin) => this.Region(origin) is { OnlyChecked: true };
+
+    // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
+    private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
+        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
+            (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0;
 
     // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
     // of it is taken there (LocalRegion.Taken), and what is read with it is, once Final has judged (MarkTaken).

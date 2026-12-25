@@ -1,6 +1,6 @@
 # G170 C0: exact-head evidence
 
-Unit C0 of [PlanB](../../../proposals/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) (BU planning
+Unit C0 of [PlanB](../../../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) (BU planning
 session, 2026-10-21). Evidence only: no production, test-project, SPEC, DECISIONS or PLAN change. Data in [c0/](c0/).
 
 ## 0. Head and configuration
