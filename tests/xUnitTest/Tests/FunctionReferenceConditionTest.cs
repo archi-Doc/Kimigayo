@@ -71,10 +71,10 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nlet h: (ref/i32) -> ref/i32 = keep", "T is Owned", "UnprovenConstraint_Kd")]
+    [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nfunc host(p: ref/i32)\n    let h: (ref/i32 during p) -> ref/i32 during p = keep\n()", "T is Owned", "UnprovenConstraint_Kd")]
     [InlineData("func pair<T>(value: T) -> (T, T)\n    T is Copy\n    return (value, value)\nlet f: (string) -> (string, string) = pair", "T is Copy", "UnsatisfiedConstraint_Kd")]
-    // Owned needs a static Origin proof; an unproven condition also precedes the met binding's Origin conflict.
-    [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (ref/i32, ref/i32) -> ref/i32 = firstOf", "T is Owned", "UnprovenConstraint_Kd")]
+    // Owned needs a static Origin proof (at a per-call Origin T has no Type to ask it of: GenericFunctionReferenceTest, keep-owned-i and first-owned-i).
+    [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nfunc host(p: ref/i32)\n    let f: (ref/i32 during p, ref/i32) -> ref/i32 during p = firstOf\n()", "T is Owned", "UnprovenConstraint_Kd")]
     // A composite clause names the subject its operands share.
     [InlineData("func need<T>(value: T)\n    T is not Copy\n    ()\nlet f: (i32) -> () = need", "T is not Copy", "UnsatisfiedConstraint_Kd")]
     [InlineData("func need<T>(value: T)\n    T is string or bool\n    ()\nlet f = need<i32>", "T is string or bool", "UnsatisfiedConstraint_Kd")]

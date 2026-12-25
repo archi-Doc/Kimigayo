@@ -237,7 +237,6 @@ public sealed partial class Binding
                         }
                     }
                 }
-
             }
 
             // SPEC 10.1, 10.5.3: the clauses of the selected candidate, its own and its container's, are asked where its Item is formed, at the use's real

@@ -261,7 +261,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // application of a binder that only a waiting nested call binds is no closed part (binder, binder-never). An
     // abstract Type's premise is no known difference (8.3.2): its candidate stays beside a proven one (10.1; f-premise, f-premise-recv). A part
     // of S that a later source closes, a projection or a pair layer, is judged as one closed before, a header's in a literal and in a Case
-    // too (late-*; no argument order decides).
+    // too (late-*; no argument order decides). env: an environment that holds a local's borrow fails by an Origin alone, which drops no candidate (the owner's O-1242 (A)), so the
+    // slot's own failure is the record.
     [Theory]
     [InlineData("item", NeverParts + "func k() -> i32 => run(take)\n", "")]
     [InlineData("clo", NeverParts + "func k() -> i32\n    let c = func (p: i64) -> Never => stop()\n    return run(c)\n", "")]
@@ -272,7 +273,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("binder", PairBoundLate + "func g(a: ref/Option<i32> during static) -> i32 => 0\nfunc k() -> i32 => run(g, mk(1))\n", "")]
     [InlineData("binder-never", PairBoundLate + "func g(a: ref/Option<i32> during static) -> Never => stop()\nfunc k() -> i32 => run(g, mk(1))\n", "")]
     [InlineData("class", NeverSources + "func run<T, U>(g: () -> T, y: U, d: T) -> i32 => 1\nfunc run(g: () -> bool, y: i32, d: i32) -> i32 => 2\nfunc k(y: ref/i32) -> i32 => run(stop, y, 1)\n", "")]
-    [InlineData("env", NeverSources + "func run<T>(g: (i32) -> T) -> i32 => 1\nfunc k(y: i32) -> i32\n    let c = func [y@ref] (n: i32) -> Never => stop()\n    return run(c@move)\n", "NoApplicableOverload_Kd: return run(c@move)")]
+    [InlineData("env", NeverSources + "func run<T>(g: (i32) -> T) -> i32 => 1\nfunc k(y: i32) -> i32\n    let c = func [y@ref] (n: i32) -> Never => stop()\n    return run(c@move)\n", "UnboundTypeArgument_Kd: return run(c@move)")]
     [InlineData("f-item", NeverPartsAtF + "func k() -> i32 => run(take)\n", "")]
     [InlineData("f-clo", NeverPartsAtF + "func k() -> i32\n    let c = func (p: i64) -> Never => stop()\n    return run(c)\n", "")]
     [InlineData("f-head", NeverPartsAtF + "func k() -> i32 => run(func (p: i64) -> Never => stop())\n", "")]
@@ -720,7 +721,6 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Theory]
     [InlineData("func make<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\n", "    let s = make(c@ref)\n    let d = c@move\n")]
     [InlineData("func make<T, F>(f: F) -> T\n    F is Callable<() -> T>\n    return f()\n", "    let s = make(c@move)\n")]
-    [InlineData("func make<T>(f: () -> T) -> T => f()\n", "    let s = make(c@move)\n")]
     public void AnEnvironmentResultIsNoSlotEvidence(string declaration, string body)
     {
         var source = declaration + EnvironmentClosure + body + "    Console.writeLine(\"\\(s[0])\")\n";
@@ -740,6 +740,15 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         var conflict = Assert.Single(DiagnosticCorpus.Check(valid).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "x = 6"), (conflict.Code, Text(valid, conflict.Span)));
         ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceCapturedReference", "func make<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nlet x: i32 = 5\nlet r = x@ref\nlet c = func [r] () => r\nlet s = make(c@ref)\nrequire s@follow == 5 else => $abort(\"captured\")", string.Empty);
+    }
+
+    // SPEC 7.7.4, 10.1, 23.1.1: the same result at an erased parameter depends on the hidden receiver, whatever its Origins are, so the erasure does not apply.
+    [Fact]
+    public void AnEnvironmentResultLeavesNoErasure()
+    {
+        var source = "func make<T>(f: () -> T) -> T => f()\n" + EnvironmentClosure + "    let s = make(c@move)\n    Console.writeLine(\"\\(s[0])\")\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.NoApplicableOverload_Kd), "make(c@move)"), (error.Code, Text(source, error.Span)));
     }
 
     // DECISIONS BU-86: a result whose callee Origin no argument substitutes (`.None` is no evidence for s) no longer leaves the candidate

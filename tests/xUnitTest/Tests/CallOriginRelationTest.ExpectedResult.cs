@@ -60,7 +60,7 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("expected", "", "C.Item", "let r: i32 = put(o, .None, M<ref/i32 during b>.init()@ref, n)", "")]
     [InlineData("expected-i", "", "C.Item", "let r: bool = put(o, .None, M<ref/i32 during b>.init()@ref, n)", "NoApplicableOverload_Kd: *")]
-    [InlineData("reference-i", "", "C.Item", "let r: i32 = put(o, .None, M<ref/i32 during c>.init()@ref, n)", "NoApplicableOverload_Kd: *")]
+    [InlineData("reference-i", "", "C.Item", "let r: i32 = put(o, .None, M<ref/i32 during c>.init()@ref, n)", "UnprovenConstraint_Kd: let r: i32 = put(o, .None, M<ref/i32 during c>.init()@ref, n)")]
     [InlineData("argument", ", x: C.Item", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, 3)", "")]
     [InlineData("argument-i", ", x: C.Item", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, true)", "NoApplicableOverload_Kd: *")]
     [InlineData("closure", ", f: (C.Item) -> i32", "i32", "let r = put(o, .None, M<ref/i32 during b>.init()@ref, n, (func (x) => x + 1))", "")]

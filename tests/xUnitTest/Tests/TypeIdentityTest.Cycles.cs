@@ -701,6 +701,9 @@ public partial class TypeIdentityTest
     // request's steps alone; e2-7's head before the fix measured 9, 9, 1 and 5, a class closed again by a later request of the same
     // serial (a defect, fixed and not counted). R7-C2c3 k32fix: one closure serves each Dec component of T(G), filed under each key
     // on its members' chains with its own S3 (FileClosure), so spm's member reads that closure and no request re-roots it (0, 0).
+    // Q-1638 (SPEC 10.1; the owner's O-1228 (A)): the selection of `need(x)` in f's body asks in its view (Binding.SelectionView), whose closures are its own, a view of its own
+    // serial 1: it closes x's part again in its two steps (mate-v 5 + 2 = 7, mate-i 7 + 2 = 9), and in mate-sel the class of the effect item and `T.(Q).A.(Q).A` too, 4 + 1
+    // (10 + 5 = 15). A second call in the body adds none.
     [Theory]
     [MemberData(nameof(ReRootRows))]
     public void AnExtendingRequestReRootsToItsClassesLeastKey(string row, string source, int restarts, string codes)
@@ -712,9 +715,9 @@ public partial class TypeIdentityTest
 
     public static TheoryData<string, string, int, string> ReRootRows => new()
     {
-        { "mate-v", Mate("T.(Q).B.(Q).A"), 5, string.Empty }, // e2-7 (G1406-55 S3 (a)): Q's 3 and f's validation's 2; G2863: G2588's re-root by the header (1) goes, as its request reads the premise's filing; derived above
-        { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 7, "UnprovenConstraint_Kd" }, // e2-7 (G1406-55 S3 (a)); G2588: Q's 3, `T.(Q).B.(Q).Up`'s re-root in serials 1 and 2 and the validation's 2, derived above
-        { "mate-sel", MateSelector, 10, "InvalidEffectBound_Kd" }, // G2588: Q's 3, the header's 1, the selector's use proof's 2 and the validation's 4 after the cut, derived above
+        { "mate-v", Mate("T.(Q).B.(Q).A"), 7, string.Empty }, // e2-7 (G1406-55 S3 (a)): Q's 3 and f's validation's 2; G2863: G2588's re-root by the header (1) goes, as its request reads the premise's filing; Q-1638: the view's 2; derived above
+        { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 9, "UnprovenConstraint_Kd" }, // e2-7 (G1406-55 S3 (a)); G2588: Q's 3, `T.(Q).B.(Q).Up`'s re-root in serials 1 and 2 and the validation's 2; Q-1638: the view's 2, derived above
+        { "mate-sel", MateSelector, 15, "InvalidEffectBound_Kd" }, // G2588: Q's 3, the header's 1, the selector's use proof's 2 and the validation's 4 after the cut; Q-1638: the view's 5, derived above
         { "spm-a", Spm(0, string.Empty, "    need(x)\n"), 0, string.Empty }, // R7-C3 (C-c): keyed by its class from the start; e2-7 (G1406-20, G1406-53 S3; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-a; its one re-root was `T.Next^68.Up`'s to `T.Up`, which dev's limit stopped before (0) and k32fix's shared closure leaves none (0)
         { "spm-b", Spm(2, string.Empty, "    need(x)\n"), 0, string.Empty }, // e2-7 (G1406-20; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-b; 2 re-roots before k32fix, derived above (G1406-55 S3 (a)), 0 since
     };

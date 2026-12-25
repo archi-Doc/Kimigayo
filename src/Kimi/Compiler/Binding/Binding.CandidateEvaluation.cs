@@ -348,7 +348,7 @@ public sealed partial class Binding
             var callable = a.State == CandidateApplicability.Waiting && b.State == CandidateApplicability.Waiting &&
                 left[i].Adaptation != ArgumentAdaptation.Erasure && left[i].Source is { } source && this.IsWaitingCallable(source);
             var metOpenSlot = false;
-            var fits = x is not null && y is not null && (!callable || x.ContainsOpenSlot || y.ContainsOpenSlot) && 
+            var fits = x is not null && y is not null && (!callable || x.ContainsOpenSlot || y.ContainsOpenSlot) &&
                 this.FitsStructuralPart(this.ClassForm(x, a.Scope!, out _), this.ClassForm(y, a.Scope!, out _), out metOpenSlot); // In the rows' scope, as every fit (8.2.3).
             if (metOpenSlot)
             {

@@ -167,6 +167,12 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 10.1: what an identity in `scope` compares of an Origin before any relation is asked: itself; in a selection's view one and the
+    // same for each that no Function Type quantifies. The one member that says which Origins are one there: OriginsAgree and the classes'
+    // congruence ask it.
+    private static BoundOrigin? OriginKey(BoundOrigin? origin, BindingScope scope)
+        => scope.ReadsNoOrigin && origin is not null && !IdentityClasses.Quantifies(origin) ? BoundOrigin.Static : origin;
+
     // The one keep rule of what was formed under `serial` (R7-M20): kept while the scope's view is the one the serial names (-1 names
     // none). Its readers: a table built for a reading, kept only when Final and the serial is unchanged across its build (C-b, R3.1); a
     // filing, by the serial it is kept for (IdentityClosure, ForgetUnkeptClosures).
@@ -1478,12 +1484,6 @@ public sealed partial class Binding
 
         return this.OriginOutlivesRead(a, b, scope.Owner, ref provisional) && this.OriginOutlivesRead(b, a, scope.Owner, ref provisional);
     }
-
-    // SPEC 10.1: what an identity in `scope` compares of an Origin before any relation is asked: itself; in a selection's view one and the
-    // same for each that no Function Type quantifies. The one member that says which Origins are one there: OriginsAgree and the classes'
-    // congruence ask it.
-    private static BoundOrigin? OriginKey(BoundOrigin? origin, BindingScope scope)
-        => scope.ReadsNoOrigin && origin is not null && !IdentityClasses.Quantifies(origin) ? BoundOrigin.Static : origin;
 
     // An end of OriginsAgree as its scope reads it: OriginAtUse at `body`, else DeclaredAtUse at `owner`; `valued` is set where a value
     // was read (regionValues: none published, none read).

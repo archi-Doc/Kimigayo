@@ -38,7 +38,6 @@ public class RawPlaceAccessTest
 
     private const string Read = "func read(x: ref/i32) -> i32 => x@follow\n";
     private const string Cell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n";
-    private const string Run = "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n";
     private const string Two = "struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nfunc f<s/T, t/V>(x: t/V, p: raw/i32) ";
     private const string Look = "func look<T, U>(o: uniq/Array<T>, x: U) => ()\n";
     private const string Node = "struct N\n    public var v: i32 = 1\n    public func m(self: uniq/Self) -> ref/i32 during self => self.v@ref\n    public func r(self: ref/Self) -> ref/i32 during self => self.v@ref\n";
@@ -385,9 +384,7 @@ public class RawPlaceAccessTest
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
     // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or during a named Origin, whose signature
-    // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34). A value holding
-    // the borrow is not `Owned`, so an overload that erases it is inapplicable and the other is taken, as for a local's borrow (SPEC 15.6.1's
-    // Constraints over Origins take part in applicability, 7.7.4, 10.1).
+    // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34).
     [Theory]
     [InlineData(Wrap + "func g(p: raw/i32, t: bool, s: ref/i32 during static) -> i32\n    unsafe\n        let v = if t => (*p)@ref else => s\n        return wrap(v)()")]
     [InlineData(Hold + "func g(p: raw/i32)\n    unsafe\n        let v: ref/i32 during static = (*p)@ref\n        hold(v)")]
@@ -404,14 +401,26 @@ public class RawPlaceAccessTest
     [InlineData("func f<s/T>(x: s/T during a, p: raw/i32) -> s/i32 during a\n    s is ref or uniq\n    unsafe => return (*p)@s")]
     [InlineData("func at<s/T>(x: s/(ref/i32 during b), y: ref/T, p: raw/i32) -> ref/i32 during b\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
     [InlineData("func at<s/T, t/U>(x: s/(ref/i32 during b), z: t/(ref/i32 during b), y: ref/T, w: ref/U, p: raw/i32) -> ref/i32 during b\n    s is owner or ref\n    t is owner or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
-    [InlineData(Run + "func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
-    [InlineData(Run + "func g(p: raw/i32, t: bool, x: ref/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => x else => e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
     [InlineData(Two + "-> (ref/i32 during n, Option<ref/Box<s/T during n>>)\n    s is owner or ref\n    t is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)")]
     [InlineData(Two + "-> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    $abort(\"no\")\nfunc h<s/T, t/V>(x: t/V, p: raw/i32, o: uniq/(ref/i32 during n)) -> ref/Box<s/T during n>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        o@follow = e@follow@ref\n    $abort(\"no\")")]
     [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref/i32 during static>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
     [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref/i32 during b>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
     public void ASharedRawBorrowOrAReadJoinFitsStatic(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
+
+    // SPEC 7.7.4, 10.1, 15.6.1 (the owner's O-1242 (A)): a value holding the borrow is not `Owned`, which no selection reads, so an overload that erases it stands beside a
+    // generic one, as for a local's borrow. The generic one alone takes it, and the erasing one alone leaves the conversion's record at the argument.
+    [Theory]
+    [InlineData("func g(p: raw/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
+    [InlineData("func g(p: raw/i32, t: bool, x: ref/i32) -> i32\n    unsafe\n        let e = (*p)@uniq\n        let v = if t => x else => e@follow@ref\n        let c = func [v] () -> i32 => v@follow\n        return run(c)")]
+    public void AValueHoldingARawBorrowIsErasedNowhere(string declarations)
+    {
+        const string Erasing = "func run(f: () -> i32) -> i32 => 0\n";
+        const string Generic = "func run<F>(f: F) -> i32 => 1\n";
+        Assert.Equal(["AmbiguousBinding_Kd: run(c)"], RawPointerSyntaxTest.Records(Erasing + Generic + declarations));
+        Assert.Empty(RawPointerSyntaxTest.Records(Generic + declarations));
+        Assert.Equal(["UnsatisfiedConstraint_Kd: c"], RawPointerSyntaxTest.Records(Erasing + declarations));
+    }
 
     // SPEC 15.6.3, 15.6.5 (PLAN G672): a borrow of a part past a Slice or a reference stored in raw storage, however its step is
     // written, is a borrow reached through that one, contained in its Origin, and no raw Place's: `static` where that is (Owned, and what is
