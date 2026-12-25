@@ -22,7 +22,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // AnInferredLocalStatesEachRelationOfItsTypeOnce's Types and the head of its body.
     private const string InferredTypes = "struct V {a}\n    Self is Copy\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n" +
-        ClauseType + "func f(y: ref/i32, v: ref/V, d: D, u: V) -> ()\n    var h = v\n    var g = u\n";
+        ClauseType + "func f<s/P>(y: ref/i32, v: ref/V, d: D, u: V, a: ref/P, z: s/P during k) -> ()\n    s is ref\n    var h = v\n    var g = u\n";
 
     // `t/OwnerCasePart` is Copy where `t` is `owner` only while `q outlives x`, and in every other case that a Copy allows whatever they are (SPEC 3.5.2).
     private const string OwnerCasePart = "Q<P<ref/i32 during q> during x> during m";
@@ -1889,9 +1889,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.6.1 (PLAN G1995; DECISIONS R7-M310): what each of n unannotated locals adds to a body, the parts of its Type that are walked
     // and the relations that it states as rows: nothing for a Type that relates nothing (BoundType.FormsRelation), one row per relation of a
     // `var`'s own regions, and for a `let` one per relation between two regions of its value and none over fixed Origins or a local's Borrow.
+    // An abstract Type's owned atom, under `ref/P` or a pair's `s/P during k` alike (PLAN G2134), is walked, and stated by the initializer alone.
     [Theory]
     [InlineData("view", "    var r# = y\n", 0, 0)]
     [InlineData("layer", "    var r# = v\n", 3, 1)]
+    [InlineData("abstract", "    var r# = a\n", 3, 0)]
+    [InlineData("pair", "    var r# = z\n", 3, 0)]
     [InlineData("clause", "    var r# = d\n", 1, 1)]
     [InlineData("let", "    let r# = h\n", 3, 1)]
     [InlineData("borrow", "    let r# = g@ref\n", 3, 0)]

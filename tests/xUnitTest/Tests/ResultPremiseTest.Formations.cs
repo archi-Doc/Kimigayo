@@ -728,6 +728,30 @@ public partial class ResultPremiseTest
             string Program(string input, string premise)
                 => $"{Types}func f<{binders}>(p: ref/i32 during e, g: ({layer} during e) -> i32{input}) -> i32\n{clause}{premise}    {statement}\n    return 0\npublic func main() => ()\n";
         }
+
+        // Without an annotation the Origin is the argument's, which formed the relation (SPEC 8.1.1).
+        AssertRecords($"{Types}func f<s/P>(g: (s/P) -> i32, z: s/P) -> i32\n    s is owner or ref\n    {statement}\n    let u = z@move\n    return 0\npublic func main() => ()\n", string.Empty);
+    }
+
+    // The same where a Closure's body relies on the premise that the solved Type gives it: `U outlives e` alone lets `v.lend(.None)` return v's borrow
+    // for e. Without the record each program reads freed storage at O0 and O2 in safe code (PLAN G2134); its twin states the premise as an input.
+    [Theory]
+    [InlineData("let w2 = Sl.init(f0@move)\n    let w1 = w2.get()", "w1@move", "Sl.init(f0@move)")] // m1-ctor-pair: a value of a method's result
+    [InlineData("let w1 = first(f0@move)", "w1@move", "first(f0@move)")] // m2-func-pair: a local
+    [InlineData("let n = 0", "first(f0@move)", "first(f0@move)")] // m3-nest-pair: an argument
+    public void ASolvedPairLayerGivesAClosureNoPremiseItDoesNotOwe(string statement, string argument, string owed)
+    {
+        AssertRecords(Program("s/U", "    own = [9, 9, 9]\n"), $"UnprovenOriginRelation_Kd@{owed}");
+        AssertRecords(Program("s/U during e", string.Empty), string.Empty);
+
+        string Program(string input, string freed)
+            => "contract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\nstruct Vv {a}\n    Self is Lend\n    public let r: ref/i32 during a\n" +
+            "    public init(r: ref/i32 during a) => self.r = r\n    public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r\n" +
+            "struct Sl<E>\n    public let f: (E) -> i32\n    public init(f: (E) -> i32) => self.f = f@move\n    public func get(self: ref/Self) -> Option<E> => .None\n" +
+            $"func first<E>(f: (E) -> i32) -> Option<E> => .None\nfunc carry<s/U>(o: U, p: ref/i32 during e, d0: {input}, f0: (s/U during e) -> i32) -> ref/i32 during e\n" +
+            $"    s is ref\n    U is Lend\n    {statement}\n    let g = func [] (w: Option<s/U during e>, v: U) -> ref/i32 during e => v.lend(.None)\n    return g({argument}, o@move)\n" +
+            "func seen(x: ref/(Vv during b) during e) -> i32 => 0\nfunc run() -> i32\n    let one: i32 = 1\n    var d = one@ref\n    var own: Array<i32> = [7, 7]\n" +
+            $"    let d5 = Vv.init(own[0]@ref)\n    d = carry(Vv.init(own[0]@ref), one@ref, d5@ref, seen)\n{freed}    return d@follow\npublic func main() => Console.writeLine(\"read \\(run())\")\n";
     }
 
     private static void AssertRecords(string program, string records)
