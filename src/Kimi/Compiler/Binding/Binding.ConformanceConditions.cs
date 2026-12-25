@@ -172,7 +172,7 @@ public sealed partial class Binding
 
     // SPEC 8.9.2, 15.3.5: what a use owes of `ways`, what each path leaves: a relation of one path in the Semantics cases in which every other
     // path leaves one; a path that leaves none in a case frees that case, unless it rests on a column that does not stand.
-    private static List<OriginRelation> Owing(List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways)
+    private static List<OriginRelation> Owing(List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> ways)
         => [.. ways.SelectMany((way, i) => ways.Where((other, j) => j != i && other.Awaits.Count == 0).Aggregate(way.Rows, static (rows, other) =>
             [.. rows.SelectMany(x => other.Rows.Select(y => x with { Cases = x.Cases.And(y.Cases) }))
                 .Where(static x => x.Cases.Fixed == BorrowPattern.All || !x.Cases.IsEmpty).Distinct()])).Distinct()];
@@ -1492,7 +1492,8 @@ public sealed partial class Binding
     // Refuted there is none (Unavailable).
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
-    // the use owes what the open ones leave, if they leave the same, and else its choice is undecided. Where the Final check refuses the use, it owes nothing
+    // those that hold wherever one does, by their open conditions, are the available ones there (8.9.2), so all with one `when` are. The use owes what each such set leaves,
+    // if they leave the same, and else its choice is undecided. Where the Final check refuses the use, it owes nothing
     // of an open path (BindingObligation.OnOpenPath).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
@@ -1576,23 +1577,45 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        var members = this.WaysTo(type, contract.Type!, known, at);
-        var (awaits, verified) = (this.evidenceAwaits, at.Verified);
+        var (awaits, members) = (this.evidenceAwaits, this.WaysTo(type, contract.Type!, known, at));
         var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
         if (ways.Count == 0 && at.Late)
         {
             (open, ways) = (true, this.PathsLeave(members, type, ConstraintProof.Unknown, at));
-            if (ways.Exists(way => !way.Awaits.SetEquals(ways[0].Awaits) || !Relations(way.Rows).SetEquals(Relations(ways[0].Rows))))
-            {
-                ways.Clear();
-                awaits.Add(new(Undecided: true));
-            }
-
-            ways.RemoveRange(Math.Min(ways.Count, 1), Math.Max(ways.Count - 1, 0));
         }
 
+        // Where the conditions of one way hold, so does each way that has no other open condition: what they owe together, whichever hold.
+        List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> owed = [];
+        foreach (var held in ways.Select(static way => way.Open).Distinct(HashSet<BoundConstraint>.CreateSetComparer()))
+        {
+            owed.Add(this.Owed(ways.FindAll(way => way.Open.IsSubsetOf(held)), at));
+        }
+
+        if (owed.Exists(x => !x.Awaits.SetEquals(owed[0].Awaits) || !Relations(x.Rows).SetEquals(Relations(owed[0].Rows))))
+        {
+            awaits.Add(new(Undecided: true));
+        }
+        else if (owed.Count != 0)
+        {
+            Join(rows, owed[0].Rows);
+            awaits.UnionWith(owed[0].Awaits);
+        }
+
+        this.evidenceAwaits = awaits;
+        for (var i = 0; open && i < rows.Count; i++)
+        {
+            rows[i] = rows[i] with { OnOpenPath = true };
+        }
+
+        static HashSet<OriginRelation> Relations(List<OriginRelation> rows) => rows.Select(x => x with { Syntax = rows[0].Syntax }).ToHashSet();
+    }
+
+    // SPEC 8.9.2: what `ways`, paths that hold together, leave to the reader of `at`, and what that rests on.
+    private (List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits) Owed(List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> ways, in EvidenceUse at)
+    {
+        var verified = at.Verified;
         var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || x == verified || this.evidenceHeld.Contains(x)));
-        var owed = alone switch
+        List<OriginRelation> owed = alone switch
         {
             // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
             _ when !alone.Exists(static way => way.Awaits.Count == 0) => at.Given ? [] : [.. ways.SelectMany(static way => way.Rows)],
@@ -1601,15 +1624,7 @@ public sealed partial class Binding
             _ when at.Given && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),
             _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
         };
-        Join(rows, owed);
-        awaits.UnionWith(alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits));
-        this.evidenceAwaits = awaits;
-        for (var i = 0; open && i < rows.Count; i++)
-        {
-            rows[i] = rows[i] with { OnOpenPath = true };
-        }
-
-        static HashSet<OriginRelation> Relations(List<OriginRelation> rows) => rows.Select(x => x with { Syntax = rows[0].Syntax }).ToHashSet();
+        return (owed, [.. alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits)]);
     }
 
     // SPEC 8.6.1, 8.9.2, 15.6.1 (PLAN G2658, G3186): the conformances whose paths are the ways to `type is reference`: for a use, and for what is available in a verification
@@ -1630,10 +1645,10 @@ public sealed partial class Binding
         return members;
     }
 
-    // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of what every use gives (Given, not Available), each that a use may have.
-    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
+    // What each path of `members` whose conditions are `judged` at `type` leaves, what that rests on, and which of its conditions are open (OpenConditions); of what every use gives (Given, not Available), each that a use may have.
+    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
     {
-        List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
+        List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint> Open)> ways = [];
         foreach (var member in members)
         {
             foreach (var path in this.impls.PathsOf(member))
@@ -1644,11 +1659,31 @@ public sealed partial class Binding
                 }
 
                 this.evidenceAwaits = [];
-                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits));
+                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits, judged == ConstraintProof.Unknown ? this.OpenConditions(path, type, at) : []));
             }
         }
 
         return ways;
+    }
+
+    // SPEC 8.3.2, 8.8.2: the conditions of a path at `type` that nothing at `at` proves yet, each operand of a conjunction by itself.
+    private HashSet<BoundConstraint> OpenConditions(BoundConformancePath path, BoundType type, in EvidenceUse at)
+    {
+        HashSet<BoundConstraint> open = [];
+        var conditions = this.PathConditions(path, type, at)?.Premises ?? [];
+        for (var i = 0; i < conditions.Count; i++)
+        {
+            if (conditions[i] is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+            {
+                conditions.AddRange([left, right]);
+            }
+            else if (this.ProveConstraint(conditions[i], at.Scope, at.Use) != ConstraintProof.Proven)
+            {
+                open.Add(conditions[i]);
+            }
+        }
+
+        return open;
     }
 
     // What each of `ways`, the conditions of each path, gives by itself: a relation that all have, in the Semantics cases of all, and one that
