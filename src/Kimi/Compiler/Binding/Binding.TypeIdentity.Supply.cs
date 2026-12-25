@@ -81,7 +81,7 @@ public sealed partial class Binding
     // SPEC 8.2.3, 8.3.2, 15.6.4 ("in one step or several"; PLAN G3285, G3397): the classes that the premises of `scope` give the Types
     // `stated` (each with its parts), Origins kept and whatever a use supplied: the declared identities and those that the declared Contract
     // premises supply at any depth. Null where they are not decided, for a reader that then may not decide: past OriginsAsideBudget, a supply
-    // or a class not final, at a limit or unproven, or a table of the scope being built. Its one reader is CalleeFormsOf.
+    // or a class not final, at a limit or unproven, or a table of the scope being built. `more`: premises that hold there besides, of an instance (OwnNames).
     // A Contract supplies itself again at the next link without end (`T is Node` gives `T.Next is Node`, SPEC 8.3.3), and many at many
     // places. So a premise whose Contract was said of an earlier subject is left unread, only where that is shown to give the stated Types nothing:
     // - Every row of the table is supplied, so what it joins is one: it holds nothing false.
@@ -91,7 +91,7 @@ public sealed partial class Binding
     //   premises are read, and it is asked again one step deeper; the second table's joins are never in the answer.
     // - It ends: a supply that is finite is read whole at the latest, and what a flat recursion says repeats, so that the joins say nothing
     //   new; what repeats nowhere meets the budget.
-    private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
+    private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated, List<BoundConstraint>? more = null)
     {
         if (!this.identityBuilding.Add(scope))
         {
@@ -116,6 +116,7 @@ public sealed partial class Binding
                 }
             }
 
+            more?.ForEach(Say);
             for (var (next, work) = (0, 0); met.Count + work <= OriginsAsideBudget;)
             {
                 if (next < read.Count)

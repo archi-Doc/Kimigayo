@@ -1,4 +1,4 @@
-// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+﻿// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -62,52 +62,43 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 
 /// <summary>What a requirement's body knows of the requirement's own Type parameters, which are its own Constraints and nothing else (SPEC 8.15.1, 15.6.4),
 /// and so on of the own parameters of each requirement that these supply.</summary>
-/// <param name="binding">The Binding.</param>
-/// <param name="members">The requirement, with what stands for each own parameter, then each one supplied that has parameters of its own.</param>
+/// <param name="own">What stands for each own parameter of the requirement and of each one supplied (<see cref="TyCtxt.OwnParametersOf"/>).</param>
+/// <param name="outer">The outer Origins of those that are pairs.</param>
 /// <param name="callables">The callables that the Constraints of all these supply; Called: the body may call it, else what the body calls may, which the
 /// body then gives it.</param>
-/// <param name="identities">The Origins at each same place of two Types that these Constraints identify (SPEC 8.2.3).</param>
-internal sealed class OwnParameters(Binding binding, List<Subst> members, List<(Binding.HandedCallable Callable, bool Called)> callables, List<FlowPair> identities)
+/// <param name="names">An Origin of a Type with an own part, and one at the same place of a Type that these Constraints make the same (Binding.OwnNames).</param>
+internal sealed class OwnParameters(HashSet<BindingSymbol> own, HashSet<BoundOrigin> outer, List<(Binding.HandedCallable Callable, bool Called)> callables, List<FlowPair> names)
 {
-    private readonly ILookup<BoundOrigin, BoundOrigin> same = identities.Concat(identities.Select(static x => new FlowPair(x.Right, x.Left, x.Variance)))
-        .ToLookup(static x => x.Left, static x => x.Right);
+    private readonly ILookup<BoundOrigin, BoundOrigin> names = names.ToLookup(static x => x.Left, static x => x.Right);
 
     internal List<(Binding.HandedCallable Callable, bool Called)> Callables { get; } = callables;
 
-    /// <summary>Gets a value indicating whether the identities leave open what an Origin is that was asked for (<see cref="Of"/>).</summary>
-    internal bool Open { get; private set; }
+    /// <summary>Whether a Type names an own parameter.</summary>
+    /// <param name="own">The own parameters.</param>
+    /// <param name="type">The Type.</param>
+    /// <returns><see langword="true"/> for one with such a part, a subject or an argument of a projection among them.</returns>
+    internal static bool Names(HashSet<BindingSymbol> own, BoundType type)
+        => (type.Symbol is { } symbol && own.Contains(symbol.Root)) || type.Components.Any(x => Names(own, x));
 
-    /// <summary>Gets what an Origin of such a signature is where a requirement quantifies its own parameters: itself, or, for one that stands for these
-    /// alone, each name that the Constraints give it. One name may have both roles, and then has both answers. One without a name is none: only the body
-    /// that is handed the requirement chooses what stands there, so whatever relates it, that body's own contract has. A projection of a part that has a
-    /// name is another thing: it has one too, which no identity here says (<see cref="Open"/>).</summary>
+    /// <summary>Whether an Origin of such a signature stands there for a Type that names an own parameter.</summary>
     /// <param name="origin">The Origin.</param>
-    /// <returns>The Origins.</returns>
+    /// <returns><see langword="true"/> for one that no contract has a node for.</returns>
+    internal bool Has(BoundOrigin origin) => origin.OwnedType is { } part ? Names(own, part) : outer.Contains(origin);
+
+    /// <summary>Gets what an Origin of such a signature is where a requirement quantifies its own parameters: itself, or, for a Type that names one, each
+    /// Origin that the Constraints give it there. A Type without such a name has none: only the body that is handed the requirement chooses what stands
+    /// there, so whatever relates it, that body's own contract has.</summary>
+    /// <param name="origin">The Origin.</param>
+    /// <returns>The Origins. Two may be one only where a call has the same at two places, so no reader may rest a proof on more than one of them.</returns>
     internal List<BoundOrigin> Of(BoundOrigin origin)
     {
-        var (met, names, open) = (new List<(BoundOrigin At, bool Whole)> { (origin, false) }, new List<BoundOrigin>(), false); // Whole: a projection of it is asked for.
+        var met = new List<BoundOrigin> { origin };
         for (var i = 0; i < met.Count; i++)
         {
-            var (at, whole) = met[i];
-            var own = members.Exists(member => binding.StandsForOwn(member, at));
-            if (own)
-            {
-                met.AddRange(this.same[at].Select(x => (x, whole)).Except(met).ToArray());
-                foreach (ref readonly var place in binding.Positions(at.OwnedType is { Kind: BoundTypeKind.AssociatedProjection, Components: [var of, ..] } ? of : null))
-                {
-                    met.AddRange(binding.PlaceOrigin(place) is { } part && !met.Contains((part, true)) ? [(part, true)] : []);
-                }
-            }
-
-            if (!own || binding.StandsOutside(members[0], at))
-            {
-                names.AddRange(whole ? [] : [at]);
-                open |= whole;
-            }
+            met.AddRange(this.Has(met[i]) ? this.names[met[i]].Except(met).ToArray() : []);
         }
 
-        this.Open |= open && names.Count == 0;
-        return names;
+        return met.FindAll(x => !this.Has(x));
     }
 }
 
@@ -514,11 +505,6 @@ public sealed partial class Binding
         var own = callable.Member is { Types.Length: > 0 } member ? this.types.OwnParametersOf(member, view) : null;
         Show(callable, supplied: false, called: false);
         own?.Callables.ForEach(x => Show(x.Callable, supplied: true, x.Called));
-        if (own is { Open: true })
-        {
-            this.types.LeaveOpen(view.Cases);
-        }
-
         takers.AddRange(past ? [([], [.. nodes])] : []);
         return new([.. nodes], takers, chosen, own);
 
@@ -537,7 +523,7 @@ public sealed partial class Binding
                 for (var i = 0; i <= inputs.Length; i++)
                 {
                     var type = i < inputs.Length ? inputs[i] : function.Components[1];
-                    var (first, ends) = (meets.Count, new List<short>());
+                    var (first, ends, takes) = (meets.Count, new List<short>(), false);
                     past |= !inner && this.PastPositionLimit(type);
                     foreach (ref readonly var place in this.Positions(type))
                     {
@@ -548,6 +534,7 @@ public sealed partial class Binding
 
                         var leaves = !inner && Leaves(place, i < inputs.Length == called);
                         var taken = inner ? keeps : leaves || (!supplied && keeps && !place.PastShared);
+                        takes |= taken;
                         foreach (var origin in own?.Of(named) ?? [named])
                         {
                             if (leaves && !supplied && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
@@ -559,7 +546,16 @@ public sealed partial class Binding
                         }
                     }
 
-                    this.AddStoredMeets(type, Stated, meets);
+                    foreach (var part in own is null ? [] : this.StoredParts(type))
+                    {
+                        // A part that a Type stores and that names an own parameter: at each of its names, taken where any place of the Type is.
+                        foreach (var origin in this.CallableOrigins(part).Where(own.Has).SelectMany(own.Of))
+                        {
+                            Add(Stated(origin), takes, ends);
+                        }
+                    }
+
+                    this.AddStoredMeets(type, origin => own?.Has(origin) == true ? (short)-1 : Stated(origin), meets);
                     var stored = meets[first..];
                     takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
                     for (var end = 0; end < ends.Count; end++)
@@ -607,7 +603,7 @@ public sealed partial class Binding
 
             foreach (ref readonly var place in this.Positions(type))
             {
-                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && !this.Quantifies(member, origin) && this.Chooses(origin, binder, signature.Binder))
+                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && !Quantifies(member, origin) && this.Chooses(origin, binder, signature.Binder))
                 {
                     return true;
                 }
@@ -617,37 +613,121 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone.
-    private bool Quantifies(Subst? member, BoundOrigin origin) => member is not null && this.StandsForOwn(member, origin) && !this.StandsOutside(member, origin);
+    // Whether an Origin of a member's signature stands there for a Type that names one of the member's own Type parameters.
+    private static bool Quantifies(Subst? member, BoundOrigin origin)
+        => member is not null && origin.OwnedType is { } part && OwnParameters.Names([.. member.Types.ToArray().OfType<BoundType>().Select(static x => x.Symbol!)], part);
 
-    // Whether it stands in a Type that a call gives for one of a member's own Type parameters. The signature may name `static` itself.
-    internal bool StandsForOwn(Subst member, BoundOrigin origin)
+    // SPEC 8.2.3, 8.15.1, 15.6.4: the names that `premises`, those of an instance, give the Types which name one of the parameters `own`, over what `signatures`
+    // state: an Origin of such a Type, and one at the same place of each Type of its class. They are read from one table (StatedClasses) of the instance, for an
+    // argument that it gives may show what no declaration does. Null where the table is not decided, or a stored part is past its bound.
+    // - A Type of a class is stated in the view that the contract is read in, and over the class members that name no own parameter: `V is S.Nx.T` and
+    //   `S.Nx is N` say `V is N.T`, which no premise need write. Each is one more for a Type, so it ends with the classes; one that grows meets the budget.
+    // - The numbers of an instance (TyCtxt.NumberedInstance) keep apart two arguments that a call may have as one, so a projection is also stated over what it is
+    //   of without Origins (`alike`), which is no name itself. For the arguments of a Contract that is exact, since a Type has no two conformances whose
+    //   references differ in Origins alone (SPEC 8.9.1, step 4); for a subject it may give a name too many, which only leaves one more Loan.
+    internal List<FlowPair>? OwnNames(List<BoundConstraint> premises, List<BoundType> signatures, HashSet<BindingSymbol> own, RetentionView view)
     {
-        var own = false;
-        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < member.Types.Length; i++)
+        var (past, alike, members, names) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new List<BoundType>(), new List<FlowPair>());
+        var (stated, classes, read) = (new StatedTypes(this, past), (IdentityClasses?)null, 0);
+        premises.ForEach(x => Array.ForEach([x.Subject, x.RequiredType, x.Contract?.Type], type => stated.State(type)));
+        signatures.ForEach(x => stated.State(x));
+        for (stated.AddParts(); read < stated.Types.Count; stated.AddParts())
         {
-            own = this.StandsIn(member.Types[i], origin);
-        }
-
-        return own;
-    }
-
-    // Whether it stands in the Self of a member or in its Contract's arguments.
-    internal bool StandsOutside(Subst member, BoundOrigin origin) => this.StandsIn(member.Self, origin) || this.StandsIn(member.Declaring, origin);
-
-    // Whether a Type names an Origin at a place; for that of a projection, whether it names the projection or what it is of.
-    private bool StandsIn(BoundType? type, BoundOrigin origin)
-    {
-        var root = origin.OwnedType?.AtomRoot;
-        foreach (ref readonly var place in this.Positions(type))
-        {
-            if (this.PlaceOrigin(place) is { } named && (ReferenceEquals(named, origin) || (root is not null && ReferenceEquals(named.OwnedType, root))))
+            for (; read < stated.Types.Count; read++)
             {
-                return true;
+                var (type, depth) = stated.Types[read];
+                if (this.InView(type, view) is var formed && !ReferenceEquals(formed, type))
+                {
+                    Identify(type, formed);
+                    stated.State(formed, depth);
+                }
+
+                if (type.Kind == BoundTypeKind.AssociatedProjection && this.types.Rebuild(type, [.. type.Components.Select(this.types.Erase)], type.Origin, [.. type.OriginArguments]) is var plain && !ReferenceEquals(plain, type))
+                {
+                    Identify(type, plain);
+                    alike.Add(plain);
+                }
+            }
+
+            classes = read > OriginsAsideBudget || past.Exists(x => OwnParameters.Names(own, x)) ? null : this.StatedClasses(view.Premises!, stated.Seen, premises);
+            if (classes is not { Worst: IdentityClasses.One })
+            {
+                return null;
+            }
+
+            for (var i = 0; i < read; i++)
+            {
+                stated.State(Outside(stated.Types[i].Type), stated.Types[i].Depth);
+                Members(stated.Types[i].Type).ForEach(x => stated.State(x.IsAbstractType && OwnParameters.Names(own, x) ? null : x, stated.Types[i].Depth));
             }
         }
 
-        return false;
+        foreach (var (type, _) in stated.Types)
+        {
+            foreach (var member in OwnParameters.Names(own, type) ? Members(type) : [])
+            {
+                if (type.IsAbstractType)
+                {
+                    // What stands for a Type stands for all that it stores or its signature says.
+                    var held = new List<BoundType>(this.StoredParts(member)) { member }.SelectMany(this.CallableOrigins);
+                    names.AddRange(this.CallableOrigins(type).SelectMany(_ => held, static (from, to) => new FlowPair(from, to, OriginVariance.Invariant)));
+                }
+                else
+                {
+                    this.Pair(type, member, OriginVariance.Invariant, names);
+                }
+            }
+        }
+
+        return names;
+
+        void Identify(BoundType type, BoundType same) => premises.Add(this.InternConstraint(new(ConstraintKind.TypeIdentity, type, same)));
+
+        // The others of a class, without those that only join two projections.
+        List<BoundType> Members(BoundType type)
+        {
+            members = [];
+            classes!.Members(type, members);
+            members.RemoveAll(x => ReferenceEquals(x, type) || (alike.Contains(x) && !stated.Seen.Contains(x)));
+            return members;
+        }
+
+        // A Type over members that name no own parameter, as far as its classes have one.
+        BoundType Outside(BoundType type)
+        {
+            if (!OwnParameters.Names(own, type))
+            {
+                return type;
+            }
+
+            var same = Members(type);
+            var form = same.Find(x => !OwnParameters.Names(own, x)) ?? same.Find(static x => !x.IsAbstractType) ?? type;
+            var parts = OwnParameters.Names(own, form) ? [.. form.Components.Select(Outside)] : (BoundType[])[.. form.Components];
+            return parts.SequenceEqual(form.Components) ? form : this.types.Rebuild(form, parts, form.Origin, [.. form.OriginArguments]);
+        }
+    }
+
+    // The own Constraints of a requirement as its Subst instantiates them in `scope`, and that its Self conforms to its Contract, which supplies that Contract's.
+    internal bool AddOwnPremises(Subst requirement, BindingScope scope, List<BoundConstraint> premises)
+    {
+        var (own, start) = (this.ConstraintScope(requirement.Target.Declaration), premises.Count);
+        var substitution = this.SubstitutionOf(requirement) with { Self = requirement.Self };
+        foreach (var fact in ReferenceEquals(own.Owner, requirement.Target.Declaration) ? own.Constraints!.DeclaredFacts : [])
+        {
+            premises.Add(this.ContractConstraint(this.SubstituteConstraint(fact, substitution), scope, null));
+        }
+
+        premises.AddRange(requirement.Declaring is { Symbol.IsContract: true } contract ? [this.InternConstraint(new(ConstraintKind.Contract, requirement.Self, contract: this.BoundContractReference(contract)))] : []);
+        return !premises.Exists(static x => x.HasUnresolved || x.Kind == ConstraintKind.Error);
+    }
+
+    // What a Type stores at any depth and a part of it that names no argument, with an abstract part (StatedTypes).
+    private IEnumerable<BoundType> StoredParts(BoundType type)
+    {
+        var stated = new StatedTypes(this, []);
+        stated.State(type);
+        stated.AddParts();
+        return stated.Types.Where(static x => x.Depth > 0).Select(static x => x.Type);
     }
 
     // Whether each call of a callable chooses an Origin of its signature: one that `binder` or the Function Type `inner` binds, or an abstract part that names one.

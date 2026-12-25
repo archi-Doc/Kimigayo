@@ -418,6 +418,7 @@ internal sealed partial class TyCtxt
         this.numberedInstances.Clear();
         this.contracts.Clear();
         this.statedCallables.Clear();
+        this.renamed.Clear();
         this.specializationBounds.Clear();
         this.statedSignatures.Clear();
         this.statedFits.Clear();
@@ -968,12 +969,9 @@ internal sealed partial class TyCtxt
             return null;
         }
 
-        return entry with
-        {
-            Signature = signature,
-            Instance = value,
-            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, member.Types, member.Lengths, [], []) : null,
-        };
+        var member = entry.Member is { } given ? this.Intern(given.Target, self, declaring, given.Types, given.Lengths, [], []) : null;
+        var formed = entry with { Signature = signature, Instance = value, Member = member };
+        return member is null || (this.Apart(member) is var apart && ReferenceEquals(apart, member)) || this.Reformed(formed, apart, view, out formed) ? formed : null;
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
     }

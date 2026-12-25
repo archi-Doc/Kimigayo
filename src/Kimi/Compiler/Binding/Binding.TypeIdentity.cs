@@ -1455,8 +1455,14 @@ public sealed partial class Binding
     // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
     // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
     // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
+    // The number of an instance's position (TyCtxt.Numbers) stands for whatever a call has there, and each call proves the premise that makes the two Types one.
     private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
     {
+        if (a is not null && b is not null && (this.types.Numbers(a) || this.types.Numbers(b)))
+        {
+            return true;
+        }
+
         var (scope, valued) = (classes.Scope!, false);
         if (a is not null && b is not null && !ReferenceEquals(a, b))
         {

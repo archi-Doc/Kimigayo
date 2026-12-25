@@ -126,7 +126,7 @@ public sealed partial class Binding
         }
 
         var forms = new CalleeForms(types);
-        var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        var held = new StatedTypes(this, forms.Past);
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
@@ -134,38 +134,34 @@ public sealed partial class Binding
             {
                 var (subject, required) = (constraints.DeclaredIdentityFacts[i].Subject!, constraints.DeclaredIdentityFacts[i].RequiredType!);
                 forms.Identities.Add((subject, required));
-                State(subject, 0);
-                State(required, 0);
+                held.State(subject);
+                held.State(required);
             }
         }
 
         foreach (var type in stated)
         {
-            State(type, 0);
+            held.State(type);
         }
 
-        var (shown, asked) = (0, 0);
+        var asked = 0;
         IdentityClasses? classes;
         do
         {
-            for (; shown < walk.Count; shown++)
-            {
-                Parts(walk[shown].Type, walk[shown].Depth);
-            }
-
-            asked = walk.Count;
-            classes = this.StatedClasses(own, seen);
+            held.AddParts();
+            asked = held.Types.Count;
+            classes = this.StatedClasses(own, held.Seen);
             for (var i = 0; classes is not null && i < asked; i++)
             {
-                State(Form(walk[i].Type), walk[i].Depth);
+                held.State(Form(held.Types[i].Type), held.Types[i].Depth);
             }
         }
-        while (walk.Count != asked); // What a form shows is stated too, and is asked for with the others.
+        while (held.Types.Count != asked); // What a form shows is stated too, and is asked for with the others.
 
         forms.Cut = classes is null;
         for (var i = 0; classes is not null && i < asked; i++)
         {
-            var type = walk[i].Type;
+            var type = held.Types[i].Type;
             if (type.IsAbstractType && Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
@@ -176,42 +172,6 @@ public sealed partial class Binding
         return forms;
 
         BoundType Form(BoundType type) => this.ClassForm(this.ContractType(type, own), classes!);
-
-        void Parts(BoundType type, int depth)
-        {
-            for (var k = 0; k < type.Components.Count; k++)
-            {
-                State(type.Components[k], depth);
-            }
-
-            if (!AdtDef.IsStruct(type) && !AdtDef.IsEnum(type))
-            {
-                return;
-            }
-
-            if (depth == StorageBound || !this.Readable(type, this.PrepareTypeStorage(type)))
-            {
-                forms.Past.Add(type); // As HeldRun reads a struct's or enum's storage: none past its Limit.
-                return;
-            }
-
-            var start = this.retentionHeld.Count;
-            this.StoredHoldings(type, null, this.retentionHeld);
-            for (var k = start; k < this.retentionHeld.Count; k++)
-            {
-                State(this.retentionHeld[k].Part, depth + 1);
-            }
-
-            this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
-        }
-
-        void State(BoundType? type, int depth)
-        {
-            if (type is { HasAbstractPart: true } && seen.Add(type))
-            {
-                walk.Add((type, depth));
-            }
-        }
 
         void Bind(BoundType? image, BoundType? form)
         {
@@ -245,6 +205,58 @@ public sealed partial class Binding
         }
 
         BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
+    }
+
+    // The Types that a contract states, each once, with its parts at any depth: its components, and what a struct or an enum stores, to StorageBound; past
+    // it or its storage's Limit the Type is added to `past`, as HeldRun reads one's storage.
+    private sealed class StatedTypes(Binding binding, List<BoundType> past)
+    {
+        private int read; // The first of Types whose parts are not added.
+
+        internal List<(BoundType Type, int Depth)> Types { get; } = new();
+
+        internal HashSet<BoundType> Seen { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal void State(BoundType? type, int depth = 0)
+        {
+            if (type is { HasAbstractPart: true } && this.Seen.Add(type))
+            {
+                this.Types.Add((type, depth));
+            }
+        }
+
+        internal void AddParts()
+        {
+            for (; this.read < this.Types.Count; this.read++)
+            {
+                var (type, depth) = this.Types[this.read];
+                foreach (var component in type.Components)
+                {
+                    this.State(component, depth);
+                }
+
+                if (!AdtDef.IsStruct(type) && !AdtDef.IsEnum(type))
+                {
+                    continue;
+                }
+
+                if (depth == StorageBound || !binding.Readable(type, binding.PrepareTypeStorage(type)))
+                {
+                    past.Add(type);
+                    continue;
+                }
+
+                var holds = binding.retentionHeld;
+                var start = holds.Count;
+                binding.StoredHoldings(type, null, holds);
+                for (var k = start; k < holds.Count; k++)
+                {
+                    this.State(holds[k].Part, depth + 1);
+                }
+
+                holds.RemoveRange(start, holds.Count - start);
+            }
+        }
     }
 
     // Whether a view can give an abstract Type a form: a premise of its scope identifies Types, or the callee's identities left one bound.
