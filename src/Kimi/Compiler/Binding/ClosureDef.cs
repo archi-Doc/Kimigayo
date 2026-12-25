@@ -39,7 +39,9 @@ namespace Kimi.Compiler;
 
 #pragma warning disable SA1402, CS1591 // The retained closure definition and its capture records.
 
-public readonly record struct BoundCapture(BindingSymbol Source, BindingSymbol Environment)
+// Acquired (SPEC 7.7.2, 8.2.3): the Type of the value the entry acquires, its source's as a use of it reads it where the Closure is created
+// (Binding.AcquiredType); Binding.Capture, which forms the row, is its one writer.
+public readonly record struct BoundCapture(BindingSymbol Source, BindingSymbol Environment, BoundType Acquired)
 {
     // How the entry initializes its environment binding (SPEC 7.7.2), as the HIR Adjust column states acquisitions.
     internal HirAdjust Adjust => HirAdjust.Of(this.Environment.CaptureAcquisition);
