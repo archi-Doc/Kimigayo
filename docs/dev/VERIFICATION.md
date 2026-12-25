@@ -151,7 +151,7 @@ header is the reference: `run <label> -- <command>` registers the run in `temp/r
 started or shortly before a planned window opening, and removes the registration when the command ends. A heavy run takes
 `run --heavy <F|M|B|K> <label> -- <command>`: it waits instead of refusing, starts when fewer than four heavy runs are live on the
 machine and 16 GB of memory and of commit are free, and is registered as `temp/runs/H-<role>-<label>-<yyyyMMdd-HHmmss>-<pid>.run`. A
-heavy run is a full Session (on any pipeline or code generator), a full `-TestPurpose Functional` run, a class set, a corpus
+heavy run is a full Session, a full `-TestPurpose Functional` run, a class set, a corpus
 check, or a native fixture or milestone sweep; a run of one class is not. A registration older than four hours, or whose guard process
 is gone, is stale. The Coordinator's window runs are registered in `temp/heavy-runs/` too, and a timing slot
 (`slot-begin T-<n>`, `slot-end T-<n>`) starts only when both folders hold no live run.
