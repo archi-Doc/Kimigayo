@@ -1009,7 +1009,7 @@ public sealed partial class RecursiveContractTest
     // its argument grows (i) or not (v); a chain that grows to its last level is valid.
     [Theory]
     [InlineData("recursive-nested-i", "contract Nested<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "CyclicBinding_Kd: contract Nested<A>")]
-    [InlineData("recursive-nested-v", "contract Nested<A>\n    associate Inner is Nested<A>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "CyclicBinding_Kd: contract Nested<A>")]
+    [InlineData("recursive-nested-flat-i", "contract Nested<A>\n    associate Inner is Nested<A>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "CyclicBinding_Kd: contract Nested<A>")]
     [InlineData("chain-nested", "contract Nested[9]<A>\n    associate Inner is Nested<Option<A>>\n    Self.(Nested<A>).Inner is Self\nfunc f<T>() -> ()\n    T is Nested<i32>\n    ()\n", "")]
     public void AnIdentityOnAnExpandingAssociateAddsNoLimit(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program) + "public func main() => ()\n", records);
