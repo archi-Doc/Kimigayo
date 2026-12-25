@@ -602,10 +602,11 @@ public class ClosureEnvironmentOriginTest
     // written Borrow (wmix), and a Borrow beside a capture entry of its Place (rent, wrentr). Valid: a construction over two such captured
     // Borrows, whose clause `a outlives b` bounds its own `b` to the meet of both, which leaves nowhere (cl2, SPEC 15.6.4 step 3; PLAN G966
     // supersedes ruling G922-37, which read the argument's Origin as the slot's), one Borrow reached twice (rloopv, rgenv, rparv, in2v, dr2v), the referent of a reference (rgenf) or of the receiver (sti), the environment
-    // (om1s), `static` (stlv), one meet in either order (wmeet), `during self`, the receiver's one atom (win2d), and a comparison reading
+    // (om1s), `static` (stlv, and an immutable static's Borrow, sfl), one meet in either order (wmeet), `during self`, the receiver's one
+    // atom (win2d), and a comparison reading
     // a parameter or a local through beside, or as, a Borrow of it (rrp, rrl, rrs; ruling G922-19: the atoms stay apart). A static var's
     // `storage` in its accessor is such a root (stv, stv32; one Borrow of it, valid: stv1; SPEC 15.2.3, PLAN P42 S-2). Pinned at their
-    // records: inw, drw and the static rows (sfm, sfl). Two environment bindings' Borrows under a
+    // records: inw, drw and a mutable static's Borrow (sfm). Two environment bindings' Borrows under a
     // borrowed receiver are both its receiver Origin (om1sd, valid; PLAN G922 envr, class 2).
     [Theory]
     [InlineData("tml", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    let b = t@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
@@ -652,7 +653,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("inw", "struct S\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n        let a = self@ref\n        let b = self@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "InvalidAssignment_Kd: let a = self@ref | InvalidAssignment_Kd: let b = self@ref")]
     [InlineData("drw", "struct D\n    var m: i64\n    var n: i64\n    init(v: i64)\n        self.m = v\n        self.n = v\n    drop\n        let a = self@ref\n        let b = self@ref\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\nConsole.writeLine(\"ok\")\n", "InvalidCaptureBinding_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("sfm", "group G\n    public var m: i64 = 0\nfunc outer() -> i32\n    let a = G.m@ref\n    let b = G.m@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: let a = G.m@ref | Unsupported_Kd: let b = G.m@ref")]
-    [InlineData("sfl", "group G\n    public let c: i64 = 0\nfunc outer() -> i32\n    let a = G.c@ref\n    let b = G.c@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: let a = G.c@ref | Unsupported_Kd: let b = G.c@ref")]
+    [InlineData("sfl", "group G\n    public let c: i64 = 0\nfunc outer() -> i32\n    let a = G.c@ref\n    let b = G.c@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("stv", "group Api\n    public var item: i64 = 0\n        get() -> i64\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\n        set(value: i64) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("stv32", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let a = storage@ref\n            let b = storage@ref\n            let g = func [a, b] (x: ref/i32 during a) -> ref/i32 during b => x\n            return 0\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i32 during a) -> ref/i32 during b => x")]
     [InlineData("stv1", "group Api\n    public var item: i32 = 0\n        get() -> i32\n            let c = storage@ref\n            let f = func [c] () -> i32 => c@follow\n            return f()\n        set(value: i32) -> () => storage = value\nConsole.writeLine(\"ok\")\n", "")]
@@ -664,8 +665,7 @@ public class ClosureEnvironmentOriginTest
     // (no pointer on its path states an Origin), so the carried relation is Unknown (class 1, accepted
     // before): the anchor beside a later `static` bound (pd2), alone (rws), and a `var` an assignment bounds by an anchor beside `a` (rwm),
     // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
-    // own body (ow1), no anchor (t5; t10 keeps the located Unsupported_Kd of a group Field's Borrow, on which the Closure header's
-    // `during v` rests, PLAN G2165), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
+    // own body (ow1), no anchor (t5; t10, whose group Field is immutable, so its Borrow is `static`, SPEC 11.8), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
     // twice in rw2s2; rw2, one atom at both ends) or a parameter's Origin (rw2q) is I from raw C C1b-2b (S1-h44: a raw layer states no
     // Origin but the owning mark): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
     // A Borrow past a stored borrow lies within the borrow's Origin, with no Origin stated on the pointer, so `b` reads as `a` (SPEC
@@ -693,7 +693,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("rwsb-t", "struct X {s}\n    public let r: ref/(i64, i64) during s\n    public init(r: ref/(i64, i64) during s) => self.r = r\nfunc f(p: raw/(X during a)) -> i64\n    unsafe\n        let b = (*p).r.0@ref\n        let g = func [b] () -> ref/i64 during a => b\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("ow1", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        var v = (*p)@ref\n        return v\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("t5", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let b = storage@ref\n            let a = b\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
-    [InlineData("t10", "group Api\n    public let item: i64 = 0\nfunc f(p: ref/i64) -> i64\n    var v = Api.item@ref\n    let a = v\n    v = p\n    let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: var v = Api.item@ref")]
+    [InlineData("t10", "group Api\n    public let item: i64 = 0\nfunc f(p: ref/i64) -> i64\n    var v = Api.item@ref\n    let a = v\n    v = p\n    let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("rw1", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
     [InlineData("rw2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "InvalidOriginBinding_Kd: func f(p: raw/i64 during static) -> i64")]
     [InlineData("rwl", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
