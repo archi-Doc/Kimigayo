@@ -12823,7 +12823,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - **Rule.** `BoundOrigin` gains `BorrowRoot`, the root occurrence of the one Borrow a Place atom names. `PlaceAtom(binder, slot,
     root)` (`Binding.PlaceOrigins`) is the one form of such an atom, at all five sites (the four above and a capture entry's slot
     Borrow, `Binding.Captures`). It sets BorrowRoot when the root's symbol is a Local or a Parameter (a constructor's or destructor's
-    `self` and an owned method receiver among them). The atom keeps its declaration binder, so every binder reader is unchanged by
+    `self` and an owned method receiver among them; a static `var`'s `storage` too, R7-M701). The atom keeps its declaration binder, so every binder reader is unchanged by
     construction (RoleOf, RootOf, DeclaredBy, RootKind, R5's LocalPlaceType, CallableProofs, the display). Identity-keyed readers get
     one entry per Borrow: Meet's dedup, the raw Borrow rows, MirOrigins, A5's ledger and BorrowSource (O-M2: each Borrow's own span).
   - **Interner (BU-220).** A row's owner is `BorrowRoot ?? Binder`, and its key (AtomKey) is `(Kind, Slot, HasBorrowRoot)`. With the
@@ -42498,6 +42498,17 @@ current plan's prefix (R7-M* during R7).
   - **Left to Origin completion** (O-1023 (B); PLAN G2755): a borrow written below an owner-alone layer is still completed by its written position, so 18 invalid programs, named there, are accepted. No leak of them is known.
   - **Price (O-1230 (A)).** `g.y@follow` where the slot of `y: s/T` was given an argument with an owner-alone layer is `TypeMismatch_Kd`, as it is for the flat argument: `artifacts/units/f-repairs/layer/c/p/fs-pair-{one-fol,two-fol1,two-fol2,par-fol}`; way out `g.y`. And two generated names at the Type height limit, which their flat spelling meets on dev too: `artifacts/units/slotuse/review/w/wa/g2404~build~probe~{pos-past-h,pph-xonly}-own` (`TypeHeightLimit_Kd` 58:18).
   - **Rejected.** The layer dropped where the Type is made: a follow past a written layer then changed its verdict with the premise. (O-1230 (A) takes this reason away: PLAN G3458. Until that unit lands the entry stands as built.) Every Type argument read where it is written (the payload of `Option<s/P>` loses its layer); layers dropped by the walk and put back by its publishers (three rounds each found one publisher more); an owner step inside `FormationCase` beside `SlotArgument` (one rule in two places).
+- **R7-M701 A static `var` of a scalar Type outside a generic container is supported** (Middle, 2026-12-26; Q-1650, S-2 of the plan Static Slots, W-679;
+  PLAN P42; an acceptance mover) SPEC 11.8, 22.4.3, 22.4.4, 15.2.3, 15.6.5. Amends R5-M82, R5-M106 and BU-279.
+  - **The limit.** `CheckStatic` refuses a static whose Type is no Scalar or whose definition instantiates; that it can be set is no limit any more.
+  - **The slot.** A constant initializer makes it an `internal global` with that value, without state or ensure; R5-M106's `unnamed_addr constant` is kept
+    for a static without a setter, since a `var` is written and two equal ones are two slots (SPEC 22.4.4). Every other one keeps C7b's state and ensure
+    before each read and write, so a first write initializes before it replaces. Shutdown passes over it (O-1221).
+  - **`storage` (BU-279).** A static `var`'s `storage` in its own accessor is sited as a local, parameter or capture root is, since each of its Borrows
+    has its own finite Origin; `PlaceAtom` asks `Reassignable` and `IsStatic`. BU-279 left it unsited while a static `var` was refused at its
+    declaration. A `let` static's (Origin `static`) and an instance's (the receiver's Origin) stay unsited.
+  - **Rejected.** Folding a `var`'s reads. A second path for constant `var`s. `Binding.Reassignable` in the Backend: it reads the declaration table. The
+    located `Unsupported_Kd` at a Borrow of `storage` until S-6: it refuses valid programs and takes A5's records of the same body away.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
