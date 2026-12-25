@@ -2129,6 +2129,39 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1, 8.6.2, 8.8.2 (PLAN G3127; `joint3/attack-given/p/heir-ref-v`): that verdict reads what the signatures state too: `y` gives `q outlives x` by the evidence of its Type, so
+    // B is Sh, with an heir as without one. Over the other Origin it gives nothing for the result.
+    [Theory]
+    [InlineData("")]
+    [InlineData("struct D<V>: B<V>\n    public let n: i32\n")]
+    public void AnInheritedPathIsJudgedByWhatTheSignaturesState(string heir)
+    {
+        foreach (var (inner, outer) in new[] { ("q", "x"), ("x", "q") })
+        {
+            var inputs = $"self: ref/Self, y: Wk<P<ref/i32 during {inner}> during {outer}>, d: ref/i32 during q, e: ref/i32 during x";
+            var source = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n    public func mk(self: ref/Self) -> Option<ref/X during z> => .None\n" +
+                $"struct Wk<T>\n    T is K\n    public let v: Option<T>\ncontract Sh<W>\n    func sh({inputs}) -> ref/i32 during x\nopen struct B<V>\n    Self is Sh<V>\n    public func sh({inputs}) -> ref/i32 during q => d\n{heir}";
+            OriginRelationDiagnosticTest.AssertRecords(heir + inner, source, inner == "q" ? string.Empty : "IncompatibleContractImplementation_Kd Self is Sh<V>", null);
+        }
+    }
+
+    // SPEC 8.1.1, 8.6.1, 15.2.3 (PLAN G3186; `joint3/attack3/p/zl-{r,u}-abs-*`): Ph<V> reads V as `s/T`, whose target's Origins are not V's own: each has its one atom (OwnedOrigin), so the
+    // column of Sc, which its own requirement reads, holds one row for each and ends.
+    [Theory]
+    [InlineData("ref")]
+    [InlineData("uniq")]
+    public void AColumnOverTheTargetOfAParameterEnds(string layer)
+    {
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+        {
+            var source = "contract Kl\n    associate X\nstruct Ph<s/T>\n    Self is Kl\n    associate Kl.X is Option<ref/(s/T) during static>\n    public let v: Option<s/T>\nstruct Zp<X>\n    X is Kl\n    public let x: Option<X>\n" +
+                "contract Cz\n    associate G\n    func gz(self: ref/Self) -> Self.G\nstruct Sc<V>\n    Self is Cz\n    associate Cz.G is Option<Zp<Ph<V>>>\n    public let v: Option<V>\n    public init() => self.v = .None\n    public func gz(self: ref/Self) -> Self.(Cz).G => $abort(\"none\")\n" +
+                $"func tz<T>(t: ref/T) -> T.(Cz).G\n    T is Cz\n    return t.gz()\nfunc cp(o: Option<Zp<Ph<{layer}/i32 during m>>>, x: ref/i32 during m) -> ref/i32 during static => x\n" +
+                $"func go(x: ref/i32 during q) -> ref/i32 during static\n{given}    let s = Sc<{layer}/i32 during q>.init()\n    return cp(tz(s@ref), x)\n";
+            OriginRelationDiagnosticTest.AssertRecords(layer + given, source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd tz(s@ref)", null);
+        }
+    }
+
     // The same: D's inherited path to C fails by a condition that it places at the family alone (8.5.4), so it is no way, and Q owes what D's own path needs.
     [Fact]
     public void AColumnReadsNoInheritedPathThatItsPlacedConditionRefuses()

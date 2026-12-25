@@ -577,14 +577,7 @@ public sealed partial class Binding
         try
         {
             this.PublishColumns([.. this.evidenceParts]);
-            foreach (var node in this.nodes)
-            {
-                if (IsNamedSignature(node) && this.Stated(node))
-                {
-                    this.StateEvidence(node); // Any other states its own with its clauses (StateConditions).
-                }
-            }
-
+            _ = this.StateSignatures();
             this.StateProjections(null);
         }
         finally
@@ -759,12 +752,31 @@ public sealed partial class Binding
             return false;
         }
 
-        var saved = this.EnterBody(default);
+        var (stated, saved) = (this.StateSignatures(), this.EnterBody(default)); // What its Types use is a premise of a requirement's comparison too, by the columns just read.
         this.PublishFor(true);
         this.VerifyPublishedConformances();
         this.PublishFor(null);
+        stated.ForEach(static x => x.Rows.RemoveRange(x.Count, x.Rows.Count - x.Count));
         this.formingBody = saved;
         return inherited.FindAll(static x => !x.IsVerified).Count(this.refusedWays.Add) != 0;
+    }
+
+    // What each named signature states of its Types' evidence (StateEvidence) by the columns as they are, and how many rows it had before. Any other states its
+    // own with its clauses (StateConditions).
+    private List<(List<OriginRelation> Rows, int Count)> StateSignatures()
+    {
+        List<(List<OriginRelation> Rows, int Count)> stated = [];
+        foreach (var node in this.nodes)
+        {
+            if (IsNamedSignature(node) && this.Stated(node))
+            {
+                var rows = this.FormingEvidence(node, false);
+                stated.Add((rows, rows.Count));
+                this.StateEvidence(node);
+            }
+        }
+
+        return stated;
     }
 
     // What the pass publishes is a premise from here on (GivenEvidence), of the published fact too (PremisesProveStatic), or is none yet.
