@@ -22,12 +22,12 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // What an image (MeetImage) makes of one atom of a meet: its image, or null where it has none (a partial map only).
-    private interface IOriginImage
+    internal interface IOriginImage
     {
         BoundOrigin? Of(BoundOrigin atom);
     }
 
-    private BoundOrigin MeetImage<T>(BoundOrigin origin, ref T image, out bool none)
+    internal BoundOrigin MeetImage<T>(BoundOrigin origin, ref T image, out bool none)
         where T : IOriginImage, allows ref struct
     {
         if (origin.Kind != OriginKind.Intersection)
