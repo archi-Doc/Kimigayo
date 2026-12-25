@@ -796,6 +796,26 @@ public sealed partial class Binding
         => HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Cases, domain: false, row.Layer) ||
             this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter) { Cases = new(row.Cases.Fixed) }, row.Layer);
 
+    // Whether the premises of `comparison` prove `longer` to outlive `shorter` at `use` by steps of what is `given`, which is no premise before the publication ends.
+    private bool ProvenBy(List<OriginRelation> given, BoundOrigin longer, BoundOrigin shorter, RegionCases cases, Koto use, CallableInstance comparison)
+    {
+        List<BoundOrigin> reached = [longer];
+        for (var i = 0; i < reached.Count; i++)
+        {
+            if (Proves(shorter))
+            {
+                return true;
+            }
+
+            reached.AddRange(given.Where(x => (x.Cases.Fixed.IsNone || x.Cases.Fixed == cases.Fixed) && (x.Cases.Absent.IsNone || x.Cases.Absent == cases.Absent) &&
+                !reached.Contains(x.Shorter) && Proves(x.Longer)).Select(static x => x.Shorter).ToList());
+
+            bool Proves(BoundOrigin shorter) => this.ProvesOriginOutlives(reached[i], shorter, use, default, comparison, cases);
+        }
+
+        return false;
+    }
+
     // What the formation of each of `parts`, all of one use (evidenceParts), owes at `at`, or else the evidence for what it is Proven by, by one walk
     // (EvidenceOf), each end as it is read there: the rows of their owner, and into `placed`, each with the place that proves it, a container's that are not its own (FormationRow), each operand of a longer meet by itself where
     // one of them is not: of what an implementation uses, each row that names any but the Type's Origins (OfType), at its requirement; one over a
@@ -849,34 +869,13 @@ public sealed partial class Binding
         List<OriginRelation> rows = [];
         foreach (var row in evidence)
         {
-            if (given is null || !(this.Implied(given, row, use) || GivenWith(comparison, row)))
+            if (given is null || !(this.Implied(given, row, use) || (!row.Equality && this.ProvenBy(given, row.Longer, row.Shorter, Required(row.Cases), use, comparison))))
             {
                 Place(row with { Longer = this.OriginAtUse(row.Longer, use, new(row.Cases.Fixed)), Shorter = this.OriginAtUse(row.Shorter, use, new(row.Cases.Fixed)) });
             }
         }
 
         return rows;
-
-        // Whether the premises of `inputs` prove `row` by steps of what is `given`, which is no premise before the publication ends.
-        bool GivenWith(CallableInstance inputs, OriginRelation row)
-        {
-            var cases = Required(row.Cases);
-            List<BoundOrigin> reached = [row.Longer];
-            for (var i = 0; i < reached.Count && !row.Equality; i++)
-            {
-                if (Proves(row.Shorter))
-                {
-                    return true;
-                }
-
-                reached.AddRange(given.Where(x => (x.Cases.Fixed.IsNone || x.Cases.Fixed == cases.Fixed) && (x.Cases.Absent.IsNone || x.Cases.Absent == cases.Absent) &&
-                    !reached.Contains(x.Shorter) && Proves(x.Longer)).Select(static x => x.Shorter).ToList());
-
-                bool Proves(BoundOrigin shorter) => this.ProvesOriginOutlives(reached[i], shorter, use, default, inputs, cases);
-            }
-
-            return false;
-        }
 
         void Place(in OriginRelation row)
         {
@@ -942,6 +941,24 @@ public sealed partial class Binding
             }
         }
 
+        this.AddSignatureParts(signature);
+        this.StateParts();
+    }
+
+    // What `signature` will state so (StateEvidence, StateProjections), read while the columns are.
+    private List<OriginRelation> SignatureEvidence(Koto signature)
+    {
+        this.AddSignatureParts(signature);
+        foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature)).ToList())
+        {
+            this.AddProjectionParts(projection, null, signature, signature);
+        }
+
+        return this.evidenceParts.Count == 0 ? [] : this.PartRows(this.PartUse(null, signature, null), [.. this.evidenceParts], []);
+    }
+
+    private void AddSignatureParts(Koto signature)
+    {
         this.evidenceParts.Clear();
         for (var i = 0; i < InputCount(signature); i++)
         {
@@ -961,7 +978,6 @@ public sealed partial class Binding
         }
 
         this.AddInheritedParts(signature);
-        this.StateParts();
     }
 
     // SPEC 8.13.2: those of the Constraints that a specialization inherits, at its arguments. Its header writes none.

@@ -100,11 +100,9 @@ public sealed partial class Binding
         {
             foreach (var witness in path.Invalid ? [] : path.WitnessStorage.FindAll(x => path.Contract.Contract!.Declares(x.Identity)))
             {
-                var (self, implementation, mapped, requirement) = (this.SelfType(path.Type), witness.Implementation, witness.Function, witness.Requirement.Declaration as FunctionKoto);
-                BoundType[] slots = [.. (requirement is null ? [] : HirTables.Symbol(requirement)!.Schema!.GenericSlots).Select(static x => x.Symbol.WholeType!)];
-                var pairs = SubstitutionOf(implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
+                var (self, implementation, requirement) = (this.SelfType(path.Type), witness.Implementation, witness.Requirement.Declaration as FunctionKoto);
                 var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
-                foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
+                foreach (var atom in this.MemberAtoms(implementation, WitnessSubstitution(witness), this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
                 {
                     this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null, null));
                 }
@@ -117,46 +115,79 @@ public sealed partial class Binding
         }
     }
 
+    // The implementation's substitution under the correspondence of `witness` with its requirement, whose Type parameters stand for its own.
+    private static CallSubstitution WitnessSubstitution(BoundWitness witness)
+    {
+        var (requirement, mapped) = (witness.Requirement.Declaration as FunctionKoto, witness.Function);
+        BoundType[] slots = [.. (requirement is null ? [] : HirTables.Symbol(requirement)!.Schema!.GenericSlots).Select(static x => x.Symbol.WholeType!)];
+        return SubstitutionOf(witness.Implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
+    }
+
     // SPEC 8.6.1, 8.8.2 (PLAN G3186): what the evidence for the premises of the requirement at `at` gives by the paths available in the verification of its
     // conformance, and not by each way that a use may take, which alone the comparison assumes (GivenEvidence): the conformance publishes it, so each use of
-    // it owes it. That for the Types of the signature is taken by the implementation's too, whether its body uses it or not (15.6.1), and that for the clauses, and for
-    // the Types that they name, where the comparison does not hold without any (BoundFunctionWitness.Awaits).
+    // it owes it. It is that of each premise, a clause of the requirement or one that forming a Type of its signature or its clauses proves, that bears on a relation which the
+    // implementation takes: which it states, by its own clauses and by the Types of its signature (SignatureEvidence), and which nothing else proves.
     private List<OriginRelation> TakenEvidence(EvidenceUse at)
     {
         var requirement = at.Comparison.Requirement;
         var symbol = HirTables.Symbol(requirement.Binder!)!;
         var substitution = RequirementAt(requirement.Reference!, requirement.Self!);
-        List<BoundType> declared = new(requirement.Declared!.Components[0].Components) { requirement.Declared.Components[1] };
-        List<BoundConstraint> atoms = [];
-        if (requirement.Conformance!.WitnessStorage.Exists(x => ReferenceEquals(x.Requirement, symbol) && x.Function is { Awaits: true }))
+        List<BoundConstraint> premises = [];
+        foreach (var atom in this.MemberAtoms(symbol, substitution, null, at.Scope))
         {
-            foreach (var atom in this.MemberAtoms(symbol, substitution, null, at.Scope))
-            {
-                atoms.Add(atom);
-            }
+            premises.Add(atom);
+        }
 
-            if (this.scopes.GetValueOrDefault(requirement.Binder!)?.Constraints is { } clauses)
-            {
-                declared.AddRange(clauses.DirectFacts.Select(WhereType).OfType<BoundType>().Select(clauses.Stated));
-            }
+        List<BoundType> declared = new(requirement.Declared!.Components[0].Components) { requirement.Declared.Components[1] };
+        if (this.scopes.GetValueOrDefault(requirement.Binder!)?.Constraints is { } clauses)
+        {
+            declared.AddRange(clauses.DirectFacts.Select(WhereType).OfType<BoundType>().Select(clauses.Stated));
         }
 
         foreach (var part in declared)
         {
             if (this.DeclaredImage(part, substitution, at.Scope) is { } image)
             {
-                this.EvidencedParts(image, at.Use).ForEach(x => this.AddFormationAtoms(atoms, x));
+                this.EvidencedParts(image, at.Use).ForEach(x => this.AddFormationAtoms(premises, x));
             }
         }
 
-        var taken = this.EvidenceOf(atoms, at with { Given = true, Available = true });
+        var evidence = premises.ConvertAll(x => this.EvidenceOf([x], at with { Given = true, Available = true }));
+        if (evidence.TrueForAll(static x => x.Count == 0) || requirement.Conformance!.WitnessStorage.FindAll(x => ReferenceEquals(x.Requirement, symbol)) is not [var witness])
+        {
+            return []; // Nothing to take, or a path that is refused (RefusesWay).
+        }
+
+        var stated = this.SignatureEvidence(witness.Implementation.Declaration);
+        if (this.StatedClauses(witness.Implementation.Declaration) is { } own)
+        {
+            stated.AddRange(own.Relations);
+        }
+
+        List<OriginRelation> owed = [];
+        foreach (var row in new RelationImages(this, WitnessSubstitution(witness), CollectionsMarshal.AsSpan(stated), at.Use, at.Comparison))
+        {
+            if (!this.HoldsInItsCases(row, at.Use, at.Comparison))
+            {
+                owed.AddRange(Directions(row).Where(x => !By([], x.Longer, x.Shorter, x)));
+            }
+        }
+
+        var given = evidence.SelectMany(static x => x).SelectMany(Directions).ToList();
+        List<OriginRelation> taken = [];
+        evidence.FindAll(x => x.SelectMany(Directions).Any(y => owed.Exists(z => By(given, z.Longer, y.Longer, z) && By(given, y.Shorter, z.Shorter, z)))).ForEach(x => Join(taken, x));
         if (taken.Count != 0)
         {
-            var each = this.EvidenceOf(atoms, at with { Given = true });
+            var each = this.EvidenceOf(premises, at with { Given = true });
             taken.RemoveAll(x => this.Implied(each, x, at.Use) || !this.Remains(x, at));
         }
 
         return taken;
+
+        static IEnumerable<OriginRelation> Directions(OriginRelation row)
+            => row.Equality ? [row with { Equality = false }, row with { Longer = row.Shorter, Shorter = row.Longer, Equality = false }] : [row];
+
+        bool By(List<OriginRelation> given, BoundOrigin longer, BoundOrigin shorter, in OriginRelation of) => this.ProvenBy(given, longer, shorter, Required(of.Cases), at.Use, at.Comparison);
     }
 
     // Where a part is read: at `use`, a path's by the premises of the path (the base's `when` for an heir too; SPEC 8.6.1, 8.8.2), under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the

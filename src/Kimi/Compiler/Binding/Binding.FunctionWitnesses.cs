@@ -22,9 +22,6 @@ public sealed class BoundFunctionWitness
 
     public ConstraintProof ObjectCompatibility { get; internal set; }
 
-    // SPEC 8.6.1: whether the comparison with the requirement, made before the pass published any condition, rests on evidence (Binding.TakenEvidence).
-    internal bool Awaits { get; set; }
-
     public ReadOnlySpan<BoundOrigin> Origins => this.origins;
 
     public ReadOnlySpan<BoundOrigin> InputOrigins => this.inputs;
