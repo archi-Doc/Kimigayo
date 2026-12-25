@@ -5,12 +5,12 @@
 // declaration whose instance the code at a scope holds, which a nested definition's instance holds and whose self a direct base call uses
 // (EnclosingDeclaration), a nested definition's chain of enclosing declarations with its slots' column numbering, the one walk of that
 // chain (Chain, its step NextEnclosing, R7-M153), whether a function's calls dispatch
-// (Dispatches), and the Origin-erased form of a Type and a substitution (Erase), the one identity of instance keys, descriptors, glue and
-// layouts (SPEC 3.3.1, 8.13.3).
+// (Dispatches), the Origin-erased form of a Type (Erase), and the settled form of a Type and a substitution (Settled), the one identity of
+// instance keys, descriptors, glue and layouts (SPEC 3.3.1, 8.13.3), in which the back end holds every Type (DECISIONS R7-M659).
 // Input: a definition's BindingSymbol (a named or anonymous function, an accessor's executing function, a property) once the pass has bound
-// its schemas, or for EnclosingDeclaration a scope; for Erase, an interned Type or substitution. Output: whether a definition instantiates
-// and its chain, kept across passes with no edit and discarded at an edit (Binding.Invalidate); an interned erased value, memoized like the
-// interning.
+// its schemas, or for EnclosingDeclaration a scope; for Erase and Settled, an interned Type or substitution. Output: whether a definition
+// instantiates and its chain, and the settled forms, kept across passes with no edit and discarded at an edit (Binding.Invalidate); an
+// interned erased value, memoized like the interning.
 // Erase: every Origin becomes static (a reference's or a Slice's, written or inferred, and every Origin argument), a substitution or closure
 // context binds no Origin (R4-M180) and a raw layer states none (DECISIONS BU-24), while Kind, Semantics, symbols, lengths, arities, Self
 // and the declaring Type are kept; idempotent; Types whose instances differ in Origins only erase to one value; a held context whose
@@ -19,9 +19,16 @@
 // Invariants: true exactly when the definition or a declaration enclosing it on its scope chain has a Type, Semantics or length slot, even an
 // unused one (SPEC 6.1.3). A specialization declares no slot (SPEC 8.13.1), so one in a generic container, and every declaration nested in
 // it, is generic in the container's slots, its instance key holding the container's arguments (SPEC 8.13.3). Origin slots never count.
-// Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, or prove
-// anything on an erased value (proofs read Origins; an instance's proofs run on its representative). A held closure's context holds its
-// Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context erased.
+// Settled: the erased form in which each associated projection on a closed subject is its Item, so that a projection and the Type it names
+// have one key. Binding leaves such a projection where its view relates an Origin of the reference to none (one that an instance leaves
+// unbound, a Function Type's quantified one). A conformance that Binding proved is found again at the key, where a condition fails only if it
+// fails for every Type of the key (Binding.KeyScope): paths whose heads may meet have one Item (SPEC 8.9.2), and where paths with different
+// members hold together there none is run (Binding.WitnessPath). A stored part of a settled Type names no projection: Binding completes it in the instance or
+// gives none (Binding.KeptType), which Layout rejects.
+// Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, prove on an
+// erased value what Origins decide (Binding's proofs, which read them), or settle a Type for Binding or a MIR analysis, whose Types keep
+// their Origins. A held closure's context holds its Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context
+// settled.
 
 using Kimi.Compiler.Parsing;
 
@@ -38,6 +45,14 @@ internal sealed partial class TyCtxt
     // Per Type and per substitution, the erased form, its own erasure included; erasure is structural, so like the interning they stay.
     private readonly Dictionary<BoundType, BoundType> erasedTypes = new();
     private readonly Dictionary<Subst, Subst> erasedSubsts = new();
+
+    // Per erased Type and per substitution, the settled form; null for one that holds a projection without an Item, asked again at each
+    // site. A conformance states its Item until an edit.
+    private readonly Dictionary<BoundType, (BoundType Type, int Query)> settledTypes = new(); // Query: the one that alone reads it; 0, until an edit.
+    private readonly Dictionary<Subst, Subst> settledSubsts = new();
+    private int settling; // The Types whose parts Settled is settling now.
+    private int settledQuery = 1; // The running query of Settled, or the next.
+    private int unsettled; // How often Settled left a projection on a closed subject, or read a Type that keeps one.
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
 
     // SPEC 6.1.3, 8.15.1: whether a body keyed by the definition is generated per closed substitution of its own and its enclosing
@@ -71,6 +86,89 @@ internal sealed partial class TyCtxt
         }
 
         return erased;
+    }
+
+    // The scaling rows' measure: the Types whose parts Settled settled past its memo.
+    internal int SettledWork { get; private set; }
+
+    // SPEC 8.2.3, 8.13.3 (DECISIONS R7-M659): the Type erased, each associated projection in it on a closed subject its Item
+    // (Binding.DeclaredItem), settled itself. One that names no Type stays, for its declaration's record or a height's at the reading site,
+    // and the collector refuses it in an instance (InstanceCollector.Open); an Item that names itself (SPEC 8.3.3) ends there too. A Type that
+    // keeps one is kept for its query alone, the outermost call: once for the parts that share it, and again at each site, which records its cause.
+    internal BoundType Settled(BoundType type)
+    {
+        var erased = this.Erase(type);
+        if (erased is { HasAbstractPart: false, ContainsNested: false })
+        {
+            return erased; // No projection, no length over one (BoundLength.HasAbstractPart), no closure context that may hold one.
+        }
+
+        if (this.settledTypes.TryGetValue(erased, out var known) && (known.Query == 0 || known.Query == this.settledQuery))
+        {
+            this.unsettled += known.Query == 0 ? 0 : 1;
+            return known.Type;
+        }
+
+        this.settledTypes[erased] = (erased, 0); // What an Item that names the Type again reads.
+        this.settling++;
+        var before = this.unsettled;
+        var settled = this.SettleParts(erased);
+        this.settledTypes[erased] = (settled, before == this.unsettled ? 0 : this.settledQuery);
+        if (--this.settling == 0)
+        {
+            this.settledQuery++;
+        }
+
+        return settled;
+    }
+
+    // A substitution with its bindings settled: its Types, Self, declaring Type and its lengths' value Types, no Origin bound (R4-M180); a
+    // callee's as a body writes it (InstanceCollector.Edge), whether or not it instantiates.
+    internal Subst Settled(Subst subst)
+    {
+        if (!this.settledSubsts.TryGetValue(subst, out var settled))
+        {
+            var before = this.unsettled;
+            var types = subst.Types.Length == 0 ? [] : new BoundType?[subst.Types.Length];
+            var lengths = types.Length == 0 ? [] : new BoundLength?[types.Length];
+            for (var i = 0; i < types.Length; i++)
+            {
+                types[i] = subst.Types[i] is { } type ? this.Settled(type) : null;
+                lengths[i] = subst.Lengths[i] is { } length ? this.Settled(length) : null;
+            }
+
+            var self = subst.Self is { } conforming ? this.Settled(conforming) : null;
+            var declaring = subst.Declaring is { } owner ? this.Settled(owner) : null;
+            settled = this.Intern(subst.Target, self, declaring, types, lengths, [], []);
+            if (before == this.unsettled)
+            {
+                this.settledSubsts.Add(subst, settled);
+                this.settledSubsts.TryAdd(settled, settled);
+            }
+        }
+
+        return settled;
+    }
+
+    // A length, an interpolation term over its settled value Types.
+    internal BoundLength Settled(BoundLength length) => length.Values is { } values ? this.Refold(length, this.Settled(values)) : length;
+
+    // SPEC 8.13.3 (DECISIONS R7-M659): a Type that a body writes, in its item's instance (null: a closed item): settled before the
+    // substitution, which so selects by no Origin that the instance leaves unbound, and after it, for the projections that it closed; a
+    // formation, as Answered.
+    internal (BoundType? Type, Formation Cause) Settled(BoundType type, Subst? instance)
+    {
+        var formation = binding.OpenFormation();
+        var (formed, cause) = instance is null ? (type, Formation.Formed) : this.Apply(this.Settled(type), instance);
+        return this.Answer(formation, formed is null ? null : this.Settled(formed), cause);
+    }
+
+    // As a Type: the substitution of a callee that a body writes, in its item's instance.
+    internal (Subst? Subst, Formation Cause) Settled(Subst subst, Subst? instance)
+    {
+        var formation = binding.OpenFormation();
+        var (formed, cause) = instance is null ? (subst, Formation.Formed) : this.Compose(this.Settled(subst), instance);
+        return this.Answer(formation, formed is null ? null : this.Settled(formed), cause);
     }
 
     // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60): the nearest declaration enclosing a scope that has an instance, whose instance an instance of the
@@ -136,9 +234,9 @@ internal sealed partial class TyCtxt
     // them).
     internal bool Dispatches(BindingSymbol function) => CallPlan.KindOf(function) != CalleeKind.Function;
 
-    // K package KD1, KD2: the erased substitution of a binder that instantiates; null for one that does not, whose bodies are keyed without
-    // a substitution.
-    internal Subst? Erase(Subst subst) => this.Instantiates(subst.Target) ? this.EraseBindings(subst) : null;
+    // K package KD1, KD2: the key of an instance, the settled substitution of a binder that instantiates; null for one that does not, whose
+    // bodies are keyed without a substitution.
+    internal Subst? Key(Subst subst) => this.Instantiates(subst.Target) ? this.Settled(subst) : null;
 
     // Whether a Type's own Origin erases: a reference's or a Slice's, written or inferred, or any written one.
     private static bool HasOwnOrigin(BoundType type) => type.Origin is not null || type.Kind == BoundTypeKind.Slice ||
@@ -186,20 +284,53 @@ internal sealed partial class TyCtxt
         }
 
         var context = type.InstanceContext is not { } closing ? null : this.HeldInstance(type) is { } held && ReferenceEquals(this.Erase(held), this.Erase(binding.SelfType(this.EnclosingDeclaration(type.Symbol!)!))) ? null : this.EraseBindings(closing);
+        return this.Erased(type, components, type.LengthExpression, context);
+    }
+
+    // The erased Type of `type`'s head with these parts: its components, its length term, folded where it is constant, and its closure context.
+    private BoundType Erased(BoundType type, BoundType[] components, BoundLength? term, Subst? context)
+    {
+        var folded = term is { IsConstant: true };
         return this.Intern(
             type.Kind,
             type.Symbol,
             type.Semantics,
             components,
-            type.Length,
+            folded ? term!.Value : type.Length,
             HasOwnOrigin(type) ? BoundOrigin.Static : null,
             this.Statics(type.OriginArguments.Count),
-            type.LengthExpression,
+            folded ? null : term,
             context,
             type.LengthArguments);
     }
 
-    // A substitution with its bindings erased: its Types, Self and declaring Type erased, no Origin bound, lengths kept.
+    // An erased Type with its parts settled (Settled) and, an associated projection, its Item.
+    private BoundType SettleParts(BoundType erased)
+    {
+        this.SettledWork++;
+        var components = erased.Components.Count == 0 ? [] : new BoundType[erased.Components.Count];
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = this.Settled(erased.Components[i]);
+        }
+
+        var term = erased.LengthExpression is { } length ? this.Settled(length) : null;
+        var settled = this.Erased(erased, components, term, erased.InstanceContext is { } context ? this.Settled(context) : null);
+        if (settled.Kind != BoundTypeKind.AssociatedProjection || Array.Exists(components, static x => x.HasAbstractPart))
+        {
+            return settled;
+        }
+
+        if (binding.DeclaredItem(settled) is { } item)
+        {
+            return this.Settled(item);
+        }
+
+        this.unsettled++;
+        return settled;
+    }
+
+    // A substitution with its bindings erased, a closure context's: its Types, Self and declaring Type erased, no Origin bound, lengths kept.
     private Subst EraseBindings(Subst subst)
     {
         if (!this.erasedSubsts.TryGetValue(subst, out var erased))

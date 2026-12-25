@@ -497,6 +497,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
         "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
+        "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
@@ -527,6 +528,7 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.cs:CompatibleResult=1 kind",
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
         "Binding.TypeRelations.cs:RequiredResult=1 unchanged",
+        "Binding.TypeRelations.cs:SelectorBinding=1 unchanged",
         "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
@@ -726,10 +728,11 @@ public class ArchitectureRulesTest
     // RS-4b c3b (RegionTableKey's Steps; its review's take-in): while a body is being bound, each change of what a row of the region table
     // reads and no other part of its key moves regionSteps at its writer: a node bound (Expressions), a region fixed (PublishRegionValue,
     // FixAtCall, HoldWaiting), that a call's solve gives it nothing (SolveCallRegions; without an entry no publication moves the key), its
-    // positions (JoinRow) and a close's start and end (ClosePending). The waiting changes (a closed outlives
+    // positions (JoinRow), a close's start and end (ClosePending) and where a settling's round or the solve of the calls that waited gives a body's own `var`
+    // regions their answers and takes them back (completedBody, SettleSignatureRows, SolveWaitedCalls; PLAN G2918). The waiting changes (a closed outlives
     // variable's visit, WaitsAt, the visit's one writer; a pending member, AddPendingMember) move waitingSteps (RegionTableKey's Waits)
     // instead, which this row does not count. A removed or a further row step fails here until its row is reviewed.
-    [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=7;Binding.OriginInference.Calls.cs=1")]
+    [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=7;Binding.OriginClauses.cs=2;Binding.OriginInference.Calls.cs=3")]
     [InlineData("Writes of a closed outlives variable's visit", "src/Kimi/Compiler/Binding", @"\bwith \{ Visit = ", "Binding.LocalRegions.cs=1")]
     [InlineData("Counts of a view's state", "src/Kimi/Compiler/Binding", @"\b(?:Version|LinkVersion)\+\+", "Binding.Constraints.Model.cs=4;BindingModel.cs=1")] // R7-C3: FailPremise's change replaces Fail(Koto)'s (rulings 272-273); O-639 (e) A1a r1.5 (R7-M272): AddHeadType's, a head scope's Types (F's OE-114 item 1, OE-115 item 2)
     // R7-C3 cost (F's C2 ruling 318, C1): only the census's writers write the Failed state. ConstraintEnvironment.FailPremise is called
@@ -921,7 +924,9 @@ public class ArchitectureRulesTest
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's
     // rivals, each then matched by its reference (8.9.1, 8.5.1), recursion (8.3.3), an unread identity and a loop's witness. A written Contract asks none.
-    [InlineData("Questions by a Contract's declaration", "src/Kimi/Compiler/Binding", @"\bnew ConformancesTo\(|\b(?:OnlyConformanceTo|PremiseRefinesDeclaration|RefinesDeclaration)\((?!BoundType |BindingSymbol )", "Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=1;Binding.ContractSolver.Rows.cs=1;Binding.Contracts.Expansion.cs=1;Binding.Contracts.cs=2;Binding.Diagnostics.cs=1;Binding.Indexers.cs=4;Binding.MemberLookup.cs=1;Binding.RecursiveContracts.cs=2;Binding.Sequences.cs=2")]
+    // DECISIONS R7-M659 (Q-1572): at the key of an instance one reference may name several conformances, whose paths WitnessPath reads all, each
+    // matched by its reference too: RequirementWitness 0 -> 1.
+    [InlineData("Questions by a Contract's declaration", "src/Kimi/Compiler/Binding", @"\bnew ConformancesTo\(|\b(?:OnlyConformanceTo|PremiseRefinesDeclaration|RefinesDeclaration)\((?!BoundType |BindingSymbol )", "Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=1;Binding.ContractSolver.Rows.cs=1;Binding.Contracts.Expansion.cs=1;Binding.Contracts.cs=2;Binding.Diagnostics.cs=1;Binding.Indexers.cs=4;Binding.MemberLookup.cs=1;Binding.RecursiveContracts.cs=2;Binding.RequirementWitness.cs=1;Binding.Sequences.cs=2")]
     // The readers of a declaration's reference in its Contract's terms, whose Self is that Contract's: the keys of a table (a bound reference's
     // shape, an inherited conformance's, its witnesses' and associated Types'). A reference that is asked, or put in a projection, is
     // ReferenceAt's, at the conforming Type; a further reader here fails until it is read as a key's.

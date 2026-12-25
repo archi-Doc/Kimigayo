@@ -15,7 +15,7 @@ public sealed partial class Binding
     // identity with the slot.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
-            type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
+            type.Symbol is { } symbol ? ContainerSlot(function, symbol.Root) : -1;
 
     // Whether a length names one of the callee's length slots in `slots`.
     private static bool MentionsLength(BoundLength length, Koto function, SlotSet slots)
@@ -358,7 +358,7 @@ public sealed partial class Binding
     // b-pfx-zp, t2; G1406-68: r2, a recursive call, reads the first).
     private BoundType? FailUnboundSlots(in SlotSolution solution, ReadOnlySpan<BoundArgumentOperation> operations, IdentityClasses? callableRead, IdentityClasses? requiredRead)
     {
-        var (call, selected, scope, self, declaringType) = (solution.Call, solution.Function, solution.Scope, solution.Self, solution.DeclaringType);
+        var (call, selected, scope) = (solution.Call, solution.Function, solution.Scope);
         var slots = solution.Types;
         var lengths = solution.Lengths;
         var mapping = solution.Mapping;
@@ -400,8 +400,8 @@ public sealed partial class Binding
 
                 if (kind == PartKind.Function && this.AwaitsCall(inner) && inner.Node! is FunctionKoto closure)
                 {
-                    var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? this.CallType(signature.Components[0], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths) : null;
-                    var result = parameters is null ? null : this.CallType(signature!.Components[1], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths);
+                    var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? solution.Type(signature.Components[0]) : null;
+                    var result = parameters is null ? null : solution.Type(signature!.Components[1]);
                     if (parameters is not null)
                     {
                         // SPEC 10.5: the closed parts of S guide the body; its inferred result is never evidence for the slot.

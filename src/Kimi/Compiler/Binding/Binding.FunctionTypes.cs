@@ -507,7 +507,7 @@ public sealed partial class Binding
 
             // SPEC 8.1.2 (PLAN G2249, G2227): the result premises are read under the binding that Bound reads the implementation's Types under,
             // as bounds of the solve and as rows after it.
-            var pairs = item is not null ? (this.types.SubstOfItem(item) is { } bound ? this.SubstitutionOf(bound) : default)
+            var pairs = item is not null ? this.ItemSubstitution(item)
                 : frame is { } slots ? SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]) : SubstitutionOf(function, container, default, default);
             var inference = this.BeginOriginInference(this.RentInference(use, function));
             var members = this.RentTypes(function.Parameters.Count);

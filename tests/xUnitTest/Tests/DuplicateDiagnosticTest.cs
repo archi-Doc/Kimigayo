@@ -13,6 +13,12 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
 {
     private const string ContractC = "contract C\n    func c(self: ref/Self) -> i32\n";
 
+    private const string Getter = "struct Gauge\n    public var level: i32 = 4\n        get() -> i32\n";
+
+    private const string Setter = "struct Gauge\n    public var level: i32 = 4\n        set(value: i32) -> ()\n";
+
+    private const string Method = "struct Gauge\n    public func read(self, value: i32, storage: i32) -> i32\n";
+
     [Theory]
     [InlineData("let x = 1\nlet x = 2\nlet x = 3", "x", "x")]
     [InlineData("func f(x: i32) -> i32 => x\nfunc f(y: i32) -> i32 => y\nfunc f(z: i32) -> i32 => z", "f", "f(y: i32) -> i32")]
@@ -103,6 +109,49 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [InlineData("f1b", "contract A\n    func a(self: ref/Self) -> i32\ncontract C: A\nstruct S\n    Self is A\n    Self is A\n    Self is C\n", "MissingContractImplementation_Kd 5:5 Self is A,  | DuplicateBinding_Kd 6:5 Self is A, first declaration | MissingContractImplementation_Kd 7:5 Self is C, ")]
     public void ADuplicatedConformancesFirstDeclarationReportsItsOwnRequirements(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))}");
+
+    // SPEC 9.3, 7.3.1, 11.3 (PLAN G3376): a receiver `self`, a setter's `value` and a stored accessor's `storage` cannot be redeclared
+    // while active: in the body that has it, a block, a loop, an arm or an anonymous function inside it, by a local, a loop's or a
+    // Pattern's binding, a parameter or a local function. In an accessor `var storage` hid the Field, and the write was lost.
+    [Theory]
+    [InlineData(Getter + "            let storage = 5\n            return storage\n", "4:17 storage")]
+    [InlineData(Setter + "            var storage = 0\n            storage = value\n", "4:17 storage")]
+    [InlineData(Setter + "            let value = 3\n            storage = value\n", "4:17 value")]
+    [InlineData(Getter + "            let self = 5\n            return self\n", "4:17 self")]
+    [InlineData(Getter + "            if true\n                let storage = 5\n                return storage\n            return 0\n", "5:21 storage")]
+    [InlineData(Setter + "            for value in 0..3 => ()\n            storage = 1\n", "4:17 value")]
+    [InlineData(Getter + "            for (a, var storage) in [(1, 2)] => ()\n            return 1\n", "4:25 storage")]
+    [InlineData(Getter + "            match Option<i32>.Some(1)\n                .Some(let storage) if storage > 0 => return 1\n                _ => return 0\n", "5:23 let storage")] // Its guard's candidate is the same binding.
+    [InlineData(Getter + "            let f = func (storage: i32) => storage\n            return f(1)\n", "4:27 storage")]
+    [InlineData(Setter + "            let f = func (self: i32, value: i32) => self + value\n            storage = f(1, 2)\n", "4:27 self", "4:38 value")]
+    [InlineData(Getter + "            let f = func () => (func (storage: i32) => storage)(4)\n            return f()\n", "4:39 storage")]
+    [InlineData(Setter + "            let f = func [value] () -> i32\n                let value = 3\n                return value\n            storage = f()\n", "5:21 value")]
+    [InlineData(Getter + "            func storage() -> i32 => 4\n            func storage(x: i32) -> i32 => x\n            return storage()\n", "4:18 storage() -> i32", "5:18 storage(x: i32) -> i32")]
+    [InlineData("struct Gauge\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i32) -> ()\n            let value = 5\n", "5:17 value")]
+    [InlineData(Method + "        if true\n            let self = 5\n            return self\n        return 0\n", "4:17 self")]
+    [InlineData("struct Gauge\n    public var n: i32\n    public init(n: i32)\n        let f = func (self: i32) => self\n        self.n = f(n)\n", "4:23 self")]
+    [InlineData("struct Gauge\n    drop\n        if true\n            let self = 5\n            _ = self\n", "4:17 self")]
+    [InlineData("struct S\n    public func read(self, f: (i32) -> i32 = func (self: i32) => self) -> i32 => f(1)\n", "2:52 self")]
+    public void AnActiveContextualBindingIsNotRedeclared(string source, params string[] at)
+        => Assert.Equal(at.Select(static x => $"DuplicateBinding_Kd {x}, first declaration"), DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n"));
+
+    // SPEC 9.3, 7.3.1, 7.7.2, 9.2: the names are ordinary where they are not active (a local named function, a function without a receiver,
+    // a getter's `value`, a computed accessor's `storage`, a Field initializer), so an inner block may shadow them; a capture entry and a
+    // Label redeclare nothing. The redeclaring method did not fail itself, so its call's own error stands beside the record.
+    [Theory]
+    [InlineData(Getter + "            func helper(storage: i32) -> i32\n                let self = 2\n                let value = storage + self\n                return (func (storage: i32) => storage)(value)\n            return helper(4)\n", "clean")]
+    [InlineData(Getter + "            let value = storage\n            return value\n", "clean")]
+    [InlineData("struct Gauge\n    public computed level: i32\n        get() -> i32\n            let storage = 5\n            return storage\n", "clean")]
+    [InlineData(Setter + "            var f = func [var value] () -> i32\n                value += 1\n                return value\n            storage = f()\n", "clean")]
+    [InlineData(Getter + "            label storage: loop\n                exit to storage\n            return 1\n", "clean")]
+    [InlineData(Method + "        if true\n            let value = 5\n            let storage = 6\n            return value + storage\n        return (func (value: i32) => value)(storage)\n", "clean")]
+    [InlineData("struct Gauge\n    public var act: (i32) -> i32 = func (self) => self\n    public func make() -> i32\n        let self = 5\n        return (func (self: i32) => self)(self)\n", "clean")]
+    [InlineData("struct S\n    public func read(f: (i32) -> i32 = func (self: i32) => self, self) -> i32 => f(1)\n", "clean")] // SPEC 7.2.3: a default uses preceding parameters.
+    [InlineData("open struct B\n    public init(f: (i32) -> i32) => ()\nstruct D : B\n    public init() : base(func (self: i32) => self) => ()\n", "clean")] // SPEC 6.3.3.
+    [InlineData("group G\n    func f(self: i32) -> i32\n        if true\n            let self = 5\n            return self\n        return (func () => self)()\n", "clean")]
+    [InlineData("struct S\n    public init() => ()\n    public func read(self, k: i32) -> i32\n        if true\n            let self = 1\n        return k\nfunc use(s: S) -> i32 => s.read(true)\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    public void AnInactiveContextualNameIsAnOrdinaryName(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
     // SPEC 6.1, 9.1, 23.1.2 (R7-E2 E2-3b, the Front's d4): the repeated Name is judged from the two declarations alone, so the later's
     // initializer's syntax error, which its own binding read, is no input of it: both are

@@ -7,7 +7,7 @@ Source baseline: `a415c755fe239e61c6754940923cbbba6b2fef0f`; revised at `bc3fcd3
 
 Select **C: demand-driven declaration premises with explicit evidence dependencies**. This is a design selection,
 not a measured performance result. It replaces the G170 supplier design in §§3–4 and supply work PS0–PS5 in the
-[earlier plan](2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md); that plan's Transferable
+[earlier plan](../archive/Changes/2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md); that plan's Transferable
 T0–T3, S5 connection and R4-M83 hold remain. This document sharpens the inference boundary and executable design
 gates; it does not declare the earlier direction implemented or approve its proposed diagnostic vocabulary.
 References to the earlier PS5 supply exit now mean C4 here; Transferable's remaining tests and exit gates still apply.

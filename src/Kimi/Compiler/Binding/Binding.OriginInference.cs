@@ -99,7 +99,7 @@ public sealed partial class Binding
     // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
     private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
     {
-        if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static))
+        if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static || inference.NamesSlotVariable(bound.Shorter)))
         {
             AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
         }
@@ -132,6 +132,14 @@ public sealed partial class Binding
     // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, a struct's and an enum's construction:
     // JoinOwnerBounds, Enums).
     private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
+
+    // SPEC 15.3.6 ("What a bound gives"; the owner's O-948 (2); PLAN G2513): whether a relation of a callee's contract, over its ends as declared (null for an
+    // end that the call's own Type gives), holds for every value of its Origins, such as `static outlives a`: it gives a solve no bound. Never
+    // asked of an end as the call reads it: `x outlives a` where the call makes x `static` is a's upper bound (HeldAlone, PLAN G1944). Its
+    // readers: a binder's clauses (CollectDeclaredRelations), the relations of a signature's Types (WellFormedSubject.Bounds) and the selected
+    // call's checks of both, whose rows bound the body's regions (OweOverMarks).
+    private static bool HoldsAsDeclared(BoundOrigin? longer, BoundOrigin? shorter, bool equality)
+        => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
     // the use (BoundOrigins, the solves, CallBound).
@@ -753,9 +761,9 @@ public sealed partial class Binding
         inference.NamePositions();
         for (var i = 0; inference.Positions.Count != 0 && i < solution.Signature.InputCount; i++)
         {
-            // An argument's row holds its parameter's pattern and Type over the frame of this solve (Contribute); a receiver and a default have none.
+            // An argument's row holds its parameter's Type as written and over the frame of this solve (Contribute); a receiver and a default have none.
             var row = solution.Mapping.IndexOf(i) is >= 0 and var argument ? solution.Rows[argument] : default;
-            if ((row.Pattern ?? (this.ParameterOf(solution.Signature, i) is { } parameter ? solution.Pattern(parameter) : null)) is { } pattern)
+            if ((row.Pattern ?? this.ParameterOf(solution.Signature, i)) is { } pattern)
             {
                 this.PlacePositions(inference, row.Type ?? solution.FrameType(pattern) ?? pattern, result: false);
             }
@@ -834,9 +842,9 @@ public sealed partial class Binding
 
         foreach (var relation in declaration.Relations)
         {
-            if (relation.Rule == OriginPremiseRule.Evidence)
+            if (relation.Rule == OriginPremiseRule.Evidence || HoldsAsDeclared(relation.Longer, relation.Shorter, relation.Equality))
             {
-                continue; // It bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
+                continue; // A conformance's condition bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);
@@ -1065,9 +1073,10 @@ public sealed partial class Binding
         // no candidate), a region's entries together. Waits: its value is known only after the call's last relation, so an entry is what bounds it so far: a
         // variable's whose part waits, or that a `var`'s region decides, and one that names such a region (WriteCallValues); one of every case is J2's evidence
         // candidate E, which the solution spells beside the region, `(E and region)` (Open; a Type slot's too, OpenSlotOrigins). Written by the solve and the opening of
-        // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). The selected candidate's
-        // are the region graph's records (RecordOpenings); step five reads a trial's (CaseValue).
-        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)> Opened { get; } = new();
+        // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). Owed: several Origins fix the
+        // variable, whose equality the call's fits still owe (FixedBySeveral; SPEC 10.8, the owner's O-1183 (B)). The selected candidate's are the region graph's records
+        // (RecordOpenings); a trial's are read by EntryIn alone.
+        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits, bool Owed)> Opened { get; } = new();
 
         // Whether the run formed a candidate with an Origin of the place that its call is a part of (PlaceEnd).
         internal bool AsksPlace { get; set; }
@@ -1150,14 +1159,30 @@ public sealed partial class Binding
             Debug.Assert(!HoldsOrigin(solved, region), "The evidence candidate of a region that waits never holds the region (InternalInvariant; SPEC 15.3.6).");
             if (kept >= 0)
             {
-                this.Opened[kept] = (region, new(solved), true);
+                this.Opened[kept] = (region, new(solved), true, false);
             }
             else
             {
-                this.Opened.Add((region, new(solved), true));
+                this.Opened.Add((region, new(solved), true, false));
             }
 
             return solved;
+        }
+
+        // SPEC 15.3.6, 8.15.2: what the solve gave `region` in the case `borrows`, or for null in some case; null for nothing: the one read of a value that no record
+        // holds yet, as its candidate is not selected (step five's IsCaseRegion and CaseValue; a Type formed in the trial, SlotSolution.Form). J2's evidence
+        // candidate E is no value, and neither is one that is owed.
+        internal RegionEntry? EntryIn(BoundOrigin region, BorrowPattern? borrows)
+        {
+            foreach (var (at, entry, waits, owed) in this.Opened)
+            {
+                if (ReferenceEquals(at, region) && !owed && (borrows is not { } there || entry.Cases.In(there)) && !(waits && entry.Cases.IsEvery))
+                {
+                    return entry;
+                }
+            }
+
+            return null;
         }
 
         // The index of `region`'s E (Opened), or -1.

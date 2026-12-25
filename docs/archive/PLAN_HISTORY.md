@@ -1192,3 +1192,169 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3193** (class 1, native; Middle) a projection's own part did not see what its subject and arguments name. Closed by 16e5872b44 (Q-1575, DECISIONS R7-M663); five INVALID programs of the family stay: G3356.
 - **G379** (class 1; Back) an erasure's and a reference's Origins judged before selection: closed by W-264, AF-3b, Q-1545 (R7-M653) and Q-1569 (R7-M666). The row keeps one temporary step, `MeetReferenceSlots`.
 - **G3269** (class 3 and class 1; Back) a function reference at an open `S` answered by where it stood, a direct argument or a literal's part. Closed by 9d6b79ae96 (Q-1580, DECISIONS R7-M668); what is left is G3357 and G3358.
+- **G3356** (Middle) was never open: its five programs (`artifacts/units/q1570/rvi/p/{n07,n07b,z04,z05}-i`, `c4/pr/fv-i`) are refused at R7's start and since (run 2026-12-25 on a9cdbd982 and 2787054f4e).
+- **The stock-taking of the repairs (12-25, dev 50ab36d3f; DECISIONS Q40, `artifacts/units/k-owner/repairs/run1/`):** each row was run or read again; where no commit is named, the closing one was not traced.
+  - **G136** (Middle) a Value call whose signature numbers other inputs is `Broken` and gets no graph (`MirBorrows.Deliveries`); its tables went with the deleted check
+  - **G147** (Middle) both forms accepted, the constructed holder's too (`repairs/m2/p/g147-{box,link}-v`)
+  - **G170** (Front) `G170-v` accepted (a deep supply)
+  - **G445** (Back) `g445-v` is accepted, `rp-stock/p/G445/join-v` prints `11 22`, the twins are refused (`join-esc-i` ComparisonLoanConflict 7:5, `join-fix-i` UOR 5:12).
+  - **G554** (Middle) accepted in its three forms (`repairs/m2/p/g554-held`, `g554b-{uniq,hold}-v`)
+  - **G802** (Middle) `ReceiverEntry` went with the deleted check; a `drop` is a call with its graph now (`MirBorrows.Deliveries`)
+  - **G839** (Middle) the conflict at the operand of a failed node is told beside it (`repairs/m2/p/g839-{e2,raw}-i`: 4:5 and 4:13)
+  - **G922** (Front) its three programs are VALID by blind words of 12-25 (.72, .72, .76), accepted
+  - **G943** (Front) DECISIONS R7-M536 says so ("PLAN G943 closes")
+  - **G953** (Front) its program `var y = f(1)` in a struct is an error by the same rule
+  - **G1090** (Middle) its figures are the deleted check's; today's costs have their rows (G3197, G3203, G3206, G3207)
+  - **G1103** (Middle) no internal error any more: `l1fn-v`, `l1f` accepted; `l1fsn` (INVALID by the old word J1) is accepted too, and I read it VALID: the inner Origin that a `let`'s annotation leaves out is a region of the `let` (SPEC 15.4.4), and a declared signature may not leave it out (`MissingOriginBinding_Kd`); its calls are refused (`repairs/m2/p/fv-param-leak` 8:17, `fv-local-leak` 10:9)
+  - **G1104** (Middle) `l1i`, `l1iv` accepted, `l1in` refused 4:35 (`repairs/m2/p/g1104b-l1i-v`, `g1104-l1iv`, `g1104b-l1in-i`)
+  - **G1108** (Middle) the plan, the keys and the walk that it names went with the deleted check; today's costs as at G1090
+  - **G1176** (Middle) one record, the relation's, at a Tuple, a stored Tuple, a join and a Case payload (`repairs/m2/p/g1176-*`, `g1176b-*`)
+  - **G1177** (Middle) `MirBorrows.Reach` is gone, and both statements of the rule with it
+  - **G1179** (Middle) `stXm` accepted (`repairs/m2/p/g1179-stXm`)
+  - **G1180** (Middle) the two readers that it names are gone with the deleted check
+  - **G1201** (Middle) `chc2` accepted (`repairs/m2/p/g1201-chc2`)
+  - **G1234** (Back) mine `G1234/two-i` has two InaccessibleBinding records now (8:5 twice). W-665's dev
+  - **G1291** (Middle) accepted, by case and with a fixed Origin (`repairs/m2/p/g1291b-{cs2r,conc}-v`)
+  - **G1341** (Middle) `c-ref-loan` accepted, its INVALID twin refused 9:13 (`repairs/m2/p/g1341-*`)
+  - **G1397** (Middle) `C3-V` and `C3-R` accepted (`repairs/m2/p/g1397-C3-V`, `g1397b-C3-R-v`)
+  - **G1429** (Back) mine `G1429/nest-i` has the name's record alone now (6:32). W-665's dev
+  - **G1430** (Back) mine `G1430/wit-i` has both records now (MissingContractImplementation 6:5, UnresolvedBinding 7:25). W-665's dev
+  - **G1433** (Back) mine `G1433/prem-i` has the premise's record alone now (4:5). W-665's dev; its second form (an unresolved premise) is G1431
+  - **G1443** (Back) `rp-stock/p/G1443/{main,top,var,ann,opt}-v` are accepted; `main-v` and `top-v` print ok, `var-v` 7; `esc-i` is `ComparisonLoanConflict_Kd` 9:5. No landing named: "W-665's dev".
+  - **G1487** (Middle) `a8-read` accepted (`repairs/m2/p/g1487-a8`)
+  - **G1542** (Back) **INVALID programs, dev is right.** SPEC 6.1.1: a root function is document-local, "lookup from a Container never finds document-local bindings or functions" (its own example: `func f() -> i32 => twice(1)`, "Error: a Container body does not see document-local functions"). `held-call` (blind VALID .95) and `key7` call a root function from a method: `UnresolvedBinding_Kd` stands at the function's name, for `id(5)` too ..
+  - **G1578** (Middle) its own words say "not class 1", it never had a witness, and both readers that it names (`SourceSlots`, `Unheld`) went with commit 12488e1243 (rule R, G3008)
+  - **G1593** (Middle) `tCallPartOk` accepted (`repairs/m2/p/g1593-tCallPartOk`)
+  - **G1628** (Middle) both programs accepted
+  - **G1695** (Middle) `borrow-i` gives the refuted relation alone (8:18); the record whose place the row blames is gone
+  - **G1734** (Middle) `laterTwinOk` accepted, `laterTwinBad` refused 12:5
+  - **G1823** (Middle) the relation that fails is told where it fails now (`m2_b`, `CallableOriginForwardingTest`: `UnprovenOriginRelation_Kd` "requires a outlives b"; F's ruling of 12-17)
+  - **G1920** (Middle) the record that the row blames (14:16 through the image) is a true refutation now, `UnsatisfiedOriginRelation_Kd`, beside 10:55
+  - **G1922** (Front) `g1862-contra-late` refused (UOR 8:31), its twin `-v` accepted (R7-M635 by reading)
+  - **G1973** (Front) , G2846, G2916, G2985 a header that infers a Type is an error since O-1106 (4) (R7-M580), so the cause (a slot read before its header) has no program left; their INVALID programs are refused, with the syntax record beside
+  - **G1979** (Back) `r7-i2g/twins-side/d1..d7` have one record each now (NonExhaustiveMatch; d7 the unknown name). W-665's dev
+  - **G2003** (Middle) its three programs accepted
+  - **G2012** (Middle) no internal error any more: `TypeMismatch_Kd` alone at the anonymous function, `AmbiguousBinding_Kd` alone at the overloaded name (`repairs/m2/p/g2012-{anon,ovl}`)
+  - **G2032** (Back) `rv3b/h9` and `rv3/a10` (`r7-i2g/review-twins-g1a/`) have no internal error any more: `UnboundTypeArgument_Kd` 28:5 and the inner record alone, what the row asked for.
+  - **G2033** (Front) `G2033-i` refused (USR), `G2033-v` accepted; written anew, author's labels
+  - **G2040** (Middle) `lo1-v`, `lo2-v` accepted
+  - **G2041** (Middle) `bare-v`, `bareinl-v` accepted
+  - **G2042** (Front) `G2042-i` refused (USR), `G2042-v` accepted; written anew, author's labels
+  - **G2052** (Middle) its form accepted (`repairs/m2/p/g2052-cap`), and so are the seven programs of G2022's consent
+  - **G2065** (Middle) `give`, `cap-opt-k-v` and the `rm-*` form accepted (`repairs/m2/p/g2065-give`, `g2065b-{fun,met}-v`; the old spelling `S<T>{a, b}` is gone)
+  - **G2073** (Back) `w-let`, `w-let2` are accepted; the one name that K's judge calls wrong, `w-let-i`, is `let x: i64 = (w)`: the "i" is `i64`, not INVALID (SPEC 10.2, 3.5.3). The invalid twins are refused (`rp-stock/p/G2073/late-i` and `r7-i2g/review-twins-g1b2-s2/r10`, `ComparisonLoanConflict_Kd`), `run-v` prints 41. No landing named in the row: "W-665's dev".
+  - **G2090** (Middle) all right but one: `sl-wd-v`, `n1rb-v` are INVALID by 15.2.1 (`during y` over a value without an outer Origin), `c03`, `c06` refused rightly, `c05` accepted rightly, `for-slot-i` INVALID at a limit; question: `s3s-v` (33:13), INVALID by my reading (x -> e.n -> t.a -> t.b = y, and nothing says that x outlives y)
+  - **G2116** (Back) the header's false TypeMismatch is gone: `g2103/p/c06` gives UnresolvedBinding 12:35 alone, the record that SPEC 23.1.2 owes. W-665's dev
+  - **G2149** (Middle) all three accepted, `rp-sw-cap-mbd-c-v` too (its -i twin is refused 12:75), and `r3-eq-v`
+  - **G2173** (Middle) `ann2inv-v` accepted, and of its family a struct (`repairs/m2/p/g2173-struct-v`)
+  - **G2185** (Middle) `TypeMismatch_Kd` alone (`repairs/m2/p/g2185-mm-i`)
+  - **G2186** (Middle) `UnresolvedBinding_Kd` alone (`repairs/m2/p/g2186-iG-i`)
+  - **G2197** (Back) no VALID program shows it: `rp-stock/p/G2197/{sig,ref,slot}-v` (the `static` proof rests on an Owned that a Contract, or its refinement's parent, supplies) are accepted, `sig-i` is UOR 13:17. The row itself says that no program is known.
+  - **G2233** (Middle) `nu-opt-v`, `nu-pass-v`, `nu-fnval-v` accepted, and the held form at a function, a constructor and a constructed holder (`repairs/m2/p/g2233b-{fn,init,hold}-v`); its limit test became `ANamedCallsOwnRegionInAWaitingArgumentsTypeIsItsValue`
+  - **G2238** (Back) the row's own form is refused: `rp-stock/p/G2238/fres-i` UOR 5:25 (Field), `base-i` UOR 7:28, `pay-i` UOR 5:13; `fres-v`, `pay-v`, `fld-v` accepted; the exclusion that it cites is no longer in `tests/Soundness/known.tsv`. By DECISIONS R7-M623 (O-1128 (A)), I think; not traced.
+  - **G2260** (Back) `.../sample/0434c` is accepted (8.1.1, 8.5.2). W-665's dev
+  - **G2263** (Middle) both accepted
+  - **G2275** (Middle) `cfw-v1` accepted
+  - **G2277** (Middle) `fr-i2d` is an Origin failure now (11:64), as SPEC 10.8 and 15.6.1 say
+  - **G2279** (Back) `.../r2q/a-init` is accepted: w8's layer states that the pair outlives e (15.6.1). W-665's dev; the other 7 combinations of the generator were not run
+  - **G2280** (Back) `ap-owned-v` and `wh-own-v` (`o757/impl/c1/2c/review/p/`) are accepted and build at O0 and O2 (their main prints nothing, and nothing is to be shown: the row is an internal error). DECISIONS R7-M557.
+  - **G2283** (Middle) `f1-n3a-v` accepted
+  - **G2284** (Middle) `s-b-dir-v` accepted
+  - **G2287** (Middle) `n-xswap-v` accepted
+  - **G2320** (Front) `fq-form-gen-i` UC 135:24; which unit closed it is not shown
+  - **G2333** (Middle) `r-ev-alone`, `r-prem-alone` accepted
+  - **G2346** (Middle) `a2-put-v` accepted
+  - **G2361** (Middle) all eight accepted
+  - **G2380** (Middle) `tb-v`, `tc-v` accepted, the INVALID twin refused 6:5 (`repairs/m2/p/g2380-*`); the labels are mine by SPEC 15.6.4, the row had none
+  - **G2383** (Middle) `c-noa` and `rt-callable-v` have the record that SPEC 10.8 asks (`UnprovenConstraint_Kd`: 12:18, and at `mk0` in `CallOriginRelationTest`'s row)
+  - **G2384** (Middle) `m6-cnd-v` accepted
+  - **G2391** (Middle) its witness `tw-call-fn-own` is refused at the call `g(v)` (11:14), the relation that the row misses; its valid twin is accepted; `tw-own-leak` is refused; the two-case form keeps its located limit, which is G942's
+  - **G2403** (Back) its witness `g2399/p/r4-reqdecl` is VALID under O-1062 (C) and rightly accepted; the form with a typed cellar decides: `rp-stock/p/G2403/reqdecl-i` is refused (UC 6:68), `reqown-v` accepted; the fact does what 15.5 asks. W-665's dev
+  - **G2408** (Middle) `s11`, `m8` accepted
+  - **G2436** (Middle) an argument that failed is an Opaque value, and such a value has no flow since rule R (`MirFlows`, the arm `Opaque`), so it gives no Loan to anything
+  - **G2472** (Middle) `buf-ori`, `buf-ri` refused rightly: a `Buf` carries what stands at its slot a (15.6, rule R); its VALID word is older
+  - **G2482** (Middle) `rv3-subsets12-v` accepted inside the tool's limit
+  - **G2512** (Front) right on 50ab36d3f, blind VALID .80 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G2540** (Back) `g2470/repair/p/fa-mref-bnd-own-in` is accepted: K is Owned, so `h.go(z)` holds nothing of h's `ref/F` (15.3.5). W-665's dev
+  - **G2548** (Back) `g2485/p/k-top-v` is accepted: `(Kept{k}).(HasItem).Item` binds and the condition s outlives static reaches `needOwned(e)` (15.3.6). R7's landings, W-665's dev
+  - **G2561** (Middle) thirteen programs of its group accepted (`g2470/repair/rv/p/q3-*`, `qd-*`): a Place asks one slot for each position now
+  - **G2566** (Middle) as G2436: a refused Closure's Opaque value holds nothing now
+  - **G2567** (Middle) the mark that it blames went with the deleted check (`MirBorrows.Values` has no `Issued`); its nine INVALID programs are watched by the gates of rule R
+  - **G2570** (Back) all 24 `g2409/formn/p/fb-*-v` are accepted (V .70 by clean labels). W-665's dev
+  - **G2574** (Back) intended behaviour by the owner's O-978 (A); the row says it closes with G2609. To be confirmed by who knows G2609's landing
+  - **G2584** (Back) `g2579/p/u1-i` has SPEC's own record alone now (UC 16:69); the three CLC are gone. W-665's dev
+  - **G2633** (Middle) `gv-wr-ex`, `gv-mx-ex`, `go-mix-nc` are refused RIGHTLY under rule R: v enters at `a`, which the Tuple behind k names, and that its first place cannot hold it "is not asked" (SPEC 15.6.4, `pick`'s example)
+  - **G2635** (Middle) `at-fn-v`, `at-lend2-v`, `lend-v` accepted, `lend-i` refused 8:5
+  - **G2672** (Back) `g2447/p/hg-prm-i` is refused, `ComparisonLoanConflict_Kd` 14:5; `hg-prm-v` accepted. Rule R replaced the walk that the row names (DECISIONS R7-M634); the rest of it goes with G3008.
+  - **G2675** (Back) `g2447/r4/review/p/j-itm-v` is accepted and prints `got 5`; `j-itm-i` is refused 22:5. The walk that faulted is no longer asked (rule R, DECISIONS R7-M634).
+  - **G2680** (Middle) all five accepted
+  - **G2683** (Middle) all accepted but `ln-fun-gor-v` 34:5 and `ln-par-gor-v` 31:5, refused rightly: their headers write one `w` for s, t and e, so s0 gets y's Loan (15.6.4; labels older than rule R)
+  - **G2687** (Middle) `wr-bx-v` accepted, the three `ce` programs refused
+  - **G2694** (Middle) all nine pairs: every -v accepted, every -i refused, by value and behind a reference alike
+  - **G2698** (Front) right on 50ab36d3f, blind VALID .80 to .86 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G2704** (Front) right on 50ab36d3f, blind VALID .76 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G2719** (Front) right on 50ab36d3f, blind VALID .74 (one publication gap named) (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G2780** (Front) right on 50ab36d3f, blind VALID .92 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G2809** (Back) `g2804/p/x-flow-big-i` has the literal's record alone, as `x-owner-big-i`. W-665's dev
+  - **G2810** (Back) record-only by its own words, and that record decides no Loan of a body since rule R (DECISIONS R7-M634: "`TyCtxt.Retains` decides no Loan of a body any more"); the records go with G3008.
+  - **G2815** (Front) right on 50ab36d3f, blind `mid-q-i` INVALID .87, refused; `mid-caset-q-v` VALID .82 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G2830** (Front) both -i refused, both -v accepted; by reading RegionSolution, W-643 / W-644 (R7-M578, R7-M635)
+  - **G2879** (Front) its one program `ax-l-clo-split` is VALID by a blind word of 12-25 (.74; the label of 12-22 is older than O-1106): dev accepts it, rightly
+  - **G2890** (Middle) all three accepted; what a requirement's unseen implementation keeps is no question since rule R
+  - **G2895** (Middle) its six programs give one record each
+  - **G2898** (Middle) `lmeth-n`, `lfn-n`, `res-meth-n` accepted
+  - **G2917** (Middle) all eight programs right; the row's `s3-vc-use-i` is refused at the relation it names (13:45)
+  - **G2926** (Middle) `deep-v` accepted
+  - **G2932** (Middle) the four INVALID programs are refused, the use before the call as the use after it; a valid twin is accepted
+  - **G2936** (Middle) `g3-bare-mid` accepted
+  - **G2952** (Middle) accepted, in a `let` and as an argument (`repairs/m2/p/g2952-*`)
+  - **G2955** (Back) `g2931/p/ne-{body,ref,inner-one}-v` are accepted (15.3.6: the captured region's candidate is static, so the environment is Owned). W-665's dev
+  - **G2961** (Front) all four programs accepted, blind VALID .90; right on 50ab36d3f, the commit that closed it is not traced
+  - **G2971** (Back) `g2242/c2/joint-1222/review/p/rv-k-ctor-own-ret-v` is accepted (8.1.2, 15.3.2: no layer in the owner case, so nothing owes a relation). W-665's dev
+  - **G2997** (Middle) all six accepted, VALID by a blind word
+  - **G3004** (Back) `o1101/p/ga-uniqs-v` is accepted and prints 3 at O0 and O2; the check that had the fault (`ReachesE`, Φ_N) is deleted by rule R (DECISIONS R7-M634, W-642).
+  - **G3046** (Front) `ih2-c-i`, `ih2-ex-i` refused; by reading R7-M620 to R7-M623, W-641
+  - **G3062** (Middle) no fault any more: `cvd-ft-i` refused at the relation (51:12), its VALID twin accepted
+  - **G3065** (Front) its program accepted, blind VALID .88; right on 50ab36d3f, the commit that closed it is not traced
+  - **G3073** (Front) its program accepted, blind VALID .85; right on 50ab36d3f, the commit that closed it is not traced
+  - **G3085** (Front) right on 50ab36d3f, blind VALID .90 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G3089** (Back) `g3052/att/min/{a,b}` are accepted (SPEC 6.1, 8.2). W-665's dev
+  - **G3115** (Front) its last program `turninit-i` is refused (UOR 23:48)
+  - **G3116** (Front) right on 50ab36d3f, blind VALID .90 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G3120** (Middle) `only-callh-i` is refused at the value that the nested body returns at the meet (18:81), the relation that the row misses; a valid twin is accepted
+  - **G3134** (Front) right on 50ab36d3f, blind VALID .87 (set 1225gf, 12-25); the commit that closed it is not traced
+  - **G3153** (Middle) `m24-{r,s}` (INVALID .87, .85) are refused at the asked relation, `m17-{r,s}` (VALID) are accepted
+  - **G3156** (Middle) `sw-contra-i` is refused at 30:31, the row's own place; a valid twin is accepted
+  - **G3175** (Front) cc-{vw,wv}-v accepted (blind VALID .85), cc-{vwm,mvw}-v refused (blind INVALID .89); right on 50ab36d3f, the commit that closed it is not traced
+  - **G2171** (Middle) `f4-i`, `kp-i`, `lf-csn-i` are VALID by blind words of 12-25 (.90 to .93; the older labels rested on the older 15.3.6); accepted
+  - **G2205** (Middle) `rc-g1only-i`, `rc-beside-i` VALID (.95, .88), accepted; `a-leak-v`, `b-var-v` INVALID (.92, .77), refused; blind, 12-25
+  - **G2344** (Middle) `fn-dir-i` VALID .93, accepted; blind, 12-25
+  - **G2132** (Middle) `c4rc-in-i` VALID .90, accepted; `rv-rc-v` INVALID .88 and `ob-i` refused; blind, 12-25
+  - **G2409** (Back) its names `g2409/d/review-f/{envq-i,envb1-i,envb1-fld-i}` are VALID .75, accepted; blind set ew, 12-25
+  - **G3199** (Back) its names are VALID (.75 to .92), accepted; blind set ew, 12-25
+  - **G2286** (Front) its witness `k-owner/o824/p/o834-inv-v` is INVALID, blind .93 (SPEC 3.8, 15.3.7; O-1107 (A)), and refused; PLAN G2891, which stood in its row, is open under its own number again
+  - **G2508** (Middle) `e-meth-v` is INVALID .94 and refused, `s-meth-v` and `s-swap-i` VALID (.92) and accepted; blind, 12-25
+  - **G2846**, **G2916** (Front), with G1973's part in G2916: they rest on a Field whose Type its initializer gives, and since W-635 a Field states its Type (SPEC 11.6): 31 of 42 programs are `ExpectedSyntax_Kd`, the other eleven refused; 12-25
+  - **G1418-O1**, **G3338**, **G3344**, **G3345**, **G3368** (Front) by Q-1572 (W-666, DECISIONS R7-M659; the owner's O-1197 (A), O-1199 (A)): the back end holds settled Types, and references that a quantified Origin alone tells apart may meet
+  - Into the row of the same cause: G768 into G3197, G832 into G664, G1222 into G2850, G1382 into G1381, G1683 into G2557, G1724 into G1725, G1751 into G1753, G1752 into G1753, G1801 into G1812, G1834 into G944, G1978 into G1946, G2026 into G1967, G2030 into G1967, G2035 into G3242, G2057 into G1967, G2078 into G2077, G2115 into G1610, G2125 into G1610, G2157 into G2972, G2252 into G3060, G2299 into G2298, G2300 into G2298, G2405 into G3008, G2415 into G2431, G2435 into G3008, G2467 into G2904, G2489 into G1418-O1, G2492 into G2354, G2494 into G2904, G2530 into G2554, G2547 into G2461, G2613 into G2638, G2614 into G2637, G2631 into G2963, G2634 into G2529, G2659 into G3024, G2744 into G2477, G2749 into G2697, G2840 into G1418-O1, G2862 into G1957, G2873 into G2923, G2901 into G1418-O1, G2925 into G2354, G2929 into G2904, G2930 into G2962, G2950 into G2292, G3022 into G3020, G3047 into G2471, G3091 into G542, G3102 into G3150, G3161 into G3160, G3164 into G3150, G3247 into G3245, G3256 into G2978.
+  - **G973**, **G979**, **G1270** (Front): found accepted on dev 50ab36d3f by the reader of the proposal of 2026-11-15; the first two print the right values at O0 and O2 (`artifacts/units/k-owner/proposals-1225/k/g973-n`), G1270's `grec2` and `grec` are accepted; the landing that closed each was not traced; 12-25
+  - **G174** fixed by DECISIONS BU-22, never given its line here; 12-25
+  - **G172** (Front) closed by DECISIONS R7-M105 (W-362), never given its line here; its rest is G3393; 12-25
+  - **G3367**, **G2638** with G2613, and form (a) of G542 with G3091 (Back) by Q-1592 (W-667, DECISIONS R7-M671): a pair's case in a view of a body is over the target that the body's premises give
+  - **G3371** (Front) by Q-1601 (W-667, DECISIONS R7-M174's amendment): what the region graph takes inside a premise walk moves the Origin state, as a row does; a valid generic call over a Tuple of a variable and a projection had ended in `CheckFaulted_Kd` since W-638
+  - **G3166** (Front) by Q-1590 (W-667, DECISIONS R7-M672), its first form by Q-1506: a bound on a meet is read again when a region that it names is published; an ordinary call leaked the same way (`artifacts/units/f-repairs/meet/p/call-wait-r-i`)
+  - **G3376** (Front) by Q-1598 (W-668): an active `self`, `value` or `storage` is not redeclared in an accessor's or a function's body
+  - **G3378** (Front) by Q-1598 (W-668): a `>=` and a `>>=` close a generic list where a Type is read, and in an expression where the rest spells `==` or `=>`; the source after the closer is lexed again
+  - **G889** (Front) by Q-1598 (W-668): `for (only,) in xs` binds a one-element Tuple; `for (x) in xs` is refused
+  - **G2513** (Middle) by Q-1591 (W-668, DECISIONS R7-M674): a relation of a callee's contract that holds for every value as declared bounds no region of the call; two rests, an enum's own clause at a Case construction (PLAN G3413) and a clause on a local, on which SPEC 15.3.6 says nothing (`artifacts/units/repairs/g2905/rv/loc-cl-v`)
+  - **G2483** (Middle) by Q-1591 (W-668): `artifacts/units/repairs/m/p/g2483-default-i` is refused at `need(e)`, its twin accepted
+  - **G3416** (Back; never a row) by Q-1623 (W-669): the waits of 5 s in `LspProtocolTest` take the client's bound of 120 s, so a loaded machine no longer fails `ExternalCancellationCancelsTheRunningCheck`
+  - **G3183** (Back; class 1, native) closed by DECISIONS R7-M625 and R7-M630: `artifacts/units/g2677/third/read2/p/{nf6,nf1,ng5,ne1q,ne6q}-i` are refused and their five twins accepted on dev e6291f0ed (run by the Coordinator 12-25)
+  - **G3388** (Back; class 3, a regression of W-644) by Q-1572 (W-666) and Q-1605 (W-670, DECISIONS R7-M680): a call's Types take one former, so a result that is a projection over a region of the call has its candidate
+  - **G2134** (Back; class 1, native) c2 by Q-1443's B2 and Q-1594 (DECISIONS R7-M559, R7-M677; W-669, W-670); its evidence and names: `artifacts/units/rp-g2134/docs-draft.md`
+  - **G2302** (Back; class 1 in name, no leak) out of the language: a stored Property states its Type (SPEC 11.6; DECISIONS R7-M580) and a Closure's own Type cannot be written; two readers, `ExpectedSyntax_Kd` 12:18 on dev e6291f0ed. Whether `HeldSlotOccurrence`'s arm for a stored Closure is still reached goes with S-4 of the static slots
+  - **G1897** (Front; class 3) by units since: `agree-cond` and `agree-cond-r` are accepted on dev e6291f0ed and run by default since Q-1607 (W-669)
+  - **G1424** (Front; one record too many) by units since: `k4mu`, `k4ms`, `k4mc` and `kq3n` give one record, at the clause, on dev e6291f0ed; `k4c` is accepted (VALID)
+  - **G3394** (Front; class 1, native) by Q-1615 (W-669, DECISIONS R7-M676): a known Self's projection is read by the conformance paths that its use leaves, so an `origin` relation or an identity over Origins in the Type no longer hides the Loan; five programs of G3401 close with it (`artifacts/units/f-repairs/ownreq/p/{n15-cvn-i,n15-cvs-i}`, `ownreq/rv2/p/{dv-mth-i,dv-pro-i,dv-wri-i}`)
+  - **G3409** (Front; class 1, native) by cb86d62abd with 6c59c2cea0 (W-669, DECISIONS R7-M675): a nested signature's per-call Origins were read as the outer's, so an unbound input was a known difference and two conformance paths that can both hold were taken as apart; `artifacts/units/f-repairs/refute/rv/p/raw2-fault-i` read an `i64` as a reference
+  - **G2904**, **G2918**, **G3398** (Front) by Q-1443 (W-669, DECISIONS R7-M559): a written layer over a pair's own target states that the target outlives it; a nested signature's result over an inferred region is judged at the region's value; three native leaks closed (`artifacts/units/rp-g2134/p/{n2-local-clo-i,n3-typearg-i}`, `artifacts/units/g2850/p/fd-4`)

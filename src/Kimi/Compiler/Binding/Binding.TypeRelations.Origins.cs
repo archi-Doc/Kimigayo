@@ -85,7 +85,7 @@ public sealed partial class Binding
     // SPEC 8.1.2: a pair's conditional outer Origin participates only in admitted borrow cases. Internal Origins remain checked.
     private bool InactiveOuterOrigin(BoundType type, Binding? binding, Koto? use, QuerySite site, in CallableInstance comparison)
     {
-        if (!TryAdaptationSelector(type, out var whole) || whole.Symbol is not { } selector)
+        if (!TryAdaptationSelector(type, out var whole) || type.Symbol is not { } selector)
         {
             return false;
         }
@@ -120,7 +120,7 @@ public sealed partial class Binding
             return (OuterOriginFit.Relation, a, b);
         }
 
-        if (!TryPairLayer(actual, out var whole, out _) || whole.Symbol is null)
+        if (!TryPairLayer(actual, out _, out _) || actual.Symbol is null)
         {
             return (OuterOriginFit.Mismatch, null!, null!);
         }
@@ -488,7 +488,7 @@ public sealed partial class Binding
             var operands = at == OriginVariance.Covariant ? origin.Operands.Count : 0;
             for (var i = 0; i == 0 || i < operands; i++)
             {
-                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], this.Body);
+                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], use, this.Body);
                 this.Open |= open;
                 if (value is not null)
                 {

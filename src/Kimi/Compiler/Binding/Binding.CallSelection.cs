@@ -647,7 +647,7 @@ public sealed partial class Binding
                 completion ??= this.CompleteNamedPartOnSplit(
                     (call, a, declared, evaluation.Scope),
                     (Evaluation: evaluation, Candidate: shaped),
-                    static (binding, s, type) => binding.CallType(type, s.Evaluation.Evaluated[s.Candidate].Symbol!.Declaration, s.Evaluation.Frames[s.Candidate].Types, s.Evaluation.Scope, s.Evaluation.Self, s.Evaluation.OriginsOf(s.Candidate), s.Evaluation.InputsOf(s.Candidate), s.Evaluation.Evaluated[s.Candidate].DeclaringType, s.Evaluation.Frames[s.Candidate].Lengths));
+                    static (binding, s, type) => binding.Solution(s.Evaluation, s.Candidate, (FunctionKoto)s.Evaluation.Evaluated[s.Candidate].Symbol!.Declaration, s.Evaluation.Evaluated[s.Candidate].DeclaringType).Type(type));
             }
         }
 

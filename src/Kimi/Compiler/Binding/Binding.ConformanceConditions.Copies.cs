@@ -93,12 +93,12 @@ public sealed partial class Binding
     // (EvidenceUse.Given).
     private void AddCopyRows(List<OriginRelation> rows, BoundType type, BindingSymbol copy, in EvidenceUse at)
     {
-        if (TryPairLayer(type, out var pair, out _))
+        if (TryPairLayer(type, out _, out _))
         {
-            var owner = new PairCase(pair.Symbol!, SemanticsKind.Owner);
+            var owner = new PairCase(type.Symbol!, SemanticsKind.Owner);
             var use = new UseScope(at.Use);
             if (this.OwnerCase(type, ref use, at.Comparison) is { } cases && (cases != BorrowPattern.All || !at.Given) && this.CaseType(type, new(in owner)) is var value &&
-                !(TryPairLayer(value, out var rest, out _) && ReferenceEquals(rest.Symbol, pair.Symbol)))
+                !(TryPairLayer(value, out _, out _) && ReferenceEquals(value.Symbol, type.Symbol)))
             {
                 Join(rows, this.EvidenceRows(value, copy, at).ConvertAll(x => x with { Cases = x.Cases.And(new(BorrowPattern.None, RequiredCondition(cases))) }));
             }

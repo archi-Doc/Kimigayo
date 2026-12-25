@@ -407,6 +407,20 @@ public sealed partial class Binding
         return cases;
     }
 
+    // The first region of `body` that `origin` names (RegionIn): itself, or a meet's first such operand; null with none.
+    private static BoundOrigin? FirstRegionIn(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < AtomCount(origin); i++)
+        {
+            if (RegionIn(AtomAt(origin, i), body))
+            {
+                return AtomAt(origin, i);
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 15.8.2: whether `body` formed `atom`, a Borrow's or a raw anchor: an enclosing body's atom is fixed in it, a pending atom
     // neither.
     private static bool FormedIn(BoundOrigin atom, ExecutableBody body)

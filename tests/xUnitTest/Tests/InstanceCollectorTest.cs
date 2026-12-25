@@ -560,9 +560,8 @@ public sealed partial class InstanceCollectorTest
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
-    // KD1, KD3: a generic callee is an instance keyed by its definition and erased substitution, represented by the substitution that first
-    // admitted it, in the one view it selects; every item's key is erased exactly when its definition instantiates; Origin-only variants
-    // are one item.
+    // KD1, DECISIONS R7-M659: a generic callee is an instance keyed by its definition and erased substitution, which represents it, in the one
+    // view it selects; every item's key is erased exactly when its definition instantiates; Origin-only variants are one item.
     [Fact]
     public void AGenericCalleeIsAnInstanceOfItsErasedSubstitution()
     {
@@ -573,7 +572,7 @@ public sealed partial class InstanceCollectorTest
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.All(set.Items.ToArray(), x => Assert.Equal(x.Key.Body.Def.Decl is { } decl && c.Types.Instantiates(decl), x.Key.Body.Erased is not null));
-        Assert.All(set.Items.ToArray(), x => Assert.Same(x.Key.Body.Erased, x.Representative is null ? null : c.Types.Erase(x.Representative)));
+        Assert.All(set.Items.ToArray(), x => Assert.Same(x.Key.Body.Erased, x.Representative is null ? null : c.Types.Key(x.Representative)));
         Assert.Equal(["Fn keep [ref/i32]", "Fn pick [bool]", "Fn pick [i32]"], set.Items[set.RootCount..].ToArray().Select(x => Label(program, x)).Order(StringComparer.Ordinal));
         var keep = Item(program, set, "Fn keep [ref/i32]");
         Assert.Equal([keep, keep], set.Targets(Item(program, set, "Fn host")).ToArray().Select(static x => x.Item).Where(x => x == keep));

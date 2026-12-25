@@ -1210,7 +1210,7 @@ public sealed partial class Binding
     private int VisitChains(BoundOrigin node, BoundOrigin asked, Koto? body, BorrowPattern borrows)
     {
         var own = this.endStack.Count;
-        var (low, row) = (own, this.Region(node));
+        var (low, row) = (own, this.Region(node)?.ForCandidate);
         this.endStack.Add(node);
         this.endIndex[(node, borrows)] = ~own;
         this.OriginProofMetrics?.CandidateStep();
@@ -1248,7 +1248,7 @@ public sealed partial class Binding
         var (ends, start, resting, conditions, passed, owns, open, less) = (this.gatheredEnds, this.gatheredEnds.Count, default(BoundOrigin), BorrowPattern.None, this.passedEnds.Count, false, false, false);
         for (var m = own; m < this.endStack.Count; m++)
         {
-            var row = this.Region(this.endStack[m]);
+            var row = this.Region(this.endStack[m])?.ForCandidate;
             for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
                 var target = row.Below(i);

@@ -23,6 +23,16 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         "struct G<A>\n    Self is Box<A>\n    Self is Box<Option<A>>\n    associate Box<A>.Item is u8\n    associate Box<Option<A>>.Item is u8\n" +
         "struct Bag<K>\n    Self is Box<K>\n    associate Item is u8\n    public struct Item\n        public init() => ()\n";
 
+    private const string PathAtOrigin = "contract Sel<F>\n    associate Item\nstruct E {k}\n    Self is Sel<ref/i32 during k>\n    associate Item is i64\n" +
+        "    public let n: ref/i32 during k\n    public init(n: ref/i32 during k) => self.n = n\nstruct Box<X>\n    public let v: Option<X>\n    public init() => self.v = .None\n" +
+        "struct Dq\n    Self is Sel<((ref/i32) -> i32, ref/i32 during static)>\n    associate Item is i64\n    public init() => ()\n";
+
+    private const string PathsByCondition = "contract Sel<F>\n    associate Item\ncontract P1<F>: Sel<F>\n    associate Sel<F>.Item is i32\ncontract P2<F>: Sel<F>\n    associate Sel<F>.Item is i64\nstruct Dg<V>\n";
+    private const string FirstPath = "    Self is P1<ref/i32 during static> when V is i32\n";
+    private const string SecondPath = "    Self is P2<ref/i32 during static> when V is i64\n";
+    private const string PathsStorage = "    public let v: Option<V>\n    public init() => self.v = .None\n";
+    private const string BothWays = "    origin a outlives b\n    origin b outlives a\n";
+
     private const string ConditionalInit = "struct HC<S>\n    S is Addable<S>\n    public var x: S.Output\n    public var y: S\n    public init(a: S)\n        S is PrimitiveInteger\n";
 
     [Theory]
@@ -487,8 +497,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Equal(problems, c.Problems.Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}".Split('\n')[0]));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.2.3 Projections: an instance's stored projection is its binding, substituted.
     [InlineData("guard", "g187", StoredElement + "func g(w: W<Src>) -> i32 => w.e\n", "")]
@@ -496,6 +506,34 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("guard", "g187n", StoredElement + "func g(w: W<Src>) -> u8 => w.e\n", "TypeMismatch_Kd: func g(w: W<Src>) -> u8 => w.e")]
     public void AnInstancesStoredProjectionIsItsBinding(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 8.2.3 (Projections, common Function Types), 15.6.5 (DECISIONS R7-M659): a projection selects the path whose reference its view proves
+    // identical with its own: Origins equal by premises, quantified ones by position. A relation proven one way, in one Semantics case or of
+    // another region proves nothing, and a proven one gives the Item of the path that holds, in either order of the paths. `item` is what
+    // `f` returns for a local of `type`. Fail-before: every valid row is refused.
+    [Theory]
+    [InlineData("equal", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", BothWays, "(E during a).(Sel<ref/i32 during b>).Item", "i64", "")]
+    [InlineData("equal-item", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", BothWays, "(E during a).(Sel<ref/i32 during b>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("one-way", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    origin a outlives b\n", "(E during a).(Sel<ref/i32 during b>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("identity", PathAtOrigin, "func f<T>(x: ref/i32 during a, y: ref/i32 during b)", BothWays + "    T is (E during a).(Sel<ref/i32 during b>).Item\n", "T", "i64", "")]
+    [InlineData("quantified", PathAtOrigin, "func f(x: ref/i32 during a)", "    origin a outlives static\n", "Dq.(Sel<((ref/i32) -> i32, ref/i32 during a)>).Item", "i64", "")]
+    [InlineData("quantified-fixed", PathAtOrigin, "func f(x: ref/i32 during a)", "    origin a outlives static\n", "Dq.(Sel<((ref/i32 during static) -> i32, ref/i32 during a)>).Item", "i64", "UnsatisfiedConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("region", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    let e: E{r} = E.init(x)\n", "(E during a).(Sel<ref/i32 during r.k>).Item", "i64", "")]
+    [InlineData("region-other", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    let e: E{r} = E.init(y)\n", "(E during a).(Sel<ref/i32 during r.k>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("case", PathAtOrigin, "func f<s/T>(x: ref/Box<s/T during a> during b)", "    s is ref\n    origin b outlives a\n", "(E during a).(Sel<ref/i32 during b>).Item", "i64", "")]
+    [InlineData("one-case", PathAtOrigin, "func f<s/T>(x: ref/Box<s/T during a> during b)", "    s is owner or ref\n    origin b outlives a\n", "(E during a).(Sel<ref/i32 during b>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("paths-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i64", "")]
+    [InlineData("paths-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i64", "")]
+    [InlineData("paths-item-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("paths-item-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("paths-open-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("paths-open-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    public void AProjectionSelectsByProvenIdentity(string form, string declarations, string signature, string premises, string type, string item, string codes)
+    {
+        var local = $"let t: Option<{type}> = .None";
+        var records = codes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => x == "TypeMismatch_Kd" ? x + ": return t" : $"{x}: {local}");
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{declarations}{signature} -> Option<{item}>\n{premises}    {local}\n    return t\n()", string.Join(" | ", records));
+    }
 
     private static string Declarations(string parents) => """
         contract C<E>
