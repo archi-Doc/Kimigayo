@@ -38,6 +38,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirOrigins
 {
     private readonly List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> formed = []; // What nested bodies form into the class's regions (Formed), reused.
+    private readonly List<(int Tail, int Head, SourceRef Site)> owed = []; // Those not yet proven by a region's value, as nodes, reused.
     private int[] lawTails = []; // The class's edges before the law, by edge, indexed by tail and by head.
     private int[] lawHeads = [];
     private int[] lawOutStart = [];
@@ -162,55 +163,73 @@ internal sealed partial class MirOrigins
     }
 
     // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an
-    // `origin` clause"; PLAN G3212): each relation u -> t that a nested body forms (TyCtxt.FormedInto) and may prove by the value of a region of this body read by its lower bounds: u
-    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t. No edge of the class leads from the value to t. Where t is the region
-    // itself, what it leads to stands for it, so that no region becomes its value by the law's own edges (MirOrigins.Causes' Pin).
+    // `origin` clause"; PLAN G3212): each relation u -> t that a nested body forms (TyCtxt.FormedInto) and may prove by the value of a region of this body read by its lower bounds, once: u
+    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t. No edge of the class leads from the value to t.
     private void Formed(int nodes, BorrowPattern borrows)
     {
         this.formed.Clear();
+        this.owed.Clear();
         types.FormedInto(this.key, borrows, this.formed);
-        if (this.formed.Count == 0)
+        foreach (var (source, target, site) in this.formed)
         {
-            return;
+            var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
+            var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
+            if (tail != head && head < nodes)
+            {
+                this.owed.Add((tail, head, site));
+            }
         }
 
-        this.IndexLaw(this.classEdgeCount, nodes);
-        for (var k = 0; k < nodes; k++)
+        this.IndexLaw(this.owed.Count == 0 ? 0 : this.classEdgeCount, nodes);
+        for (var k = 0; k < nodes && this.owed.Count > 0; k++)
         {
             if (!this.lawLower[k])
             {
                 continue;
             }
 
-            var value = types.ReadMeet(this.key, k, borrows, BorrowPattern.All, this.formed[0].Site);
+            var value = types.ReadMeet(this.key, k, borrows, BorrowPattern.All, this.owed[0].Site);
             var stamp = this.Lead(k, nodes, ref this.ledStamps);
-            foreach (var (source, target, site) in this.formed)
+            for (var i = this.owed.Count - 1; i >= 0; i--)
             {
-                var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
-                var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
-                if (tail != k && head < nodes && this.ledStamps[head] == stamp && this.OutlivesValue(tail, value, nodes, borrows, site))
+                var (tail, head, site) = this.owed[i];
+                if (tail != k && this.ledStamps[head] == stamp && this.OutlivesValue(tail, value, nodes, borrows, site))
                 {
-                    this.Owe(k, tail, head, site);
+                    this.Owe(tail, head, nodes, borrows, site);
+                    this.owed[i] = this.owed[^1];
+                    this.owed.RemoveAt(this.owed.Count - 1);
                 }
             }
         }
     }
 
-    // The edge of one relation that the region `k` proves (Formed): to its head, or, where that is `k`, to each node that `k` leads to.
-    private void Owe(int k, int tail, int head, SourceRef site)
+    // The edges of one relation that a region proves (Formed): `tail` -> `head`, but for a head whose value, read by its lower bounds, is `tail` what it leads to, in turn, stands for it, so
+    // that no region becomes its value by the law's own edges (MirOrigins.Causes' Pin).
+    private void Owe(int tail, int head, int nodes, BorrowPattern borrows, SourceRef site)
     {
         var judge = new ChainJudge(this, site, -1, back: false);
-        if (head != k && head != tail)
+        MirDataflow.Grow(ref this.reachStamps, this.slice.Atoms.Count);
+        MirDataflow.Grow(ref this.reachQueue, nodes);
+        var stamp = ++this.reachStamp;
+        var depth = 0;
+        (this.reachStamps[head], this.reachQueue[depth++]) = (stamp, head);
+        while (depth > 0)
         {
-            this.chains.Relate(ref judge, tail, head);
-        }
-
-        for (var i = this.lawOutStart[k]; head == k && i < this.lawOutStart[k + 1]; i++)
-        {
-            var edge = this.classEdges[this.lawOut[i]];
-            if (edge.Head != tail && !this.OperandEdge(edge))
+            var v = this.reachQueue[--depth];
+            var stands = this.lawLower[v] && types.ReadMeet(this.key, v, borrows, BorrowPattern.All, site) == tail;
+            if (!stands && v != tail)
             {
-                this.chains.Relate(ref judge, tail, edge.Head);
+                this.chains.Relate(ref judge, tail, v);
+            }
+
+            for (var i = this.lawOutStart[v]; stands && i < this.lawOutStart[v + 1]; i++)
+            {
+                this.work++;
+                var edge = this.classEdges[this.lawOut[i]];
+                if (this.reachStamps[edge.Head] != stamp && !this.OperandEdge(edge))
+                {
+                    (this.reachStamps[edge.Head], this.reachQueue[depth++]) = (stamp, edge.Head);
+                }
             }
         }
     }
