@@ -1205,13 +1205,10 @@ public sealed partial class Binding
     // The call proves `Self is reference`, which makes the two references one, but the instance may name other Origins in the projection's (TyCtxt.NumberedInstance),
     // so that no complete Type selects the conformance (ConformanceReference).
     private BoundType KnownForm(BoundType type)
-    {
-        if (!type.NamesAssociatedProjection)
-        {
-            return type;
-        }
+        => type.NamesAssociatedProjection ? new KnownRewrite(this, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
 
-        var parts = new KnownRewrite(this);
+    private BoundType KnownPart(BoundType type, KnownRewrite parts)
+    {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
         return form is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } && this.ConformanceReference(self, reference) is { } stated
             ? this.ContractType(this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, stated], originArguments: [.. form.OriginArguments]), this.ConstraintScope(owner.Declaration))
@@ -1226,12 +1223,13 @@ public sealed partial class Binding
         public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.CalleeForm(part, view);
     }
 
-    // KnownForm's rewrite of each part.
-    private readonly struct KnownRewrite(Binding binding) : IPartRewrite
+    // KnownForm's rewrite of each part, formed once (forms): a Type may hold one part on many paths.
+    private readonly struct KnownRewrite(Binding binding, Dictionary<BoundType, BoundType> forms) : IPartRewrite
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
-        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => binding.KnownForm(part);
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+            => !part.NamesAssociatedProjection ? part : forms.TryGetValue(part, out var form) ? form : forms[part] = binding.KnownPart(part, this);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type
