@@ -56,12 +56,14 @@ public sealed partial class Binding
             new FnSig(function) is { ReceiverIndex: >= 0 } signature && signature.Input(signature.ReceiverIndex) is { } receiver ? receiver.Semantics : null;
 
     private static bool SignatureSlotEquals(BindingSymbol? a, BindingSymbol? b, Koto aBinder, Koto bBinder)
-        => ReferenceEquals(a, b) || (a is not null && b is not null && ReferenceEquals(a.Scope.Owner, aBinder) && ReferenceEquals(b.Scope.Owner, bBinder) && a.Slot == b.Slot);
+        => ReferenceEquals(a, b) || (a is not null && b is not null && (a.Selected is { } left && b.Selected is { } right ? SignatureEquals(left, right, aBinder, bBinder)
+            : a.Selected is null && b.Selected is null && ReferenceEquals(a.Scope.Owner, aBinder) && ReferenceEquals(b.Scope.Owner, bBinder) && a.Slot == b.Slot));
 
     // SPEC 9.1: whether SignatureEquals compares a Type's parts; a generic parameter or a target projection is its slot alone.
     private static bool SignaturePartsCompared(BoundTypeKind kind) => kind is not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
 
-    // SPEC 9.1: whether SignatureEquals compares a Type's symbol by slot number under the two binders (SignatureSlotEquals), not by identity.
+    // SPEC 9.1: whether SignatureEquals compares a Type's symbol by slot number under the two binders (SignatureSlotEquals: a made selector's
+    // by the Type that it stands for), not by identity.
     private static bool SignatureSymbolBySlot(BoundTypeKind kind)
         => !SignaturePartsCompared(kind) || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
 
@@ -92,7 +94,7 @@ public sealed partial class Binding
     // What SignatureEquals compares of a Type before its parts: Kind, Semantics, Length, the part count and the symbol, by slot number
     // where SignatureSymbolBySlot and by identity elsewhere.
     private static int SignatureLayer(BoundType type)
-        => HashCode.Combine(type.Kind, type.Semantics, type.Length, type.Components.Count, SignatureSymbolBySlot(type.Kind) ? type.Symbol?.Slot ?? -1 : RuntimeHelpers.GetHashCode(type.Symbol));
+        => HashCode.Combine(type.Kind, type.Semantics, type.Length, type.Components.Count, SignatureSymbolBySlot(type.Kind) ? type.Symbol?.Root.Slot ?? -1 : RuntimeHelpers.GetHashCode(type.Symbol));
 
     // SPEC 9.1: whether two Types are one under their binders (`a` under `aBinder`, `b` under `bBinder`): the same layer
     // (SameSignatureLayer) and, where SignaturePartsCompared, the same parts.

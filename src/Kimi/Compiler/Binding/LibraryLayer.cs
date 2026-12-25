@@ -44,11 +44,13 @@ internal sealed class LibraryLayer
     /// pass's count starts; Binding's freeze writes it.</summary>
     internal int RegionValues { get; set; }
 
-    // The interners' frozen levels (PLAN G949 Stage 2 U4; design §4): TyCtxt's Types and substitutions, Binding's Origin intersections,
+    // The interners' frozen levels (PLAN G949 Stage 2 U4; design §4): TyCtxt's Types, layer selectors and substitutions, Binding's Origin intersections,
     // lengths and constraints, each keyed as its interner keys it. Each interner's one find reads its level here first, then the
     // compilation's own; an insert goes here until the library's table freezes (the seal, Binding.FreezeLibrary) and to the compilation's
     // level after it, so equal content is one object in both levels and no frozen object holds a compilation-level one.
     internal Dictionary<int, List<BoundType>> Types { get; } = new();
+
+    internal Dictionary<BoundType, BindingSymbol> Selectors { get; } = new();
 
     internal Dictionary<int, List<Subst>> Substs { get; } = new();
 
