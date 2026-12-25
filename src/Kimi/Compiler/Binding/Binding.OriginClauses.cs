@@ -640,9 +640,9 @@ public sealed partial class Binding
             PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody));
 
     // SPEC 15.3.4, 15.3.6, 15.6.5 (PLAN G2918): whether `row`, stamped, is a nested signature's, no own relation of a local, whose shorter end is an inferred
-    // region of the body: whether that signature proves it is known only at the region's value (SettleSignatureRows).
+    // region of the body or a meet that names one: whether that signature proves it is known only at the region's value (SettleSignatureRows).
     private bool WaitsForValue(in BindingObligation row)
-        => row is { Body.IsBody: true, Equality: false } && this.InSignature(row) && RegionIn(this.SuppliedAtUse(row.Shorter!, row), row.Body) && !this.OwnRelation(row);
+        => row is { Body.IsBody: true, Equality: false } && this.InSignature(row) && FirstRegionIn(this.SuppliedAtUse(row.Shorter!, row), row.Body) is not null && !this.OwnRelation(row);
 
     // SPEC 15.3.4 ("under that declaration's premises and the nested signature's own well-formed inputs"; "never a premise of the containing body"), 15.6.5
     // (PLAN G2918): decides the waiting rows of the body that ends (signatureRows; CompletePendingCloses). One that the premises of its signature prove at its
@@ -697,33 +697,51 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.6.4 step 3 (DECISIONS R4-M162): whether the premises where `row` is judged prove it at the value of its region, which is what a nested body
-    // reads the region as, in every Semantics case that has the row. No call of the signature proves its result again, so a region without a value there, or
-    // with one that they do not prove, leaves the row to the body. What the region must outlive needs no question of its own: the body judges it from the value.
-    // Null, no answer yet: the region has no value and reads to a region of a call of the body that waits for its end (LocalRegion.AtCall, SolveWaitedCalls).
+    // reads the region as, in every Semantics case that has the row; a meet is read so in each region that it names (OperandsAt). No call of the signature proves its
+    // result again, so a region without a value there, or with one that they do not prove, leaves the row to the body. What the region must outlive needs no question
+    // of its own: the body judges it from the value. Null, no answer yet: it waits for a call (AwaitsCall).
     private bool? ProvenAtValue(in BindingObligation row)
     {
         var (use, longer, shorter) = (JudgedAt(row.Use), this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
-        if (!RegionIn(shorter, row.Body) || this.FixedAtCall(shorter))
+        if (FirstRegionIn(shorter, row.Body) is not { } region || this.FixedAtCall(shorter))
         {
             return this.ProvenInSignature(row); // Its declaration or its call has given it a value since.
         }
 
-        var (free, step) = (this.RequestBinders(shorter, row.Cases), BorrowPattern.None);
+        var (free, step) = (BorrowPattern.None, BorrowPattern.None);
+        for (var i = 0; i < AtomCount(shorter); i++)
+        {
+            free |= this.RequestBinders(AtomAt(shorter, i), row.Cases);
+        }
+
         do
         {
             var borrows = row.Cases.Fixed | step;
-            if (this.OperandAt(shorter, borrows) is not { } value)
+            var value = this.OperandsAt(shorter, region, borrows);
+            if (ReferenceEquals(value, shorter) || !this.ProvesOriginOutlives(longer, value, use, row.Body, row.Cases.And(RegionCases.Exact(borrows, free))))
             {
-                return this.ReadTarget(shorter, this.RegionBody(shorter), borrows) is var read && RegionIn(read, row.Body) && this.Region(read) is { AtCall: not null } ? null : false;
-            }
-
-            if (!this.ProvesOriginOutlives(longer, this.LongerRead(value, shorter, this.RegionBody(shorter), borrows), use, row.Body, row.Cases.And(RegionCases.Exact(borrows, free))))
-            {
-                return false;
+                return this.AwaitsCall(shorter, row.Body, borrows) ? null : false;
             }
         }
         while (!(step = step.Next(free)).IsNone);
         return true;
+    }
+
+    // Whether `end` names a region of `body` that has no value in the case whose borrows are `borrows` and reads to a region of a call of `body` that waits for
+    // the body's end (LocalRegion.AtCall, SolveWaitedCalls).
+    private bool AwaitsCall(BoundOrigin end, ExecutableBody body, BorrowPattern borrows)
+    {
+        for (var i = 0; i < AtomCount(end); i++)
+        {
+            var atom = AtomAt(end, i);
+            if (RegionIn(atom, body) && this.OperandAt(atom, borrows) is null && this.ReadTarget(atom, this.RegionBody(atom), borrows) is var read && RegionIn(read, body) &&
+                this.Region(read) is { AtCall: not null })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether the published premises where the row is judged entail its relation, both ways for an equality.
