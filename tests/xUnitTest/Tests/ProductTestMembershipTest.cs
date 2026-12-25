@@ -104,6 +104,8 @@ public class ProductTestMembershipTest
     [InlineData("struct S\n    var t: i32\n    #Test\n    func t() => ()", "DuplicateBinding_Kd", "DuplicateBinding_Kd")]
     [InlineData("group G\n    #Test\n    static func t() => ()", "MisplacedSyntax_Kd", "MisplacedSyntax_Kd")]
     [InlineData("group G\n    #Test\n    override func t() => ()", "InvalidVirtualDeclaration_Kd MisplacedSyntax_Kd", "InvalidVirtualDeclaration_Kd")]
+    [InlineData("#Bench(missing)\n#Test\nfunc t() => ()", "UnresolvedBinding_Kd UnresolvedBinding_Kd", "UnresolvedBinding_Kd UnresolvedBinding_Kd")] // PLAN G3391: the Attribute's Name and its argument.
+    [InlineData("group G\n    func t() => ()\n    #Bench\n    #Test\n    func t() => ()", "DuplicateBinding_Kd UnresolvedBinding_Kd", "DuplicateBinding_Kd UnresolvedBinding_Kd")]
     public void ATestDeclarationIsJudgedInEitherBuildMode(string source, string codes, string twinCodes)
     {
         var twin = source.Replace("    #Test\n", string.Empty).Replace("#Test\n", string.Empty);
@@ -130,19 +132,19 @@ public class ProductTestMembershipTest
     {
         var compilation = MinimalEmissionTest.Analyze("#Test\n#Unknown\nfunc test() => Missing.api()\n()");
         Assert.False(compilation.Binding.Result.IsComplete);
-        Assert.Equal(DiagnosticCode.Unsupported_Kd, Assert.Single(compilation.Binding.Issues).Code);
+        Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(compilation.Binding.Issues).Code);
     }
 
-    // R7-D2 c: an excluded test's own row writes its leading attribute chain before the walk reaches the chain (its unknown markers'
-    // Unsupported, an invalid test's marker, a nested function's marker), and the indexer's walk resets a node with its leading chain
-    // before those writes, so each record stays, in Binding.Issues' order, cold and on a warm rebind. Labels (SPEC 6.7: `#Bench` is no
-    // recognized Attribute; 6.7.1: `#Layout` applies only to structs; 6.7.2: a parameter or a local function makes the target
-    // ineligible). A test marker attaches to its function through any intervening attributes. An ineligible excluded test records
-    // its marker once; the other attributes on that function are checked in a Test build (PLAN G660).
+    // R7-D2 c: an excluded test's own row writes its leading attribute chain before the walk reaches the chain (an invalid test's
+    // marker, a nested function's marker), and the indexer's walk resets a node with its leading chain before those writes, so each
+    // record stays, in Binding.Issues' order, cold and on a warm rebind. Labels (SPEC 6.7: `#Bench` is no recognized Attribute, an error
+    // at its Name in every build, PLAN G3391; 6.7.1: `#Layout` applies only to structs; 6.7.2: a parameter or a local function makes the
+    // target ineligible). A test marker attaches to its function through any intervening attributes. An ineligible excluded test
+    // records its marker once; the other attributes on that function are checked in a Test build (PLAN G660).
     [Theory]
-    [InlineData("#Test\n#Bench\nfunc t() => ()", "Unsupported_Kd@3:1")]
-    [InlineData("#Bench\n#Layout(\"C\")\n#Test\nfunc t() => ()", "Unsupported_Kd@2:1 InvalidLayoutAttribute_Kd@3:1")]
-    [InlineData("#Layout(\"C\")\n#Bench\n#Test\nfunc t() => ()", "Unsupported_Kd@3:1 InvalidLayoutAttribute_Kd@2:1")]
+    [InlineData("#Test\n#Bench\nfunc t() => ()", "UnresolvedBinding_Kd@3:2")]
+    [InlineData("#Bench\n#Layout(\"C\")\n#Test\nfunc t() => ()", "InvalidLayoutAttribute_Kd@3:1 UnresolvedBinding_Kd@2:2")]
+    [InlineData("#Layout(\"C\")\n#Bench\n#Test\nfunc t() => ()", "InvalidLayoutAttribute_Kd@2:1 UnresolvedBinding_Kd@3:2")]
     [InlineData("#Test\n#Bench\nfunc t(x: i32) => ()", "InvalidTestDefinition_Kd@2:1")]
     [InlineData("#Test\n#Bench\n#Test\nfunc t() => ()", "InvalidTestDefinition_Kd@4:1 InvalidTestDefinition_Kd@2:1")]
     [InlineData("#Test\nfunc outer()\n    func nested(#Test x: i32) => ()\n    ()", "InvalidTestDefinition_Kd@4:17")]

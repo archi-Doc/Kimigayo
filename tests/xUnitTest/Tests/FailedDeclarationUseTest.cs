@@ -59,6 +59,16 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: Option<ref/i32 during q>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let m: ref/i32 during q = p\n        let r = m\n        return r@follow\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let inner = func [p] () -> ref/i32 during q.s => p\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    // PLAN G3391 (SPEC 12.7, 23.1.2): a use through a base path is judged as its direct twin is. A Property whose declaration failed (an
+    // unknown Attribute) gives a read, an operand of `==` and a write its record alone, and a method whose group fails SPEC 7.3's shape
+    // keeps its signature, for a call and as a conformance's witness (each had an UnprovenConstraint_Kd at the use, the witness an
+    // IncompatibleContractImplementation_Kd at its clause). A construction of a Type whose identity premises are in error rests on them
+    // (SPEC 8.2.3; it had an Unsupported_Kd).
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> bool => l.v == 0\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: uniq/Leaf) -> () => l.v = 1\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("contract C\n    func v(self: ref/Self) -> i32\nopen struct Base\n    public init() => ()\n    public func v(self) -> i32 => 1\n    public func v(self: uniq/Self) -> i32 => 1\nstruct Leaf: Base\n    Self is C\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v()\npublic func main() => ()\n", nameof(DiagnosticCode.ReceiverShapeMismatch_Kd))]
+    [InlineData("enum E\n    A\nfunc make<T>() -> i32\n    T is E\n    T is i32\n    let x = T.init()\n    return 1\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidConstraint_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;

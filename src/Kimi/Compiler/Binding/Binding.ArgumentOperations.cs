@@ -142,6 +142,13 @@ public sealed partial class Binding
 
     private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
 
+    private static ConstraintProof ProjectedReceiverProof(BindingSymbol implementation, BoundAccessor? accessor = null)
+        // SPEC 12.7.1: a shared receiver grants only read/shared-borrow effects.
+        // Exclusive receivers still require the receiver-preservation fixed point.
+        // SPEC 23.1.2: a failed declaration never reaches it: it is not selected, supplies no evidence (SuppliesNoEvidence), and a Property's
+        // use rests on it (BindPropertyCall).
+        => (accessor?.Receiver?.Semantics ?? ReceiverShape(implementation)) is SemanticsKind.Ref or SemanticsKind.ObjRef ? ConstraintProof.Proven : ConstraintProof.Unknown;
+
     // SPEC 3.4.3, 13.5.5: an input read through a followed pair top layer publishes that layer's admitted set (ImplicitPairAdmitted, the
     // set FollowablePair gives), which HIR's Layers and PreparedOrigin read: the one write of the walk's readers (TryPairReceiver through
     // one pair layer; below further layers the through-layers row and the object-terminal arm), each under its own recordPair. Another
@@ -153,12 +160,6 @@ public sealed partial class Binding
             this.implicitPairFollows[source.Node!] = followed;
         }
     }
-
-    private ConstraintProof ProjectedReceiverProof(BindingSymbol implementation, BoundAccessor? accessor = null)
-        // SPEC 12.7.1: a shared receiver grants only read/shared-borrow effects.
-        // Exclusive receivers still require the receiver-preservation fixed point.
-        => this.DeclarationFailed(implementation.Declaration) || (accessor?.Declaration is { } declaration && this.DeclarationFailed(declaration)) ? ConstraintProof.Error
-            : (accessor?.Receiver?.Semantics ?? ReceiverShape(implementation)) is SemanticsKind.Ref or SemanticsKind.ObjRef ? ConstraintProof.Proven : ConstraintProof.Unknown;
 
     // Set while an input is adapted (AdaptInput's out-channel): the reason an otherwise fitting bare Place was not applicable, which a
     // candidate trial takes into its row (EvaluatedCandidate.Acquisition), so a call without applicable candidates names the required
