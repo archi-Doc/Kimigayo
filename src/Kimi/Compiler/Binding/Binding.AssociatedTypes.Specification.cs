@@ -1368,7 +1368,7 @@ public sealed partial class Binding
                 _ = this.JoinOrSettle(ConstraintProof.Error, invalid, null); // the failed input the outcome rests on (PathEvidence's join)
             }
 
-            if (invalid is not null || row.Failed)
+            if (row.Instance is null && (invalid is not null || row.Failed)) // the evidence never decides which Type it is (SPEC 8.5.2)
             {
                 return new(null, null, pending, row.Path, row.Identity, Completion.Provisional) { Failed = true, Rest = this.RejectedRest(row.Path!, row.Identity), Undecided = undecided };
             }
@@ -1425,7 +1425,7 @@ public sealed partial class Binding
         (actualImage, expectedImage, held) = (null, null, false);
         if (comparison.Scope is not { } scope)
         {
-            held = this.HeldSide(actual, false) || this.HeldSide(expected, false);
+            held = this.HeldSide(actual, false, null) || this.HeldSide(expected, false, null);
             return;
         }
 
@@ -1435,7 +1435,7 @@ public sealed partial class Binding
         }
 
         (actualImage, expectedImage) = (this.EvidenceProjection(actual, scope, site, out var actualUndecided), this.EvidenceProjection(expected, scope, site, out var expectedUndecided));
-        held = (actualImage is null && this.HeldSide(actual, actualUndecided)) || (expectedImage is null && this.HeldSide(expected, expectedUndecided));
+        held = (actualImage is null && this.HeldSide(actual, actualUndecided, scope)) || (expectedImage is null && this.HeldSide(expected, expectedUndecided, scope));
     }
 
     // SPEC 8.2.3 Refuted, 8.3.2, 8.3.3 Limits and Finality, 23.1.2 (O-639 (e) A4-2; the owner's O-690 (a); DECISIONS R7-M275):
@@ -1448,14 +1448,14 @@ public sealed partial class Binding
     // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is not (as on
     // dev, whose sink never counts an Undecided binding): the run that decides it (8.3.3 Finality) reads the comparison again.
     // A Language rest is no form (ContractTypeCore's rest point): its side is related as its projection, which has no image (PLAN G1913).
-    private bool HeldSide(BoundType type, bool undecided)
+    private bool HeldSide(BoundType type, bool undecided, BindingScope? scope)
     {
-        if (type.Kind != BoundTypeKind.RestedProjection)
+        if (!(type.Kind == BoundTypeKind.RestedProjection || (type.Kind == BoundTypeKind.AssociatedProjection && scope is not null)) || this.ContractRestRead(scope!, type, null) is not { } rest)
         {
             return undecided;
         }
 
-        this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
+        this.ScopeReads.Limit ??= rest;
         this.heldPairs++;
         return true;
     }

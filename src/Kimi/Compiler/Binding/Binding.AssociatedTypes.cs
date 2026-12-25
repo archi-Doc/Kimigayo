@@ -1305,6 +1305,11 @@ public sealed partial class Binding
             return Answer(null, pending, false);
         }
 
+        if (binding.InlineCycle)
+        {
+            return Answer(null, pending, false) with { Failed = true }; // SPEC 6.2, DECISIONS BU-128: it names no Type, written or inferred
+        }
+
         // Its arm is the binding's basis (BindingBasisOf), the one choice Discovery's agreement entries read.
         var basis = this.BindingBasisOf(path, binding, associated, out var inferring);
 
@@ -1358,9 +1363,9 @@ public sealed partial class Binding
                 }
 
                 // An inference hole whose batch is not published yet is undecided; a conflict, an inline cycle or no inferred Type is none.
-                if (!batch.Published || binding.InferenceConflict || binding.InlineCycle || binding.Inferred is null)
+                if (!batch.Published || binding.InferenceConflict || binding.Inferred is null)
                 {
-                    return Answer(null, pending, !batch.Published) with { Failed = batch.Published && binding.InlineCycle };
+                    return Answer(null, pending, !batch.Published) with { Failed = batch.Published };
                 }
 
                 if (this.FormationRead)
