@@ -50,6 +50,24 @@ public partial class TypeDagScalingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 8.2.3 (Refuted), 8.3.2 (PLAN G3390): two diamonds of depth 40 over T and over U may be one Type, and i32 beside string is the known
+    // difference, so `is not` holds. The refutation judges each pair of parts once and reads each Type once for a proper part (IdentityClasses.
+    // Refuted, ProperPart); as a tree either walk meets 2^40 pairs, so the check has a deadline and fails, never hangs. The diamonds stand under
+    // a pair layer, where the walk over known heads (IdentityClasses.Distinct, a tree still) ends.
+    [Fact]
+    public async Task ARefutationJudgesEachPairOfSharedPartsOnce()
+    {
+        var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\n" +
+            string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
+            "func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<s/A, T, U>(a: ref/(s/A), x: ref/(s/L40<T>.(D).Y, i32))\n    s is obj\n" +
+            "    need<(s/L40<T>.(D).Y, i32), (s/L40<U>.(D).Y, string)>(x)\nlet present = 1";
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // R7-C2e2 e2-5a: a component summary lists only the constrained instances its own storage writes (never a component's, mapped), so
     // a family whose storage recurses through ever larger instance arguments, n levels deep and back to itself, is summarized once per
     // declaration; a list that grew with the mapping stalled here (prototype efda54a52), so the check has a deadline and fails, never hangs.
