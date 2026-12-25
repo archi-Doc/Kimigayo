@@ -53,12 +53,20 @@ public partial class CallOriginRelationTest
             records);
 
     // SPEC 13.3.4, 15.6.4: a condition of a provider's conformance over the Origins of a construction's own regions, of a value in a body (let) and
-    // of Borrows of its locals (local). Fail first: the let was TypeMismatch_Kd and the local InternalInvariant_Kd.
+    // of Borrows of its locals (local). Fail first: the let was TypeMismatch_Kd; the local was InternalInvariant_Kd until W-666.
     [Theory]
     [InlineData("let", "func f(x: ref/i32 during a, y: ref/i32 during b, n: ref/i32 during a) -> ref/i32 during b\n    origin a outlives b\n    let v = PP.init(x, y)\n    let t = (n, 2)\n    return v + t\n" + Main)]
     [InlineData("local", "public func main()\n    let x = 1\n    let y = 2\n    let v = PP.init(x@ref, y@ref)\n    let t = (x@ref, 2)\n    let r = v + t\n")]
     public void AProviderThatABodyConstructsMeetsItsConditions(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, Provider("clause") + program, string.Empty);
+
+    // SPEC 8.6.1, 8.6.4, 10.7: a conformance whose reference holds a Function Type with a per-call Origin is the one that its requirement call names, by a premise
+    // and as an operator, whatever Origins the call opened (Binding.InstanceContract). Fail first: InternalInvariant_Kd, and CheckFaulted_Kd for the operator.
+    [Theory]
+    [InlineData("premise", "contract Ap<F>\n    func ap(self: ref/Self, x: i32) -> i32\nstruct S\n    Self is Ap<(ref/i32) -> i32>\n    public let i: i32\n    public init(i: i32) => self.i = i\n    public func ap(self: ref/Self, x: i32) -> i32 => self.i + x\nfunc go<T>(t: ref/T) -> i32\n    T is Ap<(ref/i32) -> i32>\n    return t.ap(5)\nfunc f(s: ref/S) -> i32 => go(s)\n")]
+    [InlineData("operator", "struct S\n    Self is Addable<((ref/i32) -> i32, i32)>\n    associate Output is i32\n    public let i: i32\n    public init(i: i32) => self.i = i\n    public func added(self: ref/Self, right: ref/((ref/i32) -> i32, i32)) -> i32 => (right.0)(self.i@ref) + right.1\nfunc f(s: ref/S) -> i32 => s + (func (x: ref/i32) => x@follow, 5)\n")]
+    public void AReferenceThatHoldsAPerCallOriginNamesItsConformance(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, string.Empty);
 
     // SPEC 10.7, 15.6.4 step 3, 15.3.6: a function value whose signature lends its input into its result bounds the Origin that the callee's result names by
     // the argument that stands at that input: -v returns the caller's own p, -i a Borrow of a local.

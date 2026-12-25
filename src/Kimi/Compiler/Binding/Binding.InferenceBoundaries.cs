@@ -15,7 +15,7 @@ public sealed partial class Binding
     // identity with the slot.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
-            type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
+            type.Symbol is { } symbol ? ContainerSlot(function, symbol.Root) : -1;
 
     // Whether a length names one of the callee's length slots in `slots`.
     private static bool MentionsLength(BoundLength length, Koto function, SlotSet slots)

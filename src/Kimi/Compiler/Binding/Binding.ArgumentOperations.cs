@@ -379,7 +379,7 @@ public sealed partial class Binding
             return this.RequireAcquisition(source.Node!, denied, pattern.IsObjectBorrow, deferAcquisition);
         }
 
-        if (pattern.IsObjectBorrow && this.LayersTerminal(actual, scope) is var paired && TryPairLayer(paired, out var whole, out _) &&
+        if (pattern.IsObjectBorrow && this.LayersTerminal(actual, scope) is var paired && TryPairLayer(paired, out _, out _) &&
             this.ObjectCases(paired, scope, out _) is var layerCases && layerCases != SemanticsMask.None)
         {
             // SPEC 10.2, 8.14, 8.15.2, 3.4.3: an object pair layer, the input's own or the terminal below its safe value-reference layers
@@ -395,7 +395,7 @@ public sealed partial class Binding
             {
                 if (layerCases.Contains(mode))
                 {
-                    ReadOnlySpan<PairCase> selected = [new(whole.Symbol!, mode)];
+                    ReadOnlySpan<PairCase> selected = [new(paired.Symbol!, mode)];
                     if (!this.AdaptInput(source, fixedPattern, this.CaseType(actual, selected), scope, path, declaringType, out adapted, out _, out _, explicitBorrow, receiver, fixedExpectation, false, deferAcquisition) ||
                         fixedPattern.NamesOpenSlot || !this.FitsStructuralPartAt(adapted, pattern, source.Location))
                     {

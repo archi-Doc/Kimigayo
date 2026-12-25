@@ -9,22 +9,20 @@ public sealed partial class Binding
     // SPEC 8.6.1: the Contract reference a requirement call selected, as Self's Type conforms to it, for TyCtxt.Witness and a selected
     // call's receiver (ProjectReceiver): a Contract without Type arguments is its own reference; a bound reference, given in the instance
     // (`reference`: `Indexable<Name>`, or `C<E>` read as `C<i32>`; a call's substitution holds it as its declaring Type), is the
-    // conformance of Self's Type that names it (NamesReference, in the scope of Self's declaration: Self is closed or has an abstract
-    // part). A requirement's function item records its reference as a Type (TyCtxt.Witness(item)), so its Contract declaration with a
+    // conformance of Self's Type that names it (NamesReference, in `view`, or for null the scope of Self's declaration: Self is closed or has
+    // an abstract part). A requirement's function item records its reference as a Type (TyCtxt.Witness(item)), so its Contract declaration with a
     // reference of that declaration in the instance is that reference (DECISIONS R5-M70). Null when the call recorded none or no
     // instantiated reference names a conformance of Self's Type.
-    internal BindingSymbol? InstanceContract(BindingSymbol? recorded, BoundType self, BoundType? reference, QuerySite site)
+    internal BindingSymbol? InstanceContract(BindingSymbol? recorded, BoundType self, BoundType? reference, BindingScope? view, QuerySite site)
     {
         if (recorded is null || !HasArguments(recorded))
         {
             return recorded;
         }
 
-        // A conformance of a generic Type states its reference in the Type's own parameters (`Self is Indexable<K>`): read at Self. It is named with
-        // every Origin erased: no two conformances of a Type to one Contract differ in Origins alone (SPEC 8.9.1), and an instance may name a region of
-        // the call that made it (OpenOccurrence), whose value the call's proof read.
+        // A conformance of a generic Type states its reference in the Type's own parameters (`Self is Indexable<K>`): read at Self.
         return reference is not null && self.Symbol is { } owner &&
-            this.SelectConformance(this.types.Erase(self), this.types.Erase(reference), this.ConstraintScope(owner.Declaration), site, out _) is { } identity ? this.ReferenceAt(identity.Contract, self, self) : null;
+            this.SelectConformance(self, reference, view ?? this.ConstraintScope(owner.Declaration), site, out _) is { } identity ? this.ReferenceAt(identity.Contract, self, self) : null;
     }
 
     // SPEC 21.3.1, 8.6.1: a witness's Origin in its requirement call's terms. Its comparison solved it over the requirement's binder and the
@@ -45,7 +43,7 @@ public sealed partial class Binding
             return;
         }
 
-        var contract = this.InstanceContract(call.RequirementContract, self, this.types.SubstOf(call)!.Declaring, site);
+        var contract = this.InstanceContract(call.RequirementContract, self, this.types.SubstOf(call)!.Declaring, null, site);
         if (this.ResolveRequirementWitness(call.Target, self, contract, this.ConstraintScope(call.Target.Declaration), site) is not
             { Kind: RequirementWitnessKind.Conformance, Declaring: { } declaring, Function: { BasePath: { } path } function })
         {
