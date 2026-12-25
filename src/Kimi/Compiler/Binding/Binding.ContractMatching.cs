@@ -933,7 +933,7 @@ public sealed partial class Binding
             witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, conformance, premises, self) : null;
             witness.ImplementationReceiver = HirTables.Symbol(implementation)!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(HirTables.TypeOf(implementation.Parameters[implementationIndex].Type)!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
-            witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? this.ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
+            witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
             if (witness.ObjectCompatibility == ConstraintProof.Unknown)
             {
                 conformance.Unsupported = true; // SPEC 12.7: OCC-X (UnsupportedProof).
