@@ -107,16 +107,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
     // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none,
-    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone. One without its value yet holds the bound with the meet as
-    // the relation names it (LocalRegion.Unread), never as read so far, so that it is there once whatever the number of publications; one that is `Pending` does not, as its rows are read again (RecordAfterClose).
+    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone. One whose declaration or call has yet to fix it holds the bound with
+    // the meet as the relation names it (LocalRegion.Unread), never as read so far, so that it is there once whatever the number of publications: none of a `var`, which gets no value later, nor one that is
+    // `Pending`, whose rows are read again (RecordAfterClose).
     private void RecordOperands(in RegionBound bound, BoundOrigin meet, BoundOrigin named, ExecutableBody body)
     {
         var (ends, start, entries, first) = (this.endCases, this.endCases.Count, this.caseEntries, this.caseEntries.Count);
-        var varying = this.EndsByCase(meet, ends);
+        var (varying, asks) = (this.EndsByCase(meet, ends), !meet.Operands.Contains(bound.Origin)); // `a outlives (a and b)` asks nothing, whatever b becomes
         for (var i = start; i < ends.Count; i++)
         {
             var (end, beside, cases) = ends[i];
-            if (beside is not null && FollowedIn(end, body) && this.Region(end) is { Published.IsEmpty: true, FixedBy: RegionFixing.None or RegionFixing.Valued })
+            if (asks && beside is not null && FollowedIn(end, body) && !VarRegion(end) && (this.Region(end)?.FixedBy ?? RegionFixing.None) is RegionFixing.None or RegionFixing.Valued)
             {
                 var waiting = this.WrittenRegion(end);
                 MergeEntry(waiting, waiting.Unread ??= new(), bound with { Beside = named.Kind == OriginKind.Intersection ? named : meet });
@@ -153,8 +154,11 @@ public sealed partial class Binding
             var (bound, meet) = (record.Unread[i] with { Beside = null }, record.Unread[i].Beside!);
             bound = bound with { Origin = this.DeclaredAtUse(bound.Origin, bound.Evidence) }; // one that a local's declaration has replaced since
             var read = this.SuppliedAtUse(meet, bound.Evidence, bound.Cases);
-            this.RecordParent(bound, read, meet, this.formingBody);
-            this.HandOn(bound, read, this.formingBody);
+            if (!ReferenceEquals(bound.Origin, read))
+            {
+                this.RecordParent(bound, read, meet, this.formingBody);
+                this.HandOn(bound, read, this.formingBody);
+            }
         }
     }
 
