@@ -125,11 +125,11 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
 
     // SPEC 6.4.1 and 23.1.2 keep the limit independent at an override of a failed original too: of one in a base that is not open it is
     // recorded (pn). Of one with Type parameters of its own (pg) it is still lost, which this row pins, never as the correct outcome: the
-    // override holds a plain Unsupported, which the pending declarations' guard only marks Unresolved (R7-E5).
+    // override holds a plain Unsupported, which the pending declarations' guard only marks Unresolved (PLAN G1131).
     [Theory]
     [InlineData("pg", "open struct S\n    public virtual func f<T>(self: objuniq/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objuniq/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f<T>(self: objuniq/Self) -> i32 => 1 | Unsupported_Kd: public virtual func f<T>(self: objuniq/Self) -> i32 => 1")]
     [InlineData("pn", "struct S\n    public virtual func f(self: objuniq/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objuniq/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self) -> i32 => 1 | Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32 => 1 | InvalidTypeFormation_Kd: struct D : S | Unsupported_Kd: override func f(self: objuniq/Self) -> i32 => 2")]
-    public void ADispatchLimitAtANodeRestingOnAnotherFailureIsLostUntilE5(string form, string program, string records)
+    public void ADispatchLimitAtANodeRestingOnAnotherFailureIsLost(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
     // SPEC 6.4.1 rejects the original (a ref/Self receiver; no body), and the parser's record is its one record. The override is valid by

@@ -878,7 +878,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Reason: the Middle's seats are free until R7 ends, since what is left of R7 waits for work already in hand; the code of the sixteen leaks is hardly touched by R7's open units.
   - Amends Q34: class 1 no longer rests whole until R7 and R9 have landed, and the repairs begin at R7's end, not at R9's. Rejected (B): the order as it stood.
 - **Q41 G886 (R) and PLAN G1842's last step move to the phase of repairs; R9's exit counts the marks of R0 to R9 alone** (2026-12-25, the owner in K's dialog, O-1186, O-1188 and O-1172, all (A), verbatim 「7つとも (A) でお願いします」)
-  - G886 (R), the representation of a selector-less abstract binding's split, is a unit of its own in the phase of repairs. BU-240's temporary structures stay until it lands, and a valid program such as `artifacts/units/r7-i2rest/p-r/f1n` stays the located `Unsupported_Kd`, as before R7. PLAN G886's drivers land in R7 (Q-1578). Rejected (B): (R) in R7 (a design, an attack, the build and a review before R7's end).
+  - G886 (R), the representation of a selector-less abstract binding's split, is a unit of its own in the phase of repairs. BU-240's temporary structures stay until it lands, and a valid program such as `artifacts/units/r7-i2rest/p-r/f1n` stays the located `Unsupported_Kd` (since W-314; R7's start accepted it, which the question to the owner stated wrongly). PLAN G886's drivers land in R7 (Q-1578). Rejected (B): (R) in R7 (a design, an attack, the build and a review before R7's end).
   - PLAN G1842: a conformance check records each failed part with its proposition in the phase of repairs. Until then `RecordRefuted` stays and the second of two failures appears once the first is repaired; no verdict differs. Supersedes the stage "R7-E5 rw-id's later step" of S1's C1. Rejected (B): in R7, as a unit of its own.
   - R9 is done, as far as its marks go, when no `[Transitional]` of R0 to R9 is left. Each other mark names the PLAN row whose work removes it, and a test fixes their places and number (R9's X1). At dev f982f32bf five stand outside R0 to R9: P42, PLAN G2705, G1589, G2962 and G262. Rejected (B): no mark at all, which holds R9's end and the phase of repairs until five later works have landed, P42's design among them.
 
@@ -42077,6 +42077,90 @@ current plan's prefix (R7-M* during R7).
     would decide which use reports. To name a guessed form for every failure of its call: a written misfit beside it would be lost.
   - **Stays.** PLAN G262 (each caller of `KeepsFirst`), G3325 (three places that call themselves temporary), G3327 (an independent record
     that goes beside another failure), G3328 (what a guessed argument leaves in a trial's frame).
+- **R7-M659 The back end holds settled Types: Origins erased, each associated projection its Item; two Types that differ in Origins alone are one where the
+  view proves each pair equal** (2026-12-25; Front; Q-1572) SPEC 8.2.3, 8.8.1, 8.9, 8.13.3, 15.2.2, 15.6.5. Closes PLAN G1418-O1.
+  Supersedes KD3 whole (K-package 4.1, as R5-M40 states it: "the first composed substitution is the representative", every proof on it, erased values
+  keys alone), and with it BU-60's clause "Exception to KD3". R4-M180's decision stands untouched (an erased substitution
+  binds no Origin); its closing remark of fact, "No proof runs on an erased value", rested on KD3 and goes with it: the
+  collector's selections now read erased values, Binding's proofs do not.
+  - **Rule 1, the instance.** `TyCtxt.Settled` is `Erase` and then, inside out, each associated projection on a closed subject replaced by its Item, itself settled. Every Type,
+    substitution and length that a body writes is held in the form `Settled(Apply(Settled(type), representative))` (`TypeOf`, `In`, `LengthOf`, `Instantiable`, `Edge`), and a key is
+    `TyCtxt.Key`. So a projection and the Type that it names have one key however they were spelled, and no Origin selects anything after Binding. Before the rule a program
+    printed 1 for 8: the call took the generic declaration for `Option<D.(Sel<ref/i32 during a>).Item>`, not its specialization for `Option<i64>`. A Type of an instance that still
+    has an abstract part is a broken contract (`InstanceCollector.Open`).
+  - **How the Item is found.** Binding leaves a projection where its view relates an Origin of the reference to none: one that an instance does not bind, a Function Type's quantified
+    one. A conformance that Binding proved is found again at the key (`Binding.KeyScope`, next rule): `DeclaredItem` reads the binding of a path that holds there, `WitnessPath` the witness.
+    Direct conformances are kept apart by rule 3 (8.9.1), and paths whose heads may meet have one Item whatever their conditions (8.9.2), so any path that holds gives it.
+  - **Rule 1b, a condition at a key.** At a key a path holds if it holds for a Type of the key. Where the paths that hold name one member the use is that member; where they name
+    different ones the key cannot tell the Types apart, and the use is the located limit (`Unsupported_Kd`, `CapabilityGap.JoinedWitness`, a row the owner approved, O-1199 (A)), never a choice. A condition fails at a key only
+    if it fails for every Type of the key, a negated one too. A key is every Type that is it but for Origins, `(ref/i32) -> i32` and `(ref/i32 during static) -> i32` among them, and before
+    this the first created instance decided for all: a null entry in a vtable (`p22/vh-sq`), another path's member (`p28/ref-sq-*`), dev's own. `Binding.KeyScope(self, reference)` gives the
+    view. Where neither the Type nor the Contract reference names an Origin (`MayNameOrigin`), the key is one Type and is asked as that Type in the pass's own view, an Origin that the condition itself writes included.
+    Any other key is asked in one scope without premises, in which `ContractTypeAnswer` settles every Type, a condition's as the instance's. `VirtualApplicability`, `WitnessPath` (with `InstanceContract`) and
+    `DeclaredItem` ask it. All paths are read there, so no order of instances or declarations counts.
+  - **A slot that one Type of the key has is filled for all**, and it must be: one key has one vtable, and a call can reach the slot on a Type of the key that has none, by a subtype view (SPEC 3.8):
+    `rv3/view-fun` reads an object of `Vb<(ref/i32) -> i32, E>` as `Vb<(ref/i32 during static) -> i32, E>` and calls `h`, which the second alone has (blind VALID .82, 6.4.3 with 15.3.5). dev left the entry null: 0xC0000005 in safe code (PLAN G3368).
+  - **The price of rule 1b** (the owner's O-1199 (A), 12-25 11:45: it lands as built): 17 VALID programs that dev accepts end at a limit, four of them with silently wrong output on dev (`artifacts/units/r7-g1418o1/names-o1199.md`, each form with ways out that ran). 13:
+    two paths with two members that a quantification alone keeps apart (Unsupported_Kd at the call). 4: a slot that the Type has not is generated, and its body meets a limit of its own (Unsupported_Kd, GenerationResourceLimit_Kd). No key without an Origin is touched.
+  - **Why before the substitution too.** A projection (`T.(Sel<ref/i32 during k>).Item`) and a requirement select their conformance while they are substituted. An
+    erased substitution binds no Origin, and a Closure's instance is always one (its context is erased in its Type), so `k` is open there: with the
+    erasure after the composition alone, 23 programs that dev accepts ended as InternalInvariant_Kd (`rv-build/h/clo-item-type-a`); with the composed
+    substitution not erased at all, 43 (every Closure over a premise that names an Origin of its function, `rv-build/e/static`).
+  - **Stored parts need nothing.** `Binding.KeptType` completes a projection of a closed instance or gives no part, so a part of a settled Type never names one (measured: `p15`). A Field without a
+    part was `Rejected` before; a base without one was laid out as no base (`p15/base-q`: access violation once its uses were repaired), and is `Rejected` too now (`AdtDef.BaseNotStored`).
+  - **Why KD3's reason no longer holds.** KD3 feared an answer that turns when Origins go. It turns indeed where a quantification is what a condition reads, and with KD3 it turned as well,
+    by which instance came first. Rule 1b takes the question away: at a key no condition is asked of one Type, and what is true for one Type of the key and false for another chooses nothing. For the rest: two direct
+    conformances that may meet are refused (8.9.1), paths that may meet have one Item (8.9.2), a specialization's key is its arguments "excluding only Origins" (8.13.3), and a body's Semantics
+    cases are chosen by Semantics alone (8.15). Binding's own proofs read Origins as before.
+  - **What ends with it** (programs under `artifacts/units/r7-g1418o1/`, as above). Internal errors that dev has: a Field whose Type is such a projection (`p5/read-eq-v`), and a named function in a generic body that
+    uses the premise (`rv-build/e/nested-fn`, `rv-build/h/named-inner-a`, `-st`, `gap/p/inner-eq`, `inner-stat`).
+  - **The one edge.** A Type's own Constraint can be negative (`struct W<T>` with `T is not Owned`): erased it breaks that Constraint, and nothing may
+    ask it again after Binding. No such instance can exist today, since a call's `T is not Owned` over a Borrow of a local is unproven
+    (PLAN G3024, G2659). When that is repaired, `artifacts/units/r7-p4t2/kd3/w-prem` is the first program to run.
+  - **Rule 2, the identity.** `Binding.IdentityProven` asks the scope's classes where the chain can hold a Type identity, as before, and also where
+    the two erased Types are one: then the base table with no closure asked, the reading of `RequestClasses`, so no Limited reading arises.
+    `IdentityClasses.Same` is the one walk over two Types, and `OriginsAgree` the one judge of a pair of Origins. A premise row's
+    reference meets the requested one by the same judge where a request has no classes (`RowsRefine`), asked only where no row is a refinement by itself.
+  - **Rule 3, the declaration** (SPEC 8.9.1 steps 3 and 4, 8.9.2; closes PLAN G3338, G3344, G3345). Only known heads and constant lengths prove two references of one
+    Contract apart. An Origin and a Function Type's quantification structure are compared attributes: such a pair may collide, so two direct clauses are refused
+    (DuplicateBinding_Kd) and merging paths are compared (IncompatibleContractImplementation_Kd where their Items differ). `IdentityClasses` has the state `Structure` for a clash
+    of quantification structures, below `Cyclic`: identity reads it as Refuted (8.2.3), the collision readers (`HeadsNeverMeet`, `RefutedOverlapInputs`) do not; `ReadsTypeHead` asks
+    `IdentityClasses.Distinct`. The key (8.13.3) leaves Origins out, so without this one instance served two conformances. Rejected: a key that keeps the quantification
+    (3.8 makes one Function Type a subtype of the other without a conversion, so one value would pass between two keys, two runtime identities and two statics).
+  - **The price of rule 3** (dev accepts them; blind INVALID .70 to .73): `p12/c-struct` and `c-one`, two paths whose `when` conditions differ by a quantification alone and that
+    give two Items, and `p12/i-type`, a premise's Type; their `-same` twins stay accepted. The other reading would make the three VALID together: 8.2.3 calls a known difference of
+    quantification structures Refuted, so no Type would meet both conditions (8.8.2). 8.9.1 step 3 names a mismatch of heads or of constant lengths alone.
+  - **A witness mapping is the requirement's member** (8.6.3, 8.9.2): its Origin arguments, and a property operation's Types, follow from the requirement and the receiver and are not
+    compared (`SameFunctionWitness`, `SamePropertyWitness`). Two references that an Origin alone tells apart give one member two of them.
+  - **Rejected for rule 1b.** The answer of the instance as written, kept beside the settled Types: the first instance answers for the key, KD3 again. The quantification kept in the erased form: the owner's (B), with its
+    own price. The declaration refuses two paths that a quantification alone keeps apart (`MappingsAgree` in the same view): it cannot see the pair of `p28/ref-*`, whose Types come from the use, and with every `not`
+    set aside there it refuses plain programs without a Function Type (`p25/d-copy`, `d-i32`, `d-mark`). The row `ExclusiveInheritedWitness` with a wider meaning: its readers and its end are another unit's.
+  - **Rejected.** `Erase` itself in this form: Binding and MIR ask it during the pass as "the same but for Origins", and the lookup compares by it. A second lookup in `KeptType`: Binding's
+    own reading of a stored part, with its premises. Binding every Origin of an erased substitution to `static`: the keys would hold a count that R4-M180 (the owner's) took out, so one
+    instance would be two items. Erasing closed bodies alone: a generic body reached from a caller's own Origin keeps the defect (`orggen-v`). Erasing only
+    where a Type holds a projection: a case. A located limit where a selection meets an open Origin: it would refuse programs
+    that dev accepts. A walk of its own over two Types that asks `OriginsAgree` at each position: a second copy of `Same`. Opening
+    `HasTypeIdentity` for every scope: it answers other questions too (which key or form a class gives), and every scope would pay for it.
+  - **The selection** (SPEC 8.2.3 Projections: a path head selects where subject and reference match in this identity). `MatchHead` counted a pair of head terms as exact only where the
+    two Origins are one object. It now asks `IdentityClasses.Same`, rule 2's judge, where the unifier alone is not exact: Origins equal by two `outlives` (or a region's value), quantified
+    ones by position. So the Field read by such premises, a Constraint on the projection itself (`gap/p/self-st`, `ref-st`, `eqop-st`) and a reference with a quantified input are
+    accepted, and dev's internal error at `p11/field-q` and `p15/*-r` is gone. A "no" that rests on a declaration not complete yet is `pending`, as `HeadConditions` states its own.
+  - **Why a proven identity never chooses between two Items.** Rule 3 leaves only known heads and constant lengths to keep two references of one Contract apart. A scope that proves two
+    references identical has neither, so two paths that both match one request may meet, and the declaration refuses them where their Items differ. By way of entry (programs
+    `artifacts/units/r7-g1418o1/p18/`, 80, both orders of the paths; blind words `f-blind-1225fz/`):
+    1. *Paths the declaration check does not see:* none. "There is no external registration, extension declaration or partial specialization" (8.8.1); a base's path is compared with the
+       Type's own (`inh` refused, `inh-one` selected); `when` paths that Origins alone tell apart are refused (`w-org`), those that a head tells apart are chosen by it in either order
+       (`w-i32`, `w-i64`, `w-prem`), and with the head open none is (`w-abs`). A library Type is a declaration like any other (`lib-dict`).
+    2. *A premise stronger at the use:* two paths at `a` and at `b` with two Items are refused where they stand, whatever `origin a == b` a host adds (`p2-ref`, `p2-dir`, `p2-stat`, `o-ab`).
+    3. *One Semantics case alone:* `OriginsAgree` asks with no case, so a relation counts where every admitted case has it (`s-ref` accepted, `s-both` refused).
+    4. *A nested body* reads the outer relations through its declaration (15.6.5): `n-eq` accepted, `n-half`, `n-no`, `n-own-out` refused.
+    5. *An open region:* `OriginsAgree` takes the value the body published and leaves the table Provisional, so no answer outlives a change of it; a `var` region and one without a candidate
+       have no value (`r-let-a`, `r-let-bq` accepted; `r-let-b`, `r-var-*`, `r-none` refused).
+  - **Not covered.** A parameter whose projection stands on a subject that names an Origin of the same header (`t: Option<(D during a).(Sel<ref/i32 during b>).Item>`, `p17/br-ab`, `br-abeq`;
+    refused by dev too): the input is withheld until the clauses are bound, and they are bound when the inputs are (`BindFunctionHeader`). As the result's Type and with a closed subject it is accepted.
+    dev's own, an internal error before and after: a stored part whose projection takes a Function Type from the owner's argument (`p15/*-q`), since that owner's settled form gives it no part.
+  - **Labels open, the blind reading VALID** (`artifacts/units/r7-g1418o1/p/`: `var-one-eq1-i`, `varq-early-eq1-i`, `varq-late-eq1-i`, `varq-late-ab-i`): whether an identity
+    proof reads a `var` region as its candidate (15.6.5) or not at all (15.3.6). dev and this unit refuse all four alike.
 - **R7-M660 What a callable leaves at an Origin that each call of it chooses goes through the meet of what its signature has above it** (Q-1570, `ddcab9c02c`; 2026-12-25; Middle; Binding and MIR A5; PLAN G3190; class 1, the owner's O-1187 (A)) SPEC 15.6, 15.6.4, 15.3.7. Amends R7-M634 (its known gap G3190).
   - **Rule.** From a per-call Origin of the signature asked for, at which the callable gives its result or may write, a Loan goes on to each Origin that is outlived by every Origin above it in that signature, those that the signature chooses itself aside; with none above it, no Loan of the call comes there. `TyCtxt.ChosenAt` alone decides it, for a callable whose contract is known (`TakeChosen`) and for one that no one sees (`Handed`; one entry `[group | above | into]` of `ContractFlow.StatedUnseen` for each). The signature is read with its own premises and, for a requirement, the requirement's own clauses, never with what a conformance's evidence owes: the contract that hands the callable on has the first and not the second. A part that a Type stores at a meet of its own slots is taken at that meet, where a slot of it is taken; the slot may be such a meet itself, of the part around it.
   - **Not known.** Where a hidden part stands above that names an Origin which the signature chooses (`Self.View(a)`, `F.Pl(e)`), the contract has no node for it and what is above is not known, and the answer is the one before this entry: a callable that no one sees takes at each node of its own group what leads there; one whose contract is known leaves where the Origins above that have a node lead. PLAN G3332 ends that. A signature that chooses more Origins than `TyCtxt.FlowBound` has no graph: every node takes every Loan.
@@ -42191,3 +42275,32 @@ current plan's prefix (R7-M* during R7).
     accepts. The mark for base clauses, conformance lines and associated specifications alone, or for an alias whose lookup had another answer
     without it: a base rests on access (`acc-trans-i`) and on a constant's initializer (`const-trans-i`) too. A comparison of the reads instead of the bases (R7-M9's notes): it judged a declaration by the first run and could only refuse. The reads of
     every clause kept and closed over, so that "a base on which the alias rests" is asked exactly: too much for programs at a limit.
+- **R7-M669 R7's exit: the gate (plan §10.1) item by item at 50ab36d3f, and the owner's review** (Coordinator, 2026-12-25; the owner's O-1200 (A),
+  verbatim 「O-1200 から O-1204 は、5 つとも (A)」; pages `artifacts/units/r7-exit/gate.md`, `artifacts/units/k-owner/r7-exit/exceptions.md`; counts by
+  `artifacts/units/r7-exit/gate.py`)
+  - **Item 1.** W-665's Session: 65,509 tests, 0 failed; natives 6,367 of 6,367; 40 milestones; 7 CLI harnesses; 0 snapshot differences. The
+    programs that moved since R7's start (dbc54e2c9e), 32,589 run on both: 4,947 accepted now, 988 refused now, by kind with an example in
+    `artifacts/units/r7-exit/x3-moves.md`; accepted by the owner with what is wrong in them. About 145 VALID programs, in 59 rows of PLAN §7,
+    were accepted at the start and are refused now, and 37 of one more kind (PLAN G3365; ten of twelve read are VALID); programs of 14 rows are
+    INVALID, accepted now, and answer wrongly when run. They are the phase of repairs (Q40), not conditions of the exit.
+  - **Item 2.** 0 names that R7 deletes, 0 `Supports*` gates, 0 `[Transitional("R7..")]`, `EnclosingInstance` at P42's two sites alone; no table of
+    Binding keyed by a node and no name of Binding in Syntax but at the sites that ArchitectureRulesTest fixes.
+  - **Item 3.** Time is no condition (Q34): each landing's RP8 slot is (W-665 within, after one reading beyond that its second did not confirm).
+    Memory over 17 programs against the start: cold at most 0.950, kept at most 0.960, a warm Bind 0 bytes
+    (`artifacts/units/r7-start/p-x1/bytes-last.tsv`). Scaling is the Session's four classes.
+  - **Item 4.** No owner cell of PLAN and no line of STATUS names a unit of R7. The temporary structures of C3 and I2 d are gone; G886 (R)'s are
+    not (93 lines), an exception below.
+  - **Item 5.** Area record `artifacts/benchmarks/r7-exit-areas.md`. The end-to-end review (`artifacts/units/r7-exit/review-e2e.md`) had nine blocking
+    findings, repaired in W-659 or made rows of their own (PLAN G3333, G3334).
+  - **Item 6.** PLAN G396 is closed (R7-M642) but for its (3), until P42's key (R7-M161).
+  - **Exceptions, each by the owner's word:** G886 (R) (O-1188 (A), Q41) and G1842's last step (O-1186 (A), Q41); the premises that a use supplies,
+    G3285 (O-1167 (A), Q39); G1459's second judge (O-1168 (A), Q39); a declaration's failed answer, G375 (O-1162 (A), Q37); G621's limit (O-1163
+    (A), Q37); H7's two 128-bit checks, G121 (O-1154 (A), Q35); I2 e2, G1947 (O-719 (A)); a static with several slots, G1200 and G300, until P42
+    (O-573 (a), O-617 (a)). Six `[Transitional]` marks stand in all, none of R7, each at the PLAN row that removes it (O-1172 (A), Q41).
+- **R7-M670 Every pair layer names its selector; a Type parameter's selector is a symbol made for it** (Back, 2026-12-25; Q-1583, PLAN G886 (R), steps C1 and C2; behavior-preserving) SPEC 8.1.2, 8.2.3.
+  - **Rule.** A layer (`s/T`, `s/V`, a family) names in `BoundType.Symbol` what its outer Semantics is taken from, and every reader takes the binder of a layer from there (the key of a `PairCase`, the scope of its premises, a Note's name), never from the whole Type's symbol. For a pair it is the pair. For a Type parameter `X` it is `TyCtxt.Selector(X)`: one symbol per Type over the library's and the compilation's level (`LibraryLayer.Selectors`), of a pair binder's shape: `WholeType` is `X`, `Type` its target projection, `Selected` the Type that it stands for.
+  - **It has no slot.** What binds `X` binds it: substitution asks parameter, target, layer and family one question (`SelectorBinding`), and `BindingSymbol.Root` gives the declared parameter to a reader that needs the slot or the scope. Two made selectors are one in a signature where their Types are (9.1).
+  - **Why a symbol of its own.** `X`'s own symbol served before, with `Type == WholeType == X`, so that "`X`" and "the target of `X`" were one: `X/X` became `X`, and `X/(X's target)` did not. No other abstract Type (a pair's target alone, an unresolved projection) could be named that way; BU-240 stands in for them until step C3.
+  - **Guard.** `ArchitectureRulesTest` (the site `SelectorBinding`, reason "unchanged"); behavior by the whole suite, both snapshots and all fixtures' generated code, equal to dev 50ab36d3f.
+  - **Until C3** `HasOwnSelector` keeps these two kinds out (removal condition: PLAN G886 (R)).
+  - **Rejected:** a slot of its own for the selector (a declared list would hold a parameter that nobody wrote); the selector on `X`'s symbol as a field (the library's layer is frozen when the first compilation asks).

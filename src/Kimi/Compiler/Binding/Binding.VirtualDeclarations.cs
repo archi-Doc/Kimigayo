@@ -49,7 +49,7 @@ public sealed partial class Binding
             {
                 // Binding a body can complete its result Type without discharging the earlier subset gate. An override pending on a
                 // failed original (VirtualOverrides) holds a plain Unsupported, so its own limit stays unrecorded until it rests on that
-                // original without a failure of its own (PLAN's open issue; R7-E2-5 or E5).
+                // original without a failure of its own (PLAN G1131).
                 this.MarkUnresolved(function);
             }
             else if (ReceiverShape(HirTables.Symbol(function)!) == SemanticsKind.ObjUniq)

@@ -236,11 +236,12 @@ public partial class LayoutTest
     [InlineData("struct Box<T>\n    let value: T\nstruct E\n    let b: Box<E>\n", "E.b", "E")]
     [InlineData("enum E<T>\n    Empty\n    Again(E<E<T>>)\nlet x = E<i32>.Empty\n", "E<i32>", "")]
     [InlineData("struct S\n    var a: Missing\n", "S", "")]
+    [InlineData("struct S: Missing\n    var a: i32\n", "S", "")]
     [InlineData("", "[-1 of i32]", "")]
     public void RejectedStorageIsDerived(string source, string probe, string instance)
     {
         // R5-M37: after a failed Binding, a declaration on an inline storage cycle (AdtDef.InlineCycle), a stored Type Binding did not
-        // resolve and an unresolved fixed-array length give Rejected (the probed Type itself unless `instance` names the declaration),
+        // resolve (a base part included, AdtDef.BaseNotStored; DECISIONS R7-M659; fail-before: laid out without it) and an unresolved fixed-array length give Rejected (the probed Type itself unless `instance` names the declaration),
         // which a Type storing them by value takes on; nothing throws.
         var c = CompilationTestHelper.Parse(source + "let y = 1");
         Assert.Equal(source.Length == 0, c.Bind().IsComplete);
@@ -285,16 +286,6 @@ public partial class LayoutTest
         var complete = CompilationTestHelper.BindSuccess("func probe<T>(value: T) => ()");
         var slot = Parameters(complete)[0];
         Assert.Equal(new Layout.Result(Layout.Outcome.Rejected, null, slot, false), complete.Layout.Of(slot));
-    }
-
-    [Fact]
-    public void AnUnresolvedBaseIsLaidOutWithoutIt()
-    {
-        // R5-M37: Binding publishes an unresolved base as no base, so the struct is laid out without it; no record follows the failure.
-        var c = CompilationTestHelper.Parse("struct D: Missing\n    var a: u8\nlet y = 1");
-        Assert.False(c.Bind().IsComplete);
-        var result = c.Layout.Of(Declared(c, "D"));
-        Assert.Equal((Layout.Outcome.Ok, 1), (result.Outcome, result.Value!.Layout.Size));
     }
 
     [Theory]
