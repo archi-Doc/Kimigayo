@@ -42,9 +42,9 @@ internal enum OriginPremiseRule : byte
 
     /// <summary>SPEC 8.5.4, 15.6.1 (PLAN G2498, G2485): the domain of an associated Type that a written Type applies among a nested signature's
     /// inputs, counted as outside it: a signature's (Binding.StateDomains) or a container's Field's, published in its formation. A body assumes
-    /// it and every reader of a retention follows it as it follows Associated, but it ties nothing (Binding.TieLeavesOut) and lends nothing to
-    /// SPEC 15.5's lender (Binding.LendingLeavesOut, PLAN G2490): those two read a domain only where a Type that applies it outside every
-    /// nested signature gives it (R2, R3), as before the domain was a relation. Every walk enters a domain under it (Binding.PremiseRule).</summary>
+    /// it and every reader of a retention follows it as it follows Associated, but it ties nothing (Binding.TieLeavesOut),
+    /// which reads a domain only where a Type that applies it outside every nested signature gives it (R2, R3), as before the domain was a
+    /// relation. Every walk enters a domain under it (Binding.PremiseRule).</summary>
     Domain,
 
     /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local; in a
@@ -81,8 +81,8 @@ internal enum OriginPremiseRule : byte
 /// DECISIONS R7-M413). The empty set excludes none; a body's request excludes Anchor, Type identity's Origin attribute Identity too, a definition's
 /// set-aside Result (WellFormedPremises.DefinitionProves), retention's untie test Associated, under which a reading of a contract also
 /// enters the Types its where clause names, the Origins that a Type identity makes equal and what the scope that wrote an instance's abstract
-/// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), Domain and Evidence, which
-/// SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut); Binding.Remains Evidence.</summary>
+/// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), Domain and Evidence;
+/// SPEC 15.5's fact Handed and Evidence (Binding.LendingLeavesOut); Binding.Remains Evidence.</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(ushort Bits)
 {

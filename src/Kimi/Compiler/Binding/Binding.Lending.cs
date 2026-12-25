@@ -1,0 +1,551 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
+
+namespace Kimi.Compiler;
+
+// SPEC 15.5's one fact of a contract (LendingContract; TyCtxt.SharedLending, memoized per declaration; DECISIONS R7-M418), the rows the
+// declaration check judges (Binding.Origins.SharedLending.cs).
+// Responsibility: per Semantics case of the declaration, each exclusive layer of the result, or of storage the callable may write, that an
+//   input lends only past a shared layer, where no input lends it otherwise and no callable that the contract hands its body gives it.
+// Inputs: the declaration's own contract, what its values reach (Places, Binding.HeldPlaces.cs), its own premises, read only once a layer is
+//   asked, and the callables that the contract hands its body (Binding.Lending.Givers.cs).
+// Output: SharedLendingFact: its rows (LendingRow), the sites whose walk took Binding's height limit (Limits), and whether a contract with no
+//   body has more cases than are judged (Beyond).
+// Invariants: every case is judged by itself, in Types that hold no pair layer; nothing past a shared layer is formed for a layer that an
+//   input lends through none; an undecided part rests a layer only where it could decide it (SPEC 23.1.2); it records nothing itself.
+// Must not: prove a referent Owned (the check's), read a body, a pun or a raw layer that states no Origin, or read what a conformance's
+//   evidence owes (15.5 judges the contract alone).
+public sealed partial class Binding
+{
+    private readonly List<LendingRow> lendingRows = new(); // The rows, per computation.
+    private readonly List<Koto> lendingLimits = new(); // The sites whose walk took the height limit, per computation.
+    private readonly List<(Koto Held, Koto Asked)> lendingBinders = new(); // The Function Types that a comparison is inside of, by their Binders.
+    private readonly HashSet<(BoundType Held, BoundType Asked)> lendingSame = new(); // The pairs that one comparison has read, a shared pair once.
+
+    // Whether a Place's Type is the asked one: under no binding, under one that the premises leave open, or always.
+    private enum LendingFit : byte
+    {
+        No,
+        May,
+        Is,
+    }
+
+    // What SPEC 15.5's questions leave out: the relations of the callables that a contract hands its body, and what a conformance's evidence owes.
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Evidence);
+
+    // SPEC 15.5's fact of a declaration's own contract (TyCtxt.SharedLending): the contract as its callers read it (LendingContractOf), then
+    // the rows (LendingRows) under its own premises.
+    internal SharedLendingFact SharedLending(BindingSymbol owner, bool setter)
+    {
+        if (this.LendingContractOf(owner, setter) is not { } contract)
+        {
+            return SharedLendingFact.None;
+        }
+
+        var scope = this.ConstraintScope(contract.Owner);
+        var view = new RetentionView(scope, [], ShownTypes.Own);
+        OriginPremiseEnvironment? environment = null;
+        try
+        {
+            this.retentionViews = (new(scope, [], ShownTypes.Kept), view);
+            contract = contract with { Inputs = Array.ConvertAll(contract.Inputs, input => this.InView(input, view)), Result = this.InView(contract.Result, view) };
+            if (contract.Callee is { } callee)
+            {
+                this.DeclareSignature(callee, DeclaredTarget(callee, null), contract.Inputs);
+            }
+
+            this.ResetRetention(contract.Callee, scope);
+            environment = this.RentRetention(contract.Binder);
+            if (contract.Callee is not null)
+            {
+                this.CollectOriginResolvers(environment);
+            }
+
+            var beyond = this.LendingRows(environment, contract, scope);
+            return this.lendingRows.Count == 0 && this.lendingLimits.Count == 0 && !beyond ? SharedLendingFact.None : new([.. this.lendingRows], [.. this.lendingLimits], beyond);
+        }
+        finally
+        {
+            this.EndRetention(environment);
+            this.heldWalks.ForEach(static held => held.Clear()); // Between two contracts none of the lists keeps a Type: it may be of the program, or of the library's layer.
+            this.lendingRows.Clear();
+            this.lendingLimits.Clear();
+            this.heldLeadsParts.Clear();
+            this.ForgetGivers();
+        }
+    }
+
+    // SPEC 15.5's asked layer: an exclusive one that the call may store, whose referent its form does not already make Owned.
+    private static bool Asked(in HeldPlace place)
+        => place is { Kind: HeldPlaceKind.Layer, At.Stored: true, Own: not null, Type: { } referent } && (referent.CarriesAnyOrigin || referent.HasAbstractPart);
+
+    // The contract as its callers read it, with no Subst: a function's (an accessor's with a body is its executing function's), a Closure
+    // literal's over its Value signature, its call receiver (`R/Env during`, ClosureReceiver; Env by value where R is Owner) at input 0, and
+    // an accessor requirement's, its receiver and its input. Null where a signature did not form, whose record stands, and where no Type of
+    // the contract names an Origin or an abstract part: each referent is Owned by its form then, and a Closure's receiver Origin, a row of the
+    // module's atom column, is formed for no question (G622, R7-M19).
+    private LendingContract? LendingContractOf(BindingSymbol owner, bool setter)
+    {
+        if (owner.Property is { } property)
+        {
+            var accessor = setter ? property.Setter : property.Getter;
+            BoundType[] taken = (accessor.Receiver, accessor.Input) switch
+            {
+                ({ } receiver, { } input) => [receiver, input],
+                ({ } receiver, null) => [receiver],
+                (null, { } input) => [input],
+                _ => [],
+            };
+            return accessor is { IsPresent: true, Result: { } given } && Asks([.. taken, given]) ? new(accessor.Binder, null, taken, given, accessor.Binder, null, null, Bodyless: true) : null;
+        }
+
+        var callee = (FunctionKoto)owner.Declaration;
+        var binder = OriginBinder(callee);
+        if (!callee.IsAnonymous)
+        {
+            return this.types.Instances(owner, null, out var inputs) is { } result && Asks([.. inputs, result]) ? new(callee, callee, inputs, result, binder, binder.Parent, null, callee is { Body: null, ExpressionBody: null }) : null;
+        }
+
+        if (HirTables.TypeOf(callee) is not { Kind: BoundTypeKind.Closure } closure || ClosureDef.Of(closure)?.Signature is null)
+        {
+            return null;
+        }
+
+        var signature = this.ClosureDefinitionSignature(closure)!;
+        return Asks([closure, signature]) ? new(callee, callee, [this.ClosureReceiver(callee, this.types.ClosureReceiverIn(closure), closure), .. TyCtxt.Inputs(signature)], signature.Components[1], binder, binder.Parent, TyCtxt.HeldType(closure), Bodyless: false) : null;
+
+        static bool Asks(ReadOnlySpan<BoundType> types)
+        {
+            var asks = false;
+            foreach (var type in types)
+            {
+                asks |= type.CarriesAnyOrigin || type.HasAbstractPart;
+            }
+
+            return asks;
+        }
+    }
+
+    // The rows of a contract, case by case; its answer: whether it has more cases than are judged and asks a layer. A declaration with a body
+    // rests on its CaseLimit record then (CheckCaseBound), which one with no body does not have.
+    private bool LendingRows(OriginPremiseEnvironment environment, in LendingContract contract, BindingScope scope)
+    {
+        if (this.CaseCount(contract.Owner) > PairBinder.CaseBound)
+        {
+            return contract.Bodyless && this.Shares(new(environment, contract, new(scope, [], ShownTypes.Own), -1, RegionCases.Every, LendingLeavesOut), split: false) &&
+                this.heldWalks[..(contract.Inputs.Length + 1)].Exists(static held => held.Places.Exists(static x => Asked(x) || x is { Kind: HeldPlaceKind.Left, At.Stored: true }));
+        }
+
+        var premised = false;
+        var each = this.Cases(contract.Owner);
+        try
+        {
+            for (var index = 0; each.MoveNext(); index++)
+            {
+                var at = new LendingCase(environment, contract, new(scope, this.types.InternCases(each.Current), ShownTypes.Own), index, each.Cases, LendingLeavesOut);
+                if (!this.LendingRowsIn(at, ref premised))
+                {
+                    this.lendingRows.Clear(); // A premise read took a Limit, whose record stands.
+                    return false;
+                }
+            }
+        }
+        finally
+        {
+            each.Dispose();
+        }
+
+        return false;
+    }
+
+    // A contract's value in a case, walked through no shared layer.
+    private HeldWalk LendingValue(in LendingCase at, int output, bool split)
+    {
+        var type = this.CaseType(output < 0 ? at.Contract.Result : at.Contract.Inputs[output], at.View.Cases); // Formed already (SharedLending).
+        this.LendingPlaces(at, output, this.Rooted(output + 1, type, stored: output < 0, input: output >= 0, split), past: false);
+        return this.heldWalks[output + 1];
+    }
+
+    // Places under the value's own site, so a part past Binding's height limit is recorded at the Type as written, and its site kept.
+    private void LendingPlaces(in LendingCase at, int output, HeldWalk held, bool past)
+    {
+        var site = this.OpenRetentionSite(at.Contract.Callee, output);
+        var (written, refused) = this.RunningLimit();
+        this.Places(held, at.View, past);
+        var refuses = written is not null && !refused && this.RecordedFailure(written) == BindingRequirement.TypeHeightLimit; // This walk took the limit.
+        if (refuses && !this.lendingLimits.Contains(written!))
+        {
+            this.lendingLimits.Add(written!);
+        }
+
+        this.Restore(site);
+    }
+
+    // Walks a case's values through no shared layer; whether an input shows a value past one, or the walk's bound left a step of it. Without that
+    // no layer has a row, whatever the result holds, which is not walked then: a chain of heirs, each with its `init`, forms no Type of its
+    // results. `split`: the view gives each pair layer its case.
+    private bool Shares(in LendingCase at, bool split)
+    {
+        var shares = false;
+        for (var input = 0; input < at.Contract.Inputs.Length; input++)
+        {
+            var held = this.LendingValue(at, input, split);
+            shares |= held.Waiting.Count > 0 || held.Places.Exists(static x => x.Kind == HeldPlaceKind.Left);
+        }
+
+        if (shares)
+        {
+            _ = this.LendingValue(at, CallRetention.ResultOutput, split);
+        }
+
+        return shares;
+    }
+
+    // One case's rows: each asked layer's; for a value whose layers the walk's bound left unmet, one that asks without end, its first row or,
+    // where it has none, the limit's. The premises enter once, at the first asked layer of any case; false where they took a Limit.
+    private bool LendingRowsIn(in LendingCase at, ref bool premised)
+    {
+        var inputs = at.Contract.Inputs.Length;
+        this.ForgetGivers();
+        if (!this.Shares(at, split: true))
+        {
+            return true;
+        }
+
+        for (var output = CallRetention.ResultOutput; output < inputs; output++)
+        {
+            var (places, count) = (this.heldWalks[output + 1].Places, this.lendingRows.Count);
+            var unmet = places.Exists(static x => x is { Kind: HeldPlaceKind.Left, At.Stored: true });
+            for (var p = 0; p < places.Count && !(unmet && this.lendingRows.Count > count); p++)
+            {
+                if (!Asked(places[p]))
+                {
+                    continue;
+                }
+
+                if (!premised && !(premised = this.LendingPremises(at.Environment, at.Contract)))
+                {
+                    return false;
+                }
+
+                this.LendingRowOf(at, output, places[p].Type!, places[p].Own!);
+            }
+
+            if (unmet && this.lendingRows.Count == count)
+            {
+                this.LendingPast(at);
+            }
+
+            for (var input = 0; unmet && input < inputs && this.lendingRows.Count == count; input++)
+            {
+                if (input != output && this.heldWalks[input + 1].Places.Exists(static x => x.At.Shared || x.Kind == HeldPlaceKind.Left))
+                {
+                    this.lendingRows.Add(new(at.Index, output, null, output, Limit: true));
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // Every input walked past its shared layers too.
+    private void LendingPast(in LendingCase at)
+    {
+        for (var input = 0; input < at.Contract.Inputs.Length; input++)
+        {
+            this.LendingPlaces(at, input, this.heldWalks[input + 1], past: true);
+        }
+    }
+
+    // SPEC 15.5 for one asked layer, `referent` for `own` in `output`: an input that lends it through no shared layer excuses it, and nothing
+    // past one is formed then; else the first input that lends it past one is its row. A part that decides nothing rests it. A step that the
+    // walk's bound left waiting may hide either, a shared layer behind it too, so it makes the row a limit's: no unread part answers. A layer
+    // that a callable gives, which the contract hands its body, is no row (Given).
+    private void LendingRowOf(in LendingCase at, int output, BoundType referent, BoundOrigin own)
+    {
+        if (this.LentThrough(at, output, referent, own))
+        {
+            return;
+        }
+
+        this.LendingPast(at);
+        var (rests, limit, lender, left) = (false, false, -1, -1);
+        for (var input = 0; lender < 0 && input < at.Contract.Inputs.Length; input++)
+        {
+            for (var p = 0; lender < 0 && input != output && p < this.heldWalks[input + 1].Places.Count; p++)
+            {
+                var place = this.heldWalks[input + 1].Places[p];
+                lender = place.At.Shared && this.Accuses(at, place, referent, own, out limit) ? input : -1;
+                rests |= place.At.Shared && place.Kind == HeldPlaceKind.Undecided && this.PathLasts(at, place.At, own);
+                left = left < 0 && place.Kind == HeldPlaceKind.Left ? input : left;
+            }
+        }
+
+        if (lender < 0 && (rests || left < 0))
+        {
+            return;
+        }
+
+        var given = this.Given(at, output, referent, own);
+        if (given != LendingAnswer.Yes)
+        {
+            this.lendingRows.Add(new(at.Index, output, referent, lender < 0 ? left : lender, limit || lender < 0 || given == LendingAnswer.Open || this.LeftUnshared(at)));
+        }
+    }
+
+    // Whether an input lends a layer of `output` through no shared layer, or shows there, on a path that lasts it, a part that decides nothing.
+    private bool LentThrough(in LendingCase at, int output, BoundType referent, BoundOrigin own)
+    {
+        for (var input = 0; input < at.Contract.Inputs.Length; input++)
+        {
+            foreach (var place in this.heldWalks[input + 1].Places)
+            {
+                if (!place.At.Shared && (this.Excuses(at, place, referent, own, input == output) || (place.Kind == HeldPlaceKind.Undecided && this.PathLasts(at, place.At, own))))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Whether the walk's bound left a step of some input through no shared layer waiting: it might excuse any layer.
+    private bool LeftUnshared(in LendingCase at)
+    {
+        for (var input = 0; input < at.Contract.Inputs.Length; input++)
+        {
+            if (this.heldWalks[input + 1].Places.Exists(static x => x is { Kind: HeldPlaceKind.Left, At.Shared: false }))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a place that an input reaches through no shared layer lends an asked layer. `holder`: the input is the one that holds the layer,
+    // whose exclusive borrows lend it nothing (SPEC 15.5), while a Place of it may. What an abstract part holds a body does not know; one of a
+    // contract with no body does. The layer may be one that a callable takes, with names of its own (Given).
+    private bool Excuses(in LendingCase at, in HeldPlace place, BoundType referent, BoundOrigin own, bool holder) => place.Kind switch
+    {
+        HeldPlaceKind.Shown => this.FitOf(at, place.Type!, referent, this.lendingFree) == LendingFit.Is && this.PathLasts(at, place.At, own),
+        HeldPlaceKind.Layer => !holder && place is { Type: { } held, Own: { } layer } && this.FitOf(at, held, referent, this.lendingFree) == LendingFit.Is && this.Outlasts(at, layer, own),
+        HeldPlaceKind.Any => this.PathLasts(at, place.At, own),
+        HeldPlaceKind.Possible => at.Contract.Bodyless && this.PathLasts(at, place.At, own),
+        HeldPlaceKind.Undecided or HeldPlaceKind.Left => false, // LendingRowOf reads them.
+        _ => throw new InvalidOperationException($"No lending row for {place.Kind} (InternalInvariant)."),
+    };
+
+    // Whether a place that an input reaches past a shared layer lends an asked layer. An abstract part lends where it is the Self of a contract
+    // with no body, or where the contract hands the body a callable that shows a raw layer (HandsRaw); `limit`: that list was left open.
+    private bool Accuses(in LendingCase at, in HeldPlace place, BoundType referent, BoundOrigin own, out bool limit)
+    {
+        limit = false;
+        switch (place.Kind)
+        {
+            case HeldPlaceKind.Shown:
+                return this.PathLasts(at, place.At, own) && this.MayLend(at, place.Type!, referent);
+            case HeldPlaceKind.Any:
+                return this.PathLasts(at, place.At, own);
+            case HeldPlaceKind.Possible when !this.PathLasts(at, place.At, own):
+                return false;
+            case HeldPlaceKind.Possible when at.Contract.Bodyless && IsContractSelf(place.Type):
+                return true;
+            case HeldPlaceKind.Possible:
+                var shows = this.HandsRaw(at);
+                limit = shows == LendingAnswer.Open;
+                return shows != LendingAnswer.No;
+            case HeldPlaceKind.Layer or HeldPlaceKind.Undecided or HeldPlaceKind.Left: // An exclusive borrow behind a shared one lends nothing; LendingRowOf reads the others.
+                return false;
+            default:
+                throw new InvalidOperationException($"No lending row for {place.Kind} (InternalInvariant).");
+        }
+    }
+
+    // Whether a Place of a Type may be lent for a layer of `referent`: one that only a binding makes the asked Type (MayBeOne) is not where it is
+    // Owned, as the referent is too under that binding.
+    private bool MayLend(in LendingCase at, BoundType held, BoundType referent)
+        => this.FitOf(at, held, referent, null) is var fit && (fit == LendingFit.Is || (fit == LendingFit.May && this.MayBeOne(held, referent, at.View.Premises) && this.ProveOwned(held, at.Contract.Owner) != ConstraintProof.Proven));
+
+    // Whether a borrow formed on a path may last an Origin of the contract (SPEC 15.6.3, 15.6.5).
+    private bool PathLasts(in LendingCase at, in HeldAt path, BoundOrigin own) => path.Bound switch
+    {
+        HeldBound.Body => false,
+        HeldBound.Handle => true,
+        HeldBound.Borrow => path.Origin is { } origin && this.Outlasts(at, origin, own),
+        _ => throw new InvalidOperationException($"No lending bound {path.Bound} (InternalInvariant)."),
+    };
+
+    private bool Outlasts(in LendingCase at, BoundOrigin longer, BoundOrigin shorter)
+    {
+        if (ReferenceEquals(longer, shorter))
+        {
+            return true;
+        }
+
+        var (a, b) = (this.PremiseNode(at.Environment, longer), this.PremiseNode(at.Environment, shorter));
+        this.AddProjectionPremises(at.Environment); // The law of a projection that only an end names.
+        return at.Environment.Closure.Entails(a, b, at.Cases, at.LeavesOut) == OriginEntailment.Proven;
+    }
+
+    // Whether a held Type is the asked one, both as the case's view reads them, their Origins equal by the premises (SameOrigin): always; under a
+    // binding alone, where an abstract part meets another Type, or two lengths no rule decides; or never. `images`: what the names of callables
+    // on the held side stand for, filled as they are met, one of the asked side agreeing with anything (Binding.Lending.Givers.cs); null: no
+    // name is one, each side read as its own contract states it.
+    private LendingFit FitOf(in LendingCase at, BoundType held, BoundType asked, LendingImages? images)
+    {
+        this.lendingSame.Clear();
+        return this.PartFit(at, held, asked, images);
+    }
+
+    // FitOf of one pair of parts: the least fit of what they hold. A per-call Origin belongs to its Function Type alone (SPEC 15.3.4), so it is
+    // the one of the same input of the other's. A pair read once is not read again.
+    private LendingFit PartFit(in LendingCase at, BoundType held, BoundType asked, LendingImages? images)
+    {
+        if (images is not null && this.HandedName(asked))
+        {
+            return LendingFit.Is;
+        }
+
+        if (images is not null && this.HandedName(held))
+        {
+            var image = this.ImageOf(at, held, images);
+            if (!this.HandedName(image))
+            {
+                return this.PartFit(at, image, asked, new());
+            }
+
+            images.Parts.TryAdd(held, asked);
+            return LendingFit.Is;
+        }
+
+        if ((ReferenceEquals(held, asked) && images is null) || !this.lendingSame.Add((held, asked)))
+        {
+            return LendingFit.Is;
+        }
+
+        if ((held.IsAbstract || asked.IsAbstract) && !ReferenceEquals(this.types.Erase(held), this.types.Erase(asked)))
+        {
+            return LendingFit.May;
+        }
+
+        if (!IdentityClasses.SameHead(this.types, held, asked))
+        {
+            return LendingFit.No;
+        }
+
+        var decided = LengthsAgree(held, asked) == ConstraintProof.Proven;
+        this.lendingLengths |= !decided;
+        var binders = this.lendingBinders.Count;
+        if (held.Binder is { } mine && asked.Binder is { } theirs)
+        {
+            this.lendingBinders.Add((mine, theirs));
+        }
+
+        var (left, right) = (this.PartsOf(held), this.PartsOf(asked));
+        var same = held.Origin is not { } p || asked.Origin is not { } q || this.SameOrigin(at, p, q, images);
+        for (var i = 0; same && i < left.Origins.Count; i++)
+        {
+            same = this.SameOrigin(at, left.Origins[i], right.Origins[i], images);
+        }
+
+        var fit = !same ? LendingFit.No : decided ? LendingFit.Is : LendingFit.May;
+        for (var i = 0; fit != LendingFit.No && i < left.Types.Count; i++)
+        {
+            fit = (LendingFit)Math.Min((byte)fit, (byte)this.PartFit(at, left.Types[i], right.Types[i], images));
+        }
+
+        this.lendingBinders.RemoveRange(binders, this.lendingBinders.Count - binders);
+        return fit;
+    }
+
+    // Whether two Origins at one place are equal by the premises, a name of the held side read at its image, else at the asked Origin.
+    private bool SameOrigin(in LendingCase at, BoundOrigin p, BoundOrigin q, LendingImages? images)
+    {
+        foreach (var (mine, theirs) in this.lendingBinders)
+        {
+            if (NamesPerCall(p, mine))
+            {
+                var same = p.Operands.Count == q.Operands.Count && (p.Operands.Count != 0 || (ReferenceEquals(q.Binder, theirs) && p.InputIndex == q.InputIndex));
+                for (var i = 0; same && i < p.Operands.Count; i++)
+                {
+                    same = this.SameOrigin(at, p.Operands[i], q.Operands[i], images);
+                }
+
+                return same;
+            }
+        }
+
+        if (images is not null && this.HandedName(q))
+        {
+            return true;
+        }
+
+        p = images is null ? p : this.ImageOf(p, q, images);
+        return this.Outlasts(at, p, q) && this.Outlasts(at, q, p);
+    }
+
+    // The declaration's own premises (SPEC 15.6.3 "lies within", proven from 15.6.1 and its clauses), entered once at a contract's first asked
+    // layer: each input's well-formedness and the result's (OwnPremises), its clauses (AddClausePremises), the enclosing declarations'
+    // (ExtractHeldPremises), the projections' edges (AddOwnedParts) and each local region a node names at its value (AddRegionMeet); false
+    // where a premise read took a Limit.
+    private bool LendingPremises(OriginPremiseEnvironment environment, in LendingContract contract)
+    {
+        this.OwnPremises(environment, contract.Callee, contract.Inputs, contract.Result, null);
+        this.AddClausePremises(environment, contract.Binder, null);
+        this.AddConstraintPremises(environment, contract.Binder, null);
+        if (this.retentionLimit)
+        {
+            return false;
+        }
+
+        this.ExtractHeldPremises(environment, contract.Enclosing, contract.Held);
+        this.AddOwnedParts(environment);
+        for (var node = 0; node < environment.Closure.NodeCount; node++)
+        {
+            this.AddRegionMeet(environment, environment.Closure.Origin(node));
+        }
+
+        return true;
+    }
+
+    // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),
+    // and whether it had taken Binding's height limit before the step.
+    private (Koto? At, bool Refused) RunningLimit()
+        => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingRequirement.TypeHeightLimit) : (null, false);
+
+    /// <summary>A row of SPEC 15.5's fact: in a Semantics case, an exclusive layer of the result (Output -1) or of storage that input Output
+    /// may write, by its referent (null: layers that the walk's bound left unmet), and the first input that lends it only past a shared layer.
+    /// Limit: the bound left the answer open.</summary>
+    internal readonly record struct LendingRow(int Case, int Output, BoundType? Referent, int Input, bool Limit);
+
+    /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending). Immutable.</summary>
+    internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits, bool beyond)
+    {
+        /// <summary>No row, no limit.</summary>
+        internal static readonly SharedLendingFact None = new([], [], false);
+
+        /// <summary>Gets the rows, by case.</summary>
+        internal LendingRow[] Rows { get; } = rows;
+
+        /// <summary>Gets the sites whose walk took the height limit, which the declaration check fails again on a memo hit, so a warm pass
+        /// keeps the record (an equal problem is the one kept).</summary>
+        internal Koto[] Limits { get; } = limits;
+
+        /// <summary>Gets a value indicating whether a contract with no body has more Semantics cases than are judged, and may ask a layer.</summary>
+        internal bool Beyond { get; } = beyond;
+    }
+
+    // A contract as its callers read it (LendingContractOf): the declaration judged, the callee whose signature its inputs and result are and
+    // whose input sites the reads open (null for an accessor requirement), the Binder its clauses are stated at, the declaration its enclosing
+    // declarations' walk starts from (null: none), the instance it is read under (ExtractHeldPremises), and whether it has no body (a
+    // requirement, a foreign import).
+    private readonly record struct LendingContract(Koto Owner, FunctionKoto? Callee, BoundType[] Inputs, BoundType Result, Koto Binder, Koto? Enclosing, BoundType? Held, bool Bodyless);
+
+    // One Semantics case of a contract: the view that its Types are read in, its number, the cases a relation is asked in and what it leaves
+    // out: a question inside a handed callable reads that callable's relations (Gifts).
+    private readonly record struct LendingCase(OriginPremiseEnvironment Environment, LendingContract Contract, RetentionView View, int Index, RegionCases Cases, OriginPremiseRules LeavesOut);
+}

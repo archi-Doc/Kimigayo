@@ -130,7 +130,14 @@ public sealed partial class Binding
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(lender), 0); // SPEC 15.5's reason row: the lending input, "input".
         }
 
-        _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
+        var failure = ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown);
+        if (lender is not null)
+        {
+            this.RecordNumbered(use, failure, facts[..count]); // SPEC 15.5: one declared Type may hold several layers, each its own problem.
+            return;
+        }
+
+        _ = this.RecordErasure(use, failure, facts[..count]);
     }
 
     // SPEC 7.7.4, 15.2.3, 23.1.2 (C-359 B4; G812 rulings 89-91, the owner's O-369 (a)): a reference at a common Function Type whose

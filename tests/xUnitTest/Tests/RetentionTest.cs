@@ -97,6 +97,9 @@ public sealed partial class RetentionTest
     internal const string Beyond = Box + "struct X\n    public var t: Option<rc/T>\n    public var f: MISSING\nstruct T\n    public var x: Option<rc/X>\n" +
         "    public var y: " + Box64 + "\nfunc ft(t: uniq/T, p: raw/i32) => ()\nfunc fx(x: uniq/X, p: raw/i32) => ()\n";
 
+    // A cellar that owns a `ref/i32 during a` (SPEC 15.5; AnExclusivePositionOnlyASharedInputLendsIsPublished).
+    private const string Typed = "raw/(ref/i32 during a) during self";
+
     // HandedItem's caller with a T whose Item holds an exclusive reference.
     private const string HandedItemCaller = "struct W {k, u}\n    origin k outlives u\n    Self is Put<ref/i32 during k>\n    let p: uniq/(ref/i32 during k) during u\n" +
         "    public init(p: uniq/(ref/i32 during k) during u) => self.p = p@move\n    public func put(self: Self, v: ref/i32 during k) => self.p@follow = v\n" +
@@ -1664,10 +1667,10 @@ public sealed partial class RetentionTest
     [InlineData("", ", m: Option<Ef<S0>{h}>", "    origin h.q == u2\n    origin h.w == u\n", false)]
     public void ADomainLendsNothing(string generics, string inputs, string clauses, bool enclosing)
     {
-        const string P = "func p(kk: (rc/Q0, ref/i32 during static), ww: uniq/(ref/i32 during static) during u2, zz: ref/(ref/i32 during a) during u";
+        const string P = "func p(kk: (rc/Q0<ref/i32 during a>, ref/i32 during static), ww: uniq/(ref/i32 during static) during u2, zz: ref/(ref/i32 during a) during u";
         const string Lender = " -> uniq/(ref/i32 during a) during u\n";
-        var declarations = "struct Q0\n    public let cellar: raw/(ref/i32 during static) during self\n" + (enclosing
-            ? $"func stash{generics}(k: (rc/Q0, ref/i32 during static), w: uniq/(ref/i32 during static) during u2, z: ref/(ref/i32 during a) during u{inputs})\n{clauses}    {P}){Lender}        return $abort(\"x\")\n"
+        var declarations = "struct Q0<T>\n    public let cellar: raw/T during self\n" + (enclosing
+            ? $"func stash{generics}(k: (rc/Q0<ref/i32 during a>, ref/i32 during static), w: uniq/(ref/i32 during static) during u2, z: ref/(ref/i32 during a) during u{inputs})\n{clauses}    {P}){Lender}        return $abort(\"x\")\n"
             : $"{P}{inputs}){Lender}{clauses}    return $abort(\"x\")\n") + "public func main() => ()\n";
         foreach (var source in new[] { Domains + declarations, declarations + Domains })
         {
@@ -1746,6 +1749,19 @@ public sealed partial class RetentionTest
     {
         var c = Bind(function + "\n");
         Assert.Equal((expected, call), (Declared(c, "f"), string.Join(" | ", Calls(c, "mk"))));
+    }
+
+    // SPEC 8.4, 15.6.4: a handed requirement with slots of its own, a length's beside a Type's too, is read as one without: the slots stay abstract in its
+    // signature, which its caller may give any argument. Each row is refused where the write stands before the last read and accepted after it.
+    // Fail-before on 0865892e42: each was the limit (OwnershipDepthLimit_Kd at the call of `p`), in both orders.
+    [Theory]
+    [InlineData("contract Down\n    func down<T>(self: ref/Self, x: uniq/Wrap<T> during o) -> uniq/T during o\nfunc p<D>(x: uniq/Wrap<i32> during u, d: ref/D) -> uniq/i32 during u\n    D is Down\n    return d.down(x)\nfunc use<E>(w: uniq/Wrap<i32> during v, d: ref/E)\n    E is Down\n    let r = p(w@follow@uniq, d)\n", "w@follow.at = 2")] // once-v
+    [InlineData("contract Down\n    func down<length N, T>(self: ref/Self, x: uniq/[N of T] during o) -> uniq/T during o\nfunc p<D>(x: uniq/[2 of i32] during u, d: ref/D) -> uniq/i32 during u\n    D is Down\n    return d.down(x)\nfunc use<E>(w: uniq/[2 of i32] during v, d: ref/E)\n    E is Down\n    let r = p(w@follow@uniq, d)\n", "w@follow[0] = 2")]
+    public void AHandedRequirementKeepsItsOwnSlots(string source, string write)
+    {
+        const string Prelude = "struct Wrap<T>\n    public var at: T\nfunc see<Q>(x: ref/Q) => ()\n";
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", MirBorrowsTest.Records($"{Prelude}{source}    {write}\n    see(r)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Prelude}{source}    see(r)\n    {write}\npublic func main() => ()\n"));
     }
 
     // SPEC 15.6.4 ("through its result or its writes"; PLAN G935, R1.3; the owner's O-359 (a)): storage of the callee's own T keeps an input
@@ -3902,20 +3918,24 @@ public sealed partial class RetentionTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     // SPEC 15.5 under the owner's O-846 (b) (TyCtxt.SharedLending, the fact's rows): an exclusive position that an input lends only past a shared layer,
-    // here raw storage its referent owns (DECISIONS BU-91), is published with that input and the layer's referent, at any depth of the
+    // here an owning raw layer of the same Type (DECISIONS BU-91; O-1062 (C)), is published with that input and the layer's referent, at any depth of the
     // result or of a written output; a position another input lends through no shared layer, and one a Type without raw storage holds
     // (O-843: sharing an Origin alone), are not.
     [Theory]
-    [InlineData(true, ") -> uniq/(ref/i32 during self.a) during self", "result: 0 ref/i32")]
-    [InlineData(true, ") -> Option<uniq/(ref/i32 during self.a) during self>", "result: 0 ref/i32")]
-    [InlineData(true, ", o: uniq/Option<uniq/(ref/i32 during self.a) during self>)", "1: 0 ref/i32")]
-    [InlineData(true, ", w: uniq/(ref/i32 during self.a) during u) -> Option<uniq/(ref/i32 during self.a) during (self and u)>", "")]
-    [InlineData(true, ", o: uniq/((Option<uniq/(ref/i32 during self.a) during self>, Option<uniq/(ref/i32 during self.a) during self>)) during self)", "")] // o's sibling of the same Type lends each (V under both answers to O-861)
-    [InlineData(false, ") -> uniq/(ref/i32 during self.a) during self", "")]
-    public void AnExclusivePositionOnlyASharedInputLendsIsPublished(bool raw, string signature, string expected)
+    [InlineData(Typed, ") -> uniq/(ref/i32 during self.a) during self", "result: 0 ref/i32")]
+    [InlineData("raw/u8 during self", ") -> uniq/(ref/i32 during self.a) during self", "")] // a cellar shows its pointee's Type alone (O-1062 (C))
+    [InlineData("raw/(ref/i32 during a)", ") -> uniq/(ref/i32 during self.a) during self", "")] // a non-owning raw layer ends the path (O-970 (A))
+    [InlineData(Typed, ", t: ref/T during self) -> s/(ref/i32 during self.a) during self", "result: 0 ref/i32", "<s/T>", "s is ref or uniq")] // the layer is there in the case `uniq` alone
+    [InlineData(Typed, ", t: s/T during self) -> uniq/(ref/i32 during self.a) during self", "result: 0 ref/i32, result: 0 ref/i32", "<s/T>", "s is ref or uniq")] // each case gives its own row (PLAN G2536)
+    [InlineData(Typed, ") -> Option<uniq/(ref/i32 during self.a) during self>", "result: 0 ref/i32")]
+    [InlineData(Typed, ", o: uniq/Option<uniq/(ref/i32 during self.a) during self>)", "1: 0 ref/i32")]
+    [InlineData(Typed, ", w: uniq/(ref/i32 during self.a) during u) -> Option<uniq/(ref/i32 during self.a) during (self and u)>", "")]
+    [InlineData(Typed, ", o: uniq/((Option<uniq/(ref/i32 during self.a) during self>, Option<uniq/(ref/i32 during self.a) during self>)) during self)", "")] // o's sibling of the same Type lends each (V under both answers to O-861)
+    [InlineData("i32", ") -> uniq/(ref/i32 during self.a) during self", "")]
+    public void AnExclusivePositionOnlyASharedInputLendsIsPublished(string cellar, string signature, string expected, string generics = "", string clause = "()")
     {
-        var c = MinimalEmissionTest.Analyze("struct Cells {a}\n" + (raw ? "    let cellar: raw/(ref/i32 during a) during self\n" : string.Empty) + "    let first: ref/i32 during a\n" +
-            $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
+        var c = MinimalEmissionTest.Analyze($"struct Cells {{a}}\n    let cellar: {cellar}\n    let first: ref/i32 during a\n" +
+            $"    func slot{generics}(self: ref/Self{signature}\n        {clause}\n        return $abort(\"x\")\n");
         Assert.Equal(expected, LentRows(c));
     }
 
@@ -4010,7 +4030,7 @@ public sealed partial class RetentionTest
 
     // The rows of `slot`'s fact, each output's lender and its layer's referent.
     private static string LentRows(Compilation c)
-        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!, setter: false).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
+        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!, setter: false).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent!)}"));
 
     // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4), after
     // the declarations `shapes`.

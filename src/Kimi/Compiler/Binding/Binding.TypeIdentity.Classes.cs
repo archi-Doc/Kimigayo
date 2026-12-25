@@ -75,6 +75,11 @@ public sealed partial class Binding
         private IdentityClasses? aside; // OriginsAside's table, reused
         private bool setAside; // whether it is this closed table's (Open clears it)
 
+        internal static bool SameHead(TyCtxt types, BoundType x, BoundType y)
+            => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Semantics == y.Semantics && x.Components.Count == y.Components.Count &&
+            types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
+            x.OriginArguments.Count == y.OriginArguments.Count && LengthsAgree(x, y) != ConstraintProof.Refuted;
+
         internal byte Worst { get; private set; }
 
         // DECISIONS R7-M20's W7: Provisional when a class is not final or an availability the table read is Provisional.
@@ -857,11 +862,6 @@ public sealed partial class Binding
 
             return false;
         }
-
-        private static bool SameHead(TyCtxt types, BoundType x, BoundType y)
-            => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Semantics == y.Semantics && x.Components.Count == y.Components.Count &&
-            types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
-            x.OriginArguments.Count == y.OriginArguments.Count && LengthsAgree(x, y) != ConstraintProof.Refuted;
 
         // Whether `part` is `type` up to structure or is reached from it by steps into components, a pair layer's target included; an
         // abstract Type and a family end a route (ProperPart's walk).

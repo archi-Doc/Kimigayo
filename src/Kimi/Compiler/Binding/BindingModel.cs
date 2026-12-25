@@ -438,7 +438,7 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     /// <summary>Gets the borrows of one Semantics case (SPEC 8.15.2), the one decoder of a whole case into its borrow pattern, which
     /// Binding's case enumeration and MIR's views read: an entry of Condition c is present in the case where <c>c.PresentIn</c> of it holds
     /// (G944). A binder with no number (<see cref="Bit"/> All) adds none: no number is never another binder's bit. Others: the binders that are neither
-    /// a borrow nor <c>owner</c> there (<see cref="Other"/>), which MIR's views alone read.</summary>
+    /// a borrow nor <c>owner</c> there (<see cref="Other"/>).</summary>
     /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
     /// <param name="assignment">The case of each resolved binder, in order (<see cref="Case"/>); empty for no case.</param>
     /// <returns>The binders that are borrows in the case, and those that are neither one nor <c>owner</c>.</returns>

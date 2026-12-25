@@ -19,6 +19,12 @@ internal sealed partial class TyCtxt
     // Whether a value of a Type is called by what the Type states.
     internal static bool StatesCallable(BoundType type) => type.Kind == BoundTypeKind.Function || VTable(type) is not null;
 
+    // The callables that a value of a Type is called by (StatesCallable), each with its Binder: a Function Type's own signature, or each virtual
+    // function's of an object view, whose declaration bound.
+    internal (BoundType Signature, Koto? Binder, Subst? Types)[] Callables(BoundType type)
+        => type.Kind == BoundTypeKind.Function ? [(type, type.Binder, null)]
+            : [.. from member in VTable(type)?.Originals ?? [] let types = this.SlotInstance(member, type) let slot = this.SlotSignature(member, types) where slot is not null select (slot, (Koto?)member.Declaration, (Subst?)types)];
+
     // Whether a callable may lie in a Type where the walk of its parts (StatedParts) did not go: at the part that says only that one was left past
     // its depth, or where the original states no counterpart. HandedPast names no object view: a Type that hides one so deep is refused at every
     // call, whose own walk ends at that depth.
@@ -34,8 +40,8 @@ internal sealed partial class TyCtxt
 
         if (VTable(given) is { } table)
         {
-            return Array.Exists(table.Originals, member => this.SlotSignature(member, given) is { } slot
-                && this.Opens(giver, slot, original, VTable(stated) is null ? null : this.SlotSignature(member, stated!), met));
+            return Array.Exists(table.Originals, member => this.SlotSignature(member, this.SlotInstance(member, given)) is { } slot
+                && this.Opens(giver, slot, original, VTable(stated) is null ? null : this.SlotSignature(member, this.SlotInstance(member, stated!)), met));
         }
 
         var (inputs, theirs, opens, gives) = (Inputs(given), stated?.Kind == BoundTypeKind.Function ? Inputs(stated) : null, false, false);
@@ -62,9 +68,8 @@ internal sealed partial class TyCtxt
     private static VTableDef? VTable(BoundType? type)
         => type is { Kind: BoundTypeKind.Semantics, Components: [{ Symbol: { } target }, ..] } ? VTableDef.Of(target) : null;
 
-    // The signature of a virtual function of an object view's View Target at the struct that declares its slot, the receiver first; null where its
-    // declaration did not bind, whose record stands there.
-    private BoundType? SlotSignature(BindingSymbol member, BoundType view)
+    // The instance that a virtual function of an object view's View Target is read under: at the struct that declares its slot.
+    private Subst SlotInstance(BindingSymbol member, BoundType view)
     {
         var declaring = view.Components[0];
         while (!ReferenceEquals(declaring.Symbol, VTableDef.Owner(member)))
@@ -72,7 +77,13 @@ internal sealed partial class TyCtxt
             declaring = AdtDef.Base(this, declaring)!;
         }
 
-        var subst = this.Synthesized(member, declaring, [], []);
+        return this.Synthesized(member, declaring, [], []);
+    }
+
+    // The signature of a virtual function in an instance (SlotInstance), the receiver first; null where its declaration did not bind, whose record
+    // stands there.
+    private BoundType? SlotSignature(BindingSymbol member, Subst subst)
+    {
         var result = this.Signature(member, subst, CallRetention.ResultOutput, out var count);
         var inputs = new BoundType[count];
         for (var slot = 0; slot < count && result is not null; slot++)

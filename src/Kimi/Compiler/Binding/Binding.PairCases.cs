@@ -1493,6 +1493,9 @@ public sealed partial class Binding
         // c.PresentIn(Borrows) holds (G944; CheckCaseConstraints).
         internal readonly BorrowPattern Borrows => PairBinder.Borrows(this.binders, this.Current).Borrows;
 
+        // The current case as a relation is asked in it alone (OriginPremiseClosure.Entails): each number of the binders present or absent.
+        internal readonly RegionCases Cases => PairBinder.Borrows(this.binders, this.Current) is var (borrows, others) ? RegionCases.Exact(borrows | others, BorrowPattern.All) : default;
+
         public readonly ResolvedCases GetEnumerator() => this;
 
         public bool MoveNext()

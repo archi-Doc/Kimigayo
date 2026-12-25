@@ -263,7 +263,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.4, 15.6.1 (PLAN G2498, G2485): the one rule under which a premise walk enters a stated relation, a declaration's (R1), a callee's
     // (AddStatedPremises) or a Type's clause (R2, R3): one with a rule of its own (OriginRelation.Rule: a domain, a conformance's condition) under
-    // that rule, whatever walk reads it, so that its readers decide by the rule alone (TieLeavesOut, LendingLeavesOut); any other under the walk's.
+    // that rule, whatever walk reads it, so that its readers decide by the rule alone (TieLeavesOut); any other under the walk's.
     private static OriginPremiseRule PremiseRule(OriginPremiseRule? own, OriginPremiseRule rule) => own ?? rule;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.

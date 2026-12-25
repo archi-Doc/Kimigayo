@@ -49,5 +49,19 @@ public partial class OwnedDefaultTest
             Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
             Assert.True(valid);
         }
+
+        // SPEC 15.5's fact is kept: a warm Final pass walks no contract again, one that a handed callable excuses (ho-deep-v) or one refused.
+        [Theory]
+        [InlineData("uniq/(uniq/T during c)", true)]
+        [InlineData("uniq/T", false)]
+        public void AWarmPassOfTheLendingCheckAllocatesNothing(string argument, bool accepted)
+        {
+            var c = MinimalEmissionTest.Analyze("struct Shelf<T>\n    internal let cellar: raw/T during self\ncontract Deep<T, U>\n    func deep(self: ref/Self, x: uniq/(uniq/T during i) during o) -> uniq/U during o\n" +
+                $"func pick<T, U, D>(k: ref/Shelf<U> during c, x: {argument} during c, d: ref/D) -> uniq/U during c\n    D is Deep<T, U>\n    return $abort(\"unused\")\npublic func main() => ()\n");
+            Assert.Equal(accepted ? [] : ["UnprovenConstraint_Kd"], CompilationTestHelper.BindingErrors(c).Select(static x => x.Code));
+            var work = c.Binding.PlacesWork;
+            Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+            Assert.Equal((accepted, work), (CompilationTestHelper.BindingErrors(c).Length == 0, c.Binding.PlacesWork));
+        }
     }
 }

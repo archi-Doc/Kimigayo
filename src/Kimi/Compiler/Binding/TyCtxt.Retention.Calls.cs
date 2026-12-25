@@ -149,7 +149,7 @@ internal sealed partial class TyCtxt
                 continue; // An inherited requirement is its ancestor's row's, whose reference is at `self` (DECISIONS R7-M30).
             }
 
-            var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
+            var subst = this.HandedRequirement(requirement.Symbol, self, contract.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -471,13 +471,16 @@ internal sealed partial class TyCtxt
         {
             // At a Self with evidence, through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
             var reference = recorded.Row == Binding.HandedRow.Conformance ? binding.ConformanceReference(member.Self!, member.Declaring!) : null;
-            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.Synthesized(member.Target, member.Self!, reference), scope, cases, definition, view.Solved) };
+            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.HandedRequirement(member.Target, member.Self!, reference), scope, cases, definition, view.Solved) };
         }
 
         return recorded with { Record = Numbered(this.ErasedRetention(view, Inputs(signature), signature.Components[1], new(binder, entry.Member, Relates: true, Host(definition)))) };
 
         CallRetention Numbered(CallRetention record) => receiverless ? record.WithReceiverInput() : record;
     }
+
+    // A Value callee's inputs in a retention view (Binding.InView).
+    internal BoundType[] InputsInView(BoundType[] types, Binding.RetentionView view) => Array.ConvertAll(types, type => binding.InView(type, view));
 
     // The Closure Type a Value callee is without its acquisition layer (Binding.CallableCore), with a bound definition; null for any other.
     private static BoundType? Closure(BoundType callee)
@@ -571,9 +574,6 @@ internal sealed partial class TyCtxt
         declared[count] = result;
         return declared;
     }
-
-    // A Value callee's inputs in a retention view (Binding.InView).
-    internal BoundType[] InputsInView(BoundType[] types, Binding.RetentionView view) => Array.ConvertAll(types, type => binding.InView(type, view));
 
     // C8: a Value callee's retention (Retains), its Types read under `premises` by InstanceScope's rule: the calling definition's for a
     // call, the handing contract's scope for a callable that it hands (RecordOf).
@@ -952,7 +952,7 @@ internal sealed partial class TyCtxt
         {
             Signature = signature,
             Instance = value,
-            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
+            Member = entry.Member is { } member ? this.HandedRequirement(member.Target, self!, declaring) : null,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;

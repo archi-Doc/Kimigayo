@@ -138,7 +138,7 @@ public sealed partial class Binding
             }
         }
 
-        this.AddStatedPremises(environment, binder, SubstitutionOf(binder, requirement.Reference!, default, default) with { Self = requirement.Self }); // Its own binders number its rows' cases too.
+        this.AddStatedPremises(environment, binder, SubstitutionOf(binder, requirement.Reference!, default, default) with { Self = requirement.Self }, OriginPremiseRule.Declaration); // Its own binders number its rows' cases too.
         this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(HirTables.Symbol(binder)!, substitution, requirement.Scope!, environment.Use, environment.Comparison)));
         this.AddConformingPremises(environment, requirement.Conformance!);
     }

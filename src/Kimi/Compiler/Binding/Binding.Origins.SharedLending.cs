@@ -10,14 +10,13 @@ namespace Kimi.Compiler;
 // Responsibility: for each declaration whose contract a caller reads (a function or method, a Closure over its Value signature, a
 // requirement, a bodyless accessor requirement over its erased signature, a foreign import, a constructor, an accessor with a body through
 // its executing function, AccessorFunction, a virtual or overriding function; its own contract, whatever an original declares), each
-// exclusive position of its result or of a storage it may write that only a shared input may lend needs the position's referent Type
+// exclusive layer of its result or of a storage it may write that an input lends only past a shared layer needs its referent Type
 // proven Owned (15.2.3) under the declaration's premises.
-// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains by its owner;
-// Binding.Retention.SharedLending.cs), never the contract: its rows and its limit sites; the Owned proof the erasure uses (ProveOwned,
+// Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized per declaration;
+// Binding.Lending.cs), never the contract: its rows and its limit sites; the Owned proof the erasure uses (ProveOwned,
 // OwnedOrigins).
-// Output: per row not proven, at a Punned position (the referent punnable for every binding, which only PLAN G562's sized punned fit
-// decides, SPEC 5.2) one location-only Unsupported_Kd at the site; otherwise the Owned record (RecordOwned, through the constraint
-// family's recorder: Refuted is
+// Output: per asked layer (an output and a referent) not proven, over all its Semantics cases: where the walk's bound left its row open, one
+// location-only Unsupported_Kd at the input; otherwise the Owned record (RecordOwned, numbered at its site: Refuted is
 // UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd) at the output's declared Type as written (SharedLendingSite):
 // the kept `R is Owned`, the reason row "exclusive lending through shared access" with the input's ordinal (OwnedMemberKind.SharedLending),
 // the Origin through which R's OwnedOrigins member is not static, from the proof's own work (OwnedMember), and the lending input's
@@ -31,6 +30,8 @@ namespace Kimi.Compiler;
 // obligation), judge at a call (O-844's (B), rejected), read raw layers again (retention's), or re-run a proof to explain itself.
 public sealed partial class Binding
 {
+    private readonly HashSet<(bool Limit, int Value, BoundType? Referent)> lendingRecorded = new(); // JudgeLending's records: an asked layer by its output, a limit by the value whose Type it is at.
+
     // The syntax a fact's row is recorded at: the output's declared Type as written (the result's, or the written input's; a Closure's
     // call receiver, input `shift` - 1, is the literal), else the declaration (a constructor's `Self`). The record's text names the layer's
     // referent and its Related the lending input.
@@ -73,8 +74,8 @@ public sealed partial class Binding
         }
     }
 
-    // Each row of one contract's fact not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd. A
-    // limit site the fact took is recorded again (a memo hit's record).
+    // One contract's records. A limit site is recorded again (a memo hit's record). Each asked layer, an output and a referent, has one record over
+    // all cases: the Owned record of the first case whose row the bound did not leave open, else, at one site once, the located limit.
     private void JudgeLending(Koto owner, SharedLendingFact fact)
     {
         var shift = owner is FunctionKoto { IsAnonymous: true } ? 1 : 0; // A Closure's input 0 is its call receiver.
@@ -83,30 +84,41 @@ public sealed partial class Binding
             _ = this.Record(limit, BindingRequirement.TypeHeightLimit, []);
         }
 
-        foreach (var input in fact.Unsupported)
+        if (fact.Beyond)
         {
-            _ = this.RecordErasure(input, BindingRequirement.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
+            _ = this.RecordErasure(owner, BindingRequirement.Unsupported, []); // More Semantics cases than are judged, of a contract that no CaseLimit record stands for.
         }
 
-        foreach (var (output, _, referent, input, punned) in fact.Rows)
+        for (var i = 0; i < 2 * fact.Rows.Length; i++)
         {
+            var (_, output, referent, input, limit) = fact.Rows[i % fact.Rows.Length];
+            if (limit != (i >= fact.Rows.Length) || this.lendingRecorded.Contains((false, output, referent)))
+            {
+                continue; // The limits' rows after the others.
+            }
+
             var site = SharedLendingSite(owner, output, shift);
             this.failedCause = null;
-            var proof = this.ProveOwned(referent, site, out var rest);
+            var rest = default(OwnedRest);
+            var proof = referent is null ? ConstraintProof.Unknown : this.ProveOwned(referent, site, out rest);
             if (proof is ConstraintProof.Proven or ConstraintProof.Error)
             {
                 continue;
             }
 
-            if (punned)
+            if (limit)
             {
-                _ = this.RecordErasure(site, BindingRequirement.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
+                _ = this.lendingRecorded.Add((true, input, null)) && this.RecordErasure(SharedLendingSite(owner, input, shift), BindingRequirement.Unsupported, []);
                 continue;
             }
 
+            this.lendingRecorded.Add((false, output, referent));
+
             // The member of R's OwnedOrigins through which a non-static Origin enters, from the proof's own work (OwnedMember).
             var entered = this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin;
-            this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift));
+            this.RecordOwned(site, site, referent!, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift));
         }
+
+        this.lendingRecorded.Clear();
     }
 }

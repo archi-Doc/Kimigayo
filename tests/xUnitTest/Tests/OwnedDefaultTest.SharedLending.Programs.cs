@@ -1,0 +1,19 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 15.5 on whole programs, each labelled from SPEC before a run (artifacts/units/rule-r/lend/must-close.txt and must-keep.txt).
+public partial class OwnedDefaultTest
+{
+    // The declarations of five natives that write a slot past a shared layer in safe code (slot 9 for 7), one for each cause that hid the row.
+    [Theory]
+    [InlineData("pick-nat-i", "struct Cel {a}\n    internal let cellar: raw/(ref/i32 during a) during self\nfunc pick<s/T>(k: s/(Cel during a) during u, t: ref/T during v, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n    s is ref or uniq\n    return $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- s/(Cel during a) during u")] // PLAN G2536: in the case where s is ref
+    [InlineData("d-run-raw62-i", "struct Cel {a}\n    internal let cellar: raw/(ref/i32 during a) during self\nstruct Deep62\n    let v: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\nstruct Shelf {b}\n    public let h: ref/(Cel during b) during b\n    let deep: raw/Deep62\nfunc p(k: ref/(Shelf during a) during s, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Shelf during a) during s")] // G2440: a part past the height limit rests no layer that another part lends
+    [InlineData("m-st-i", "struct Cel {a}\n    internal let cellar: raw/(ref/i32 during a) during self\nfunc p(k: ref/(Cel during a) during u, w: uniq/(ref/i32 during static) during u, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Cel during a) during u")] // G2490: a Place of another Origin is no lender
+    [InlineData("n-gen-i", "contract Slots<T>\n    func next(self: ref/Self) -> raw/T\nstruct Cel {a}\n    Self is Slots<ref/i32 during a>\n    internal let cellar: raw/(ref/i32 during a) during self\n    public func next(self: ref/Self) -> raw/(ref/i32 during a) => $abort(\"x\")\nunsafe func p<Y>(k: rc/Y, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n    Y is Slots<ref/i32 during a>\n    Y is Sealed and ObjectPayload\n    return $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/Y")] // G2431: an abstract Type past a shared layer, of which the contract hands the body a raw pointer
+    [InlineData("a-clo-i", "contract Slots<T>\n    func next(self: ref/Self) -> raw/T\nstruct Cel {a}\n    Self is Slots<ref/i32 during a>\n    internal let cellar: raw/(ref/i32 during a) during self\n    public func next(self: ref/Self) -> raw/(ref/i32 during a) => $abort(\"x\")\nunsafe func outer<Y, T>(k: rc/Y, z: ref/(ref/i32 during a) during u, v: ref/i32 during a, f: (rc/Y) -> T)\n    Y is Slots<ref/i32 during a>\n    Y is Sealed and ObjectPayload\n    let c = func [f@move] (h: rc/Y, s: ref/(ref/i32 during a) during u) -> (uniq/(ref/i32 during a) during u, T) => $abort(\"x\")\n", "UnprovenConstraint_Kd (uniq/(ref/i32 during a) during u, T) <- rc/Y")] // G2424: the same in a Closure
+    public void AContractThatLentASlotThroughSharedAccessIsRefused(string form, string program, string records)
+        => Assert.Equal((form, records), (form, SharedLendingRecords(program)));
+}

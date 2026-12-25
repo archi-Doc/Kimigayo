@@ -566,6 +566,25 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         this.topLevelCopies = null;
     }
 
+    // The interned list (caseLists) of a view's cases.
+    internal PairCase[] InternCases(ReadOnlySpan<PairCase> cases)
+    {
+        if (cases.IsEmpty)
+        {
+            return [];
+        }
+
+        var lookup = this.caseLists.GetAlternateLookup<ReadOnlySpan<PairCase>>();
+        if (lookup.TryGetValue(cases, out var known))
+        {
+            return known;
+        }
+
+        var list = cases.ToArray();
+        this.caseLists.Add(list, list);
+        return list;
+    }
+
     // The one fold and interning of an interpolation term: the constant its operation's formatting rule (TyCtxt.Formatting.cs) gives,
     // else the term over the erased value Types (so Erase keeps it, keyed by them). Only the two term rows carry value Types.
     private BoundLength Term(LengthOperation operation, BoundType values, long literal)
@@ -605,24 +624,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         return count;
     }
 
-    // caseScratch's first `count` entries as the interned list (caseLists).
-    private PairCase[] InternCases(int count)
-    {
-        if (count == 0)
-        {
-            return [];
-        }
-
-        var lookup = this.caseLists.GetAlternateLookup<ReadOnlySpan<PairCase>>();
-        if (lookup.TryGetValue(this.caseScratch.AsSpan(0, count), out var known))
-        {
-            return known;
-        }
-
-        var list = this.caseScratch.AsSpan(0, count).ToArray();
-        this.caseLists.Add(list, list);
-        return list;
-    }
+    private PairCase[] InternCases(int count) => this.InternCases(this.caseScratch.AsSpan(0, count)); // caseScratch's first `count` entries.
 
     // CasesOf's content comparer: the same binders, by reference, with the same Semantics and target, in order; a span looks up without a copy.
     private sealed class CaseListComparer : IEqualityComparer<PairCase[]>, IAlternateEqualityComparer<ReadOnlySpan<PairCase>, PairCase[]>

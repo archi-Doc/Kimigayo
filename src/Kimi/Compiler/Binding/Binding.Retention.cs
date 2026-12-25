@@ -328,7 +328,7 @@ public sealed partial class Binding
     // `subjects`, both begun empty. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in
     // which each such subject is read (DECISIONS R7-M208, class i-s). `scope`: whose premises, those at `use`, or a conformance path's
     // scope, which adds its conditions to its Type's.
-    private bool PremiseSignatures(
+    internal bool PremiseSignatures(
         Koto use,
         BindingScope scope,
         ReadOnlySpan<BoundType> signature,
@@ -482,11 +482,13 @@ public sealed partial class Binding
         }
     }
 
-    // Drops Solve's atoms and the evidence at the records' keys, at an edit, with the records that name them (TyCtxt.ResetRetentions).
+    // Drops Solve's atoms, the evidence at the records' keys and the declarations' leads (Leads), at an edit, with the records that name them
+    // (TyCtxt.ResetRetentions).
     internal void ForgetRecords()
     {
         this.solvedLocals.Clear();
         this.retentionEvidence.Clear();
+        this.heldLeads.Clear();
     }
 
     // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
@@ -914,25 +916,26 @@ public sealed partial class Binding
     // assumes and its call proves, visible or erased: those of `binder` (OriginBinder; a Function Type states none) with the slots of the
     // declaring Type of `types`, the call's Subst, substituted, the callee's own Origins kept as the call's fresh regions, and the
     // well-formedness of the Types its where clause names, instantiated by `types` (AddWherePremises). The retention's key holds both, as
-    // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
+    // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are SPEC 15.5's alone (`handed`: the rule both stand
+    // under then, HandedOf), and are not read here (AddErasedSignature): the
     // body's call of it proves them from the body's own premises, which the graph holds; but the evidence for one is there no relation, so a
     // requirement's record at a known Self reads it (AddEvidence).
-    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
+    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types, OriginPremiseRule? handed = null)
     {
         if (binder is null)
         {
             return;
         }
 
-        this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
-        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths));
+        this.AddWherePremises(environment, binder, types, handed ?? OriginPremiseRule.Associated);
+        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths), handed ?? OriginPremiseRule.Declaration);
     }
 
     // The relations of `binder`'s contract under `substitution`, as AddClausePremises states it, or at the bound reference of a conformance
     // whose comparison assumes a requirement's (AddRequirementPremises): its clauses, the domains of the associated Types that its signature
-    // applies (StateDomains, PLAN G2498) and what it chose of its Types' evidence (StateEvidence), each under PremiseRule, as an enclosing
-    // declaration's (AddDeclarationPremises).
-    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto binder, in CallSubstitution substitution)
+    // applies (StateDomains, PLAN G2498) and what it chose of its Types' evidence (StateEvidence), each under PremiseRule: `rule` is
+    // Declaration, as an enclosing declaration's (AddDeclarationPremises), or Handed (AddClausePremises).
+    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto binder, in CallSubstitution substitution, OriginPremiseRule rule)
     {
         if (this.StatedClauses(binder) is not { Completed: true } declaration)
         {
@@ -941,7 +944,7 @@ public sealed partial class Binding
 
         foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Cases);
+            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, rule), row.Cases);
         }
     }
 
