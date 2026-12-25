@@ -537,7 +537,7 @@ public sealed partial class Binding
 
         BoundOrigin Read(BoundType part, int? argument, BoundOrigin named)
         {
-            if (FirstRegion(named) is not { } region)
+            if (FirstRegionIn(named, body) is not { } region)
             {
                 return named;
             }
@@ -655,26 +655,6 @@ public sealed partial class Binding
                 return none ? null : read;
             }
         }
-
-        // The first region of the body `origin` names, itself or a meet's first such operand (whose walk holds the meet's positions,
-        // PositionOf); null with none.
-        BoundOrigin? FirstRegion(BoundOrigin origin)
-        {
-            if (origin.Kind != OriginKind.Intersection)
-            {
-                return RegionIn(origin, body) ? origin : null;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (RegionIn(origin.Operands[i], body))
-                {
-                    return origin.Operands[i];
-                }
-            }
-
-            return null;
-        }
     }
 
     // ResolveLocalResultPart's reading of a part's Origins over `body`'s regions, each at its position in `root` (PositionOf): Resolve
@@ -682,7 +662,7 @@ public sealed partial class Binding
     private readonly struct LocalResultReading(Binding binding, BoundType root, ExecutableBody body)
     {
         // `named` with `region` read as `one` (OneOrigin's), each other operand as Resolve reads it: Resolve(named) where `one` is the fold.
-        // An atom `named` is `one`: At's `region` is FirstRegion(named), which for an atom is `named` itself.
+        // An atom `named` is `one`: At's `region` is FirstRegionIn(named), which for an atom is `named` itself.
         internal BoundOrigin With(BoundOrigin named, BoundOrigin region, BoundOrigin one)
         {
             var image = new WithOneImage(this, region, one);
