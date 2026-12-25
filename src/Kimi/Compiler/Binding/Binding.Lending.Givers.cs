@@ -151,7 +151,7 @@ public sealed partial class Binding
                 this.CallableValue(at, walks + input, inputs[input], stored: false);
             }
 
-            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner, inputs);
+            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner, giver.Chain);
             if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
@@ -162,14 +162,17 @@ public sealed partial class Binding
         return list;
     }
 
-    // What a callable's own contract states: its Origin clauses, and that the Types its where clause names and `inputs`, its parameters' Types, are
-    // well formed. Its body assumes them (HandedOf), and an instance of it proves them (Admitted).
+    // What a callable's own contract states, and those of the callables whose results hand it: their Origin clauses, and that the Types their where
+    // clauses name and `inputs`, their parameters' Types, are well formed. Its body assumes them (HandedOf), an instance of it proves them (Admitted).
     private void AddHandedPremises(OriginPremiseEnvironment environment, in HandedCallable callable, BoundType[] inputs)
     {
-        if (callable.Binder is { } binder)
+        foreach (var giver in callable.Chain)
         {
-            this.AddWherePremises(environment, binder, callable.Member, OriginPremiseRule.Handed);
-            this.AddStatedPremises(environment, binder, SubstitutionOf(binder, callable.Member) with { Self = callable.Member?.Self }, OriginPremiseRule.Handed);
+            if (giver.Binder is { } binder)
+            {
+                this.AddWherePremises(environment, binder, giver.Member, OriginPremiseRule.Handed);
+                this.AddStatedPremises(environment, binder, SubstitutionOf(binder, giver.Member) with { Self = giver.Member?.Self }, OriginPremiseRule.Handed);
+            }
         }
 
         foreach (var input in inputs)
@@ -178,16 +181,22 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.5, 15.6.4: whether the contract of a gift's callable admits a call at the images whose layer lasts `own`, by the judges that a call
-    // asks, proven from the premises of the declaration: its Constraint Clauses, and each relation that it states (AddHandedPremises) or that the
-    // evidence for a clause owes. What a name without an image stands for is the call's to choose, and whether the body has such an argument is
-    // unasked (the owner's O-1204, answer (A)): a clause that names one is, and a relation holds where the ends that the name lies between are related.
+    // SPEC 15.5, 15.6.4: whether the contract of a gift's callable, and of each whose result hands it, admits a call at the images whose layer
+    // lasts `own`, by the judges that a call asks, proven from the premises of the declaration: its Constraint Clauses, and each relation that
+    // it states (AddHandedPremises) or that the evidence for a clause owes. What a name without an image stands for is the call's to choose, and
+    // whether the body has such an argument is unasked (the owner's O-1204, answer (A)): a clause that names one is, and a relation holds where
+    // the ends that the name lies between are related.
     // Error: a clause failed, and its record stands.
     private ConstraintProof Admitted(in LendingCase at, in LendingGift gift, BoundOrigin own, LendingImages images)
     {
         var (scope, use, owed) = (at.View.Premises!, at.Contract.Binder, new List<OriginRelation>());
-        if (gift.Giver is { Binder: FunctionKoto { TypeConstraints: { } clauses } binder, Member: { } member })
+        foreach (var giver in gift.Giver.Chain)
         {
+            if (giver is not { Binder: FunctionKoto { TypeConstraints: { } clauses } binder, Member: { } member })
+            {
+                continue;
+            }
+
             for (var i = 0; i < clauses.Count; i++)
             {
                 if (HirTables.Constraint((IsKoto)clauses[i]) is not { } stated)
@@ -271,8 +280,8 @@ public sealed partial class Binding
         return end is null || (this.MeetImage(end, ref image, out var none) is var read && none) ? null : read;
     }
 
-    // The callables that a value holds, which answer for `carried` too: the inputs of the callables whose results hold it, on every level.
-    private void HandedBy(HeldWalk held, Koto owner, BoundType[] carried)
+    // The callables that a value holds; each answers for the contracts of `carried` too, the callables whose results hold it, on every level.
+    private void HandedBy(HeldWalk held, Koto owner, HandedCallable[] carried)
     {
         foreach (var callable in held.Callables)
         {
