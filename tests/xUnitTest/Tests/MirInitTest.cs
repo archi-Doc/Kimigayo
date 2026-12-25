@@ -347,6 +347,10 @@ public sealed class MirInitTest
         "func iff() -> i32\n    let x = if G.flag => G.limit@move else => 1\n    return x\nfunc dead() -> i32\n    return 1\n    let x = G.limit@move\n",
         "(G.limit) 1 1|G.at 1 1|G.flag 1 1|G.limit 1 18|storage 1 1")]
     [InlineData(
+        "group G\n    public var n: i32 = 1\n    public var level: i32 = 1\n        get() -> i32 => storage@move\n    public func bare() -> i32 => n@move\n" +
+        "func read() -> i32 => G.n@move\nfunc restore() => G.n = G.n@move\nfunc update() => G.n += G.n@move\nfunc copy() -> i32 => G.n@copy\n",
+        "G.n 1 3|n 1 1|storage 1 1")]
+    [InlineData(
         Statics + "func f()\n    let r = G.one@move\n    _ = G.pair.0@move\nfunc g() -> i32\n    match G.kept@move\n        .Some(let r) => return r.id\n" +
         "        _ => return 0\nfunc h() -> i32\n    for v in G.values@move => return v\n    return 0\nfunc k()\n" +
         "    unsafe => _ = (*G.owner.q)[0]@move\n",

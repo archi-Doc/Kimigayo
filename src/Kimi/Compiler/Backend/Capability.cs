@@ -40,9 +40,9 @@ internal enum CapabilityGap : byte
     // the key erases what does (SPEC 8.13.3): until a key keeps what a condition reads (DECISIONS R7-M659).
     JoinedWitness,
 
-    // A static whose storage P42 has not brought (SPEC 22.4, 22.4.4; STATUS "Static members"): a scalar one a root module declares that can be
-    // set, one whose Type is neither a scalar nor has destruction work, or one in a generic container's group, whose storage the MIR keys by
-    // its symbol alone (X33 (a)), used or not, since code generation reaches only what the output requires (DECISIONS R5-M77, R5-M82).
+    // A static whose storage P42 has not brought (SPEC 22.4, 22.4.4; STATUS "Static members"): one a root module declares whose Type is
+    // neither a scalar nor has destruction work, or in a generic container's group, whose storage the MIR keys by its symbol alone (X33 (a)),
+    // used or not, since code generation reaches only what the output requires (DECISIONS R5-M77, R5-M82).
     StaticStorage,
 
     WideDivision, // Division or remainder of i128 or u128 (IMPL 21.3.3).

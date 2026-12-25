@@ -384,11 +384,9 @@ public class PathCapabilityDiagnosticTest
         Assert.Equal(new[] { unsupported, record }.Order(), RowRecords(source).Order());
     }
 
-    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 8 statics whose storage P42 has not brought (a scalar
-    // that can be set or an aggregate without destruction work; shutdown destroys the others, SPEC 22.4.3) as the collector's StaticStorage record at its declaration,
-    // through its accessors, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert
-    // their own records once, since the MIR decides acceptance (H5): the old analysis's own Unsupported_Kd at
-    // the custom setter's static write `State.counter` went with it (1x), and the collector's record at `custom` stands for that static.
+    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 5 statics whose storage P42 has not brought (an aggregate
+    // without destruction work; shutdown destroys the others, SPEC 22.4.3) as the collector's StaticStorage record at its declaration,
+    // also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert their own records once.
     // P42 reverts this test.
     [Theory]
     [InlineData("        ()", "")]
@@ -398,7 +396,7 @@ public class PathCapabilityDiagnosticTest
         var source = Statics + body + "\npublic func main() => ()\n";
         var declarations = new[]
         {
-            "var counter:", "var point:", "let fixed:", "var pair:", "var fa:", "var leaf:", "var guarded:", "var custom:",
+            "var point:", "let fixed:", "var pair:", "var fa:", "var leaf:",
         };
         var expected = StaticStorageRecords(source, declarations).ToList();
 

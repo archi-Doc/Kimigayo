@@ -48,6 +48,24 @@ public sealed partial class FunctionCodegenTest
             "Console.writeLine(\"done\")\n",
             "start\ncheck\ndone\n"
         },
+        {
+            // SPEC 11.8, 12.2, 13.7.1, 13.7.2, 22.4.3: a `var` read before a later operand's initializer writes it, a first write that initializes
+            // and then replaces, an update whose right side starts the static or writes it, a `var` with a constant initializer beside an
+            // equal one, a loop whose condition a callee ends, and a stored Closure's read.
+            "StaticVarRows",
+            "group Values\n    public var log: i32 = 1\n    public var twin: i32 = 1\n    public var first: i32 = start()\n    public var late: i32 = 4 + Values.log\n" +
+            "    public var go: bool = true\n    public var rounds: u8 = 0\n" +
+            "    func start() -> i32\n        Console.writeLine(\"start\")\n        log = log * 10 + 2\n        return 5\n" +
+            "    public func next() -> i32\n        log += 1\n        return 10\n" +
+            "    public func step()\n        rounds += 1\n        if rounds == 5 => go = false\n" +
+            "let left = Values.log + Values.first\n" +
+            "require left == 6 and Values.log == 12 and Values.twin == 1 else => $abort(\"order\")\n" +
+            "Values.late = Values.log\nrequire Values.late == 12 else => $abort(\"first write\")\n" +
+            "Values.log += Values.next()\nrequire Values.log == 23 else => $abort(\"update\")\n" +
+            "var turns = 0\nwhile Values.go\n    turns += 1\n    Values.step()\nrequire turns == 5 and Values.rounds == 5 else => $abort(\"loop\")\n" +
+            "let read: () -> i32 = func [] () => Values.log\nValues.log = 7\nrequire read() == 7 else => $abort(\"closure\")\nConsole.writeLine(\"done\")\n",
+            "start\ndone\n"
+        },
     };
 
     [Theory]
@@ -211,5 +229,26 @@ public sealed partial class FunctionCodegenTest
         var read = Assert.Single(FunctionsOf(GeneratedIr.Parse(Generate(c)), c, "read"));
         var load = Assert.Single(read.Instructions, static x => x.Shape.StartsWith("load i32, ptr %", StringComparison.Ordinal) && x.Operands is [{ Opcode: "getelementptr" }]);
         Assert.Equal("getelementptr i8, ptr @, i64 8", load.Operands[0].Shape);
+    }
+
+    // SPEC 11.8, 22.4.3, 22.4.4: a `var` whose initializer folds is a global that starts with its value, never a constant, which may merge
+    // with an equal one: its accesses load and store the slot and test nothing. A first-access one is ensured before a write as before a read.
+    [Fact]
+    public void AStaticThatCanBeSetIsAGlobalItsAccessesLoadAndStore()
+    {
+        var c = Analyze(
+            "group Values\n    public var count: i32 = 7\n    public var twin: i32 = 7\n    public var late: i32 = start()\n    func start() -> i32 => 4\n" +
+            "func bump() -> i32\n    Values.count = Values.count + 1\n    return Values.count\nfunc write() => Values.late = 3\n",
+            OutputKind.Library);
+        var ir = GeneratedIr.Parse(Generate(c));
+        Assert.Matches(@"^@__kimi_static\d+ = internal global i32 7, align 4\n$", Assert.Single(ItemTexts(c, "count")));
+        Assert.Matches(@"^@__kimi_static\d+ = internal global i32 7, align 4\n$", Assert.Single(ItemTexts(c, "twin")));
+        var bump = Assert.Single(FunctionsOf(ir, c, "bump")).Instructions.Select(static x => x.Shape).ToArray();
+        Assert.Equal(2, bump.Count(static x => x == "load i32, ptr @, align 4"));
+        Assert.Equal(1, bump.Count(static x => x == "store i32 %, ptr @, align 4"));
+        Assert.DoesNotContain("icmp eq i8 %, 2", bump);
+        var write = Assert.Single(FunctionsOf(ir, c, "write"));
+        Assert.Equal(1, write.Instructions.Count(static x => x.Shape == "icmp eq i8 %, 2"));
+        Assert.Equal(1, write.Instructions.Count(static x => x.Shape == "store i32 %, ptr @, align 4"));
     }
 }
