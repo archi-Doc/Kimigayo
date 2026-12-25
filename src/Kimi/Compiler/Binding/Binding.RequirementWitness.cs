@@ -118,41 +118,45 @@ public sealed partial class Binding
             ? this.StoredType(function.DeclaringType, self) : null;
     }
 
-    // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract. The Type and the reference
-    // select the conformance (SelectConformance), never its conditions: the call's check proved them (RequirementPremise), so on a Self with
+    // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract, of every conformance that the
+    // Type and the reference name (NamesReference; PLAN G2658). Its conditions choose none: the call's check proved them (RequirementPremise), so on a Self with
     // no abstract part they are read as in an instance (InstanceProof); on one with an abstract part the definition's premises prove them
-    // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
+    // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths to one reference that may
     // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
     private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (this.SelectConformance(self, contract.Type!, scope, site, out _) is not { Invalid: false } identity)
+        foreach (var identity in new ConformancesTo(this, self, contract.Declaration))
         {
-            return null;
-        }
-
-        var paths = this.impls.PathsOf(identity);
-        for (var i = 0; i < paths.Count; i++)
-        {
-            if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && paths[i].IsVerified &&
-                this.PathEvidence(paths[i], self, scope, site) is var condition &&
-                (self.HasAbstractPart ? condition : InstanceProof(condition)) == ConstraintProof.Proven)
+            if (identity.Invalid || !this.NamesReference(identity.Contract.Type!, self, contract.Type!, scope, site))
             {
-                return paths[i];
+                continue;
+            }
+
+            var paths = this.impls.PathsOf(identity);
+            for (var i = 0; i < paths.Count; i++)
+            {
+                if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && paths[i].IsVerified &&
+                    this.PathEvidence(paths[i], self, scope, site) is var condition &&
+                    (self.HasAbstractPart ? condition : InstanceProof(condition)) == ConstraintProof.Proven)
+                {
+                    return paths[i];
+                }
             }
         }
 
         return null;
     }
 
-    // SPEC 8.8.2, 8.9.2: the path of `conformance` that a form of syntax reads at `self`, as the path that declares it and the Type of `self`
-    // that declares it (DeclaredPathAt). Of several the first whose conditions `self` does not refute stands for those that may meet, which
-    // agree (VerifyConformanceAgreement), else the last. An inherited path that fails at the derived Type owes no agreement; no use reads it
-    // beside a path of the Type's own, since those are registered first. It proves nothing: the use proves the conformance at Final, that
-    // condition included (RequirementPremise, CallPlan.Rests). No Type where the declaring one does not form.
+    // SPEC 8.8.2, 8.9.2: the path to the reference of `conformance` that a form of syntax reads at `self`, of every conformance that names it (ConformancesNaming;
+    // PLAN G2658), as the path that declares it and the Type of `self` that declares it (DeclaredPathAt). Of several the first whose conditions
+    // `self` does not refute stands for those that may meet, which agree (VerifyConformanceAgreement), else the last. An inherited path that
+    // fails at the derived Type owes no agreement; no use reads it beside a path of the Type's own, which stand first. It proves nothing: the
+    // use proves the conformance at Final, that condition included (RequirementPremise, CallPlan.Rests). No Type where the declaring one does not form.
     private (BoundConformancePath Path, BoundType? Type) ConformancePathAt(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
     {
-        var paths = this.impls.PathsOf(conformance);
+        var members = this.ConformanceInstance(conformance.Contract.Type!, self) is { } reference ? this.ConformancesNaming(self, reference, scope, site) : [conformance];
+        List<BoundConformancePath> paths = [.. members.SelectMany(this.impls.PathsOf).OrderBy(static x => x.InheritedFrom is not null)];
         var p = 0;
         while (p < paths.Count - 1 && this.ProveConformanceConditions(paths[p], self, scope, site) == ConstraintProof.Refuted)
         {

@@ -141,6 +141,22 @@ public sealed partial class Binding
         return found;
     }
 
+    // SPEC 8.6.1, 8.9.2 (PLAN G2658): the members that SelectConformance's one stands for, in declaration order: what the paths to one reference
+    // say, give or owe is read over all of them, since each has its own conditions.
+    private List<BoundConformance> ConformancesNaming(BoundType receiver, BoundType reference, BindingScope scope, QuerySite site)
+    {
+        List<BoundConformance> members = [];
+        foreach (var identity in new ConformancesTo(this, receiver, reference.Symbol!.Declaration))
+        {
+            if (this.NamesReference(identity.Contract.Type!, receiver, reference, scope, site))
+            {
+                members.Add(identity);
+            }
+        }
+
+        return members;
+    }
+
     // SPEC 4.7.1 (PLAN G2646): the one conformance of `receiver` to the Contract `declaration`, with any arguments: the index's question
     // before it has a key. `candidates` as SelectConformance's; two or more are distinct, so none is selected.
     private BoundConformance? OnlyConformanceTo(BoundType receiver, Koto declaration, out int candidates)

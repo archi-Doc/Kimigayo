@@ -1392,8 +1392,8 @@ public sealed partial class Binding
         return rows;
     }
 
-    // By its premise none; by a composed built-in row its parts'; by a declared conformance what the reference supplies, and its paths' by
-    // SPEC 8.9.2 (O-829 (D)): each available path's conditions, its own and those of the evidence for its `when` premises, less the ones that
+    // By its premise none; by a composed built-in row its parts'; by a declared conformance what the reference supplies, and by the paths of
+    // each that names it (ConformancesNaming; PLAN G2658; a Given reading the first's) SPEC 8.9.2's (O-829 (D)): each available path's conditions, its own and those of the evidence for its `when` premises, less the ones that
     // the use's premises prove, joined by the Semantics cases (Owing). No order, trial or comparison of two paths decides. A path that rests on the
     // evidence that it is to give, or on the path being verified, is none (SPEC 8.3.3), and one that rests on a column that does not stand
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
@@ -1428,9 +1428,10 @@ public sealed partial class Binding
 
         var selected = type.Symbol is null || at.Given ? null : this.SelectConformance(type, contract.Type!, at.Scope, at.Use, out _);
         var open = selected is null && at.Late;
+        List<(BoundConformance Identity, BoundType Reference)>? known = null;
         if (type.Symbol is not null && (open || at.Given))
         {
-            selected = this.KnownConformance(type, contract.Type!, out var known)?.Identity;
+            selected = this.KnownConformance(type, contract.Type!, out known)?.Identity;
             if (open && selected is null && known.Count != 0)
             {
                 this.evidenceAwaits.Add(new(Undecided: true)); // Which of several references it is, the Final check knows.
@@ -1482,7 +1483,7 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        List<BoundConformance> members = [identity];
+        var members = at.Given ? [identity] : known?.ConvertAll(static x => x.Identity) ?? this.ConformancesNaming(type, contract.Type!, at.Scope, at.Use);
         var (awaits, verified) = (this.evidenceAwaits, at.Verified);
         var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
         if (ways.Count == 0 && at.Late)
