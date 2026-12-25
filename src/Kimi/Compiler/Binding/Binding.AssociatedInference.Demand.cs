@@ -488,7 +488,7 @@ public sealed partial class Binding
             return new(null, HeldState.Pending);
         }
 
-        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, ownRun.ValueReads) : new HeldAnswer(found, HeldState.Type);
+        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, frozenRun.ValueReads) : new HeldAnswer(found, HeldState.Type);
         this.inferenceValues[(binding, hold)] = answer;
         this.InferenceStates++;
 
@@ -1260,7 +1260,8 @@ public sealed partial class Binding
     }
 
     // A held state's answer (design §3.1): a Type, or pending, missing or a conflict. Reads: the values with no Type that a missing one's
-    // own run read (its ValueReads; those at its own hole exclude it), the edges a record of an exclusion follows (ReadsBack); else -1.
+    // frozen run read (its ValueReads; those at its own hole exclude it, whatever its definition's other values are), the edges a record of
+    // an exclusion follows (ReadsBack); else -1.
     internal readonly record struct HeldAnswer(BoundType? Type, HeldState State, int Reads = -1);
 
     // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its

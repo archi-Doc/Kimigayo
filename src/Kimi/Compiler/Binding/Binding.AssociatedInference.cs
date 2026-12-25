@@ -574,7 +574,7 @@ public sealed partial class Binding
             {
                 var met = this.HoldMeet(hold, index);
                 back = this.problemStates.Add((binding!, met)) && this.inferenceValues.TryGetValue((binding!, met), out var answer) &&
-                    this.ReadsBack(answer.Reads, index, this.HoldAdd(met, index), failing, way);
+                    this.ReadsBack(answer.Reads, index, this.HoldWith(met, index, this.inferenceBindings[index].Batch), failing, way);
             }
 
             if (back)
