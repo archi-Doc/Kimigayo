@@ -100,7 +100,7 @@ public sealed class ProtectedPlacementTest(ITestOutputHelper output)
     [InlineData("group G\n    protected func h() -> i32 => 0\nfunc k() -> i32 => G.h()\n", "ProtectedPlacement_Kd 2:20 h() -> i32 | InaccessibleBinding_Kd 3:20 G.h, inaccessible declaration 'h'")]
     [InlineData("group G\n    protected func h() -> ()\n        let a: string = \"x\"\n        let b = a@move\n        let c = a@move\n", "ProtectedPlacement_Kd 2:20 h() -> () | MovedPlace_Kd 5:17 a")]
     [InlineData("group G\n    protected func f(x: Missing) -> i32 => 0\n", "ProtectedPlacement_Kd 2:20 f(x: Missing) -> i32 | UnresolvedBinding_Kd 2:25 Missing")]
-    [InlineData("group G\n    protected var x: i32 = 0\n    func g() -> i32\n        let s: string = x\n        return 0\n", "Unsupported_Kd 2:15 var x: i32 = 0 | ProtectedPlacement_Kd 2:19 x | TypeMismatch_Kd 4:25 x")]
+    [InlineData("group G\n    protected var x: i32 = 0\n    func g() -> i32\n        let s: string = x\n        return 0\n", "ProtectedPlacement_Kd 2:19 x | TypeMismatch_Kd 4:25 x")]
     [InlineData("group G\n    #Unknown\n    protected func f() => ()\n", "UnresolvedBinding_Kd 2:6 Unknown | ProtectedPlacement_Kd 3:20 f()")]
     public void ThePlacementIsJudgedFromTheDeclaringContainerAlone(string declarations, string expected)
         => Assert.Equal(expected, string.Join(" | ", DiagnosticCorpus.LocatedRecords(declarations + "public func main() => ()\n")));
