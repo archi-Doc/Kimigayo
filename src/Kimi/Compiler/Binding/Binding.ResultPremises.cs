@@ -653,26 +653,28 @@ public sealed partial class Binding
     // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.
     private void SupplyHanded(BoundType type, Koto at)
     {
-        foreach (var row in this.Handed(type, at))
+        var start = this.comparisonRows.Count;
+        this.AddHanded(type, at);
+        for (var i = start; i < this.comparisonRows.Count; i++)
         {
-            this.RecordContractSupply(this.Stamped(row));
+            this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));
         }
+
+        this.DropComparisonRows(start);
     }
 
-    // The relations of that supply: also of a Type that a condition of the callee names (SuppliedBy).
-    private List<BindingObligation> Handed(BoundType type, Koto at)
+    // The relations of that supply, added to `comparisonRows`: also of a Type that a condition of the callee names (HandedBy).
+    private void AddHanded(BoundType? type, Koto at)
     {
-        List<BindingObligation> rows = [];
-        if (!type.CarriesOrigin || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)
+        if (type is not { CarriesOrigin: true } || !this.formingBody.IsBody || this.RecordedFailure(at) != BindingRequirement.None)
         {
-            return rows;
+            return;
         }
 
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
             Part(type);
-            return rows;
         }
         finally
         {
@@ -683,11 +685,11 @@ public sealed partial class Binding
         {
             for (var i = 0; part.Kind == BoundTypeKind.Function && this.MayStore(part, SemanticsKind.Ref) && i < part.Components[0].Components.Count; i++)
             {
-                if (part.Components[0].Components[i] is { FormsRelation: true } input)
+                if (part.Components[0].Components[i] is { FormsRelation: true, StoresOrigin: true } input)
                 {
                     foreach (var premise in new WellFormedPremises(this, input, default, input, null, WellFormedSubject.Supplied, null, at, default))
                     {
-                        rows.Add(WellFormedRow(premise, at) with { SupplyOnly = true });
+                        this.comparisonRows.Add(WellFormedRow(premise, at) with { SupplyOnly = true });
                     }
                 }
             }
