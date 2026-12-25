@@ -300,7 +300,8 @@ internal sealed partial class MirBorrows
 
         for (var d = 0; d < this.body.Statics.Length; d++)
         {
-            if (effects.Slot(this.body.Statics[d].Symbol) is >= 0 and var slot && Bit(this.effectRow, slot) && this.Holds(this.Key(~d), taking))
+            if (this.body.Statics[d].Field == d && effects.Slot(this.body.Statics[d].Symbol) is >= 0 and var slot && Bit(this.effectRow, slot) &&
+                this.Holds(this.Key(~d), taking))
             {
                 this.undecided.Add(d);
             }

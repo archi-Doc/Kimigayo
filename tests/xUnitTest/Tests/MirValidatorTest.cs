@@ -222,7 +222,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         _ = TyCtxt.Layer(types.Pair, out var payload, out _);
         var value = MirModelTest.Local(c.Types, body, payload!);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
-        var shared = body.Static(new(types.Function, BoundType.I32, false));
+        var shared = body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
         var (ensure, entry, abort, drop, exit) = (body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock()); // The ensure first.
         var result = new MirPlace(0);
         void Assign(MirPlace place, MirRvalue rvalue) => body.Push(entry, MirStatement.Assign(place, rvalue, At));
@@ -760,6 +760,27 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
     }
 
+    // SPEC 22.4.4: a static's slot holds the occurrence of the container that declares it exactly where the static has a slot per occurrence:
+    // one without it, one with another container's and one of a plain group's static with any are each a StaticSlot finding of the body.
+    [Fact]
+    public void AStaticsSlotHoldsItsContainersOccurrence()
+    {
+        var c = MirBuildTest.Compile(
+            "struct Cache<T>\n    public group S\n        public var hits: i32 = 0\n    public group R\n        public var deep: i32 = 0\n" +
+            "group G\n    public var plain: i32 = 0\nfunc use() -> i32 => Cache<i32>.S.hits + Cache<i32>.R.deep + G.plain\n");
+        var program = c.BuildMir();
+        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "use");
+        Assert.Empty(program.Findings);
+        var (hits, deep, plain) = (body.Statics[0], body.Statics[1], body.Statics[2]);
+        Assert.Equal((true, true, null), (hits.Slot.Declaring is not null, deep.Slot.Declaring is not null, plain.Slot.Declaring));
+        (BindingSymbol Symbol, BoundType? Container)[] broken = [(hits.Symbol, null), (hits.Symbol, deep.Slot.Declaring), (plain.Symbol, hits.Slot.Declaring)];
+        for (var i = 0; i < broken.Length; i++)
+        {
+            body.Static(hits with { Slot = c.Types.Synthesized(broken[i].Symbol, broken[i].Container, [], []) });
+            Assert.Equal(Enumerable.Repeat(MirViolation.StaticSlot, i + 1), Validate(body, c.Types).Select(static x => x.Rule));
+        }
+    }
+
     // G191 (K package 4.5 row 7, DECISIONS R4-M121): the builder builds a static's Place after its staticEnsure (MirBuilder.Places), so each
     // static root of a Place a location accesses is named by a staticEnsure of the body: the built body is valid, and with its ensure turned
     // into a Goto its read is an Unensured finding at the access. An Opaque site's root names a static the replaced syntax may access, with
@@ -878,7 +899,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.StaticEnsure } });
         if (broken)
         {
-            var root = use.Static(new(plain, BoundType.Unit, false)).Root;
+            var root = use.Static(new(c.Types.StaticSlot(plain, null), BoundType.Unit, false)).Root;
             var operand = use.AddOperand(MirOperand.Const(use.Const(new(MirConstKind.Integer, BoundType.ISize, ~root))));
             use.Terminate(block, use.Blocks[block].Terminator with { Start = operand });
         }
@@ -2578,7 +2599,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var scope = body.AddScope(0, MirScopeKind.Unsafe, default);
-        var shared = body.Static(new(types.Function, BoundType.I32, false));
+        var shared = body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
         if (broken == MirViolation.NoBlocks)
         {
             return body;
@@ -2673,7 +2694,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
                 Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
                 break;
             case MirViolation.Unensured: // G191: a static no staticEnsure of the body names.
-                Push(MirStatementKind.FakeRead, body.Static(new(types.Generic.SymbolOf()!, BoundType.I32, false)), Broken);
+                Push(MirStatementKind.FakeRead, body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.Boolean, false)), Broken);
                 break;
             case MirViolation.SharedPath: // W1 rule 1: a write through the shared reference.
                 Assign(body.Project(c.Types, reference, MirProjectionKind.Deref, 0), MirRvalue.Use(Operands(one)), Broken);

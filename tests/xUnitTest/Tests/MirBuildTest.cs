@@ -741,6 +741,34 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         return text.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, form, "a" + steps, "b" + steps)).ToString();
     }
 
+    // SPEC 22.4.4 (PLAN Q-1616): each producer of a static's Place roots it at the slot its name selects: a qualified name, an alias's, an
+    // unqualified one, an accessor's storage and a default's copy, in the call's instance; two names that differ in Origins alone select one.
+    [Fact]
+    public void AStaticsPlaceIsRootedAtTheSlotItsNameSelects()
+    {
+        var c = Compile("""
+            alias CS => Cache<i32>.S
+            struct Cache<T>
+                public group S
+                    public var hits: i32 = 0
+                    public var held: i32 = 0
+                        get() -> i32 => storage
+                    public func own() -> i32 => hits + S.hits
+                    public func given(n: i32 = hits) -> i32 => n
+            func named() -> i32 => Cache<i32>.S.hits + CS.hits + Cache<bool>.S.hits
+            func copied() -> i32 => Cache<i32>.S.given() + Cache<bool>.S.given()
+            func origins(x: ref/i32 during a, y: ref/i32 during b) -> i32 => Cache<ref/i32 during a>.S.hits + Cache<ref/i32 during b>.S.hits
+            """);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var bodies = program.Bodies.ToArray().Where(static x => x.Source.Module == 0 && x.Statics.Length > 0).ToArray();
+        Assert.Equal(
+            ["copied: S<i32>.hits 0, S<bool>.hits 0", "given: S<T>.hits 0", "held.Get: S<T>.held 0", "named: S<i32>.hits 0, S<bool>.hits 0", "origins: S<ref/i32>.hits 0", "own: S<T>.hits 0"],
+            bodies.Select(static x => $"{x.Key.Decl!.Name}: {string.Join(", ", x.Statics.ToArray().Select(static s => $"{TyCtxt.Name(s.Slot.Declaring!)}.{s.Symbol.Name} {s.Field}"))}")
+                .Order(StringComparer.Ordinal));
+        Assert.Contains("  static1: S<bool>.hits: i32 mut\n", MirDumpTest.Unsited(program, bodies.Single(static x => x.Key.Decl!.Name == "named")));
+    }
+
     internal static Compilation Compile(string source, bool test = false)
     {
         var c = Compilation.CreateForTest();
