@@ -22,7 +22,7 @@
 // Settled: the erased form in which each associated projection on a closed subject is its Item, so that a projection and the Type it names
 // have one key. Binding leaves such a projection where its view relates an Origin of the reference to none (one that an instance leaves
 // unbound, a Function Type's quantified one). A conformance that Binding proved is found again at the key, where a condition fails only if it
-// fails for every Type of the key (Binding.KeyView): paths whose heads may meet have one Item (SPEC 8.9.2), and where paths with different
+// fails for every Type of the key (Binding.KeyScope): paths whose heads may meet have one Item (SPEC 8.9.2), and where paths with different
 // members hold together there none is run (Binding.WitnessPath). A stored part of a settled Type names no projection: Binding completes it in the instance or
 // gives none (Binding.KeptType), which Layout rejects.
 // Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, prove on an

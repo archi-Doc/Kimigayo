@@ -83,7 +83,7 @@ internal sealed partial class ModuleCodegen
         var targets = this.set.Targets(item);
         var payload = entry.RepresentativeType!;
         var value = this.Layout.Of(payload).Value!; // The collector admits a type-driven item with an Ok verdict (K package 4.8).
-        // The pass's own view, not the key's (Binding.KeyView): no generated code reads the row's Copy word. One that will reads it at the key.
+        // The pass's own view, not the key's (Binding.KeyScope): no generated code reads the row's Copy word. One that will reads it at the key.
         var copy = this.types.Copies(null).Copy(payload);
         var kind = Abi.Kind(Abi.Convention.Internal, payload);
         var destroy = targets.Length > 0 && this.set.Items[targets[0].Item].Key.Kind == MonoKind.DropGlue ? this.Glue(targets[0].Item).Name : null;

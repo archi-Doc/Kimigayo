@@ -102,7 +102,7 @@ public sealed partial class InstanceCollectorTest
     private const string ItemPath = "contract C\n    associate It\nstruct G<T>\n    Self is C when T is " + PerCall + "\n        associate It is i64\n    public init() => ()\n" +
         "func k<U>(u: ref/U, x: U.(C).It) -> U.(C).It\n    U is C\n    return x@move\n";
 
-    // SPEC 6.4.3, 8.2.3, 8.8.2, 8.13.3 (DECISIONS R7-M659): a condition is read at the key of the instance (Binding.KeyView), whose Types a Function
+    // SPEC 6.4.3, 8.2.3, 8.8.2, 8.13.3 (DECISIONS R7-M659): a condition is read at the key of the instance (Binding.KeyScope), whose Types a Function
     // Type's quantification alone tells apart: a virtual has its slot and a requirement its witness where the condition holds for a Type of the
     // key, a negated condition too, in either order of the instances, and a conditional conformance gives its Item. Fail-before, dev: `slot-sq`
     // and `slot-qs` have the instances of the first object alone (a null entry, which `q.h()` called), `path` and `item` are refused. With the
@@ -110,7 +110,7 @@ public sealed partial class InstanceCollectorTest
     [Theory]
     [InlineData("slot-qs", Holder + Slot + "func f()\n" + PerSlot + StaticSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
     [InlineData("slot-sq", Holder + Slot + "func f()\n" + StaticSlot + PerSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
-    [InlineData("not", "contract Has<G>\nstruct E\n    Self is Has<" + AtStatic + ">\n    public init() => ()\nopen " + Slots + "V is not Has<T>\n        return 4\nfunc f()\n" + PerSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
+    [InlineData("not", AtStaticHolder + "open " + Slots + "V is not Has<T>\n        return 4\nfunc f()\n" + PerSlot, "Fn h [Vb<(ref/i32) -> i32, E>] | Fn init [Vb<(ref/i32) -> i32, E>]")]
     [InlineData("path", Holder + "contract Nm\n    func n(self: ref/Self) -> i32\nstruct W<T, V>\n    Self is Nm when V is Has<T>\n        public func n(self: ref/Self) -> i32 => 4\n    public init() => ()\nfunc u<X>(x: ref/X) -> i32\n    X is Nm\n    return x.n()\nfunc f()\n    let w = W<" + PerCall + ", E>.init()\n    let a = u(w@ref)\n", "Fn init [W<(ref/i32) -> i32, E>] | Fn n [W<(ref/i32) -> i32, E>] | Fn u [W<(ref/i32) -> i32, E>]")]
     [InlineData("item", ItemPath + "func f()\n    let g = G<" + PerCall + ">.init()\n    let a = k(g@ref, 8)\n", "Fn init [G<(ref/i32) -> i32>] | Fn k [G<(ref/i32) -> i32>]")]
     public void AConditionIsReadAtTheKey(string form, string source, string instances) => AssertInstances(form, source, instances);
@@ -138,6 +138,28 @@ public sealed partial class InstanceCollectorTest
     [InlineData("plain", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + "    let d = D<i32, M, M>.init()\n    let m = M.init()\n    let i: i32 = 3\n    let a = u(d@ref, i@ref)\n    let b = u(d@ref, m@ref)\n", "")]
     public void AKeyWithTwoWitnessesIsTheLocatedLimit(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
+    private const string AtStaticHolder = "contract Has<G>\nstruct E\n    Self is Has<" + AtStatic + ">\n    public init() => ()\n";
+
+    // SPEC 6.4.3, 8.9.2, 8.13.3 (DECISIONS R7-M659): a key that names no Origin is one Type, and a condition at it is read as written, an Origin that the
+    // condition itself writes included. Fail-before: with every key read as if it named one, `not` filled a slot that does not exist, whose body meets the
+    // backend's limit (Unsupported_Kd), `two` joined a path that holds with one that does not (Unsupported_Kd), and `grow` filled `Vb<W<V>>`
+    // of `Vb<V>` without end (GenerationResourceLimit_Kd). dev accepts all three.
+    [Theory]
+    [InlineData("not", "contract Has<G>\nstruct E\n    Self is Has<ref/i32 during static>\n    public init() => ()\nopen struct Vb<T, V>\n    T is PrimitiveInteger\n    public init() => ()\n    public virtual func h(self: objref/Self, x: T) -> T\n        V is not Has<ref/i32 during static>\n        return x / x\n    public virtual func i(self: objref/Self) -> i32 => 9\nfunc g() -> i32\n    let o = Vb<i128, E>.init()@obj\n    return o.i()\n")]
+    [InlineData("two", Holder + "struct F\n    Self is Has<" + AtStatic + ">\n    public init() => ()\nstruct N\n    public init() => ()\ncontract Mark\nstruct M\n    Self is Mark\n    public init() => ()\nstruct K<V>\n    Self is Mark when V is Has<" + AtStatic + ">\n    public init() => ()\ncontract P<U>\n    func f(self: ref/Self, u: ref/U) -> i32\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + "    public init() => ()\nfunc u<X, U>(x: ref/X, u: ref/U) -> i32\n    X is P<U>\n    return x.f(u)\nfunc g()\n    let d = D<K<E>, K<E>, M>.init()\n    let k = K<E>.init()\n    let a = u(d@ref, k@ref)\n    let c = D<N, K<F>, N>.init()\n    let h = K<F>.init()\n    let b = u(c@ref, h@ref)\n")]
+    [InlineData("grow", Holder + "struct W<V>\n    Self is Has<" + AtStatic + "> when V is Has<" + AtStatic + ">\n    public init() => ()\nopen struct Vb<V>\n    public init() => ()\n    public virtual func h(self: objref/Self) -> i32\n        V is Has<" + AtStatic + ">\n        let o = Vb<W<V>>.init()@obj\n        return o.i()\n    public virtual func i(self: objref/Self) -> i32 => 9\nfunc g() -> i32\n    let o = Vb<E>.init()@obj\n    return o.i()\n")]
+    public void AKeyOfOneTypeIsReadAsThatType(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", string.Empty);
+
+    private const string SubtypeView =
+        AtStaticHolder + "open struct Vb<T, V>\n    let g: Option<T>\n    public init() => self.g = .None\n    public virtual func h(self: objref/Self) -> i32\n        V is Has<T>\n        return 4\n" +
+        "    public virtual func i(self: objref/Self) -> i32 => 9\nfunc c(o: objref/Vb<" + AtStatic + ", E>) -> i32 => o.h()\nlet o = Vb<" + PerCall + ", E>.init()@obj\nConsole.writeLine(\"\\(c(o@objref))\")\n";
+
+    // SPEC 3.8, 6.4.3 (DECISIONS R7-M659, PLAN G3368): `Vb<(ref/i32) -> i32, E>` has no `h`, but its object is viewed as the supertype
+    // `Vb<(ref/i32 during static) -> i32, E>`, which has one: both have one key, whose vtable holds the slot. dev ended with an access violation.
+    [Fact]
+    public void ASlotIsReachedByASubtypeView() => ScalarEmissionTest.EmitFixture("KeySlotSubtypeView", SubtypeView, "4\n");
 
     private static void AssertInstances(string form, string source, string instances)
     {

@@ -38,7 +38,7 @@
 // prefix (Layout.Of, X1).
 // Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, or write a diagnostic, HIR or pass state. The instance
 // collector asks it with a settled substitution (TyCtxt.Settled), so a closed Self's conformance is found and its conditions are read at
-// the key (Binding.KeyView), never by the Origins of the call's.
+// the key (Binding.KeyScope), never by the Origins of the call's.
 
 using Kimi.Compiler.Parsing;
 
@@ -104,7 +104,7 @@ internal sealed partial class TyCtxt
             // or a conditional conformance's premise), whose refusal is the call's HeightLimit, recorded by its reader at the requesting
             // site; outside the frame it owns nothing.
             var formation = binding.OpenFormation();
-            target = this.Resolve(requirement, contract, subst, scope ?? binding.KeyView);
+            target = this.Resolve(requirement, contract, subst, scope ?? binding.KeyScope(subst.Self, subst.Declaring));
             if (binding.CloseAnswer(formation))
             {
                 target = new(RequirementTargetKind.None, null, null, default, Formation.HeightLimit);

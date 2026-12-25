@@ -172,9 +172,9 @@ public sealed partial class Binding
 
         // SPEC 8.6.1, 8.9, 9.7.1: the one conformance the Contract's reference selects, the own reference of the Contract that a member of its
         // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here. At a key a reference that
-        // holds an Origin is one for Types that a Function Type's quantification alone tells apart, so it is ruled out or Unknown (KeyView).
+        // holds an Origin is one for Types that a Function Type's quantification alone tells apart, so it is ruled out or Unknown (KeyScope).
         var candidates = 0;
-        var joined = ReferenceEquals(scope, this.keyView) && contract.Type is { CarriesOrigin: true };
+        var joined = this.IsKeyView(scope) && contract.Type is { CarriesOrigin: true };
         var identity = joined ? null : this.SelectConformance(type, contract.Type!, scope, site, out candidates);
         if (identity is null)
         {
@@ -383,10 +383,10 @@ public sealed partial class Binding
     // rule: a Constraint whose obligation is open supplies none. An argument's own formation is its written site's, judged there. SPEC
     // 15.3.3, 15.6.1 (owner O-866 (A)): the declaration's Origin clauses and formation rows are each use's obligations, proven where the
     // Type is used, and decide no evidence, so the step's Origin part (BeginTypeFormation, PLAN G1459's temporary judge) is not run.
-    // At a key the instance is formed (KeyView), so it is no question there.
+    // At a key the instance is formed (KeyScope), so it is no question there.
     private ConstraintProof InstanceFormation(BoundType type, BindingScope scope, QuerySite site)
     {
-        if (type.Symbol is not { Declaration: DeclarationContainerKoto declaration, Schema.GenericSlots.Count: > 0 } symbol || ReferenceEquals(scope, this.keyView))
+        if (type.Symbol is not { Declaration: DeclarationContainerKoto declaration, Schema.GenericSlots.Count: > 0 } symbol || this.IsKeyView(scope))
         {
             return ConstraintProof.Proven;
         }

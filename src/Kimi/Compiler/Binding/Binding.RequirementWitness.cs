@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
 //   definition's EffectPremises for a Self with an abstract part. The use proves the conformance (RequirementPremise) and the core proves it
-//   no second time: a Self with no abstract part is read after the pass at its key, which holds no Origin of its use (KeyView).
+//   no second time: a Self with no abstract part is read after the pass at its key, which holds no Origin of its use (KeyScope).
 // - Beside it: what a form of syntax takes from the conformance it selected, before any proof (ConformancePathAt): the member it maps a
 //   requirement to (ConformanceMember) and its binding of the Contract's associated Type (ConformanceBinding).
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond
@@ -117,12 +117,13 @@ public sealed partial class Binding
     // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
     // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
-    // At a key (KeyView) a path holds if it holds for a Type of the key, and the reference may name several conformances. So paths may hold
+    // At a key (KeyScope) a path holds if it holds for a Type of the key, and the reference may name several conformances. So paths may hold
     // there whose conditions exclude each other in every Type, and which 8.9.2 lets map `requirement` to different members. All are read: where
-    // they name one member, a path is given; where not, the key cannot tell its Types apart and none is, Joined, whatever their order.
+    // they name one member, a path is given; where not, the key cannot tell its Types apart and none is, Joined, whatever their order. An Item's
+    // reader names no requirement: any path that holds has the one Item (DeclaredItem).
     private (BoundConformancePath? Path, bool Joined) WitnessPath(BindingSymbol? requirement, BoundType self, BoundType reference, BindingScope scope, QuerySite site)
     {
-        var key = ReferenceEquals(scope, this.keyView);
+        var key = this.IsKeyView(scope);
         var selected = key ? null : this.SelectConformance(self, reference, scope, site, out _);
         BoundConformancePath? found = null;
         foreach (var identity in new ConformancesTo(this, self, reference.Symbol!.Declaration))
@@ -140,12 +141,12 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!key)
+                if (!key || requirement is null)
                 {
                     return (path, false);
                 }
 
-                if (found is not null && requirement is not null && !ReferenceEquals(Mapped(found, requirement), Mapped(path, requirement)))
+                if (found is not null && !ReferenceEquals(Mapped(found, requirement), Mapped(path, requirement)))
                 {
                     return (null, true);
                 }
