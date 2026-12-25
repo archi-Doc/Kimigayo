@@ -79,7 +79,7 @@ internal sealed partial class FunctionCodegen
     // A StaticInit item: its constant slot when it folds, else its function, then its slot, state and ensure function.
     private void WriteStatic()
     {
-        if (ConstantOf(this.body) is >= 0 and var constant)
+        if (this.ConstantOf(this.body) is >= 0 and var constant)
         {
             this.Fold(this.body.Consts[constant]);
         }
@@ -214,7 +214,7 @@ internal sealed partial class FunctionCodegen
             return;
         }
 
-        if (ConstantOf(this.program.Body(entry.BodyOrdinal)) >= 0)
+        if (this.ConstantOf(this.program.Body(entry.BodyOrdinal)) >= 0)
         {
             this.Finish(call, null);
             return;
