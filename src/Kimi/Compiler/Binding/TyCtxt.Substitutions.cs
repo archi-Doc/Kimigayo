@@ -294,35 +294,23 @@ internal sealed partial class TyCtxt
 
     internal void CloseSite((Binding.AfterRunOwner Kind, SourceRef Subject) site) => binding.CloseSite(site);
 
-    // R7-T1: Apply as a formation owning its refusals in the collector's answer frame, the collector's query, whose one reader of a cause
-    // (InstanceCollector.Formed) records it at its requesting site: a refusal of a Type above the height limit is answered as HeightLimit,
-    // and Binding records nothing; any other result is Apply's.
+    // R7-T1: Apply as a formation owning its refusals, the builder's query for a copied body (MirBuilder.Defaults.Copies; the collector's is
+    // Settled, whose one reader of a cause, InstanceCollector.Formed, records it at its requesting site): a refusal of a Type above the
+    // height limit is answered as HeightLimit, and Binding records nothing; any other result is Apply's.
     internal (BoundType? Type, Formation Cause) Answered(BoundType type, Subst subst)
     {
         var formation = binding.OpenFormation();
         var (instance, cause) = this.Apply(type, subst);
-        if (!binding.CloseAnswer(formation))
-        {
-            return (instance, cause);
-        }
-
-        binding.AnswerSite(null); // PLAN G651 U2b R3.2: the reader's site, else the collector's frame (its reader records).
-        return (null, Formation.HeightLimit);
+        return this.Answer(formation, instance, cause);
     }
 
-    // R7-T1: Compose as such a formation, the collector's query for a call's edge (as Answered for a Type): a refused height is HeightLimit
-    // with no Subst; any other result is Compose's.
+    // R7-T1: Compose as such a formation (as Answered for a Type): a refused height is HeightLimit with no Subst; any other result is
+    // Compose's.
     internal (Subst? Subst, Formation Cause) Answered(Subst inner, Subst outer)
     {
         var formation = binding.OpenFormation();
-        var composed = this.Compose(inner, outer);
-        if (!binding.CloseAnswer(formation))
-        {
-            return composed;
-        }
-
-        binding.AnswerSite(null); // PLAN G651 U2b R3.2.
-        return (null, Formation.HeightLimit);
+        var (composed, cause) = this.Compose(inner, outer);
+        return this.Answer(formation, composed, cause);
     }
 
     // A declared Type in the instance a substitution makes with its storage's verdict (DECISIONS BU-36): Apply, then the instance's
@@ -417,6 +405,19 @@ internal sealed partial class TyCtxt
         }
 
         return scratch.AsSpan(0, length);
+    }
+
+    // Closes the formation of a query that owns it (Answered, Settled): its instance and cause, or HeightLimit for a height refused inside it.
+    private (T? Instance, Formation Cause) Answer<T>((bool Open, bool Answered) formation, T? instance, Formation cause)
+        where T : class
+    {
+        if (!binding.CloseAnswer(formation))
+        {
+            return (instance, cause);
+        }
+
+        binding.AnswerSite(null); // PLAN G651 U2b R3.2: the reader's site, else the collector's frame (its reader records).
+        return (null, Formation.HeightLimit);
     }
 
     // SPEC 8.13.3: a substitution holds one length entry per slot, the selection key's form, as a CallPlan does. The lengths are empty (the

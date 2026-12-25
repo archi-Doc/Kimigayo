@@ -2,11 +2,12 @@
 
 // Owns whether a virtual slot exists for a declaring instance (Applies; DECISIONS R5-M62; R5 package F 4.1-4.3, S2-S4 X5), beside its
 // struct's VTableDef.
-// Input: an original and the layer of a representative that declares it.
+// Input: an original and the layer of a representative that declares it, whose Types are settled (TyCtxt.Settled): no Origin decides a slot
+// (SPEC 8.13.3).
 // Output: true or false as Binding.VirtualApplicability proves it under the public premises, else null, which for a closed declaring Type
 // is a broken contract its reader records as InternalInvariant_Kd in a complete compilation (DECISIONS R5-M151); false makes the slot's
 // entry null (VTableDef's consumer rule). One answer per (original, declaring), discarded at an edit (ResetDispatch).
-// Must not: write a diagnostic, HIR or pass state, or prove on an erased value.
+// Must not: write a diagnostic, HIR or pass state.
 
 using Kimi.Compiler.Parsing;
 

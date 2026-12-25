@@ -660,7 +660,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
-                if (schema.GenericSlots[i] is var slot && ReferenceEquals(slot.Symbol, type.Symbol) && (ToSlot(above) & ~slot.Layers) != 0)
+                if (schema.GenericSlots[i] is var slot && ReferenceEquals(slot.Symbol, type.Symbol!.Root) && (ToSlot(above) & ~slot.Layers) != 0)
                 {
                     slot.Layers |= ToSlot(above);
                     changed = true;
@@ -722,7 +722,7 @@ public sealed partial class Binding
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
                 var slot = schema.GenericSlots[i];
-                if (!ReferenceEquals(slot.Symbol, type.Symbol) || !JoinsAt(position, slot.Phantom))
+                if (!ReferenceEquals(slot.Symbol, type.Symbol!.Root) || !JoinsAt(position, slot.Phantom))
                 {
                     continue;
                 }

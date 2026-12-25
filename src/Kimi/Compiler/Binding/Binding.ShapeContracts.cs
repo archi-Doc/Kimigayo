@@ -87,7 +87,7 @@ public sealed partial class Binding
 
     private void CollectShapeDependencies(BoundType type, FunctionKoto function)
     {
-        if (type.Symbol is { } symbol && ReferenceEquals(symbol.Scope.Owner, CallSlotOwner(function)) &&
+        if (type.Symbol?.Root is { } symbol && ReferenceEquals(symbol.Scope.Owner, CallSlotOwner(function)) &&
             symbol.Slot >= 0 && symbol.Slot < CallOwnSlots(function).Count && !this.shapeSharedSlots.Contains(symbol.Slot))
         {
             this.shapeSharedSlots.Add(symbol.Slot);
