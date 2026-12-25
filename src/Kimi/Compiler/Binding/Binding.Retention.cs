@@ -1049,7 +1049,7 @@ public sealed partial class Binding
         this.AddEvidence(environment, this.EvidenceAtom(requirement), scope, rule);
         if (requirement.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 })
         {
-            var stated = this.ConformanceReference(requirement.Self!, requirement.Declaring!) ?? requirement.Declaring; // A clause's `Self.E` is read there, as KnownForm reads a projection.
+            var stated = this.ConformanceReference(requirement.Self!, requirement.Declaring!) ?? requirement.Declaring; // A clause's `Self.E` is read there.
             foreach (var atom in this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self, Declaring = stated }, null, scope))
             {
                 this.AddEvidence(environment, atom, scope, rule);
@@ -1990,8 +1990,8 @@ public sealed partial class Binding
     // instance there (TyCtxt.Synthesized, case-free: a requirement on its Self and Contract reference), null for a callable value; Record,
     // what it keeps (TyCtxt.RecordOf), ReceiverLift, the reads by which that record's input 0 lies above the entry's parameter 0
     // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
-    // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Formed: whether a premise of the view
-    // gave the Signature another form than the instance alone does (TyCtxt.HandedInstance). Function: the Member
+    // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Unformed: the Signature as the instance
+    // alone gives it, before the view gives its parts a form (InView); null for one without a Member. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
     // signature's substitution alone (ErasedCallee.Types).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
@@ -1999,7 +1999,7 @@ public sealed partial class Binding
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own (PLAN
     // G2311); an erased signature's (RetainsErased). The list is complete before the computation opens.
     internal readonly record struct HandedCallable(
-        BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true, bool Formed = false)
+        BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true, BoundType? Unformed = null)
     {
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
     }

@@ -352,7 +352,9 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
-        "Binding.ContractFlow.cs:AddStoredForm=1 unchanged", // PLAN G3008: a stored part against the form that the view gives it (InView).
+        "Binding.ContractFlow.cs:GivenForm=1 unchanged", // PLAN G3008, G3437: a part against the form that the view gives it (InView).
+        "Binding.ContractFlow.cs:Hand=1 sufficient", // PLAN G3349: a requirement's Contract reference among those that the family's declaration states, each interned; one spelt otherwise holds nothing, so its Loans go on.
+        "Binding.ContractFlow.cs:StatedReferences=1 declared", // PLAN G3349: a fact's subject against the projection that the family itself declares.
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
         "Binding.Contracts.Expansion.cs:PathLength=1 declared",
@@ -443,7 +445,7 @@ public class ArchitectureRulesTest
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
-        "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
+        "Binding.OriginPremises.cs:AtEachPlace=2 sufficient", // PLAN G2414, G3383: the walk of EqualOrigins and MayChooseOne, at the two Types and at a part of each; one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
@@ -490,7 +492,6 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:PartAwaits=1 kind",
         "Binding.ResultPropagation.cs:ResultCandidates=1 kind",
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
-        "Binding.Retention.Atoms.cs:StoredForms=1 unchanged", // A stored part against the form that the view gives it (InView).
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
         "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Written=1 key",
@@ -498,6 +499,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
         "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
+        "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
@@ -728,10 +730,11 @@ public class ArchitectureRulesTest
     // RS-4b c3b (RegionTableKey's Steps; its review's take-in): while a body is being bound, each change of what a row of the region table
     // reads and no other part of its key moves regionSteps at its writer: a node bound (Expressions), a region fixed (PublishRegionValue,
     // FixAtCall, HoldWaiting), that a call's solve gives it nothing (SolveCallRegions; without an entry no publication moves the key), its
-    // positions (JoinRow) and a close's start and end (ClosePending). The waiting changes (a closed outlives
+    // positions (JoinRow), a close's start and end (ClosePending) and where a settling's round or the solve of the calls that waited gives a body's own `var`
+    // regions their answers and takes them back (completedBody, SettleSignatureRows, SolveWaitedCalls; PLAN G2918). The waiting changes (a closed outlives
     // variable's visit, WaitsAt, the visit's one writer; a pending member, AddPendingMember) move waitingSteps (RegionTableKey's Waits)
     // instead, which this row does not count. A removed or a further row step fails here until its row is reviewed.
-    [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=7;Binding.OriginInference.Calls.cs=1")]
+    [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=7;Binding.OriginClauses.cs=2;Binding.OriginInference.Calls.cs=3")]
     [InlineData("Writes of a closed outlives variable's visit", "src/Kimi/Compiler/Binding", @"\bwith \{ Visit = ", "Binding.LocalRegions.cs=1")]
     [InlineData("Counts of a view's state", "src/Kimi/Compiler/Binding", @"\b(?:Version|LinkVersion)\+\+", "Binding.Constraints.Model.cs=4;BindingModel.cs=1")] // R7-C3: FailPremise's change replaces Fail(Koto)'s (rulings 272-273); O-639 (e) A1a r1.5 (R7-M272): AddHeadType's, a head scope's Types (F's OE-114 item 1, OE-115 item 2)
     // R7-C3 cost (F's C2 ruling 318, C1): only the census's writers write the Failed state. ConstraintEnvironment.FailPremise is called

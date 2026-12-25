@@ -608,6 +608,58 @@ public sealed partial class MirBorrowsTest
             """;
     }
 
+    // SPEC 15.6.4, 8.2.3 (PLAN G3349): where a premise makes what a requirement gives out a Type that names another Origin, however many Contracts deep, the
+    // requirement gives there what it is given at the family's own, also where a helper calls it or the Contract itself names `static`.
+    [Theory]
+    [InlineData("Eb<ref/i32 during b>", "m.lock(x).ev()", "Ev", "b")]
+    [InlineData("Hb<ref/i32 during b>", "m.lock(x).sub().ev()", "Gq", "b")]
+    [InlineData("Hb<ref/i32 during b>", "pick(m.lock(x))", "Gq", "b")]
+    [InlineData("Kb<ref/i32 during b>", "m.lock(x).sup().sub().ev()", "Gr", "b")]
+    [InlineData("Es", "m.lock(x).ev()", "Ev", "static")]
+    public void AnIdentityMakesWhatAFamilyStatesGive(string premise, string result, string family, string origin)
+    {
+        foreach (var (write, records) in new[] { ("h@follow = []\n    ", "ComparisonLoanConflict_Kd h@follow = []"), (string.Empty, string.Empty) })
+        {
+            Assert.Equal(records, Records($$"""
+                contract Ev
+                    associate It
+                    func ev(self: ref/Self) -> Self.It
+                contract Eb<E>: Ev
+                    Self.(Ev).It is E
+                contract Es: Ev
+                    Self.(Ev).It is ref/i32 during static
+                contract Gq
+                    associate H is Ev
+                    func sub(self: ref/Self) -> Self.H
+                contract Hb<E>: Gq
+                    Self.(Gq).H is Eb<E>
+                contract Gr
+                    associate K is Gq
+                    func sup(self: ref/Self) -> Self.K
+                contract Kb<E>: Gr
+                    Self.(Gr).K is Hb<E>
+                contract Gc
+                    associate G(a) is {{family}}
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                func pick<T>(t: T) -> T.(Gq).H.(Ev).It
+                    T is Gq
+                    return t.sub().ev()
+                func go<M>(m: ref/M, x: ref/i32 during a, w: Option<ref/i32 during b>) -> ref/i32 during {{origin}}
+                    M is Gc
+                    M.G(a) is {{premise}}
+                    return {{result}}
+                func run<M>(m: ref/M, h: uniq/Array<i32> during q) -> ()
+                    M is Gc
+                    M.G(q) is {{premise.Replace("during b", "during q")}}
+                    let w: Option<ref/i32 during q> = .None
+                    let r = go(m, h@follow[0]@ref, w)
+                    {{write}}Console.writeLine("\(r@follow)")
+                public func main() => ()
+
+                """));
+        }
+    }
+
     // SPEC 15.6.4, 8.5.4 (PLAN G3349): `associate G(a) is Ev` is proven by each implementation for every `a`, so a Loan at the `a` of a guard goes to nothing that `ev`
     // is given: a use of the guard ends the Loan of `m`. What `ev` gives out has it (`x`), and so does all where a Constraint of the body's own asks for `Put` at
     // its `o`, which the family states nowhere.
@@ -621,6 +673,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "let x = gob(lk(m))\n    m.wipe()\n    see(x@move)", "ComparisonLoanConflict_Kd m")]
     [InlineData("", "var x = gob(lk(m))\n    x.up()\n    m.wipe()\n    x.up()", "ComparisonLoanConflict_Kd m")]
     [InlineData("M.G(o) is Put<i32>", "do\n        var g = m.lock()\n        g.put(40)\n    do\n        var g = m.lock()\n        g.put(41)", "ComparisonLoanConflict_Kd m")]
+    [InlineData("M.G(o) is Evi", "see(gob(lk(m)))\n    see(gob(lk(m)))\n    m.wipe()", "")] // The identity gives `It` a form that names no Origin.
     public void AnArgumentOfAProjectionGivesNothingToWhatItsFamilyStates(string constraint, string body, string records)
         => Assert.Equal(records, Records($$"""
             contract Put<E>
@@ -631,6 +684,13 @@ public sealed partial class MirBorrowsTest
             contract Ev
                 associate It is Rd
                 func ev(self: ref/Self) -> Self.It
+            struct Num
+                Self is Rd
+                public init() => ()
+                public func rd(self: ref/Self) -> i32 => 0
+                public func up(self: uniq/Self) -> () => ()
+            contract Evi: Ev
+                Self.(Ev).It is Num
             contract Gc
                 associate G(a) is Ev for uniq/Self during a
                 func lock(self: uniq/Self during a) -> Self.G(a)

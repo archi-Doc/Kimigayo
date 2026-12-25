@@ -466,6 +466,7 @@ internal sealed partial class TyCtxt
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
+                    var unformed = erased ? this.Unseen(inputs, result, null, null).Signature : null;
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
                     if (declaration.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
                     {
@@ -474,7 +475,7 @@ internal sealed partial class TyCtxt
 
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: its own Type parameters are of its group.
                     own?.ForEach(this.AddBound);
-                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
+                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types, Unformed = unformed } : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
             }

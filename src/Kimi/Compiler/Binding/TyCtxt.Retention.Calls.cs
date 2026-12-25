@@ -958,7 +958,8 @@ internal sealed partial class TyCtxt
     // HandedInstances' step for one of them.
     private Binding.HandedCallable? HandedInstance(in Binding.HandedCallable entry, Subst? instance, Binding.RetentionView view)
     {
-        var signature = this.Instance(entry.Signature, instance, view);
+        var unformed = this.Instance(entry.Signature, instance, null);
+        var signature = unformed is null ? null : binding.InView(unformed, view);
         var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, view);
         var self = Key(entry.Member?.Self);
         var declaring = Key(entry.Member?.Declaring);
@@ -971,9 +972,9 @@ internal sealed partial class TyCtxt
         return entry with
         {
             Signature = signature,
-            Formed = !ReferenceEquals(signature, this.Instance(entry.Signature, instance, null)),
             Instance = value,
             Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
+            Unformed = entry.Member is null ? null : unformed,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;

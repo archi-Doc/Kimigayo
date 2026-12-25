@@ -324,13 +324,13 @@ public sealed partial class Binding
         {
             if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: { HasAbstractPart: true } part })
             {
-                var form = this.InView(part, this.retentionViews.Instantiated);
-                if (!ReferenceEquals(form, part))
+                var form = this.GivenForm(part);
+                if (form is not null)
                 {
                     this.retentionStoredParts.Add(part);
                 }
 
-                this.RetentionWalk(form, at, variance, callable: false);
+                this.RetentionWalk(form ?? part, at, variance, callable: false);
             }
         }
 

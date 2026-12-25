@@ -85,7 +85,7 @@ public sealed partial class Binding
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
-        var (meets, lent) = (new List<StoredMeet>(), new List<StoredMeet>());
+        var (meets, lent, unread) = (new List<StoredMeet>(), new List<StoredMeet>(), false);
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
@@ -97,6 +97,7 @@ public sealed partial class Binding
                 }
 
                 exits.Add(i == inputs.Length || place.Takes);
+                unread |= place.Hidden is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] }; // SPEC 8.2.3: a Type that its Self's conformance states, which no form gives here (KnownForm).
                 nodes.Add(this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
             }
 
@@ -190,10 +191,10 @@ public sealed partial class Binding
             }
 
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
-            flow.State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
-            this.Relate(environment.Closure, at, flow, this.FormPlaces(environment));
+            flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
+            this.Relate(environment.Closure, at, flow, this.FormPlaces(environment, at));
             this.ChooseParts(environment, at, flow);
-            this.Hand(flow, handed, callables, callee, view);
+            this.Hand(flow, handed, callables, view);
             return flow;
         }
         finally
@@ -339,18 +340,18 @@ public sealed partial class Binding
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
 
-    // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
-    // `left`: the parts at some choice, each with the places of a form of it (FormPlaces), to what each place leads.
-    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, List<(int Some, int Place)> left)
+    // The closure of the edges between the nodes `at`, into the graph's rows, with where each place of `left` leads (FormPlaces); and that of the premises
+    // alone, where an edge is none.
+    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, (int Some, int Place)[] left)
     {
         var way = OriginPremiseRules.Of(OriginPremiseRule.Way);
-        Close(default, flow.Relate);
+        Close(default, flow.Relate, left);
         if (closure.HasEdges(way))
         {
-            Close(way, flow.Prove);
+            Close(way, flow.Prove, []);
         }
 
-        void Close(OriginPremiseRules excluded, Action<int, int> relate)
+        void Close(OriginPremiseRules excluded, Action<int, int> relate, (int Some, int Place)[] left)
         {
             for (var to = 0; to < at.Length; to++)
             {
@@ -364,9 +365,9 @@ public sealed partial class Binding
                     }
                 }
 
-                for (var i = 0; excluded == default && i < left.Count; i++)
+                foreach (var (some, place) in left)
                 {
-                    if (closure.Reached(left[i].Place) && Array.IndexOf(at, left[i].Some) is >= 0 and var some)
+                    if (closure.Reached(place))
                     {
                         flow.Leave(some, to);
                     }
@@ -375,38 +376,48 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4, 15.6, 8.2.3: for each part at some choice of a callable the places of each Type that the premises make one with a part which it may be
-    // (AddProjectionPremises): its form, and each other projection of that form. An abstract Type that is identical with a constructed one counts as that Type
-    // written out, so what the callable leaves at the part it leaves at each place of them; the premise itself relates no two of their Origins by it.
-    private List<(int Some, int Place)> FormPlaces(OriginPremiseEnvironment environment)
+    // SPEC 15.6.4, 15.6, 8.2.3: for each part at some choice of a callable, a node of the graph, the places of each other Type that the premises make one with a
+    // part which it may be (AddProjectionPremises): its form, and each projection of that form. Such a part counts as that Type written out, so what the
+    // callable leaves at it, it leaves at each place of them. The identity is no edge: it relates none of their Origins, and none of a part that no callable
+    // gives.
+    private (int Some, int Place)[] FormPlaces(OriginPremiseEnvironment environment, int[] at)
     {
-        var left = new List<(int Some, int Place)>();
-        if (environment.Choices.Count == 0)
+        var (closure, left) = (environment.Closure, new HashSet<(int Some, int Place)>());
+        var alike = new Dictionary<BoundType, List<int>>(ReferenceEqualityComparer.Instance); // By their form, the projections of the graph.
+        for (var node = 0; environment.Choices.Count > 0 && node < closure.NodeCount; node++)
         {
-            return left;
+            if (closure.Origin(node)?.Projection is { } part)
+            {
+                (CollectionsMarshal.GetValueRefOrAddDefault(alike, this.GivenForm(part) ?? part, out _) ??= []).Add(node);
+            }
         }
 
-        var closure = environment.Closure;
-        var parts = Enumerable.Range(0, closure.NodeCount).Select(x => closure.Origin(x)?.Projection).OfType<BoundType>().ToLookup(Form, ReferenceEqualityComparer.Instance);
-        foreach (var (some, one) in environment.Choices)
+        foreach (var (choice, one) in environment.Choices)
         {
-            var part = closure.Origin(one)!.OwnedType!;
-            var form = Form(part);
-            foreach (var type in parts[form].Append(form).Distinct().Where(x => !ReferenceEquals(x, part)))
+            if (Array.IndexOf(at, choice) is >= 0 and var some)
             {
-                foreach (ref readonly var place in this.Positions(type))
+                var part = closure.Origin(one)!.Projection!;
+                var form = this.GivenForm(part);
+                Leave(some, form);
+                foreach (var other in alike[form ?? part])
                 {
-                    if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin)
-                    {
-                        left.Add((some, this.PremiseNode(environment, origin)));
-                    }
+                    Leave(some, other == one ? null : closure.Origin(other)!.Projection);
                 }
             }
         }
 
-        return left;
+        return [.. left];
 
-        BoundType Form(BoundType part) => this.InView(part, this.retentionViews.Instantiated);
+        void Leave(int some, BoundType? type)
+        {
+            foreach (ref readonly var place in this.Positions(type))
+            {
+                if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin)
+                {
+                    left.Add((some, this.PremiseNode(environment, origin)));
+                }
+            }
+        }
     }
 
     // SPEC 15.6.4: the parts that a callable's part at some choice may be (AddProjectionPremises), as the graph's nodes, after Relate, whose closures it
@@ -419,10 +430,15 @@ public sealed partial class Binding
             return;
         }
 
-        var (parts, standing) = (environment.Choices.ToLookup(static x => x.Some, static x => x.One), new Dictionary<int, ulong[]>());
+        var (parts, standing) = (new Dictionary<int, List<int>>(), new Dictionary<int, ulong[]>());
+        foreach (var (some, one) in environment.Choices)
+        {
+            (CollectionsMarshal.GetValueRefOrAddDefault(parts, some, out _) ??= []).Add(one);
+        }
+
         for (var some = 0; some < at.Length; some++)
         {
-            foreach (var one in parts[at[some]])
+            foreach (var one in parts.GetValueOrDefault(at[some]) ?? [])
             {
                 flow.Choose(some, Standing(one));
             }
@@ -452,7 +468,7 @@ public sealed partial class Binding
 
     // The callables that a contract hands its body, as its graph has them: those whose own contract is known, and of each other one its group: the nodes at which
     // the body may give it a Loan, but for those where a requirement holds for each choice (HeldForEach), and where it may leave one.
-    private void Hand(ContractFlow flow, ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, FunctionKoto? callee, RetentionView view)
+    private void Hand(ContractFlow flow, ReadOnlySpan<HandedCallable> handed, CallableFlow[] callables, RetentionView view)
     {
         var (known, unseen) = (new List<HandedCallable>(), new List<(HandedCallable Callable, CallableFlow Places)>());
         var stated = new Dictionary<BoundType, HashSet<BoundType>>(ReferenceEqualityComparer.Instance); // Of the whole contract: each asked once.
@@ -461,7 +477,7 @@ public sealed partial class Binding
             var places = callables[i] with { Nodes = flow.Givers(callables[i].Nodes) };
             if (places.Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && !handed[i].Formed && HeldForEach(member) is { Count: > 0 } held)
+                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held && !this.FormsOrigin(handed[i].Unformed!))
                 {
                     places = places with { Nodes = Array.FindAll(places.Nodes, x => !held.Contains(flow.Origins[x])) };
                 }
@@ -480,7 +496,7 @@ public sealed partial class Binding
         // SPEC 15.6.4, 8.5.4: the Origins that the unresolved projection which a requirement's Self is shows (ShownOrigins) and for each choice of which the
         // requirement holds. From that projection inward to the one whose argument the Origin is, the family's own declaration states the Contract reference,
         // which names it nowhere, so every implementation proves the reference for every choice; neither the subject nor the reference of that one names it. Not
-        // where a premise gives a part of the requirement's signature another form (HandedCallable.Formed), which may no longer name the Origin.
+        // where a premise gives a part of the requirement's signature a form that names an Origin (FormsOrigin), which may be another one.
         HashSet<BoundOrigin> HeldForEach(Subst member)
         {
             var (held, named) = (new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance));
@@ -501,6 +517,12 @@ public sealed partial class Binding
             return held;
         }
     }
+
+    // Whether a premise gives a part of a handed signature, as its instance states it, a form that names an Origin (SPEC 8.2.3). One past the position limit
+    // shows no part.
+    private bool FormsOrigin(BoundType signature)
+        => Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1]], this.PastPositionLimit) ||
+            this.CallableOrigins(signature).Exists(x => x.OwnedType is { } part && !this.NamedOrigins(this.GivenForm(part)).IsEmpty);
 
     // The Contract references that the declaration of the family which an unresolved projection is of states of it, read at the projection.
     private HashSet<BoundType> StatedReferences(BoundType projection, BindingScope premises)
@@ -783,6 +805,9 @@ public sealed partial class Binding
         this.AddStoredForm(environment, result, 0);
     }
 
+    // The form that the premises of the instantiated view give an abstract part of a Type (InView), another Type than it (SPEC 8.2.3); null for none.
+    private BoundType? GivenForm(BoundType part) => this.InView(part, this.retentionViews.Instantiated) is var form && !ReferenceEquals(form, part) ? form : null;
+
     // AddStoredForms' walk: each part of a Type once, those that a declared Type stores besides, to StorageBound of them in a row.
     private void AddStoredForm(OriginPremiseEnvironment environment, BoundType type, int depth)
     {
@@ -821,8 +846,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            var form = this.InView(part, this.retentionViews.Instantiated);
-            if (!ReferenceEquals(form, part))
+            var form = this.GivenForm(part);
+            if (form is not null)
             {
                 this.retentionStoredParts.Add(part);
                 foreach (ref readonly var place in this.Positions(form))
@@ -834,7 +859,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.AddStoredForm(environment, form, depth + 1);
+            this.AddStoredForm(environment, form ?? part, depth + 1);
         }
 
         this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
