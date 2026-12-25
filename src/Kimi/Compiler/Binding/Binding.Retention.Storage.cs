@@ -1210,9 +1210,17 @@ public sealed partial class Binding
     private BoundType KnownPart(BoundType type, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        return form is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } && this.ConformanceReference(self, reference) is { } stated
-            ? this.ContractType(this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, stated], originArguments: [.. form.OriginArguments]), this.ConstraintScope(owner.Declaration))
-            : form;
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Symbol: { } owner } self, var reference] } || this.ConformanceReference(self, reference) is null)
+        {
+            return form;
+        }
+
+        // What the associated Type is, its declaration says at its own Origins, in its own scope, where its `origin` relations hold (SPEC 8.2.3's path head);
+        // the instance substitutes them in one pass. The image may hold a projection of an argument, which is read in turn.
+        var own = this.types.Rebuild(self, (BoundType[])self.Components, self.Origin, (BoundOrigin[])this.SelfType(owner).OriginArguments);
+        var asked = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [own, this.ConformanceReference(own, reference)!], originArguments: [.. form.OriginArguments]);
+        return this.ProjectionSpecification(asked, this.ConstraintScope(owner.Declaration), QuerySite.Nested) is { Type: { } binding } outcome && (outcome.Subject is null ? binding : this.StoredType(binding, self)) is { } instance
+            ? parts.Part(instance, OriginVariance.Covariant) : form;
     }
 
     // CalleeForm's rewrite of each part; an Origin stays as it is.
@@ -1229,7 +1237,15 @@ public sealed partial class Binding
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => origin;
 
         public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
-            => !part.NamesAssociatedProjection ? part : forms.TryGetValue(part, out var form) ? form : forms[part] = binding.KnownPart(part, this);
+        {
+            if (!part.NamesAssociatedProjection || forms.TryGetValue(part, out var form))
+            {
+                return part.NamesAssociatedProjection ? forms[part] : part;
+            }
+
+            forms[part] = part; // A binding that reaches itself ends here.
+            return forms[part] = binding.KnownPart(part, this);
+        }
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type
