@@ -8,7 +8,7 @@ relative links, which follow the move.
 
 Status until then: 一部取り込み (open; implementation design, no specification integration).
 Owner direction: 2026-10-20, shared premise supply (option A); resolve G170 before connecting Transferable.
-Scope: the [G170 PlanB](../../proposals/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) units C0–C4 replace this
+Scope: the [G170 PlanB](../../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) units C0–C4 replace this
 plan's premise-supply design (§§2–4), units PS0–PS5 and their matrix (§7.1); that text remains at `f373cd67`. This plan owns
 Transferable: §5, units T0–T3 and §7.2. Section numbers are kept for existing references.
 Baselines: investigated at `64649f97`; revised at `338831f7` against the Principles (§9). Line numbers name `338831f7`.

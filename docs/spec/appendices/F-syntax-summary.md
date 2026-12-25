@@ -685,7 +685,7 @@ Earlier rows bind more tightly. The grammar of [§F.9.1](#f91-productions) encod
 In an expression, a `<` after a Name (in a postfix suffix, after `base.f`, or after the Type name of an adaptation target following `@`) begins Type arguments exactly when all of these hold:
 
 1. It directly follows a Name, `Self` or a primitive Type name, with no whitespace or comment between them.
-2. The tokens after it, on the same line, form a `TypeArguments` closed by a matching `>`; a token beginning with `>` is split as in the generic-closer rule of [§F.2.1](#f21-tokens-comments-and-punctuation).
+2. The tokens after it, on the same line, form a `TypeArguments` closed by a matching `>`; a token beginning with `>` is split as in the generic-closer rule of [§F.2.1](#f21-tokens-comments-and-punctuation). A `>=` that leaves a lone `=` closes no Type arguments here.
 3. The token after that `>` is `(` or `.`, or a token that cannot begin an expression (for example `)`, `,`, `]`, `==`, `@`, `=>` or the line end).
 
 Otherwise `<` is the less-than operator. The test uses tokens only, never name lookup, and a later failure never revises it. Everywhere else, including Type annotations, the operand of `is` and the Type argument of `@wrap` and `@bits`, a `<` after a Type name always begins Type arguments. After an open adaptation target, a following `(` or `[` is still a syntax error ([§F.9.4](#f94-adaptation-targets)).
@@ -695,6 +695,7 @@ let a = f<i32>(x)        // Type arguments
 let b = i<n              // Less-than: no matching >
 let c = (p<q, r>(s))     // The generic call p<q, r>(s)
 let d = (p < q, r > s)   // Two comparisons: the first < is preceded by a space
+let h = f(i<n, c>=d)     // Two comparisons: >= would leave a lone =
 let e = x@Box<i32> == y  // Type arguments: == cannot begin an expression
 let g = (x@Box<i32>) + 1 // Grouped: + could begin an operand
 ```

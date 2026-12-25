@@ -10,6 +10,12 @@ public sealed partial class Binding
 {
     private const PositionLayers Signed = PositionLayers.Signature | PositionLayers.Gives;
 
+    // What a layer that is written through, or a part that may hold one, puts below it.
+    private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
+
+    // What a raw layer that owns nothing puts at what stands behind it, whatever stands above the layer.
+    private const PositionLayers BehindRaw = PositionLayers.Named | PositionLayers.Written;
+
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
@@ -82,7 +88,7 @@ public sealed partial class Binding
     private static bool CloseOrigin(OriginParameter origin)
     {
         var (variance, layers) = (origin.Variance, origin.Layers);
-        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | PositionLayers.Exclusive | PositionLayers.Inline) : (variance, Unshown(layers));
+        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | WrittenThrough | PositionLayers.Inline) : (variance, Unshown(layers));
         return origin.Variance != variance || origin.Layers != layers;
     }
 
@@ -216,7 +222,7 @@ public sealed partial class Binding
                         var slot = item.Schema.GenericSlots[i];
                         if (slot.Phantom)
                         {
-                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
+                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | WrittenThrough | PositionLayers.Inline);
                         }
                         else
                         {
