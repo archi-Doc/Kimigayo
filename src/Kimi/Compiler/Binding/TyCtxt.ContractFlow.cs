@@ -330,7 +330,8 @@ internal sealed partial class TyCtxt
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
         this.TakeChosen(flow, callable, chosen, places, view);
-        places.AddRange([.. from place in places where place.Given from one in flow.Givers([place.Node]) where one != place.Node select place with { Node = one, Taken = false }]);
+        places.AddRange([.. from place in places where place.Given from one in flow.Givers([place.Node]) where one != place.Node select place with { Node = one, Taken = false },
+            .. from place in places where place.Taken from one in flow.Takers([place.Node]) where one != place.Node select place with { Node = one, Given = false }]);
         return new(own, [.. places], []);
 
         short Stated(BoundOrigin origin)

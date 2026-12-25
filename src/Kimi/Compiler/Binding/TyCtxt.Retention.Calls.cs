@@ -971,6 +971,7 @@ internal sealed partial class TyCtxt
         return entry with
         {
             Signature = signature,
+            Formed = !ReferenceEquals(signature, this.Instance(entry.Signature, instance, null)),
             Instance = value,
             Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
         };

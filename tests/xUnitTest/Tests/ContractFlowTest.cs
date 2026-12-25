@@ -858,7 +858,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // What `M` does not outlive, none of them leaves at an Origin that it chooses. `ev` keeps nothing past its shared receiver.
     [Theory]
     [InlineData("M.G(p) is Put<ref/i32 during q>", "M M.G(a) M.G(l) M.G(p) M.G(some1) {0} > M M.G(a) M.G(l) M.G(p) M.G(some1) p", "M M.G(p) M.G(some1) {0} p q > M.G(p) p q")]
-    [InlineData("M.G(p) is uniq/(ref/i32 during q) during p", "M M.G(a) M.G(l) M.G(some1) {0} p q > M M.G(a) M.G(l) M.G(some1) p", null)]
+    [InlineData("M.G(p) is uniq/(ref/i32 during q) during p", "M M.G(a) M.G(l) M.G(some1) {0} p q > M M.G(a) M.G(l) M.G(some1) p q", null)]
     [InlineData("()", "M M.G(a) M.G(l) M.G(some1) {0} > M M.G(a) M.G(l) M.G(some1) p", null)]
     public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string locked, string? put)
     {
@@ -910,7 +910,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(flow.Origins.Length + count, c.Binding.OriginProofMetrics.ContractClosures);
     }
 
-    // What a family states, and what the identities in scope say of it, is read once for a contract, however many requirements it hands its body.
+    // What a family states is read once for a contract, however many requirements it hands its body.
     [Theory]
     [InlineData(8)]
     [InlineData(16)]
@@ -920,7 +920,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             "contract Gc\n    associate G(a) is Ev\nfunc f<M>(g: M.G(a), z: ref/i32 during a)\n    M is Gc\n    ()\n");
         c.Binding.OriginProofMetrics = new();
         _ = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
-        Assert.Equal(3, c.Binding.OriginProofMetrics.FamilyReadings); // M.G at f's Origin and at the family's own, and the identities.
+        Assert.Equal(2, c.Binding.OriginProofMetrics.FamilyReadings); // M.G at f's Origin and at the family's own; the identities are asked of the signature's form alone.
     }
 
     // Two projections of a Type that has a part at 2^n places are compared by its distinct parts.

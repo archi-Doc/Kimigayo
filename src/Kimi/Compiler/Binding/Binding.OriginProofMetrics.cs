@@ -131,8 +131,7 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the pairs of parts that the comparisons of two projections walked (<c>Binding.AtEachPlace</c>), the projections among them.</summary>
     internal long ComparedParts { get; private set; }
 
-    /// <summary>Gets the readings of what families state (<c>Binding.StatedReferences</c>) and of what the identities in a contract's scopes say of them
-    /// (<c>Binding.IdentifiedFamilies</c>).</summary>
+    /// <summary>Gets the readings of what families state (<c>Binding.StatedReferences</c>).</summary>
     internal long FamilyReadings { get; private set; }
 
     /// <summary>Gets the worklist insertions of all closures.</summary>
