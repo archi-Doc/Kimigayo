@@ -467,6 +467,21 @@ public sealed partial class Binding
         return proof == ConstraintProof.Refuted;
     }
 
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127): whether a use can rest on the path at all, by the question of the use's own proof (ResolveConformance): an inherited one that
+    // the heir cannot have gives it no evidence, so it frees none. A definition still counts it (Unavailable) and assumes less. It leaves what is read as it is, too.
+    private bool StandsAtItsType(BoundConformancePath path)
+    {
+        if (path.InheritedFrom is null || path.IsVerified)
+        {
+            return true;
+        }
+
+        var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+        var proof = this.VerifyConformance(path);
+        (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
+        return proof == ConstraintProof.Proven;
+    }
+
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)
     {
         if (premises is null)

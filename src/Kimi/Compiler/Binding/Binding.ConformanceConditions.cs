@@ -1545,7 +1545,7 @@ public sealed partial class Binding
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
         foreach (var path in members.SelectMany(this.impls.PathsOf))
         {
-            if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+            if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
             {
                 continue;
             }

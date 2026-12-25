@@ -1972,6 +1972,31 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127; `rp-g3186/p/pt-*`): D is C by its own clause, whose binding Z needs `a outlives static`. Its base's X is no Ke<D>, so D does not inherit that path,
+    // and a use of D owes what its own needs, as where the base is no C at all; in any order of the declarations. Accepted before, and `mk` gave freed storage natively.
+    [Theory]
+    [InlineData("    Self is C\n    associate C.El is X\n")]
+    [InlineData("")]
+    public void APathThatTheHeirCannotHaveFreesNoUse(string inherited)
+    {
+        string[] types =
+        [
+            "struct X\n    Self is Ke<B>\n    associate Ke<B>.W is i32\n    public func mk(q: ref/B) -> ref/i32 during static => $abort(\"none\")\n",
+            $"open struct B\n{inherited}    public init() => ()\n",
+            "struct Z {s}\n    Self is Ke<D during s>\n    associate Ke<D during s>.W is i32\n    origin s outlives static\n    public let z: Option<ref/i32 during s>\n    public func mk(q: ref/(D during s)) -> ref/i32 during s => q.p\n",
+            "struct D {a} : B\n    Self is C2\n    associate C.El is Z during a\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) : base() => self.p = p\n",
+        ];
+        foreach (var order in new int[][] { [0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1] })
+        {
+            foreach (var given in new[] { string.Empty, "    origin q outlives static\n" })
+            {
+                var source = "contract Ke<Q>\n    associate W\n    func mk(q: ref/Q) -> ref/i32 during static\ncontract C\n    associate El is Ke<Self>\ncontract C2: C\n" + string.Concat(order.Select(x => types[x])) +
+                    $"func us<T>(t: ref/T) -> ref/i32 during static\n    T is C\n    return T.El.mk(t)\nfunc go(x: ref/i32 during q) -> ref/i32 during static\n{given}    let d = D.init(x)\n    return us(d@ref)\n";
+                OriginRelationDiagnosticTest.AssertRecords(string.Concat(order) + given, source, given.Length == 0 ? "UnprovenOriginRelation_Kd us(d@ref)" : string.Empty, null);
+            }
+        }
+    }
+
     private static string Listed(string paths)
         => "contract Keyed\n    associate Key\nstruct Name {a}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/(ref/i32 during a) during static>\n    public let text: ref/i32 during a\n" +
             $"contract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\nstruct Table<I, K>\n{paths}    public let i: Option<I>\n    public let k: Option<K>\n" +
