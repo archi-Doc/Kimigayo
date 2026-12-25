@@ -7,9 +7,10 @@ namespace Kimi.Compiler;
 // What an end of a relation is in each Semantics case (SPEC 15.6.5: a relation that a later use gives a local's region is "a relation on the Origin so obtained", "with each region that
 // value names read in turn"; 8.15.2: cases are never merged; PLAN G2973, DECISIONS R7-M614).
 // - Responsibility: the one answer to that question (EndsByCase), and by it the upper side of a relation whose shorter end is a slot with a meet as its value: a bound of each operand
-//   (RecordOperands), counted in the cases where the operand is all that the meet gives (TakeOperandBound).
+//   (RecordOperands), counted in the cases where the operand is all that the meet gives (TakeOperandBound). A bound of a meet that names a region without its value yet is read again when
+//   that region is published (HandMeets; PLAN G3166), whichever step publishes it: a declaration, a waiting close, a call.
 // - Inputs: published rows alone, each region's as its own body reads it; for the count, Giving (Exclusion.cs).
-// - Outputs: EndCases; the bounds of LocalRegion.MeetParents; what TakenBounds takes from them.
+// - Outputs: EndCases; the bounds of LocalRegion.MeetParents and LocalRegion.Unread; what TakenBounds takes from the first.
 // - Invariants: the answer reads no candidate, no existence and no proof, so it does not depend on who asks. A region without a value in a case, as each `var` region is, is itself there.
 //   A counted bound gives no region a candidate: Giving answers the region alone, which has one without it.
 // - Prohibitions: a meet that the relation itself names bounds no operand in a case where it is one, whatever each gives ("a meet on the right is never split"); no relation is recorded from the source to the
@@ -106,14 +107,22 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
     // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none,
-    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone.
+    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone. One that its declaration or its call has yet to
+    // fix holds the bound with the meet as the relation names it (LocalRegion.Unread), never as read so far, so that the bound is there once whatever the number of publications: not a `var`'s,
+    // which gets no value later, nor one that is `Pending`, whose rows are read again (RecordAfterClose).
     private void RecordOperands(in RegionBound bound, BoundOrigin meet, BoundOrigin named, ExecutableBody body)
     {
         var (ends, start, entries, first) = (this.endCases, this.endCases.Count, this.caseEntries, this.caseEntries.Count);
-        var varying = this.EndsByCase(meet, ends);
+        var (varying, asks) = (this.EndsByCase(meet, ends), !meet.Operands.Contains(bound.Origin)); // `a outlives (a and b)` asks nothing, whatever b becomes
         for (var i = start; i < ends.Count; i++)
         {
             var (end, beside, cases) = ends[i];
+            if (asks && beside is not null && FollowedIn(end, body) && !VarRegion(end) && this.Region(end) is null or { FixedBy: RegionFixing.None or RegionFixing.Valued })
+            {
+                var waiting = this.WrittenRegion(end);
+                MergeEntry(waiting, waiting.Unread ??= new(), bound with { Beside = named.Kind == OriginKind.Intersection ? named : meet });
+            }
+
             if (!FollowedIn(end, body) || ReferenceEquals(end, bound.Origin) || this.TakesNoLaterBound(end) || (beside is not null && named.Kind == OriginKind.Intersection))
             {
                 continue;
@@ -134,6 +143,23 @@ public sealed partial class Binding
         }
 
         ends.RemoveRange(start, ends.Count - start);
+    }
+
+    // SPEC 15.6.5 ("in its own body it is read as its candidate"; "a relation on the Origin so obtained"), 15.4.4, 15.6.4 (PLAN G3166): each bound of a meet that names the region of `record`,
+    // taken before the region had its value (LocalRegion.Unread), recorded again on what the meet is read as now, as a relation formed after the publication is.
+    private void HandMeets(LocalRegion record)
+    {
+        for (var i = 0; i < record.Unread?.Count; i++)
+        {
+            var (bound, meet) = (record.Unread[i] with { Beside = null }, record.Unread[i].Beside!);
+            bound = bound with { Origin = this.DeclaredAtUse(bound.Origin, bound.Evidence) }; // one that a local's declaration has replaced since
+            var read = this.SuppliedAtUse(meet, bound.Evidence, bound.Cases);
+            if (!ReferenceEquals(bound.Origin, read))
+            {
+                this.RecordParent(bound, read, meet, this.formingBody);
+                this.HandOn(bound, read, this.formingBody);
+            }
+        }
     }
 
     // SPEC 15.3.6 ("In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"): `bound`, one of `region`'s MeetParents, as bounds of the
