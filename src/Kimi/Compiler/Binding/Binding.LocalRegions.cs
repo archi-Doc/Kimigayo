@@ -991,11 +991,13 @@ public sealed partial class Binding
     internal void FormedInto(ExecutableBody body, BorrowPattern borrows, List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> into)
     {
         var (entries, start, function) = (this.valueAtoms, this.valueAtoms.Count, this.BodyFunction(body));
+        this.BeginRoot(null);
         for (var (region, last) = (this.suppliedBodies.GetValueOrDefault(body), default(BoundOrigin)); region is not null && !ReferenceEquals(region, last); (last, region) = (region, this.Region(region)!.SuppliedBefore))
         {
             foreach (var (supply, meet, evidence) in CollectionsMarshal.AsSpan(this.Region(region)!.Supplied))
             {
-                if (supply.Own || !supply.Cases.StandsFrom(borrows))
+                // A meet that names a region of the nested body is no end here ("through its own regions"): the relation is read where that region is a source.
+                if (supply.Own || !supply.Cases.StandsFrom(borrows) || (meet is not null && !this.ClassedIn(meet, body)))
                 {
                     continue;
                 }

@@ -448,13 +448,7 @@ public sealed partial class Binding
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, BoundType? result)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
-        this.regionPositions.Clear(); // positions are the root's (PositionOf)
-        this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
-        this.sourcesAbove.Clear();
-        this.sourceReadings.Clear();
-        this.unnamedSupplies.Clear();
-        Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
-        this.publishedType = result;
+        this.BeginRoot(result);
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
@@ -463,6 +457,18 @@ public sealed partial class Binding
         {
             this.rewrittenParts.End(query);
         }
+    }
+
+    // A root's readings begin, those of the last one dropped, as they are kept by region and not by the body that reads it: `result` as ResolveLocalResultOrigins has it.
+    private void BeginRoot(BoundType? result)
+    {
+        this.regionPositions.Clear(); // positions are the root's (PositionOf)
+        this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
+        this.sourcesAbove.Clear();
+        this.sourceReadings.Clear();
+        this.unnamedSupplies.Clear();
+        Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
+        this.publishedType = result;
     }
 
     // A part of `root`, whose positions give each region's (PositionOf): one position per region per root, so a part's resolution is still a
