@@ -12,6 +12,26 @@ namespace XunitTest;
 // and a projection of a slot its Type does not declare, are each reported once at the name, relating the header.
 public class DeclaredOriginSlotTest
 {
+    // SPEC 15.3.5 (O-541 (i); PLAN G1466): Reader stores its Type argument only in a stored Function Type's signature and Marker stores
+    // it nowhere; P stores its pair's target T (SPEC 8.1.1).
+    internal const string Reader = "struct Reader<T>\n    let call: (T) -> i32\n";
+
+    internal const string Marker = "struct Marker<T>\n    let count: i32\n";
+
+    internal const string PairTarget = "struct P<s/T>\n    s is ref or uniq\n    let x: Option<T>\n";
+
+    private const string Main = "public func main() => ()\n";
+
+    private const string SlotW = "struct W {s}\n    public var items: Array<ref/i32 during s>\n    public init(items: Array<ref/i32 during s>) => self.items = items@move\n";
+
+    private const string Item = "contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\n";
+
+    // An exclusive slot a value may leave empty.
+    private const string OptionCell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n";
+
+    // SPEC 8.1.1, 8.1.2 (G1466b): Whole stores its pair's original unannotated, so a pair argument's outer Origin with it.
+    private const string Whole = "struct Whole<s/T>\n    s is owner or uniq\n    let item: s/T\n";
+
     private const string SlotDeclarations = Marker +
         "struct One {w}\n    let s: ref/i32 during w\nstruct Both {w}\n    let s: ref/i32 during w\n    let u: Option<uniq/(ref/i32 during w) during w>\n" +
         "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
@@ -34,26 +54,6 @@ public class DeclaredOriginSlotTest
         "struct Out {w}\n    let r: ref/i32 during w\n    let b: Both during w\nstruct Mid<X> {w}\n    let x: X\n    let r: ref/(Mut<X> during w) during w\nstruct Low<X> {w}\n    let m: Mid<X> during w\n" +
         "struct Far<X> {w}\n    let p: raw/(ref/X during w) during self\n" +
         "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
-
-    // SPEC 15.3.5 (O-541 (i); PLAN G1466): Reader stores its Type argument only in a stored Function Type's signature and Marker stores
-    // it nowhere; P stores its pair's target T (SPEC 8.1.1).
-    internal const string Reader = "struct Reader<T>\n    let call: (T) -> i32\n";
-
-    internal const string Marker = "struct Marker<T>\n    let count: i32\n";
-
-    internal const string PairTarget = "struct P<s/T>\n    s is ref or uniq\n    let x: Option<T>\n";
-
-    private const string Main = "public func main() => ()\n";
-
-    private const string SlotW = "struct W {s}\n    public var items: Array<ref/i32 during s>\n    public init(items: Array<ref/i32 during s>) => self.items = items@move\n";
-
-    private const string Item = "contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\n";
-
-    // An exclusive slot a value may leave empty.
-    private const string OptionCell = "struct Cell {o}\n    public var v: Option<uniq/i32 during o>\n    public init() => self.v = .None\n";
-
-    // SPEC 8.1.1, 8.1.2 (G1466b): Whole stores its pair's original unannotated, so a pair argument's outer Origin with it.
-    private const string Whole = "struct Whole<s/T>\n    s is owner or uniq\n    let item: s/T\n";
 
     [Theory]
     [InlineData("public struct View<T> {source}\n    private let data: ref/T during buffer\n", "buffer", "header", "{source}")]
