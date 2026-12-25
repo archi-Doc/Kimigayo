@@ -20,7 +20,7 @@ public sealed partial class MirBorrowsTest
     // whose Loan the call passes to w's inner Origin (the first layer on the way there is l's `uniq`, no shared one), and guardP13 at its
     // candidate, whose guard-local Origin saved keeps past the guard (14.8.3). The Loan on w stands at lh's own Origin alone, and lh is
     // not used after, so seedRoute's read of `w` is valid. count is valid too (SPEC 15.6.4's example until rule R): `next` quantifies its `step`
-    // itself, which leads to no Origin of the iterator. A5 errs on it (`$for.iterator`, `for _ in items`) until PLAN G1683. A live iterator keeps the
+    // itself, which leads to no Origin of the iterator, at the item's destruction neither (PLAN G1683). A live iterator keeps the
     // append's activation (cleanRoute); and the conflicts no store causes stay (notHeld, emptyStore, heldDefault's Loan a copy's value keeps, R-a),
     // a conflict inside an inline default copy its template's (heldCopy, dd3; R4-M69). The pair cases' B6-for (pairs) is valid: its Array
     // literal is no call (DECISIONS R5-M129, as litPairOk), so PLAN G147 (8i)'s self-store row of a call taking the pair carrier by value
@@ -172,7 +172,7 @@ public sealed partial class MirBorrowsTest
             """);
         Assert.Equal(
             [
-                "dd3: t = 2", ": $for.iterator", "count: for _ in items", "closureRoute: y = 5", "guardP13: let d",
+                "dd3: t = 2", "closureRoute: y = 5", "guardP13: let d",
                 "cleanRoute: xs.append(b) CallActivationConflict_Kd", "notHeld: x = 2", "heldDefault: k = 2", "emptyStore: k = 2",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
