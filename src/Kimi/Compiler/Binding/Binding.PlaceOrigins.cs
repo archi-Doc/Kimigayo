@@ -132,11 +132,11 @@ public sealed partial class Binding
 
     // SPEC 11.8, 15.6, 15.6.2: the static Field at the root of a Place's path, named or, in its own accessor, as `storage`, where own steps
     // alone lead from it to the Place (inline parts, elements and owning handles' payloads, over NextPathStep; a written follow of a handle
-    // is FollowOrigin's, which asks for the handle's Place); null for any other root and past a reference, a raw pointer, a pair layer or
-    // a call (a getter's result, a user index's element).
+    // is FollowOrigin's, which asks for the handle's Place); null for any other root and past a reference, a raw pointer, a pair layer, a
+    // user index's element or a value (no IsBarePlace: a call, a getter's result, a range selection, a sequence's metadata).
     private BindingSymbol? AnchoringStatic(Koto place)
     {
-        for (var path = KotoHelper.UnwrapParentheses(place); !IsGetterResult(path); path = KotoHelper.UnwrapParentheses(path))
+        for (var path = KotoHelper.UnwrapParentheses(place); this.IsBarePlace(path); path = KotoHelper.UnwrapParentheses(path))
         {
             var symbol = HirTables.Symbol(path) is { Kind: BindingSymbolKind.Storage } storage ? HirTables.Symbol(storage.Declaration) : HirTables.Symbol(path);
             if (IsStatic(symbol))
