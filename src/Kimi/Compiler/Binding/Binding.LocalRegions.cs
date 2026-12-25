@@ -5955,6 +5955,28 @@ public sealed partial class Binding
     // (J2, RecordRegionBound) and a bound of the region itself, the solution where E is `static` (RecordLocalRegionBound).
     private bool TakesNoLaterBound(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Call };
 
+    // SPEC 15.6.5 ("a `var` local's that an equality of its declaration fixes, is no kind of its own"): the Origin that the declaration of a `var` local makes `region` equal to,
+    // whatever a later line does, null for none: the one an equality of its written Type fixes (FixedRegion), or, at an invariant position, one that its
+    // initializer bounds it by both ways.
+    private BoundOrigin? DeclaredEqual(BoundOrigin region)
+    {
+        if (!IsLocalRegion(region) || !IsMutableDeclaration(region.Binder) || this.Region(region) is not { } row)
+        {
+            return null;
+        }
+
+        var equal = row.FixedByEquality ? row.Value : null;
+        for (var i = 0; equal is null && i < row.Parents.Count; i++)
+        {
+            for (var k = 0; equal is null && IsWithin(row.Parents[i].Evidence, region.Binder!) && k < row.Targets.Count; k++)
+            {
+                equal = ReferenceEquals(row.Targets[k].Origin, row.Parents[i].Origin) ? row.Parents[i].Origin : null;
+            }
+        }
+
+        return equal is not null && HirTables.TypeOf(region.Binder!) is { } type && this.OccurrenceVariance(type, region, null) == OriginVariance.Invariant ? equal : null;
+    }
+
     // SPEC 15.3.6, 15.4.4: whether `origin` is a `let` region whose declaration fixed neither a candidate nor what it is read as without one (PublishRegionValue): no
     // later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
     // with no premise (15.6.5). A `let` fact: a `var` slot that PublishRegionValue fixes with no value (FixedRegion's equality) stays a

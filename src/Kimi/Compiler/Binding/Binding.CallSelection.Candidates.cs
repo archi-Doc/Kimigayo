@@ -608,7 +608,7 @@ public sealed partial class Binding
                                 var checkedOperation = default(BoundArgumentOperation);
                                 if (openType is not null)
                                 {
-                                    var checkedFit = CandidateApplicability.Inapplicable;
+                                    var (checkedFit, fallen) = (CandidateApplicability.Inapplicable, this.openFalls.Count);
                                     this.infer.PushOwner(frame.Id);
                                     try
                                     {
@@ -619,6 +619,7 @@ public sealed partial class Binding
                                         this.infer.PopOwner(frame.Id);
                                     }
 
+                                    this.LeaveOpen(solution, pattern, fallen);
                                     this.waitingParts.RemoveRange(this.waitingBase, this.waitingParts.Count - this.waitingBase);
                                     if (checkedFit is not (CandidateApplicability.Applicable or CandidateApplicability.Waiting))
                                     {
@@ -688,10 +689,12 @@ public sealed partial class Binding
                     // SPEC 10.7, 10.8: an argument with a per-call stand-in is decided by it (FitPerCall), a fact of the solve, never by
                     // its fit failing first.
                     BoundArgumentOperation operation;
+                    var fall = this.openFalls.Count;
                     var applicability = solution.HasPerCallStandIn(part, type)
                         ? solution.FitPerCall(part.Node!, type, out operation)
                         : this.FitArgument(part, type, scope, call, out operation);
 
+                    this.LeaveOpen(solution, pattern, fall);
                     operation = operation with { ParameterIndex = mapping[i] };
                     if (operation.Made)
                     {

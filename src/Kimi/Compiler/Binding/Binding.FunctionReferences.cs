@@ -364,7 +364,7 @@ public sealed partial class Binding
             var outcome = !applicable ? CallSelection.NoneApplicable
                 : this.SelectBest(evaluated.AsSpan(0, count), operations, stride) >= 0 ? CallSelection.Selected
                 : CallSelection.Ambiguous;
-            return this.LeaveFall(use, outcome, evaluated.AsSpan(0, count), required);
+            return this.LeaveFall(use, outcome, evaluated.AsSpan(0, count), operations, 0, required).Outcome;
         }
         finally
         {
@@ -378,7 +378,7 @@ public sealed partial class Binding
     // State and facts; a row that rests on the split leaves its writes.
     private void TryReferenceRow(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations, SlotFrame? frame = null)
     {
-        var (mark, fall) = (this.unformedWrites, this.OpenFall());
+        var (mark, fall) = (this.unformedWrites, this.openFalls.Count);
         row.State = row.Accessible ? this.FunctionReferenceApplicability(use, ref row, required, scope, site, operations, frame) : CandidateApplicability.Inapplicable;
         if (this.UnformedSince(mark))
         {

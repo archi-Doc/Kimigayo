@@ -197,7 +197,8 @@ public sealed partial class Binding
         {
             ref var row = ref rows[i];
             var function = (FunctionKoto)row.Symbol!.Declaration;
-            row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) : row.State;
+            row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable)
+                : evaluation.Evaluated[i].Fell ? CandidateApplicability.Inapplicable : row.State; // The call's selection owes it (RankFallen).
             if ((row.State == CandidateApplicability.Pending && !row.PremiseUnknown) || row.Unsolved)
             {
                 return (ConstructionCheck.UnprovenCandidate, function);

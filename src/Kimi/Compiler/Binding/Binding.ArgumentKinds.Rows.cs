@@ -215,7 +215,8 @@ public sealed partial class Binding
     // candidate's positions name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call input i at
     // CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each
     // position contributes, in one walk of the retained rows: a position without evidence (a Signature leaf row, or a Signature root
-    // without child rows) names every variable it holds into `waiting` (EveryPosition); an evidence position (an Evidence leaf row, an
+    // without child rows) names into `waiting` each variable that its check gives an upper bound or an equality, at a covariant or an invariant
+    // position (SPEC 10.8; at a contravariant one it gives a lower bound, which no such candidate reads, 15.3.6: PLAN G379); an evidence position (an Evidence leaf row, an
     // Evidence root without child rows, the receiver) names into `covariant` a Type slot where the bound it gives
     // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
     // elsewhere: BindsCovariantly, the slot's polarity gate, holds vacuously where no binding was made. An Origin parameter or input needs
@@ -310,7 +311,7 @@ public sealed partial class Binding
     {
         if (contribution == Contribution.Signature)
         {
-            this.AddNames(pattern, EveryPosition, solution, ref waiting);
+            this.AddNames(pattern, 1, solution, ref waiting, 0);
         }
         else
         {
@@ -318,16 +319,16 @@ public sealed partial class Binding
         }
     }
 
-    // The callee variables `type` names into `names` (CollectPositionNames' indices): at `polarity` 1 the Type slots at a covariant
-    // position, at EveryPosition every slot and Origin. One query of visitedParts per call, its solution and set fixed: a part met again
+    // The callee variables `type` names into `names` (CollectPositionNames' indices), those at a position of polarity `least` or above: from `polarity` 1 the Type slots
+    // at a covariant position, with `least` 0 the slots and Origins at an invariant one too, at EveryPosition every slot and Origin. One query of visitedParts per call, its solution and set fixed: a part met again
     // at a polarity only adds the names it added then, so each distinct part is visited once per polarity (a bit per polarity; DECISIONS
     // BU-19, BU-63; PLAN G140 U3).
-    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names)
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names, int least = 1)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.AddNames(type, polarity, solution, ref names, query);
+            this.AddNames(type, polarity, solution, ref names, least, query);
         }
         finally
         {
@@ -335,20 +336,20 @@ public sealed partial class Binding
         }
     }
 
-    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names, uint query)
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names, int least, uint query)
     {
-        if (polarity > 0 && OwnSlot(type, solution.SlotOwner) is >= 0 and var slot)
+        if (polarity >= least && OwnSlot(type, solution.SlotOwner) is >= 0 and var slot)
         {
             names.Add(slot);
         }
 
         var parts = this.PartsOf(type);
-        if (type.CarriesOrigin && polarity == EveryPosition)
+        if (type.CarriesOrigin)
         {
-            this.AddOriginNames(type.Origin, solution, ref names);
+            this.AddOriginNames(polarity >= least ? type.Origin : null, solution, ref names);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                this.AddOriginNames(parts.Origins[i], solution, ref names);
+                this.AddOriginNames(OriginArgumentPolarity(type, i, polarity, this) >= least ? parts.Origins[i] : null, solution, ref names);
             }
         }
 
@@ -357,7 +358,7 @@ public sealed partial class Binding
             var at = this.SlotComponentPolarity(type, i, polarity); // -1, 0, 1 or EveryPosition: a bit each.
             if (this.FirstVisit(parts.Types[i], query, (byte)(1 << (at + 1))))
             {
-                this.AddNames(parts.Types[i], at, solution, ref names, query);
+                this.AddNames(parts.Types[i], at, solution, ref names, least, query);
             }
         }
     }

@@ -109,7 +109,7 @@ public sealed partial class Binding
         return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
     }
 
-    // SPEC 10.1, 8.3.3 (PLAN G2968, G379): the candidates that a selection drops by the bounds so far alone (EvaluatedCandidate.Fell), ranked as it ranked them, before
+    // SPEC 10.1, 8.3.3 (PLAN G2968, G379): the candidates that a selection drops by the bounds so far alone (EvaluatedCandidate.Fell), or that a part loses its better class by them (Rises), ranked as it ranked them, before
     // the selected one's waiting parts are completed (CompleteSelected), which writes its operations again: a candidate is owed unless the winner is better
     // whatever the bounds say (SPEC 10.4). A reference's candidates all have S's parameter Types and no default (SPEC 10.5.3), so they compare with no operations
     // (`stride` 0).
@@ -117,12 +117,8 @@ public sealed partial class Binding
     {
         for (var i = 0; i < candidates.Length; i++)
         {
-            ref var row = ref candidates[i];
-            row.Owed = row.Fell && !this.BetterCandidate(candidates[winner], row, Row(winner), Row(i));
-            row.Rival = row.Owed && !this.BetterCandidate(row, candidates[winner], Row(i), Row(winner)) ? candidates[winner].Symbol : null;
+            candidates[i].Owed = this.Counts(candidates, i, winner, operations, stride);
         }
-
-        ReadOnlySpan<BoundArgumentOperation> Row(int candidate) => stride == 0 ? default : operations.AsSpan(candidate * stride, stride - 1);
     }
 
     // The selection committed at `use` owes each such candidate: it must fall still at Final (JudgeRefutation). `required`: S, a reference's.
@@ -525,18 +521,21 @@ public sealed partial class Binding
         // SPEC 10.1, 8.3.3: the clause of its own that the bounds so far alone refute (ClauseFact.SoFar), none where another clause refuted it for good.
         internal readonly ReferenceConstraintFailure? FallenClause => this.ConstraintFailure is { SoFar: true } refuted && this.State == CandidateApplicability.Inapplicable ? refuted : null;
 
-        // The parts of its call that do not check by the bounds so far alone (CloseFall), of which one is enough to drop it.
+        // The parts of its call that do not check by the bounds so far alone (CloseFall), of which one is enough to drop it; with one more after them where a part takes
+        // its class by these bounds alone (Rises), which they hold too where the candidate is owed by it (Counts).
         internal (int Start, int Count) Parts { get; set; }
 
         // Whether the bounds so far alone drop it; the selection owes such a candidate that the selected one, its rival, is not better than, and the rival none it beats (RankFallen).
         internal readonly bool Fell => this.FallenClause is not null || (this.Parts.Count != 0 && this.State == CandidateApplicability.Inapplicable);
 
+        internal bool Rises { get; set; }
+
+        // The class that a row which Fell or Rises would give its call as a part (ClassAt).
+        internal ArgumentAdaptation Class { get; set; }
+
         internal bool Owed { get; set; }
 
         internal BindingSymbol? Rival { get; set; }
-
-        // Whether a judgment of the trial read a region that a later line may bound (readsUnboundedRegion).
-        internal bool SoFar { get; set; }
     }
 
     // SPEC 7.7.3, 8.10: the parameter whose Callable Constraint does not permit its closure argument's minimum call receiver.

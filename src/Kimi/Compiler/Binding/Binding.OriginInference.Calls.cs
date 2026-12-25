@@ -1678,7 +1678,7 @@ public sealed partial class Binding
     // to, through a meet's operands and the values published on a region. Each is fixed by the contract or a Projection that is not pending: a Borrow's of a
     // Place, a classified Closure's receiver or its call result. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
     // meet. A deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's record), and `origin` stands as itself where a value is one of
-    // some cases alone. Anything else gives nothing (null): a `var` local's region while its body is open (RegionBounded), which a later line may still change, a
+    // some cases alone. Anything else gives nothing (null): a `var` local's region while its body is open (RegionBounded), which a later line may still change unless its declaration fixed it (DeclaredEqual), a
     // region without a candidate, an Origin that a local's initializer still infers (15.4.4), an unclassified Closure's own atom, a raw Borrow's anchor, which the
     // body's relations order (15.6.5), or one that rests on a failure. Regions may name each other, so each is read once.
     private BoundOrigin? FinalValue(BoundOrigin origin)
@@ -1698,6 +1698,10 @@ public sealed partial class Binding
                 var read = this.DeferredIn(at) is null ? at : BoundOrigin.Static;
                 final = FixedOrigin(read) || (read.Kind == OriginKind.Projection && !PendingAtom(read));
                 value = value is null || RefutesOriginRelation(read, value, body) ? read : RefutesOriginRelation(value, read, body) ? value : this.Meet(value, read);
+            }
+            else if (this.DeclaredEqual(at) is { } declared)
+            {
+                work.Add(declared);
             }
             else if (work.IndexOf(at, start) == i)
             {

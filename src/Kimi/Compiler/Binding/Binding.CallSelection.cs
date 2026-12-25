@@ -179,7 +179,7 @@ public sealed partial class Binding
     // dispatches on) and winner, the candidates that applied (bits of their indices: an ambiguity's, CompleteAmbiguous) and whether a
     // pending candidate's Unknown premise reads the split (PremiseReadsSplit). Where every Pending candidate of an Unproven selection is
     // unproven only by an Unknown premise, the candidates compared as though applicable (SPEC 10.1, PremisedBest: Premised); whether
-    // the final winner (Winner, else Premised) returns an owner value (OwnerResultAt). A callee that names no function group, or
+    // the class that the final winner (Winner, else Premised) gives the call there (ClassAt). A callee that names no function group, or
     // explicit arguments it does not choose, select nothing to judge (Selected, -1).
     private ProbedSelection ProbeSelection(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
@@ -224,14 +224,12 @@ public sealed partial class Binding
             var (kind, winner) = this.SelectAt(ref evaluation, candidates);
             int? premised = kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly
                 ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride) : null;
-            var outcome = premised < 0 ? CallSelection.Ambiguous : kind;
-            if (this.LeaveFall(call, outcome, evaluation.Evaluated.AsSpan(0, evaluation.Count)) != outcome)
-            {
-                return new(CallSelection.Selected, -1, 0, false);
-            }
-
             var final = kind == CallSelection.Selected ? winner : premised ?? -1;
-            return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final));
+            ArgumentAdaptation? taken = final >= 0 ? this.ClassAt(evaluation, final) : null;
+            var outcome = premised < 0 ? CallSelection.Ambiguous : kind;
+            var read = this.LeaveFall(call, outcome, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride, null, taken);
+            return final < 0 && read.Outcome != outcome ? new(CallSelection.Selected, -1, 0, false, Class: read.Class)
+                : new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, taken ?? ArgumentAdaptation.ExpectedTypeFitting);
         }
         finally
         {
@@ -429,9 +427,8 @@ public sealed partial class Binding
         var selection = probed is { Kind: CallSelection.Unproven, Premised: { } premised } ? (premised < 0 ? CallSelection.Ambiguous : CallSelection.Selected) : probed.Kind;
         return selection switch
         {
-            CallSelection.Selected when probed.Winner >= 0 || probed.Premised >= 0 => new(null, this.CheckedClass(expected, probed.OwnsResult), Selection: probed.Kind),
             CallSelection.NoneApplicable or CallSelection.Ambiguous => new(selection, default, Selection: probed.Kind),
-            _ => new(null, ArgumentAdaptation.ExpectedTypeFitting, Selection: probed.Kind),
+            _ => new(null, probed.Class, Selection: probed.Kind),
         };
     }
 
@@ -444,6 +441,10 @@ public sealed partial class Binding
         var pattern = this.ResultPattern(function);
         return pattern is null || OwnerResult(this.Solution(evaluation, index, function, row.DeclaringType).Type(pattern) ?? pattern);
     }
+
+    // SPEC 10.4 step 1: the class that the call takes at its expected Type by its candidate `index` (CheckedClass).
+    private ArgumentAdaptation ClassAt(in CallEvaluation evaluation, int index)
+        => evaluation.Expected is { } expected ? this.CheckedClass(expected, this.OwnerResultAt(evaluation, index)) : ArgumentAdaptation.ExpectedTypeFitting;
 
     // SPEC 10.1, 15.4.4: evaluates every candidate. A fit there is pure (FitOrigin): a candidate that is not selected bounds no
     // omitted Origin, and the selected one's bounds are recorded after selection (JudgeSelectedCall).
@@ -482,7 +483,7 @@ public sealed partial class Binding
         evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
         var declaringType = this.CallDeclaringType(evaluation, candidate, index);
         (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
-        var fall = this.OpenFall();
+        var fall = this.openFalls.Count;
         if (this.MeasureCallInference)
         {
             this.inferenceMappings++;
@@ -506,7 +507,7 @@ public sealed partial class Binding
         }
 
         // SPEC 10.1: an outermost call's one candidate is chosen over no other, so its parts are judged where they are bound.
-        this.CloseFall(ref row, fall, evaluation.Site.Owed is not null && (this.querying || evaluation.FrameCount > 1), call);
+        this.CloseFall(ref row, fall, evaluation.Site.Owed is not null && (this.querying || evaluation.FrameCount > 1));
         if (function.IsConstructor && declaringType is not null)
         {
             declaringType = this.ConstructionType(function, declaringType, evaluation.Frames[index].Types) ?? declaringType;
@@ -516,6 +517,7 @@ public sealed partial class Binding
         var state = row.State;
         var checkedPart = this.TakeTrialChecked(call); // SPEC 10.5.1: the reason of an inapplicable candidate only.
         row.DeclaringType = declaringType;
+        row.Class = row.Fell || row.Rises ? this.ClassAt(evaluation, index) : default;
         row.HeldRefusal = this.TakeTrialRefusal(call);
         row.StableConstruction = function.IsConstructor && StableConstructionPremises(state, row.Unsolved, declaringType, operations);
         row.PremiseReadsMark = this.premiseReadsSplit && HoldsMark(evaluation.Frames[index].Types); // DECISIONS BU-240 (G812 ruling 159)
@@ -763,7 +765,7 @@ public sealed partial class Binding
     // A named call's selection probed as a query (ProbeSelection): its classification and winner, the candidates that applied,
     // whether a pending candidate's Unknown premise reads the split, the premise-only comparison's winner (-1 none; null where the
     // selection is not Unproven by Unknown premises only) and whether the final winner returns an owner value.
-    private readonly record struct ProbedSelection(CallSelection Kind, int Winner, ulong Applied, bool PremiseReadsSplit, int? Premised = null, bool OwnsResult = false);
+    private readonly record struct ProbedSelection(CallSelection Kind, int Winner, ulong Applied, bool PremiseReadsSplit, int? Premised = null, ArgumentAdaptation Class = ArgumentAdaptation.ExpectedTypeFitting);
 
     private struct CandidateShape
     {

@@ -485,18 +485,19 @@ public sealed partial class Binding
             return origin;
         }
 
-        // SPEC 15.3.6, 15.6.5: whether an Origin is a `var` local's region that its declaration does not fix, or a meet of such regions alone, itself or as the value of
-        // a `let` local's or a call's.
+        // SPEC 15.3.6, 15.6.5: whether an Origin is a `var` local's region that its declaration does not fix (DeclaredEqual, which it is then read by), or a meet of such
+        // regions alone, itself or as the value of a `let` local's or a call's.
         private readonly bool OnlyVarRegions(BoundOrigin origin)
         {
             origin = IsLocalRegion(origin) ? binding.ReadTarget(origin, binding.RegionBody(origin), BorrowPattern.None) : origin;
             var (operands, only) = (origin.Operands, true);
-            for (var i = 0; only && (i == 0 || i < operands.Count); i++)
+            for (var i = 0; only && i < operands.Count; i++)
             {
-                only = (operands.Count == 0 ? origin : operands[i]) is var atom && IsLocalRegion(atom) && IsMutableDeclaration(atom.Binder);
+                only = this.OnlyVarRegions(operands[i]);
             }
 
-            return only;
+            return binding.DeclaredEqual(origin) is { } declared ? this.OnlyVarRegions(declared)
+                : only && (operands.Count != 0 || (IsLocalRegion(origin) && IsMutableDeclaration(origin.Binder)));
         }
 
         // SPEC 15.3.6: what one entry gives its row: its value (BoundValue), an upper bound's meet each operand's.

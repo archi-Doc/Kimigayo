@@ -520,7 +520,7 @@ public sealed partial class Binding
         }
 
         // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944, G441): a callee variable
-        // that a position without evidence names, not read by a Constraint of the callee there (CollectPositionNames; O-368 (a)), and that
+        // that a position without evidence may bound from above, not read by a Constraint of the callee there (CollectPositionNames; O-368 (a)), and that
         // no evidence fixes or bounds from below (OriginInference.Openable; BindsCovariantly below), a Type slot only where evidence names
         // it, is an Origin variable that the waiting part's check bounds as well as each upper bound the solve holds (an evidence's fit, a
         // premise, a clause), so the call opens it as its region; each relation is then judged after selection at its own source
@@ -570,14 +570,32 @@ public sealed partial class Binding
             var opened = this.KeptInference();
             for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
             {
-                if (waited.OpensSlot(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g))
+                if (this.OpensSlot(waited, g))
                 {
                     var ordinal = 0;
-                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
+                    this.Frame.SetType(g, this.Binding.OpenSlotOrigins(this.Types[g]!, this.Call, g, 1, ref ordinal, opened));
                 }
             }
 
             waited.Return(this.Binding);
+        }
+
+        // SPEC 10.8, 15.3.6 (PLAN G379): whether a Type slot that a position without evidence may bound holds no region for it: one that did not open, whose solution has an Origin at a
+        // covariant position, and that neither a written argument nor an equality fixes.
+        internal readonly bool LeavesOpen(in WaitedNames waited, int slot)
+        {
+            var open = false;
+            foreach (var origin in this.OpensSlot(waited, slot) || this.FixedSlot(slot) ? [] : this.Binding.NamedOrigins(this.Types[slot]))
+            {
+                open |= this.Binding.OccurrenceVariance(this.Types[slot]!, origin, null) == OriginVariance.Covariant;
+            }
+
+            for (var node = this.Frame.Bindings(slot); open && node is not null; node = node.Next)
+            {
+                open = node.Polarity != 0;
+            }
+
+            return open;
         }
 
         // J2: the names the candidate's positions without evidence give (CollectPositionNames), rented for one half of the opening; none
@@ -590,7 +608,7 @@ public sealed partial class Binding
             }
 
             var count = OriginNameCount(this.Binder);
-            var (waiting, covariant, blocked) = (this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(CallSlotCount(this.Binder)), this.Binding.RentSlotSet(count));
+            var (waiting, covariant, blocked) = (this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(count));
             this.Binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
             return new(waiting, covariant, blocked);
         }
@@ -745,6 +763,9 @@ public sealed partial class Binding
         // empty), though its frame keeps its candidate's.
         private readonly bool FixedSlot(int slot)
             => this.Fixed.Fixes(slot);
+
+        private readonly bool OpensSlot(in WaitedNames waited, int slot)
+            => waited.OpensSlot(slot) && this.Types[slot] is { CarriesOrigin: true } && this.Frame.BindsCovariantly(slot) && !this.FixedSlot(slot);
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.

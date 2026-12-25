@@ -94,24 +94,24 @@ public sealed partial class Binding
     // A candidate that the selection at `use` dropped by the bounds so far alone (OweRefutations), judged with every bound recorded (AskAgain). One that does not
     // fall still is unproven or applies, and one is never dropped so that another wins (SPEC 10.1). Where a clause of its own alone dropped it, that clause's
     // record names it, or, Proven, the located limit, since a selection is not made again here. Where a part of its call did, the call is ambiguous (10.4)
-    // with the selected one, its rival; it is that limit where a part's own selection is not decided by one row (PartFall.Sole) or this candidate would be
-    // strictly best. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof answers Unknown for it still (PLAN G1032), so such a program, valid by
+    // with the selected one, its rival; it is that limit where a part's own selection is not decided by one row or this candidate would be
+    // strictly best: the call is then valid by a choice that is not made again, and a valid form has no Language record (AGENTS, Diagnostics). A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof answers Unknown for it still (PLAN G1032), so such a program, valid by
     // its first candidate, has the clause's record here. A reference's candidate is asked at S (`Type`).
     private void JudgeRefutation(in BindingObligation owed, BindingSymbol dropped)
     {
         var (use, clause) = (owed.Use, owed.Refuted);
-        var proof = this.AskAgain(new(use, dropped, owed.Type, clause, owed.Parts));
+        var proof = this.AskAgain(new(use, dropped, owed.Type, clause, owed.Parts), use);
         if (proof == ConstraintProof.Refuted)
         {
             return;
         }
 
-        var failed = this.FailedFall(owed.Parts);
+        var (failed, sole) = this.ReadFalls(owed.Parts);
         if (proof == ConstraintProof.Error || failed is not null)
         {
             this.RequireConstraint(use, ConstraintProof.Error, BindingMode.Final, failed); // SPEC 23.1.2: a call rests on a part whose own binding failed.
         }
-        else if (owed is { Parts.Count: > 0, Rival: { } rival } && this.SoleFalls(owed.Parts))
+        else if (sole && owed is { Parts.Count: > 0, Rival: { } rival })
         {
             this.CandidateFacts((FunctionKoto)rival.Declaration, null);
             this.CandidateFacts((FunctionKoto)dropped.Declaration, null);
