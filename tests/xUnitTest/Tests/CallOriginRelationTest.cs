@@ -2878,7 +2878,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-inv-v
     [InlineData("struct Iv<T>\n    let f: Option<(T) -> T>\n    public init(x: T) => self.f = .None\n" + JoinCall + "    origin q == n\n" + JoinRegion + "    let k = pick(Iv.init(both(t, n)), Iv.init(both(t, q)))\n    return m\n", "")]
     // g2000-conc-i (PLAN G2006)
-    [InlineData(JoinCv + JoinCall + JoinRegion + "    let k = pick(Cv.init(both(t, n)), Cv.init(both(t, q)))\n    let g = func [k@move] (y: ref/i32 during n) -> i32 => k.give(y)\n    let v = g(n)\n    return m\n", "UnprovenOriginRelation_Kd@y)")]
+    [InlineData(JoinCv + JoinCall + JoinRegion + "    let k = pick(Cv.init(both(t, n)), Cv.init(both(t, q)))\n    let g = func [k@move] (y: ref/i32 during n) -> i32 => k.give(y)\n    let v = g(n)\n    return m\n", "UnprovenOriginRelation_Kd@k.give(y)")]
     // g2000-red3-i (PLAN G2006)
     [InlineData("func red3<T>(x: T, y: T, f: (T, T) -> T) -> T => f(x@move, y@move)\n" + JoinCall + JoinRegion + "    let k = red3(both(t, n), both(t, q), both)\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
     // g2000-enuw-i (PLAN G2007)

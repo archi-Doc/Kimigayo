@@ -168,12 +168,12 @@ public partial class LocalOriginClauseTest
         { "anct-v", Rel + RawBorrow.Replace("{o}", "    origin x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
         { "ancb-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
 
-        // Valid, and refused until PLAN G834's a3-4 gives a method call its own slots (O-1109 A (B); the owner's O-1110 question 3 (A)): the receiver's exact
-        // slot makes x outlive the raw Borrow's region, which the clause relates to t. The same call of a free function is accepted (LocalRegionInferenceTest,
-        // conv-free-v).
-        { "ancb", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", Unproven + "return b1" },
-        { "ancl-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
-        { "relopt-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + "let o = Option.Some(Rel.init(v: u@follow@ref, w: t))" },
+        // The slots of the receiver's Type are regions of the method call (15.6.4 step 1; refused until PLAN G834), so x leaves in the call's result alone, as from
+        // the same call of a free function (LocalRegionInferenceTest, conv-free-v): ancb returns another value, and ancl-i, relopt-i and ancclo-in-i are refused
+        // where that result is used, not at the construction.
+        { "ancb", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", string.Empty },
+        { "ancl-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
+        { "relopt-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + ".Some(let r) => return r.conv(x)" },
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{r}\n    origin x outlives k\n    origin r.a == x\n    origin r.b == k\n    origin r.c == k\n    return Iv.init(v: x)\n", string.Empty },
@@ -200,7 +200,7 @@ public partial class LocalOriginClauseTest
         { "clow-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () -> ref/i32 during (t and x) => mix(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during (t and x) => mix(r)" },
         { "ancclo-v", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", string.Empty },
         { "ancclo-conv-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r, x] () -> ref/i32 during t => r.conv(x)\n        return c()\n", Unproven + "let c = func [r, x] () -> ref/i32 during t => r.conv(x)" },
-        { "ancclo-in-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let z = r.conv(x)\n        let c = func [z] () -> ref/i32 during t => z\n        return c()\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
+        { "ancclo-in-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let z = r.conv(x)\n        let c = func [z] () -> ref/i32 during t => z\n        return c()\n", Unproven + "let c = func [z] () -> ref/i32 during t => z" },
         { "constclo", Rel + Low + "func mkc() -> ref/i32 during s => $abort(\"n\")\nfunc f(t: ref/i32) -> ref/i32 during t\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref/i32 during t => low(r)\n    return c()\n", string.Empty },
 
         // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), a premise
@@ -315,8 +315,8 @@ public partial class LocalOriginClauseTest
         // G269 (C): a waiting `.None` whose parameter holds T below a layer, through a Function Type's input and result, an Array, a Tuple,
         // a `let`, a static function and a base's Type: at z each was accepted once the Type argument read as the caller's (held dead on
         // native), until a call proves what a held Function Type stores. cp-con: an Origin that a later slot shortened, at the completion's
-        // context. cp-con-v is valid, yet a located limit at `ge@move`: a Function value fitted at a written required input whose result
-        // names a Type parameter (PLAN G2388, widened to this constructor form; named to the owner, O-678). G2388's fix accepts it.
+        // context; a Function value fitted at a written required input whose result names a Type parameter bounds the construction's Origins
+        // by rows of the body (CollectFitBounds; the located limit until Q-1589, PLAN G2388).
         { "held-in-v", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "(x and z)") + HeldUse, string.Empty },
         { "held-in-i", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
         { "held-res-v", HeldOwn.Replace("{h}", "Option<ref/(() -> s/T) during x>").Replace("{r}", "(x and z)") + HeldUse, string.Empty },
@@ -331,8 +331,8 @@ public partial class LocalOriginClauseTest
         { "held-stat-i", HeldOwn.Replace("{h}", HeldInput).Replace("mk(self: ref/Self", "mks(a: ref/i32 during x").Replace("{r}", "z") + "        return Ph<ref/i32 during x>.init(a, .None, w).q\n", Unproven + "return Ph<ref/i32 during x>.init(a, .None, w).q" },
         { "held-base-v", HeldBase.Replace("{r}", "(x and z)"), string.Empty },
         { "held-base-i", HeldBase.Replace("{r}", "z"), Unproven + "return D<ref/i32 during x>.init(self.p, .None, w).q" },
-        { "cp-con-v", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    origin b outlives e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "Unsupported_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
-        { "cp-con-i", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "UnprovenOriginContract_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
+        { "cp-con-v", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    origin b outlives e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", string.Empty },
+        { "cp-con-i", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", Unproven + "let reg = Cn.init(ge@move, o, .None, p)" },
 
         // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
         // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. A header that the old
