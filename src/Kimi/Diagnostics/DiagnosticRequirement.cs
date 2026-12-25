@@ -36,7 +36,7 @@ public enum OwnershipRequirement : byte
     VirtualEffectBound,
 
     // SPEC 4.7, 15.1.3: an element is moved only through a static Move Path: a nonnegative integer-literal index within an
-    // owned fixed array.
+    // owned fixed array; static storage has none (SPEC 15.1.5).
     StaticMovePathRequired,
 
     StorageLimit,
