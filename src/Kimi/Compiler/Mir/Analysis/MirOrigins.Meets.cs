@@ -65,6 +65,7 @@ internal sealed partial class MirOrigins
     private int[] choices = []; // A close's bounds, operand i's from choiceStart[i], and the digits of its current choice.
     private int[] choiceStart = [];
     private int[] digits = [];
+    private readonly List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> formed = []; // What nested bodies form into the class's regions (Formed), reused.
     private long meetWords;
 
     // The meet law over the class's edges formed so far (ClassEdges), in the class's borrow binders; false when its words are over the
@@ -89,18 +90,11 @@ internal sealed partial class MirOrigins
             return true;
         }
 
-        // The value of a region read by its lower bounds, in this case alone (a set of cases has one only where each of them has).
         this.ResetLaw(nodes);
         var recorded = this.classEdgeCount;
-        for (var e = 0; lower && e < recorded; e++)
+        if (lower)
         {
-            var edge = this.classEdges[e];
-            if (this.lawLower[edge.Tail] && !this.OperandEdge(edge) && Read(edge.Tail, edge.Site) is var read && read != edge.Tail && read != edge.Head &&
-                (!this.lawLower[edge.Head] || Read(edge.Head, edge.Site) != read))
-            {
-                var judge = new ChainJudge(this, edge.Site, edge.Row, edge.Back);
-                this.chains.Relate(ref judge, read, edge.Head);
-            }
+            this.Formed(nodes, borrows);
         }
 
         // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet; a read
@@ -120,15 +114,7 @@ internal sealed partial class MirOrigins
 
         var count = this.classEdgeCount;
         (nodes, this.lawNodes) = (this.slice.Atoms.Count, this.slice.Atoms.Count);
-        MirDataflow.Grow(ref this.lawTails, count);
-        MirDataflow.Grow(ref this.lawHeads, count);
-        for (var e = 0; e < count; e++)
-        {
-            (this.lawTails[e], this.lawHeads[e]) = (this.classEdges[e].Tail, this.classEdges[e].Head);
-        }
-
-        TyCtxt.OriginChains.Index(this.lawTails.AsSpan(0, count), nodes, ref this.lawOutStart, ref this.lawOut, ref this.cursors);
-        TyCtxt.OriginChains.Index(this.lawHeads.AsSpan(0, count), nodes, ref this.lawInStart, ref this.lawIn, ref this.cursors);
+        this.IndexLaw(count, nodes);
         this.ResetLaw(nodes);
         var (head, queued) = (0, 0);
         for (var m = 0; m < nodes; m++)
@@ -171,8 +157,109 @@ internal sealed partial class MirOrigins
         }
 
         return true;
+    }
 
-        int Read(int node, SourceRef site) => types.ReadMeet(this.key, node, borrows, BorrowPattern.All, site);
+    // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an
+    // `origin` clause"; PLAN G3212): each relation u -> t that a nested body forms (TyCtxt.FormedInto) and may prove by the value of a region of this body read by its lower bounds: u
+    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t. No edge of the class leads from the value to t. Where t is the region
+    // itself, what it leads to stands for it, so that no region becomes its value by the law's own edges (MirOrigins.Causes' Pin).
+    private void Formed(int nodes, BorrowPattern borrows)
+    {
+        this.formed.Clear();
+        types.FormedInto(this.key, borrows, this.formed);
+        if (this.formed.Count == 0)
+        {
+            return;
+        }
+
+        this.IndexLaw(this.classEdgeCount, nodes);
+        for (var k = 0; k < nodes; k++)
+        {
+            if (!this.lawLower[k])
+            {
+                continue;
+            }
+
+            var value = types.ReadMeet(this.key, k, borrows, BorrowPattern.All, this.formed[0].Site);
+            var stamp = this.Lead(k, nodes);
+            foreach (var (source, target, site) in this.formed)
+            {
+                var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
+                var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
+                if (tail == k || head >= nodes || this.reachStamps[head] != stamp || !this.OutlivesValue(tail, value, borrows, site))
+                {
+                    continue;
+                }
+
+                var judge = new ChainJudge(this, site, -1, back: false);
+                for (var i = head == k ? this.lawOutStart[k] : -1; i < this.lawOutStart[k + 1]; i++)
+                {
+                    var edge = i < 0 ? default : this.classEdges[this.lawOut[i]];
+                    var to = i < 0 ? head : edge.Head;
+                    if (to != tail && (i < 0 || !this.OperandEdge(edge)))
+                    {
+                        this.chains.Relate(ref judge, tail, to);
+                    }
+
+                    if (i < 0)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // The class's first `count` edges by tail and by head.
+    private void IndexLaw(int count, int nodes)
+    {
+        MirDataflow.Grow(ref this.lawTails, count);
+        MirDataflow.Grow(ref this.lawHeads, count);
+        for (var e = 0; e < count; e++)
+        {
+            (this.lawTails[e], this.lawHeads[e]) = (this.classEdges[e].Tail, this.classEdges[e].Head);
+        }
+
+        TyCtxt.OriginChains.Index(this.lawTails.AsSpan(0, count), nodes, ref this.lawOutStart, ref this.lawOut, ref this.cursors);
+        TyCtxt.OriginChains.Index(this.lawHeads.AsSpan(0, count), nodes, ref this.lawInStart, ref this.lawIn, ref this.cursors);
+    }
+
+    // Stamps `from` and each node that the indexed edges lead to from it; returns the stamp.
+    private int Lead(int from, int nodes)
+    {
+        MirDataflow.Grow(ref this.reachStamps, this.slice.Atoms.Count);
+        MirDataflow.Grow(ref this.reachQueue, nodes);
+        var (stamp, depth) = (++this.reachStamp, 0);
+        (this.reachStamps[from], this.reachQueue[depth++]) = (stamp, from);
+        while (depth > 0)
+        {
+            var v = this.reachQueue[--depth];
+            for (var i = this.lawOutStart[v]; i < this.lawOutStart[v + 1]; i++)
+            {
+                this.work++;
+                if (this.classEdges[this.lawOut[i]].Head is var head && this.reachStamps[head] != stamp)
+                {
+                    (this.reachStamps[head], this.reachQueue[depth++]) = (stamp, head);
+                }
+            }
+        }
+
+        return stamp;
+    }
+
+    // Whether a node, as a reader of its value takes it, outlives the Fixed node `value` by the body's premises in the case; a region without a value outlives none.
+    private bool OutlivesValue(int node, int value, BorrowPattern borrows, SourceRef site)
+    {
+        var read = types.ReadMeet(this.key, node, borrows, BorrowPattern.All, site);
+        if (read == value || this.ClassKind(read, this.formedClass) != OriginAtomKind.Fixed)
+        {
+            return read == value;
+        }
+
+        var oracle = this.Oracle(this.InLayer(read, value, -1));
+        oracle.Close(this.slice.Atoms[value].Atom, borrows, this.valueBinders);
+        this.work++;
+        return this.Derives(oracle, read);
     }
 
     private void ResetLaw(int nodes)

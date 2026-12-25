@@ -1932,7 +1932,7 @@ public sealed partial class Binding
         }
         while (!(pattern = pattern.Next(free)).IsNone);
         atoms.RemoveRange(start, atoms.Count - start);
-        foreach (var (supply, meet) in runs ? CollectionsMarshal.AsSpan(this.Region(origin)?.Supplied) : default)
+        foreach (var (supply, meet, _) in runs ? CollectionsMarshal.AsSpan(this.Region(origin)?.Supplied) : default)
         {
             this.BoundEntries(supply, this.RegionBody(origin), atoms);
             for (var i = start; i < atoms.Count; i++)
