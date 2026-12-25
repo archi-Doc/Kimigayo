@@ -159,9 +159,8 @@ internal sealed partial class FunctionCodegen
         output.Write('\n');
     }
 
-    // The StaticInit item of each static of the body being written, which its staticEnsures target (K package 4.5 row 7), read from the
-    // item's targets at those sites; two items for one static, which one root per Field cannot tell apart, are a broken contract (P42 publishes
-    // each access's key instead).
+    // The StaticInit item of each static entry of the body being written, a slot at a Type (MirStatic), which its staticEnsures target (K
+    // package 4.5 row 7), read from the item's targets at those sites; two items for one entry are a broken contract.
     private void StaticSlots()
     {
         var count = this.body.Statics.Length;

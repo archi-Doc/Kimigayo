@@ -53,7 +53,8 @@ internal enum MirViolation : byte
     // operand, of a Type Binding does not prove Copy under the body definition's premises (BU-88); a Places attribute other than on a Fn
     // Call each of whose operands is a Move of a whole Temp, the first the construction's exclusive borrow formed in its block (PLAN G442).
     StaticSlot, // A staticEnsure's operand other than an Integer constant indexing the body's statics, which MirProgram.StaticInit decodes (F10),
-    // or, over the program, its static without a StaticInit body (G191).
+    // or, over the program, its static without a StaticInit body (G191); or a static's slot without its container's occurrence, or with
+    // another's (Tables; SPEC 22.4.4).
     Unensured, // A static root of a Place a location accesses, other than an Opaque site's, that no staticEnsure of the body names, or, where a
     // runtime edge reaches the access, that a staticEnsure does not precede on every runtime path from the entry (G191 rule (3)).
     Lent, // A Temp a Call takes as an input that reserves (MirCases.Reserves), written by a Ref or an Adapt and by another write (G136).
