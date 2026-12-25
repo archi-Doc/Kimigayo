@@ -631,13 +631,8 @@ public sealed partial class Binding
             }
 
             var paths = circle.Where(static x => x.Path is not null).ToHashSet();
-            foreach (var part in circle.SelectMany(x => parts[x]).Where(static x => x.Count > 1).SelectMany(static x => x))
+            while (paths.Count != 0 && circle.SelectMany(x => parts[x]).SelectMany(static x => x).ToList().FindAll(Certain).Count != 0)
             {
-                // A part of a use that waits for nothing stands, though another part of that use waits.
-                this.evidenceAwaits = [];
-                var at = this.PartUse(part.Path, part.Use, part.Inputs);
-                List<OriginRelation> own = at.Comparison.Requirement.Binder is null ? this.PartRows(at, [part], []) : [];
-                _ = this.evidenceAwaits.Count == 0 && this.PublishRows(part.Path, part.Owner, at, own);
             }
 
             this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
@@ -672,6 +667,22 @@ public sealed partial class Binding
             Restore(this.evidenceStood);
             (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
             return (held.Path!, own, held.Path!.PlacedConditions);
+        }
+
+        // Publishes what `part` owes whatever its circle publishes in the end, and whether that is new: where it waits, those of its rows that each way gives by
+        // what stands already; none under inputs, which take away more as they come to give more.
+        bool Certain((BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation) part)
+        {
+            this.evidenceAwaits = [];
+            var at = this.PartUse(part.Path, part.Use, part.Inputs);
+            if (at.Comparison.Requirement.Binder is not null)
+            {
+                return false;
+            }
+
+            var own = this.PartRows(at, [part], []);
+            var given = this.evidenceAwaits.Count == 0 ? own : part.Inputs is null ? this.PartRows(at with { Given = true }, [part], []) : [];
+            return this.PublishRows(part.Path, part.Owner, at, own.FindAll(row => this.Implied(given, row, part.Use)));
         }
 
         void Restore(Dictionary<EvidenceRest, int> counts)
