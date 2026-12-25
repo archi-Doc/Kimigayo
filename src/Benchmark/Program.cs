@@ -93,6 +93,12 @@ public class Program
             return;
         }
 
+        if (args.Length > 0 && args[0] == "--premises")
+        {
+            PremiseMeasurements.Run();
+            return;
+        }
+
         if (args.Length > 0 && args[0] == "--element-places")
         {
             CompilerPlanMeasurements.Run(elements: true);

@@ -5,8 +5,9 @@
 // which DECISIONS R4-M103 makes P42's static slot key): @__kimi_static<item> in the Layout of the StaticInit's result Type and its state
 // @__kimi_static<item>_state, an i8 of SPEC 22.4.3's four states (StaticState), written after the StaticInit's function with the slot's
 // ensure function @__kimi_static<item>_ensure (ModuleCodegen.Ensure). A StaticInit whose block 0 holds only storage markers and one
-// _0 = Use(Const), then Return (ConstantOf, package C 3.7's fold), is that constant instead: its slot an internal unnamed_addr constant
-// spelled as an operand's constant (Constant), with no state, ensure function or function (package C 3.3). A staticEnsure (the StaticEnsure
+// _0 = Use(Const), then Return (ConstantOf, package C 3.7's fold), is that constant instead: its slot starts with it, spelled as an
+// operand's constant (Constant), an internal global when the static can be set, whose reads load it, and else an internal unnamed_addr
+// constant, with no state, ensure function or function (package C 3.3). A staticEnsure (the StaticEnsure
 // row's Ensure writer) of a slot that is not a constant reads the state inline and, unless Initialized, calls the ensure function with the
 // access's location (SPEC 22.5.1: the Place expression's start, or a caller-location body's received location, DECISIONS R5-M93). A static
 // Place's root is the slot its body's staticEnsures of that static target (StaticSlots, StaticAddress).
@@ -18,10 +19,10 @@
 // until P42 gives Finished KIMI_E_STATIC_SHUTDOWN), else marks it Initializing, calls the StaticInit into the slot and marks it Initialized
 // (SPEC 22.4.3), in a test build the call in the initialization phase (FunctionCodegen.Phases; DECISIONS R5-M137); a slot's value is read
 // and written only through the place writer and these stores; a warm write allocates nothing.
-// Must not decide which statics are generated: the StaticStorage capability row (DECISIONS R5-M82) refuses at check a static that can be
-// set, whose Type is not a scalar or that belongs to a generic container's group, so only scalars reach here and no Type is tested. A
-// staticEnsure without a StaticInit target and two slots for one static (P42's keys) are broken contracts: InternalInvariant_Kd; the
-// validator checks that a static Place's body ensures it (MirBuilder.Places' contract, G191).
+// Must not decide which statics are generated: the StaticStorage capability row (DECISIONS R5-M82) refuses at check a static whose Type
+// is not a scalar or that belongs to a generic container's group, so only scalars reach here and no Type is tested. A staticEnsure
+// without a StaticInit target and two slots for one static (P42's keys) are broken contracts: InternalInvariant_Kd; the validator checks
+// that a static Place's body ensures it (MirBuilder.Places' contract, G191).
 
 using Kimi.Compiler.Mir;
 using Kimi.Testing;
@@ -83,8 +84,9 @@ internal sealed partial class FunctionCodegen
         }
     }
 
-    // A folded StaticInit's slot: an internal unnamed_addr constant, its value spelled as the operand's (Constant). A static's Type is a
-    // scalar (DECISIONS R5-M82), whose constant Constant writes, so a Const it writes no value of is a broken contract.
+    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, whose slot is its own
+    // and written (SPEC 22.4.3, 22.4.4), else a constant that may merge with an equal one. A static's Type is a scalar (DECISIONS R5-M82),
+    // whose constant Constant writes, so a Const it writes no value of is a broken contract.
     private void Fold(in MirConst constant)
     {
         if (this.Representation(this.body.Locals[0].Type) is not { } lowering)
@@ -100,7 +102,7 @@ internal sealed partial class FunctionCodegen
 
         var output = this.output;
         this.WriteValue(new('v', this.item));
-        output.Write(" = internal unnamed_addr constant ");
+        output.Write(this.body.Key.Decl!.Property!.Setter.IsPresent ? " = internal global " : " = internal unnamed_addr constant ");
         output.Write(lowering.Layout.StorageType);
         output.Write(' ');
         this.WriteValue(value);
@@ -157,9 +159,8 @@ internal sealed partial class FunctionCodegen
         output.Write('\n');
     }
 
-    // The StaticInit item of each static of the body being written, which its staticEnsures target (K package 4.5 row 7), read from the
-    // item's targets at those sites; two items for one static, which one root per Field cannot tell apart, are a broken contract (P42 publishes
-    // each access's key instead).
+    // The StaticInit item of each static entry of the body being written, a slot at a Type (MirStatic), which its staticEnsures target (K
+    // package 4.5 row 7), read from the item's targets at those sites; two items for one entry are a broken contract.
     private void StaticSlots()
     {
         var count = this.body.Statics.Length;

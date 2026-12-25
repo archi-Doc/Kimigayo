@@ -526,7 +526,7 @@ public sealed partial class HirFormsTest
     [InlineData("func k(g: (i32) -> i32) -> i32\n    return 0\nfunc f() -> i32\n    return k((func [] (o: bool) => 0))\n", "k((", "")]
     [InlineData(
         "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc h() -> i32\n    if true\n        func q<U>(u: U) -> i32\n            if true\n" +
-        "                func pk() -> i32 => 0\n                return need(pk)\n            return 0\n        return q(1)\n    return 0\n",
+        "                func pk(u: ref/U) -> i32 => 0\n                return need(pk)\n            return 0\n        return q(1)\n    return 0\n",
         "need(pk)",
         "")]
     [InlineData("func f()\n    unsafe\n        var values: [2 of Missing] = noinit\n", "var values", "")]
