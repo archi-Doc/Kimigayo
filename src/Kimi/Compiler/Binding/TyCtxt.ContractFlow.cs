@@ -552,15 +552,36 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.6.4, 8.15.1: what a requirement's own Constraints say of its own Type parameters, the only thing that its body knows of them: the callables that they supply,
-    // and the identities (SPEC 8.2.3), one name more of an own parameter each; null where one does not substitute.
+    // and the identities (SPEC 8.2.3), one name more of an own parameter each. A supplied requirement with parameters of its own is read in the same way, each instance
+    // once for each side that calls it. Null where one does not substitute, or past FlowBound, for a Contract may ask for a larger instance of itself at each step: then
+    // the graph is Deep (HandedSubjects).
     internal OwnParameters? OwnParametersOf(Subst requirement, Binding.RetentionView around)
+    {
+        var (members, callables, identities) = (new List<(Subst Member, bool Called)> { (requirement, false) }, new List<(Binding.HandedCallable Callable, bool Called)>(), new List<FlowPair>());
+        for (var i = 0; i < members.Count; i++)
+        {
+            var (member, called) = members[i];
+            if (i == FlowBound || this.OwnConstraintsOf(member, around, identities) is not { } supplied)
+            {
+                this.retentionSubjects.Add((null, around.Cases));
+                return null;
+            }
+
+            callables.AddRange(supplied.Select(x => (x, !called)));
+            members.AddRange(supplied.Where(static x => x.Member is { Types.Length: > 0 }).Select(x => (x.Member!, !called)).Except(members).ToArray());
+        }
+
+        return new(binding, [.. members.Select(static x => x.Member)], callables, identities);
+    }
+
+    // OwnParametersOf's step for one requirement: the callables that its Constraints supply; its identities are added to `identities`.
+    private List<Binding.HandedCallable>? OwnConstraintsOf(Subst requirement, Binding.RetentionView around, List<FlowPair> identities)
     {
         var declaration = (FunctionKoto)requirement.Target.Declaration;
         var scope = binding.ConstraintScope(declaration);
         var declared = this.Stated(declaration, scope) ?? [];
         var forms = binding.CalleeFormsOf(declaration, [.. this.Declared(requirement.Target), .. declared.Select(static x => x.Signature)], requirement, around.Premises!);
         var view = new Binding.RetentionView(around.Premises, around.Cases, around.Whose, forms, around.Solved);
-        var identities = new List<FlowPair>();
         foreach (var (type, form) in forms?.Identities ?? [])
         {
             // As substituted, where a parameter stands for itself, and as the view reads them, where a projection is what its evidence binds.
@@ -575,7 +596,7 @@ internal sealed partial class TyCtxt
             }
         }
 
-        return this.StatedIn(declaration, scope, requirement, view) is { } supplied ? new(binding, requirement, supplied, identities) : null;
+        return this.StatedIn(declaration, scope, requirement, view);
     }
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a

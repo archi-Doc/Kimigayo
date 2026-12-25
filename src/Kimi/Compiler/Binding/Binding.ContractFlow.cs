@@ -60,20 +60,22 @@ internal readonly record struct StoredMeet(short Node, short[] Slots);
 /// <param name="Own">What its own Constraints say of the Type parameters that it quantifies; null for one without any.</param>
 internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen, OwnParameters? Own);
 
-/// <summary>What a requirement's body knows of the requirement's own Type parameters, which are its own Constraints and nothing else (SPEC 8.15.1, 15.6.4).</summary>
+/// <summary>What a requirement's body knows of the requirement's own Type parameters, which are its own Constraints and nothing else (SPEC 8.15.1, 15.6.4),
+/// and so on of the own parameters of each requirement that these supply.</summary>
 /// <param name="binding">The Binding.</param>
-/// <param name="member">The requirement, with what stands for each own parameter.</param>
-/// <param name="callables">The callables that these Constraints supply, which the body may call.</param>
+/// <param name="members">The requirement, with what stands for each own parameter, then each one supplied that has parameters of its own.</param>
+/// <param name="callables">The callables that the Constraints of all these supply; Called: the body may call it, else what the body calls may, which the
+/// body then gives it.</param>
 /// <param name="identities">The Origins at each same place of two Types that these Constraints identify (SPEC 8.2.3).</param>
-internal sealed class OwnParameters(Binding binding, Subst member, List<Binding.HandedCallable> callables, List<FlowPair> identities)
+internal sealed class OwnParameters(Binding binding, List<Subst> members, List<(Binding.HandedCallable Callable, bool Called)> callables, List<FlowPair> identities)
 {
     private readonly ILookup<BoundOrigin, BoundOrigin> same = identities.Concat(identities.Select(static x => new FlowPair(x.Right, x.Left, x.Variance)))
         .ToLookup(static x => x.Left, static x => x.Right);
 
-    internal List<Binding.HandedCallable> Callables { get; } = callables;
+    internal List<(Binding.HandedCallable Callable, bool Called)> Callables { get; } = callables;
 
-    /// <summary>Gets what an Origin of the requirement's signature is where the requirement quantifies its own parameters: itself, or, for one that
-    /// stands for these alone, each name that the Constraints give it; none for one that they do not name.</summary>
+    /// <summary>Gets what an Origin of such a signature is where a requirement quantifies its own parameters: itself, or, for one that stands for these
+    /// alone, each name that the Constraints give it; none for one that they do not name. One name may have both roles, and then has both answers.</summary>
     /// <param name="origin">The Origin.</param>
     /// <returns>The Origins.</returns>
     internal List<BoundOrigin> Of(BoundOrigin origin)
@@ -81,11 +83,13 @@ internal sealed class OwnParameters(Binding binding, Subst member, List<Binding.
         var (met, names) = (new List<BoundOrigin> { origin }, new List<BoundOrigin>());
         for (var i = 0; i < met.Count; i++)
         {
-            if (binding.Quantifies(member, met[i]))
+            var own = members.Exists(member => binding.StandsForOwn(member, met[i]));
+            if (own)
             {
                 met.AddRange(this.same[met[i]].Except(met).ToArray());
             }
-            else
+
+            if (!own || binding.StandsOutside(members[0], met[i]))
             {
                 names.Add(met[i]);
             }
@@ -483,7 +487,8 @@ public sealed partial class Binding
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it chooses per call. Where it is a requirement that quantifies Type parameters of its own, an Origin that stands for these alone is
     // each name that the requirement's own Constraints give it, wherever it stands, and no node without one (OwnParameters.Of); and each callable that
-    // these Constraints supply is read by the same walk from the other side: the body has what it gives, and leaves a Loan in what it takes.
+    // these Constraints supply is read by the same walk from the other side: the body has what it gives, and leaves a Loan in what it takes. A supplied
+    // one that has parameters of its own is such a requirement again: what its Constraints supply, the body gives to it.
     // An Origin of the signature that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
     // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
@@ -495,12 +500,12 @@ public sealed partial class Binding
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
         var own = callable.Member is { Types.Length: > 0 } member ? this.types.OwnParametersOf(member, view) : null;
-        Show(callable, supplied: false);
-        own?.Callables.ForEach(x => Show(x, supplied: true));
+        Show(callable, supplied: false, called: false);
+        own?.Callables.ForEach(x => Show(x.Callable, supplied: true, x.Called));
         takers.AddRange(past ? [([], [.. nodes])] : []);
         return new([.. nodes], takers, chosen, own);
 
-        void Show(HandedCallable shown, bool supplied)
+        void Show(HandedCallable shown, bool supplied, bool called)
         {
             var functions = this.types.HandedCallables(shown.Signature, out _);
             for (var f = 0; f < functions.Length; f++)
@@ -524,11 +529,11 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var leaves = !inner && !supplied && Leaves(place, i == inputs.Length);
-                        var taken = inner ? keeps : supplied ? i < inputs.Length || place.Written : leaves || (keeps && !place.PastShared);
+                        var leaves = !inner && Leaves(place, i < inputs.Length == called);
+                        var taken = inner ? keeps : leaves || (!supplied && keeps && !place.PastShared);
                         foreach (var origin in own?.Of(named) ?? [named])
                         {
-                            if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
+                            if (leaves && !supplied && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
                             {
                                 chosen.Add(origin);
                             }
@@ -553,14 +558,6 @@ public sealed partial class Binding
                     var chosen = this.Chooses(origin, callable.Binder, function.Binder) || (supplied && this.Chooses(origin, shown.Binder, null));
                     return chosen && origin.OwnedType is null ? (short)-1 : node(origin, !chosen);
                 }
-            }
-
-            // Where the Constraints of its own parameters are not read, they may name any argument of its Contract.
-            foreach (ref readonly var place in this.Positions(shown.Member is { Types.Length: > 0 } generic && (supplied || own is null) ? generic.Declaring : null))
-            {
-                var ends = new List<short>();
-                (this.PlaceOrigin(place) is { } named ? own?.Of(named) ?? [named] : []).ForEach(x => Add(node(x, true), taken: true, ends));
-                takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
             }
         }
 
@@ -603,41 +600,42 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
-    // in its Self or its Contract's arguments. The signature may name `static` itself.
-    internal bool Quantifies(Subst? member, BoundOrigin origin)
+    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone.
+    private bool Quantifies(Subst? member, BoundOrigin origin) => member is not null && this.StandsForOwn(member, origin) && !this.StandsOutside(member, origin);
+
+    // Whether it stands in a Type that a call gives for one of a member's own Type parameters. The signature may name `static` itself.
+    internal bool StandsForOwn(Subst member, BoundOrigin origin)
     {
         var own = false;
-        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
+        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < member.Types.Length; i++)
         {
-            own = StandsIn(member!.Types[i]);
+            own = this.StandsIn(member.Types[i], origin);
         }
 
-        own |= origin.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } hidden && member is not null && member.Types.IndexOf(Root(hidden)) >= 0 && !ReferenceEquals(Root(hidden), member.Self);
-        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
+        return own;
+    }
 
-        static BoundType Root(BoundType hidden)
+    // Whether it stands in the Self of a member or in its Contract's arguments.
+    internal bool StandsOutside(Subst member, BoundOrigin origin) => this.StandsIn(member.Self, origin) || this.StandsIn(member.Declaring, origin);
+
+    // Whether a Type names an Origin at a place; for that of a projection, whether it names the projection or what it is of.
+    private bool StandsIn(BoundType? type, BoundOrigin origin)
+    {
+        var root = origin.OwnedType;
+        while (root is { Kind: BoundTypeKind.AssociatedProjection })
         {
-            while (hidden.Kind == BoundTypeKind.AssociatedProjection)
+            root = root.Components[0];
+        }
+
+        foreach (ref readonly var place in this.Positions(type))
+        {
+            if (this.PlaceOrigin(place) is { } named && (ReferenceEquals(named, origin) || (root is not null && ReferenceEquals(named.OwnedType, root))))
             {
-                hidden = hidden.Components[0];
+                return true;
             }
-
-            return hidden;
         }
 
-        bool StandsIn(BoundType? type)
-        {
-            foreach (ref readonly var place in this.Positions(type))
-            {
-                if (ReferenceEquals(this.PlaceOrigin(place), origin))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        return false;
     }
 
     // Whether each call of a callable chooses an Origin of its signature: one that `binder` or the Function Type `inner` binds, or an abstract part that names one.
