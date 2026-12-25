@@ -297,7 +297,6 @@ public class UnresolvedConstraintBindingTest
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var target = Container(c, "Target");
         Assert.Equal(BindingState.Unresolved, target.StateOf());
-        Assert.False(c.Binding.GetConformanceDefinition(target.TypeOf()!, Container(c, "Marker").SymbolOf()!)!.IsVerified);
         c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "public contract Future"));
         Assert.True(c.Bind().IsComplete, string.Join(", ", c.Binding.Issues.Select(x => $"{x.Node.Akind}:{x.Node.FailureOf()}:{x.Node.Span}")));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);

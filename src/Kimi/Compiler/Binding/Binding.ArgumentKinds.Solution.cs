@@ -463,7 +463,7 @@ public sealed partial class Binding
                     binding.slotCollectTable.Clear();
                 }
 
-                binding.CollectInputPremises(skeleton, skeleton, null, inference, this.Call, default, null); // SPEC 15.6.4 step 3: the solution is well formed.
+                binding.CollectInputPremises(null, skeleton, null, inference, this.Call, default, null); // SPEC 15.6.4 step 3: the solution is well formed; no condition of a conformance bounds it (10.8), as above.
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {

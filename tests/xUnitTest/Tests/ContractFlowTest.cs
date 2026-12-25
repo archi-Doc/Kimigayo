@@ -52,6 +52,12 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     private const string Holder = "    public var f: F\n    public init(f: F, n: Option<R>) => self.f = f@move\n    public func get(self: ref/Self) -> R\n        $abort(\"x\")\n";
 
+    private const string StoredRows =
+        "contract Cells\n    associate Head\ncontract Lay\n    associate Row is Cells\n    associate Pl(a)\n" +
+        "struct Heads<V> {d}\n    V is Cells\n    public let at: ref/V.Head during d\n    public init(at: ref/V.Head during d) => self.at = at\n" +
+        "struct Deep<V> {d}\n    V is Cells\n    public let at: Heads<V> during d\n    public init(at: Heads<V> during d) => self.at = at@move\n" +
+        "struct One<V> {d}\n    V is Lay\n    public let at: V.Pl(d)\n    public init(at: V.Pl(d)) => self.at = at@move\n";
+
     private const string Stores =
         "struct Nest {x, y}\n    public let at: Meet{q}\n        origin q.m == x\n        origin q.n == y\n    public init(at: Meet{q})\n        origin q.m == x\n        origin q.n == y\n        self.at = at@move\n" +
         "struct Deep {x, y, o}\n    public let at: Meet{q}\n        origin q.m == (x and y)\n        origin q.n == o\n    public init(at: Meet{q})\n        origin q.m == (x and y)\n        origin q.n == o\n        self.at = at@move\n" +
@@ -238,9 +244,10 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(graph, Graph(c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, [])));
     }
 
-    // A callable value's graph: a Closure's environment is above its call receiver, input 0; a Function value's nodes are its signature's.
+    // A callable value's graph: a Closure's environment and the fixed Origins of its signature are above its call receiver, input 0, as a borrow
+    // over the Closure asks (SPEC 15.6.1); a Function value's nodes are its signature's.
     [Theory]
-    [InlineData("(v: ref/i32 during a, w: ref/i32 during b)\n    let h = func [v] (x: ref/i32 during b, y: ref/i32) -> ref/i32 during b => x", "Projection a; b; Input; b | a>Projection")]
+    [InlineData("(v: ref/i32 during a, w: ref/i32 during b)\n    let h = func [v] (x: ref/i32 during b, y: ref/i32) -> ref/i32 during b => x", "Projection a; b; Input; b | a>Projection b>Projection")]
     [InlineData("(h: (ref/(ref/i32 during a) during b, ref/i32 during b) -> ref/i32 during a, v: ref/i32 during a, w: ref/i32 during b)", "b a; b; a | a>b")]
     public void ACallablesContractRelatesItsOrigins(string source, string graph)
     {
@@ -327,7 +334,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var (c, body) = Built($"{Marks}{callee}func f{signature}\n    {call}\n");
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
-        Assert.Equal(row, $"{Edges(flow, flow.Proven)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+        Assert.Equal(row, $"{Edges(flow, (from, to) => Way(flow, from, to))} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
     }
 
     // SPEC 15.6.4, 15.3.7: what a handed callable gives at an Origin that the asked signature chooses per call, the result's here, comes to each node that the
@@ -343,7 +350,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var (c, body) = Built($"func key{key}\n{callee}func f(t: ref/({part}), u: ref/i32 during b)\n    origin b outlives a\n    _ = g(t, u, key)\n");
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
-        Assert.Equal(row, $"{Edges(flow, flow.Proven)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+        Assert.Equal(row, $"{Edges(flow, (from, to) => Way(flow, from, to))} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
     }
 
     // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
@@ -367,7 +374,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             $"func f(y: ref/i32 during b, n: Option<ref/i32 during a>)\n    origin b outlives a\n    let h = func [y] () -> ref/i32 during a => y\n    let w = {made}\n    _ = g(w@ref, n)\n");
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
-        Assert.Equal(edges, Edges(flow, (from, to) => stage.Edge(from, to) && !flow.Proven(from, to)) + Groups(flow, stage.Unseen));
+        Assert.Equal(edges, Edges(flow, (from, to) => stage.Edge(from, to) && !Way(flow, from, to)) + Groups(flow, stage.Unseen));
     }
 
     // SPEC 15.6: a Loan that enters at a meet at which a declared Type stores a part enters each slot that the part stands at: where the Type is in
@@ -703,6 +710,69 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(Run));
     }
 
+    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses stands in the contract at some choice, `K.Pl(some1)`, a part of its
+    // own beside `K.Pl(static)`: it outlives what each part does that differs from it there alone, at whatever depth, and nothing but `static` leads back. So
+    // the callable leaves at `q` where the part, or the one that it names, outlives `q`; with a second one above that does not, at none, for a hidden part is no
+    // Origin that it may choose. What another callable names (`hd` of `K.Pl(e)`) is no part of the contract's own. A part that names one of them twice may be
+    // one that has one Origin at both places alone.
+    [Theory]
+    [InlineData("ref/K.Pl(e) during d", "ref/K.Pl(e) during q", "K.Pl(some1)>Input K.Pl(some1)>K K.Pl(some1)>q K.Pl(some1)>K.Pl(e) | q")]
+    [InlineData("ref/K.Pl(e) during d", "(ref/K.Pl(static) during q, ref/K.Pl(e) during w)", "static>K.Pl(some1) K.Pl(some1)>Input K.Pl(some1)>K K.Pl(some1)>q K.Pl(some1)>K.Pl(static) K.Pl(some1)>w K.Pl(some1)>K.Pl(e) | q w")]
+    [InlineData("ref/K.Pl(e) during d, more: ref/K.Ql(e) during d", "ref/K.Pl(e) during q", "K.Pl(some1)>Input K.Pl(some1)>K K.Pl(some1)>q K.Pl(some1)>K.Pl(e) K.Ql(some1)>Input K.Ql(some1)>K | ")]
+    [InlineData("ref/K.Pr(e, e) during d", "(ref/K.Pr(e, q) during q, ref/K.Pr(e, e) during w)", "K.Pr(some1, some1)>Input K.Pr(some1, some1)>K K.Pr(some1, some1)>w K.Pr(some1, some1)>K.Pr(e, e) | w")]
+    [InlineData("ref/K.Pr(e, d) during d", "(ref/K.Pr(e, q) during q, ref/K.Pr(e, e) during w)", "K.Pr(some1, some2)>Input K.Pr(some1, some2)>K K.Pr(some1, some2)>q K.Pr(some1, some2)>K.Pr(e, q) K.Pr(some1, some2)>w K.Pr(some1, some2)>K.Pr(e, e) | q w")]
+    [InlineData("Box<K.Pl(e)> during d", "Box<K.Pl(e)> during q", "K.Pl(some1)>Input K.Pl(some1)>K K.Pl(some1)>q K.Pl(some1)>K.Pl(e) K.Pl(some1)>K.Pl(e).It K.Pl(some1)>K.Pl(some1).It K.Pl(some1).It>Input K.Pl(some1).It>K K.Pl(some1).It>q K.Pl(some1).It>K.Pl(e) K.Pl(some1).It>K.Pl(e).It K.Pl(some1).It>K.Pl(some1) | q")]
+    public void AHiddenPartOfAHandedSignatureStandsAtSomeChoice(string asked, string given, string row)
+    {
+        var (c, body) = Built(
+            "contract Hd\n    associate It\n    func hd(self: ref/Self) -> Self.It\nstruct Box<V> {d}\n    V is Hd\n    public let at: ref/V.It during d\n    public init(at: ref/V.It during d) => self.at = at\n" +
+            $"contract Lay\n    associate Pl(a) is Hd\n    associate Ql(a)\n    associate Pr(a, c)\ncontract Vw<K, S>\n    K is Lay\n    func vw(self: ref/Self, i: ref/i32 during e, p: {asked}, s: S) -> ref/i32 during d\n" +
+            $"func g<C, K, S>(c: ref/C, k: ref/K, i: ref/i32 during e, p: {given}, h: ref/i32 during q, s: S) -> ref/i32 during q\n    K is Lay\n    C is Vw<K, S>\n    return h\n" +
+            $"func f<C, K, S>(c: ref/C, k: ref/K, i: ref/i32 during e, p: {given}, h: ref/i32 during q, s: S)\n    K is Lay\n    C is Vw<K, S>\n    _ = g(c, k, i, p@move, h, s@move)\n");
+        var flow = Called(c, body);
+        var some = Enumerable.Range(0, flow.Origins.Length).Where(x => Name(flow, x).Contains("(some", StringComparison.Ordinal)).ToHashSet();
+        var edges = Edges(flow, (from, to) => (from < flow.Shown || some.Contains(from)) && (to < flow.Shown || some.Contains(to)) && (some.Contains(from) || some.Contains(to)) && Way(flow, from, to));
+        var into = new MirContracts(c.Types).Flow(c.BuildMir(), flow).Unseen.ToArray().Chunk(flow.GroupWords).Select(x => x[(2 * flow.Words)..]).ToArray();
+        var leaves = Enumerable.Range(0, flow.Shown).Where(x => Name(flow, x) is "q" or "w" && Array.Exists(into, y => (y[x >> 6] & (1UL << x)) != 0)).Select(x => Name(flow, x));
+        Assert.Equal(row, $"{edges} | {string.Join(" ", leaves)}");
+    }
+
+    // SPEC 15.2.3, 15.6, 15.6.4 (PLAN G3403): a Loan at a slot of a Type goes to the part that the Type stores there, and nothing outlives anything by that. `s`
+    // says that the heads of a row outlive `q`, and nothing of the row, whether one struct holds them or two do; `w` says it. Nor are two parts one Type by it:
+    // in the last row `a` and `b` lead to each other, but `K.Pl(a)` is no `K.Pl(b)`.
+    [Theory]
+    [InlineData("s: Heads<K.Row> during q", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q K.Row>K.Row.Head")]
+    [InlineData("s: Deep<K.Row> during q", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q K.Row>K.Row.Head")]
+    [InlineData("s: Heads<K.Row> during q, w: ref/K.Row during q", "K.Row>q K.Row.Head>q K.Row.Head>K.Row", "K.Row>K.Row.Head")]
+    [InlineData(
+        "s: One<K> during a, t: One<K> during b, v: ref/K.Pl(a) during b, w: ref/K.Pl(b) during a",
+        "a>b K.Pl(a)>a K.Pl(a)>b b>a K.Pl(b)>a K.Pl(b)>b",
+        "a>K.Pl(a) a>K.Pl(b) K.Pl(a)>K.Pl(b) b>K.Pl(a) b>K.Pl(b) K.Pl(b)>K.Pl(a)")]
+    public void AWayOfALoanProvesNothing(string inputs, string proven, string ways)
+    {
+        var (c, body) = Built($"{StoredRows}func f<K>({inputs})\n    K is Lay\n    ()\n");
+        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        Assert.Equal((proven, ways), (Between(flow.Proven), Between((from, to) => Way(flow, from, to) && !flow.Proven(from, to))));
+
+        string Between(Func<int, int, bool> leads) => Edges(flow, (from, to) => leads(from, to) && Name(flow, from) is not ("K" or "Input") && Name(flow, to) is not ("K" or "Input"));
+    }
+
+    // What is proven apart costs one more closure for each node, and a contract without such a way none.
+    [Theory]
+    [InlineData("Heads<K.Row>", 2)]
+    [InlineData("ref/K.Row", 1)]
+    public void AContractIsClosedOnceMorePerNodeWhereAWayIsNoPremise(string type, int closures)
+    {
+        foreach (var count in new[] { 16, 32 })
+        {
+            var (c, body) = Built($"{StoredRows}func f<K>({string.Join(", ", Enumerable.Range(0, count).Select(i => $"s{i}: {type} during q{i}"))})\n    K is Lay\n    ()\n");
+            c.Binding.OriginProofMetrics = new();
+            var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+            Assert.InRange(flow.Origins.Length, count, count + 4);
+            Assert.Equal(closures * flow.Origins.Length, c.Binding.OriginProofMetrics.ContractClosures);
+        }
+    }
+
     // The stage-1 row of the one call of `g`.
     private static ContractFlow Called(Compilation c, MirBody body)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "g") is { } bound
@@ -714,7 +784,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(FlowState.Whole, flow.State);
         var lists = Enumerable.Range(0, flow.Inputs).Append(ContractFlow.Result).Select(input => string.Join(" ", flow.Nodes(input).ToArray().Select(x => Name(flow, x))));
         var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
-        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && flow.Proven(from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}"));
+        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && Way(flow, from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}"));
         return string.Join("; ", lists) + " | " + string.Join(" ", edges);
     }
 
@@ -813,6 +883,9 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         c.Types.Pair(given, taken, OriginVariance.Covariant, pairs);
         return pairs.ConvertAll(static x => $"{x.Left.Name}{(x.Variance == OriginVariance.Covariant ? '>' : x.Variance == OriginVariance.Contravariant ? '<' : '=')}{x.Right.Name}");
     }
+
+    // Whether a Loan at one node may stand at another by the declarations.
+    private static bool Way(ContractFlow flow, int from, int to) => flow.Has(flow.Rows, from, to);
 
     private static string Edges(ContractFlow flow, Func<int, int, bool> leads)
     {

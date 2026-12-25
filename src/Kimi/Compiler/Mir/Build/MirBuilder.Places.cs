@@ -87,13 +87,15 @@ internal sealed partial class MirBuilder
     // SPEC 3.4.3, 13.5.5, 8.2: the Place of the target Type Binding names for a consumer, below the layers selection follows implicitly, or,
     // no target named (null), the value Place below every layer (TyCtxt.Layer's Value). Each step descends into a part of the Place's Type,
     // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as it is: both are
-    // formed by the body's scope (Binding's operand terminal; the Place's Type, MirBody.AddLocal and MirBody.Selects, SPEC 8.2.3).
+    // formed by the body's scope (SPEC 8.2.3), the target here, only where there is a layer to compare (formed again, it stays), since Binding
+    // publishes a Type as written (a capture's `ref/Z`), and the Place's where it enters a Place (MirTypes.Premised).
     private MirPlace FollowTo(MirPlace place, BoundType? target)
     {
         var type = this.body.TypeOf(place);
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
+            target = MirTypes.Premised(compilation.Types, this.body, target);
             if (target is not null && MirTypes.Agree(compilation.Types, target, type))
             {
                 break;
@@ -171,15 +173,21 @@ internal sealed partial class MirBuilder
             return this.Opaque(node);
         }
 
-        var place = this.StaticRoot(symbol);
+        var place = this.StaticRoot(symbol, node);
         var start = this.arguments.Count;
         this.arguments.Add(MirOperand.Const(this.body.Const(new(MirConstKind.Integer, BoundType.ISize, ~place.Root))));
         this.Invoke(this.Temp(BoundType.Unit, node), MirCallee.Intrinsic(IntrinsicId.StaticEnsure), start, node);
         return place;
     }
 
-    // A static's root of its symbol's Type, none where Binding failed it (PLAN G1073).
-    private MirPlace StaticRoot(BindingSymbol symbol) => this.body.Static(new(symbol, symbol.Type, Binding.Reassignable(symbol)));
+    // The root of the slot a name selects (SPEC 22.4.4), in the occurrence of its container that the HIR publishes at the name, and of the
+    // static's Type there, none where Binding failed it (PLAN G1073).
+    private MirPlace StaticRoot(BindingSymbol symbol, Koto name)
+    {
+        var types = compilation.Types;
+        var container = HirTables.StaticOwner(name);
+        return this.body.Static(types, new(types.StaticSlot(symbol, container), types.StaticType(symbol, container), Binding.Reassignable(symbol)));
+    }
 
     // SPEC 6.2.2, 3.2: a stored Field or a Tuple element of the receiver's Place, which the receiver's Layers follow; a Tuple element at
     // the position its own plan row keeps (Folded).

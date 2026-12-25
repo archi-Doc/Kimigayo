@@ -10,8 +10,9 @@ namespace Kimi.Compiler.Mir;
 // where it is that input's, and a slot of its own where no local's position stands for the storage (Owns; a flow into a part, or one that no
 // spot gives). A value below one exclusive layer brings its giver's
 // list and leaves the giver's as it is (Bring): `let p = if c => l@uniq else => r@uniq` leads to both, l to its own alone. Below two or more the
-// two have one list (Group), for `pp@follow = q` puts a pointer into the local that pp borrows. Positions that bring each other their lists have
-// one (Condense), so each list is made once, after those that it takes in.
+// two have one list (Group), for `pp@follow = q` puts a pointer into the local that pp borrows. A value whose taker keeps its Origins (SpotFlow's
+// Part) brings no list, for a list holds on every path: a relation joins the two from there on (IsPart). Positions that bring each other their
+// lists have one (Condense), so each list is made once, after those that it takes in.
 // Invariants: a list has each slot once; a slot that a list of another holder has crosses heads where that holder does.
 // Must not: read a Type for what a value does (Reaching), hold a Loan, or join two lists because a name is the same.
 internal sealed partial class MirBorrows
@@ -49,18 +50,17 @@ internal sealed partial class MirBorrows
         for (var i = 0; i < this.spotFlowCount; i++)
         {
             var (from, to, kind, part) = this.spotFlows[i];
-            if (kind == SpotFlowKind.Group && (this.spots[from].Kind & this.spots[to].Kind & SpotKind.Group) != 0)
+            if (kind != SpotFlowKind.Value && part && (this.spots[to].Kind & SpotKind.Group) != 0)
+            {
+                this.spots[this.Root(to)].Kind |= SpotKind.Own;
+            }
+            else if (kind == SpotFlowKind.Group && (this.spots[from].Kind & this.spots[to].Kind & SpotKind.Group) != 0)
             {
                 this.Merge(this.Root(to), this.Root(from));
             }
             else if (kind is SpotFlowKind.Group or SpotFlowKind.Bring)
             {
                 this.Brings(from, to);
-            }
-
-            if (kind != SpotFlowKind.Value && part && (this.spots[to].Kind & SpotKind.Group) != 0)
-            {
-                this.spots[this.Root(to)].Kind |= SpotKind.Own;
             }
         }
 

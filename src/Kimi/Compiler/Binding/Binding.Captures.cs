@@ -10,9 +10,8 @@
 // A failed capture's facts and record belong to Binding.CaptureDiagnostics; a Closure's conversion and signature to Binding.Closures, its
 // call receiver to Binding.ClosureReceivers.
 // Interim (DECISIONS BU-184; Capture): a captured pair layer other than the original `s/T` whose plan Reborrows in some case where the
-// bare Reborrow rule names no layer or has its limit (until PLAN G254's family limit and G254c), and a captured pair target or projection
-// under an identity premise (until PLAN G170's query), are a located Unsupported_Kd at a written entry; an omitted list's use of one
-// reports InvalidCaptureBinding_Kd instead.
+// bare Reborrow rule names no layer or has its limit (until PLAN G254's family limit and G254c) is a located Unsupported_Kd at a written
+// entry; an omitted list's use of one reports InvalidCaptureBinding_Kd instead.
 
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -126,7 +125,7 @@ public sealed partial class Binding
 
         foreach (var capture in literal.Captures ?? [])
         {
-            if (this.Lookup(capture.Name, scope.Parent!, literal).Symbol is not { Type: { } type } source)
+            if (this.Lookup(capture.Name, scope.Parent!, literal).Symbol is not { } source || this.AcquiredType(source, literal) is not { } type)
             {
                 continue;
             }
@@ -142,7 +141,7 @@ public sealed partial class Binding
     }
 
     // The environment binding of `source` in `function`, null when it cannot hold it, or `source` itself when its Type failed. Any
-    // Type is held but those of the interim rows below (PLAN G254's family limit, G254c, G170). A written entry's refusal is recorded at
+    // Type is held but that of the interim row below (PLAN G254's family limit, G254c). A written entry's refusal is recorded at
     // the entry here, its one record point (R7-M150); an omitted list's use records its own (CaptureOuterUse).
     private BindingSymbol? Capture(FunctionKoto function, BindingSymbol source, BindingScope scope, CaptureKoto? entry = null)
     {
@@ -172,24 +171,21 @@ public sealed partial class Binding
         source = held;
 
         // SPEC 23.1.2: no environment holds a binding whose Type failed; a use of the source itself rests on its declaration.
-        if (source.Type is not { } type)
+        if (this.AcquiredType(source, function) is not { } type)
         {
             return source;
         }
 
-        // Interim rows, as before G721: a located Unsupported_Kd at a written entry, and for an omitted list a function-level Unsupported
+        // Interim row, as before G721: a located Unsupported_Kd at a written entry, and for an omitted list a function-level Unsupported
         // that surfaces no record, so the use reports InvalidCaptureBinding_Kd (a pre-existing Language error on a valid program).
-        // (1) Removal condition: the bare Reborrow rule names an adaptation family (PLAN G254's family limit) and carries its limit
+        // Removal condition: the bare Reborrow rule names an adaptation family (PLAN G254's family limit) and carries its limit
         // (PLAN G254c). A pair layer (SPEC 13.5.5) other than the original `s/T` whose complete plan (SPEC 8.14, BareAcquisition)
         // Reborrows in some admitted case where that rule names no layer (ReborrowedType null: a family, OuterOrigin having no family row)
         // or has its limit (an owner case's target beside an invariant case, which a body's use reaches through the call receiver): a
         // body's bare use of it would Reborrow there, uncontained in the call receiver. Every other such layer is captured, its uses
         // named by the rule; an incomplete plan's use has no plan (SPEC 8.14). The original (a Parameter) was captured before G721 and stays.
-        // (2) Removal condition PLAN G170's identity query: an abstract Type dev did not capture (a pair target, a projection) where an
-        // identity premise is available in scope (HasTypeIdentity, SPEC 8.2.3), which may make it a pair layer that no plan reads.
-        if ((type is { IsPairLayer: true, Kind: not BoundTypeKind.Parameter } && this.BareAcquisition(type, function, out var reborrow) == SemanticsMask.None &&
-                reborrow != SemanticsMask.None && (this.ReborrowedType(type, function, BoundOrigin.Static, [], out var limit) is null || limit != ReborrowLimit.None)) ||
-            (type is { IsAbstract: true, IsPairLayer: false, Kind: not BoundTypeKind.Parameter } && HasTypeIdentity(this.ConstraintScope(function))))
+        if (type is { IsPairLayer: true, Kind: not BoundTypeKind.Parameter } && this.BareAcquisition(type, function, out var reborrow) == SemanticsMask.None &&
+            reborrow != SemanticsMask.None && (this.ReborrowedType(type, function, BoundOrigin.Static, [], out var limit) is null || limit != ReborrowLimit.None))
         {
             if (entry is { } written)
             {
@@ -248,11 +244,17 @@ public sealed partial class Binding
         environment.Scope = scope;
         environment.Slot = index;
         environment.MutableCapture = false;
-        plan.Storage.Add(new(source, environment));
+        plan.Storage.Add(new(source, environment, type));
         this.CarryRegions(plan, type, function);
         scope.Values[source.Name] = environment;
         return environment;
     }
+
+    // SPEC 7.7.2, 8.2.3: the Type of the value that an entry of `literal` acquires from `source`, null where the source's failed: as the
+    // initializer `x` of `let x = x` has it where the literal is created, in the class form that premises give there (ClassForm's reader (ii),
+    // the node publisher's reading; a rested form stays as written, TyCtxt.Unrested).
+    private BoundType? AcquiredType(BindingSymbol source, FunctionKoto literal)
+        => source.Type is { } type ? this.types.Unrested(this.CallableContractType(type, this.ConstraintScope(EvaluatedAt(literal)))) : null;
 
     // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (ClosureDef.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a
@@ -334,37 +336,40 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 7.7.2, 8.14: whether the written entry `i` of `function` acquires `held` (CaptureEntry); a failure is its record, a bare entry's
-    // with its Type and the cases its bare acquisition moves in, judged here for its Note.
-    private bool JudgeEntry(FunctionKoto function, int i, BindingSymbol held, BindingSymbol environment)
+    // SPEC 7.7.2, 8.14: whether the written entry `i` of `function` acquires the binding of its row (CaptureEntry); a failure is its record,
+    // a bare entry's with its Type, the cases its bare acquisition moves in, judged here for its Note, and the failed input it rests on.
+    private bool JudgeEntry(FunctionKoto function, int i, in BoundCapture row)
     {
         var capture = function.Captures![i];
-        if (this.CaptureEntry(function, capture, held, environment) is not { } failure)
+        this.failedCause = null;
+        if (this.CaptureEntry(function, capture, row) is not { } failure)
         {
             return true;
         }
 
-        var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
-        facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
-        if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
+        var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, row.Source);
+        facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(row.Acquired)));
+        if (this.BareAcquisition(row.Acquired, function, out _) is not SemanticsMask.None and var moving)
         {
             facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
         }
 
+        this.AddCopyCause(facts);
         this.RecordCapture(capture, failure);
         return false;
     }
 
     // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function`, judged once (`plan` is published), Copies is
-    // judged again once every body is bound (ProduceFailures), where its Type may name an Origin: a conditional Copy may rest on Owned over a
-    // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
-    // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
+    // judged again once every body is bound (ProduceFailures), where its Type may name an Origin (a conditional Copy may rest on Owned over a
+    // region that a later line bounds) or is abstract (over a reading cut at the premises' limit, 8.3.3, a proof made while the body is
+    // bound may not hold at the end, as a call's: CheckCallObligation). Its record is the creation's own: the literal's, or the entry's, of
+    // which the literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
     private void JudgeCopiedCaptures(FunctionKoto function, ClosureDef plan)
     {
         for (var i = 0; this.RecordedFailure(function) == BindingRequirement.None && i < plan.Storage.Count; i++)
         {
-            var (source, environment) = plan.Storage[i];
-            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { MayNameOrigin: true })
+            var row = plan.Storage[i];
+            if (row.Environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || row.Acquired is { MayNameOrigin: false, HasAbstractPart: false })
             {
                 continue;
             }
@@ -375,7 +380,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (CaptureEntryIndex(function, environment.Name) is { } entry && !this.JudgeEntry(function, entry, source, environment))
+            if (CaptureEntryIndex(function, row.Environment.Name) is { } entry && !this.JudgeEntry(function, entry, row))
             {
                 this.FailDerived(function, function.Captures[entry]);
             }
@@ -389,9 +394,9 @@ public sealed partial class Binding
     // receiver too, so its binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan
     // Reborrows the layer: the bare Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an
     // enclosing local's or parameter's keeps its Type (BU-28).
-    private BindingRequirement? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
+    private BindingRequirement? CaptureEntry(FunctionKoto function, CaptureKoto capture, in BoundCapture row)
     {
-        var type = source.Type!;
+        var (source, environment, type) = row;
         switch (capture.Operation)
         {
             case Constants.MoveOperation:
@@ -409,7 +414,7 @@ public sealed partial class Binding
                 if (bare is HirAcquire.Reborrow or HirAcquire.ByCase && this.EnvironmentContainment(source) is { } receiver &&
                     this.ReborrowedType(type, function, receiver, [], out _) is { } reborrowed)
                 {
-                    environment.Type = reborrowed; // No limit: the enclosing entry's row (1) held the source's (Capture).
+                    environment.Type = reborrowed; // No limit: the enclosing entry's interim row held the source's (Capture).
                 }
 
                 return null;

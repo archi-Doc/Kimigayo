@@ -343,14 +343,14 @@ public sealed partial class Binding
         var type = projected is not null ? this.PublishType(member.Left, projected) : this.ConstructorQualifierType(member.Left, path.Symbol!, scope);
 
         // R7-C3 (F's C2 ruling 226, C-i; SPEC 6.3.2, 8.5.2, 8.2.3): the construction's declaring Type is the qualifier's class form in the
-        // use's view, published once by this selection (memberSelections); the qualifier keeps its Type as written, and a record names it.
+        // use's view, published once by this selection (memberSelections), and what an absence is judged on; the qualifier keeps its Type as written.
         var declaring = type is null ? null : this.ClassForm(type, scope, out _);
         if (declaring is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ||
             !this.scopes[declaration].Values.TryGetValue("init", out var constructor))
         {
             // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence names the projection's use,
             // the qualifier formed above.
-            this.FailConstructorAbsence(member, type, out recorded, projected is null ? null : projection);
+            this.FailConstructorAbsence(member, declaring, out recorded, projected is null ? null : projection);
             return null;
         }
 
@@ -418,9 +418,12 @@ public sealed partial class Binding
 
     // SPEC 6.3.6, 22.1: a Type without constructors is a located absence at its construction or base call. A derived structure whose
     // omitted base clause selects no base constructor has none either; an Unknown premise that can change that selection leaves it
-    // unproven, and a selection resting on another failure is derived from it. A Type parameter under an identity premise waits for
-    // its substitution and remains unsupported, as does a qualifier that did not bind. `recorded` is where the failure is recorded: the
-    // node, or the input that a derived one rests on, which a later check may fail (the base clause).
+    // unproven, and a selection resting on another failure is derived from it. `type` is the constructed Type as the caller's class reading forms
+    // it (SPEC 8.2.3), so a structure that the premises give has the absence of its own name. One they leave without a structure has none (SPEC
+    // 6.3.2), but in contradictory ones it rests on their record, and in a Limited reading on the limit's refusal (SPEC 8.3.3). A qualifier that
+    // did not bind remains unsupported.
+    // `recorded` is where the failure is recorded: the node, or the input that a derived one rests on, which a later check may fail (the
+    // base clause).
     private BoundType? FailConstructorAbsence(Koto node, BoundType? type, out Koto? recorded, Koto? projection = null)
     {
         recorded = node;
@@ -437,10 +440,20 @@ public sealed partial class Binding
             };
         }
 
-        if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) } ||
-            (type.Kind == BoundTypeKind.Parameter && HasTypeIdentity(this.ConstraintScope(node))))
+        if (type is null || structure is { ConstructorAvailability: not (ConstructorAvailability.MissingInitializer or ConstructorAvailability.CompilerManaged) })
         {
             return this.Record(node, BindingRequirement.Unsupported, this.FailedInput((node as MemberAccessKoto)?.Left) is { } qualifier ? [qualifier] : []);
+        }
+
+        var scope = this.ConstraintScope(node);
+        if (this.IdentityPremiseErrorRead(scope, type, null)?.Use is { } premise)
+        {
+            return this.CompleteDependent(node, recorded = premise);
+        }
+
+        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, [type], out _)))
+        {
+            return null;
         }
 
         var absence = structure is { ConstructorAvailability: ConstructorAvailability.MissingInitializer, UninitializedField: not null } ? ConstructorAbsence.MissingInitializer
