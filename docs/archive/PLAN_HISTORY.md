@@ -1343,3 +1343,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3367**, **G2638** with G2613, and form (a) of G542 with G3091 (Back) by Q-1592 (W-667, DECISIONS R7-M671): a pair's case in a view of a body is over the target that the body's premises give
   - **G3371** (Front) by Q-1601 (W-667, DECISIONS R7-M174's amendment): what the region graph takes inside a premise walk moves the Origin state, as a row does; a valid generic call over a Tuple of a variable and a projection had ended in `CheckFaulted_Kd` since W-638
   - **G3166** (Front) by Q-1590 (W-667, DECISIONS R7-M672), its first form by Q-1506: a bound on a meet is read again when a region that it names is published; an ordinary call leaked the same way (`artifacts/units/f-repairs/meet/p/call-wait-r-i`)
+  - **G3376** (Front) by Q-1598 (W-668): an active `self`, `value` or `storage` is not redeclared in an accessor's or a function's body
+  - **G3378** (Front) by Q-1598 (W-668): a `>=` and a `>>=` close a generic list where a Type is read, and in an expression where the rest spells `==` or `=>`; the source after the closer is lexed again
+  - **G889** (Front) by Q-1598 (W-668): `for (only,) in xs` binds a one-element Tuple; `for (x) in xs` is refused
