@@ -246,8 +246,8 @@ public sealed partial class Binding
     // (RegionFixing.Pending: Unanswered, PublishRegionValue), in formation order, the slots of the declaration being fixed last while its
     // close runs, each with the count of the pass's obligations at its entry (Rows: the body's later relations, re-recorded once its value
     // is published). CompletePendingCloses closes a body's entries at its end, wherever they stand: a nested function's header, bound
-    // before every body, may name a slot of a body bound after others. An entry left once every body is bound is a broken contract
-    // (CheckPendingCloses): each body ends in LeaveBody. One entry per region, keyed by it (pendingIndex), so a test of membership is one
+    // before every body, may name a slot of a body bound after others, or of one that no binding enters (EndUnboundBodies). An entry left once
+    // every body has ended is a broken contract (CheckPendingCloses): each ends in LeaveBody. One entry per region, keyed by it (pendingIndex), so a test of membership is one
     // lookup; both change only through AddPendingMember, RemovePublishedMembers and CompletePendingCloses, which reorders them.
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
@@ -5909,11 +5909,15 @@ public sealed partial class Binding
         this.placeParts.Clear();
     }
 
-    // O-799 (P): once every body of the pass is bound, no `let` close waits, nor a call (SolveWaitedCalls), nor a nested signature's row (SettleSignatureRows): each
-    // body binder called CompletePendingCloses.
+    // Whether a `let` close waits for its body's end, a call (SolveWaitedCalls) or a nested signature's row (SettleSignatureRows).
+    private bool EntriesWait => this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0 || this.signatureRows.Count != 0;
+
+    // O-799 (P): once every body of the pass has ended (LeaveBody; EndUnboundBodies), nothing waits: each called CompletePendingCloses. Nor does anything once the
+    // pass's failures are produced: a row that what they owe forms then (OweCaptures, OweCopies) stands in the body, never in a nested signature, and
+    // one that waited would be judged by nobody.
     private void CheckPendingCloses()
     {
-        if (this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0 || this.signatureRows.Count != 0)
+        if (this.EntriesWait)
         {
             throw new InvalidOperationException("A `let` close, a call or a nested signature's row waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
         }
