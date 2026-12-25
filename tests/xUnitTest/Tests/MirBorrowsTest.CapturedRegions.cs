@@ -1024,6 +1024,21 @@ public sealed partial class MirBorrowsTest
     public void ACarriedVarRegionsCandidateIsReadOnceItsBodyIsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15.2.3, 7.7.4, 8.3.3 (PLAN G2931): the same where only a held Closure's signature names t's region, so that no Type in the value
+    // states an Origin (MayNameOrigin): the environment of an erasure, its handle's payload and a function reference's bound argument.
+    [Theory]
+    [InlineData("captured", "    let e: () -> i32 = func [g@move] () -> i32 => 0\n", "UnsatisfiedConstraint_Kd: let e: () -> i32 = func [g@move] () -> i32 => 0")]
+    [InlineData("argument", "    let e = takeFn(func [g@move] () -> i32 => 0)\n", "UnsatisfiedConstraint_Kd: let e = takeFn(func [g@move] () -> i32 => 0)")]
+    [InlineData("handle", "    let h = g@move@obj\n    let e: () -> i32 = func [h@move] () -> i32 => 0\n", "UnsatisfiedConstraint_Kd: let e: () -> i32 = func [h@move] () -> i32 => 0")]
+    [InlineData("reference", "    let e = apply(g@move, need)\n", "UnprovenConstraint_Kd: let e = apply(g@move, need)")]
+    public void ARegionThatOnlyAHeldClosuresSignatureNamesIsReadOnceItsBodyIsBound(string form, string erasure, string records)
+    {
+        const string Head = "func apply<T, H>(v: T, h: H) -> i32\n    H is Callable<(T) -> i32>\n    return h(v@move)\n" + CallOfVar +
+            "    let g = func [] (x: ref/i32 during t) -> i32 => 0\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + erasure + "    b = n@ref\n    return 0\n", records);
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + erasure + "    b = p\n    return 0\n", string.Empty);
+    }
+
     // SPEC 15.4.3 rule 4, 15.6.5, 7.7.2 (R7-O2 O2-H; the owner's O-443 (a), O-487 (a)): a Closure's header reads an enclosing body's region
     // as its value exactly when the Closure carries it, as its body does. A written list's entries name their regions before any binding
     // of the header (Binding.ClosureHeaderScope): at the commitment (ann1l, lc6v with a later `let`; hx1v through `[r@ref]`), the header
