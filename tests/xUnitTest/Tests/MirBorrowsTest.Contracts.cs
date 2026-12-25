@@ -734,6 +734,127 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4, 8.2.3 (PLAN G3437): a layer around a part that a premise gives another form pairs as it is: the borrow of the guard ends with its use, and
+    // what is read, written or exchanged through it has none of it. A Loan that such a layer does hold is still there.
+    [Theory]
+    [InlineData("return g.at()@follow", "")]
+    [InlineData("let r = g.at()\n    g = m.lock(x)\n    return r@follow", "ComparisonLoanConflict_Kd g = m.lock(x)")]
+    [InlineData("g.um()@follow = y\n    return g.at()@follow", "")]
+    [InlineData("let r = g.um()\n    let s = g.at()\n    r@follow = y\n    return s@follow", "ComparisonLoanConflict_Kd g")]
+    [InlineData("return Kimi.Intrinsics.exchange(g.um(), with: y)", "")]
+    [InlineData("let r = g.um()\n    g = m.lock(x)\n    return Kimi.Intrinsics.exchange(r, with: y)", "ComparisonLoanConflict_Kd g = m.lock(x)")]
+    [InlineData("var t = y\n    g.fill(t@uniq)\n    return t", "")]
+    [InlineData("var t = y\n    let r = g.keep(t@uniq)\n    t = y\n    return r@follow", "ComparisonLoanConflict_Kd t = y")]
+    [InlineData("let r = g.two()\n    let t = r.1\n    g = m.lock(x)\n    return t", "")]
+    [InlineData("let r = g.two()\n    g = m.lock(x)\n    let n = r.0@follow\n    return r.1", "ComparisonLoanConflict_Kd g = m.lock(x)")]
+    public void ALayerAroundWhatAPremiseGivesAnotherFormPairsAsItIs(string body, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Rq
+                associate It
+                func at(self: ref/Self) -> ref/Self.It during self
+                func um(self: uniq/Self) -> uniq/Self.It during self
+                func fill(self: ref/Self, z: uniq/Self.It) -> ()
+                func keep(self: ref/Self, z: uniq/Self.It during s) -> uniq/Self.It during s
+                func two(self: ref/Self) -> (ref/i32 during self, Self.It)
+            contract Rqh<E>: Rq
+                Self.(Rq).It is E
+            contract Gc
+                associate G(a) is Rq
+                func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+            func go<M, T>(m: ref/M, x: ref/i32 during a, y: T) -> T
+                M is Gc
+                T is Copy
+                M.G(a) is Rqh<T>
+                var g = m.lock(x)
+                {{body}}
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4, 8.5.4 (PLAN G3437): what the family states holds for each choice of `a`, so `a` relates to nothing by it. Where a premise makes an
+    // associated Type that the requirement names, in its signature or its Constraints, another Type at one choice, the caller has a way that no
+    // implementation has, and every Origin relates as before: to the item, and to the Origins of `M`. A premise on the Type that the family states is none.
+    [Theory]
+    [InlineData("Nk", "M.G(q) is Nkh<T>", "g.link<T>()", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
+    [InlineData("Nk", "M.G(q) is Nkh<T>\n    T is Nk", "match g.nx()\n            .Some(let r)\n                var c = r@move\n                c.end()\n            .None => ()", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
+    [InlineData("Nk", "M.G(q) is Nkh<T>", "g.end()", "")]
+    [InlineData("Nk", "T is Copy", "g.end()", "")]
+    [InlineData("Nkh<E>", "T is Copy", "let r = g.nx()", "")]
+    [InlineData("Nkh<E>", "T is ref/i32 during b", "let r = g.nx()", "")]
+    public void APremiseAtOneChoiceEndsWhatTheFamilyStatesForEach(string family, string premise, string body, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Nk
+                associate It
+                associate In
+                func link<X>(self: uniq/Self) -> ()
+                    X is Self.It
+                    X is Self.In
+                func nx(self: uniq/Self) -> Option<Self.It>
+                func end(self: uniq/Self) -> ()
+            contract Nkh<E>: Nk
+                Self.(Nk).It is E
+                Self.(Nk).In is E
+            contract Lk<E>
+                associate G(a) is {{family}} for uniq/Self during a
+                func lock(self: uniq/Self during a) -> Self.G(a)
+                func wipe(self: uniq/Self) -> ()
+                func show(self: ref/Self) -> ()
+            func run<M, T>(m: uniq/M during q, w: Option<T>, z: ref/i32 during b) -> ()
+                M is Lk<T>
+                {{premise}}
+                do
+                    var g = m.lock()
+                    {{body}}
+                m.wipe()
+                m.show()
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4, 8.2.3 (PLAN G3437): a call chooses what its requirement's own Type parameter is, so nothing goes to it from the guard, unless a Constraint of the
+    // requirement makes it one with a Type that has another Origin, on either side, in a part or through a further parameter: then it is that Type.
+    [Theory]
+    [InlineData("func sub<X>(self: ref/Self) -> X\n        X is Self.H", "T", "r = g.sub<T>()", true)]
+    [InlineData("func sub<X>(self: ref/Self) -> X\n        Self.H is X", "T", "r = g.sub<T>()", true)]
+    [InlineData("func sub<X>(self: ref/Self) -> X\n        Self.H is Option<X>", "Option<T>", "r = g.sub<T>()", true)]
+    [InlineData("func sub<X>(self: ref/Self, z: uniq/X) -> ()\n        X is Self.H", "T", "g.sub(r@uniq)", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        X is Y\n        Y is Self.H", "T", "r = g.sub<T, T>()", true)]
+    [InlineData("func sub<X>(self: ref/Self) -> X.(Tk).K\n        X is Tk\n        X.(Tk).K is Self.H", "T", "r = g.sub<T>()", true)]
+    [InlineData("func sub<X>(self: ref/Self, z: X) -> X\n        X is Copy", "T", "r = g.sub<T>(y)", false)]
+    [InlineData("func sub<X, Y>(self: ref/Self, z: Y) -> X\n        X is Y", "T", "r = g.sub<T, T>(y)", false)]
+    public void AnIdentityOfARequirementTiesItsOwnParameterToAnotherType(string requirement, string item, string body, bool tied)
+    {
+        foreach (var (first, last) in new[] { ("h@follow = []", "see(r)"), ("see(r)", "h@follow = []") })
+        {
+            Assert.Equal(tied && last == "see(r)" ? "ComparisonLoanConflict_Kd h@follow = []" : string.Empty, Records($$"""
+                contract Tk
+                    associate K
+                contract Gq
+                    associate H
+                    {{requirement}}
+                contract Gqh<E>: Gq
+                    Self.(Gq).H is E
+                contract Gc
+                    associate G(a) is Gq
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                func see<X>(x: X) -> () => ()
+                func run<M, T>(m: ref/M, h: uniq/Array<i32> during q, y: T) -> ()
+                    M is Gc
+                    T is Copy and Tk
+                    T.(Tk).K is T
+                    M.G(q) is Gqh<{{item}}>
+                    var r = y
+                    do
+                        let g = m.lock(h@follow[0]@ref)
+                        {{body}}
+                    {{first}}
+                    {{last}}
+                public func main() => ()
+
+                """));
+        }
+    }
+
     // SPEC 15.6.4, 15.6, 8.2.3 (PLAN G3437): what a callable leaves at a part at some choice of it, it leaves at each place of the Type that a premise makes the
     // part, whoever supplies the identity, whichever Type is the other side, however deep the Origin stands in it, whether the value is a result, an input's or a
     // known callable's, and by a second identity. The identity alone, or one that the family fixes for each choice, brings nothing from `a` to `b`.

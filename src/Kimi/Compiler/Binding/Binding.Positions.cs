@@ -130,7 +130,7 @@ public sealed partial class Binding
     /// a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
 
-    /// <summary>Gets the pairs of parts that the walks of the pairings and of the maps have taken.</summary>
+    /// <summary>Gets the pairs of parts that the walks of the pairings and of the maps have taken, and the pairs of places that two parts of unlike form give.</summary>
     internal long PairingWork { get; private set; }
 
     /// <summary>The stored part of a declared Type that a <see cref="PositionMap"/> is of.</summary>
@@ -425,6 +425,7 @@ public sealed partial class Binding
             this.formedTo.Clear();
             this.Stands(this.givers, given, from, this.formedFrom);
             this.Stands(this.takers, taken, to, this.formedTo);
+            this.PairingWork += (long)this.formedFrom.Count * this.formedTo.Count;
             foreach (var one in this.formedFrom)
             {
                 foreach (var other in this.formedTo)
