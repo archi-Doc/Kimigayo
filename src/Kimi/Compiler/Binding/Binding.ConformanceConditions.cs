@@ -1506,7 +1506,7 @@ public sealed partial class Binding
             supplied.UnionWith(way.Supplied);
             if (way.Awaits.Any(static x => x.Path is not null))
             {
-                supplied.Add(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract))); // A column that grows with this one: a use reads it.
+                supplied.Add(this.Proposition(type, contract)); // A column that grows with this one: a use reads it.
             }
         }
 
