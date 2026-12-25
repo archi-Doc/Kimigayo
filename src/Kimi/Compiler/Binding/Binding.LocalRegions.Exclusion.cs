@@ -89,8 +89,9 @@ public sealed partial class Binding
         var (carried, values, entries, first) = (this.carriedCases, this.carriedValues, this.caseEntries, this.caseEntries.Count);
         carried.Clear();
         values.Clear();
-        for (var literal = this.carriers.GetValueOrDefault(body); literal is not null; literal = this.nextCarriers[literal])
+        for (var number = this.carriers.GetValueOrDefault(body); number != 0; number = this.carrierChain[number - 1].Before)
         {
+            var literal = this.carrierChain[number - 1].Literal;
             foreach (var (region, cases) in this.CarriedRegions(ClosurePlan(literal)!, literal))
             {
                 carried[region] = carried.GetValueOrDefault(region) | cases;

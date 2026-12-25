@@ -252,10 +252,10 @@ public sealed partial class Binding
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
 
-    // The Closures formed in a body that carry a region (CarryRegions): the last one met, and the one met before each. BindCarried's scratch: the regions they carry and the values it gives them, each with its
+    // The Closures formed in a body that carry a region (CarryRegions): the last one's number, one past its place in the chain, which holds that of the one before (0: none). BindCarried's scratch: the regions they carry and the values it gives them, each with its
     // cases; and, while its scope is open, each row that it wrote with the lower bounds that the body recorded there.
-    private readonly Dictionary<ExecutableBody, FunctionKoto> carriers = [];
-    private readonly Dictionary<FunctionKoto, FunctionKoto?> nextCarriers = [];
+    private readonly Dictionary<ExecutableBody, int> carriers = [];
+    private readonly List<(FunctionKoto Literal, int Before)> carrierChain = [];
     private readonly Dictionary<BoundOrigin, ulong> carriedCases = [];
     private readonly List<(BoundOrigin Region, BoundOrigin Value, ulong Cases)> carriedValues = [];
     private readonly List<(LocalRegion Row, RegionEntry? Target)> unboundTargets = [];
@@ -5899,7 +5899,7 @@ public sealed partial class Binding
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.suppliedBodies.Clear();
         this.carriers.Clear();
-        this.nextCarriers.Clear();
+        this.carrierChain.Clear();
         this.pathSlots?.Clear();
         (this.reachOpen, this.casesOpen) = (0, 0);
         this.taken.Clear();

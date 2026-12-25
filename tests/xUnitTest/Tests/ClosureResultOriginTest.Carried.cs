@@ -65,6 +65,29 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines("source", program, "Unsupported_Kd: var cc: Option<C{c}> = .None");
     }
 
+    // c.s in the meet of each of two exclusive inputs: neither names it whole, so each is the located limit without the clause (99 for 7 on dev). Label: Q-1628's reader.
+    [Theory]
+    [InlineData("", "Unsupported_Kd: var cc: Option<C{c}> = .None | UnprovenOriginRelation_Kd: m(x@uniq, y@uniq, z@uniq)")]
+    [InlineData("    origin b outlives o\n", "")]
+    public void AnInputInTwoMeetsIsReadWithWhatACarriedRegionLeadsTo(string premise, string records)
+    {
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b, p] ()\n        var hh: Option<C{{h}}> = .None\n        var cc: Option<C{{c}}> = .None\n" +
+            "        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n        var rr: Option<D{r}> = .Some(D.init(o))\n        let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None\n" +
+            "        return func [e4, e7] (s: uniq/(ref/i32 during (c.s and o)), u: uniq/(ref/i32 during (c.s and p)), t: uniq/(ref/i32 during o)) => t@follow = s@follow\n" +
+            "    let m = f@move()\n    var x: ref/i32 = b\n    var y: ref/i32 = p\n    var z: ref/i32 during o = o\n    m(x@uniq, y@uniq, z@uniq)\n    return z\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(premise, program, records);
+    }
+
+    // What a nested body supplies at a slot that waits for its value reaches an input's meet with no clause between b and o (nr-slot). Label: blind VALID, set 1225-m-uo.
+    [Fact]
+    public void AStoreOfASuppliedValueAtAMeetOfAnExclusiveInputIsValid()
+    {
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref/i32 during o\n    let f = func [o, b, p] ()\n        var hh: Option<C{{h}}> = .None\n        let tt: Option<C{{t}}> = .None\n            origin t.s outlives h.s\n" +
+            "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during t.s> = .None\n        let w = func [e4] (z: ref/i32 during b) -> ref/i32 during t.s => z\n" +
+            "        let r = w(b)\n        let r2: ref/i32 during (h.s and o) = r\n        return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2\n    let g = f@move()\n    var x: ref/i32 = o\n    g(x@uniq)\n    return o\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines("nr-slot", program, string.Empty);
+    }
+
     // k returns at o; f's body has the regions h.s and c.s of two `.None` locals, c.s above b and h.s, and `lines`; m is f's result.
     private static string CarriedProgram(string premise, string lines, string use, string pair = "", string input = "")
         => $"{SupplyTypes}func k{pair}(b: ref/i32, o: ref/i32{input}) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n        var cc: Option<C{{c}}> = .None\n" +
