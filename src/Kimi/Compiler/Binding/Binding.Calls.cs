@@ -567,8 +567,7 @@ public sealed partial class Binding
         // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable). A result with no
         // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it). Its result
         // premises read the instance, the callee's result under the call's binding, never that form (WellFormedPremises' input contract).
-        if (symbol.Type is not { } returnType ||
-            this.CallType(returnType, selected, solveFrame.Types, evaluation.Scope, evaluation.Self, evaluation.OriginsOf(winner), evaluation.InputsOf(winner), selectedType, solveFrame.Lengths) is not { } instance)
+        if (symbol.Type is not { } returnType || this.Solution(evaluation, winner, selected, selectedType).Type(returnType) is not { } instance)
         {
             return this.RecordPending(call, BindingRequirement.MissingType, []);
         }
