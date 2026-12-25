@@ -194,4 +194,68 @@ public partial class LocalRegionInferenceTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    // tri's result and own3's are a meet of the Origins of two other arguments; own3's second one is a slot of its parameter's own Type.
+    private const string MeetOfTwo = CopyD + "func tri(x: Option<ref/i32 during a>, y: Option<ref/i32 during b>, z: Option<ref/i32 during (a and b)>) -> Option<ref/i32 during (a and b)> => z\n" +
+        "func own3(y: Option<ref/i32 during a>, x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/i32 during (a and m.s)>)) -> Option<ref/i32 during (a and m.s)> => x.2\n" +
+        "func got(x: Option<ref/i32 during a>) -> ref/i32 during a\n    match x\n        .Some(let z) => return z\n        .None => return $abort(\"none\")\n";
+
+    // c hands out during e what is during d, read as d's candidate: p alone, or p and n.
+    private const string HandsOut = "    let q: Option<ref/i32 during d> = .None\n    let c = func [q] (z: ref/i32 during d) -> ref/i32 during e => z\n";
+    private const string Lent = "func k<s/T>(p: ref/i32, m0: s/T, n: ref/i32, e0: ref/i32 during e) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n";
+    private const string OverD = "    var d = p\n    let a0: Option<ref/i32 during d> = .None\n    let a1: Option<ref/i32 during d> = .None\n";
+
+    // SPEC 15.3.6, 15.6.5, 15.4.4 (PLAN G3166): `n outlives (d and r)` bounds what the meet is once r has its value. Where r is a region of the same declaration, or of the same call, it has none
+    // when the relation is formed, and with the value d the meet is d, so n is a bound of d and c needs `n outlives e`: without it n came out during e, and freed memory was read. m.s is named
+    // by a layer of its own local (own-layer) or stands beside another slot of it (own-two); the call's region has it from its arguments
+    // (call, call-own, a local function's in call-local), a call in a condition and in a loop.
+    // Labels: blind, `artifacts/units/f-blind-1225gg/notes.md` (.73 to .93), the author's for own-two, call-cond and call-loop.
+    [Theory]
+    [InlineData("own", "    let x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/i32 during (d and m.s)>) = (.None, a0, .Some(n))\n" + HandsOut + "    return c(got(x.2))\n")]
+    [InlineData("own-two", "    let x: (Option<D{m}>, Option<D{k}>, Option<ref/i32 during m.s>, Option<ref/i32 during k.s>, Option<ref/i32 during (m.s and k.s)>) = (.None, .None, a0, a1, .Some(n))\n" + HandsOut + "    return c(got(x.4))\n")]
+    [InlineData("own-layer", "    let x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/(ref/i32 during n) during (d and m.s)>) = (.None, a0, .None)\n" + HandsOut + "    return c(d)\n")]
+    [InlineData("call", "    let r = tri(a0, a1, .Some(n))\n" + HandsOut + "    return c(got(r))\n")]
+    [InlineData("call-own", "    let r = own3(a1, (.None, a0, .Some(n)))\n" + HandsOut + "    return c(got(r))\n")]
+    [InlineData("call-local", "    func jn(y: Option<ref/i32 during a>, x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/i32 during (a and m.s)>)) -> Option<ref/i32 during (a and m.s)> => x.2\n    let r = jn(a1, (.None, a0, .Some(n)))\n" + HandsOut + "    return c(got(r))\n")]
+    [InlineData("call-cond", HandsOut + "    match tri(a0, a1, .Some(n))\n        .Some(_) => d = p\n        .None => ()\n    return c(d)\n")]
+    [InlineData("call-loop", HandsOut + "    var i = 0\n    while i < 2\n        let r = tri(a0, a1, .Some(n))\n        d = got(r)\n        i += 1\n    return c(d)\n")]
+    public void ABoundOfAMeetIsReadAgainWhereItsRegionGetsAValue(string form, string body)
+    {
+        var program = MeetOfTwo + Lent + "#" + OverD + body + MainDeclaration;
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", program.Replace("#", string.Empty, StringComparison.Ordinal), "UnprovenOriginRelation_Kd: let c = func [q] (z: ref/i32 during d) -> ref/i32 during e => z");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", program.Replace("#", "    origin n outlives e\n", StringComparison.Ordinal), string.Empty);
+    }
+
+    // The same where m.s has the value d where s is ref alone (own-case), and where d has no bound of its own, a slot of a local without a value (own-give; rejected before, PLAN G3166): the meet
+    // gives it n, so c is proven by `n outlives e` alone. Labels: blind, the same notes (.75 to .93).
+    [Theory]
+    [InlineData("own-case", "s/i32", "    var d = p\n    let a0: Option<s/i32 during d> = .None\n", "d", "z@follow@s")]
+    [InlineData("own-give", "ref/i32", "    var w0: Option<D{w}> = .None\n    let a0: Option<ref/i32 during w.s> = .None\n", "w.s", "z")]
+    public void ABoundOfAMeetIsReadAgainInEachCaseAndAlone(string form, string type, string local, string region, string read)
+    {
+        var close = $"let c = func [q] (z: ref/i32 during ({region} and m.s)) -> {type} during e => {read}";
+        var program = MeetOfTwo + Lent.Replace("-> ref/i32", $"-> {type}", StringComparison.Ordinal) + "#" + local +
+            $"    let x: (Option<D{{m}}>, Option<{type} during m.s>, Option<ref/i32 during ({region} and m.s)>) = (.None, a0@move, .Some(n))\n    let q: Option<ref/i32 during ({region} and m.s)> = .None\n    {close}\n    return c(got(x.2))\n" + MainDeclaration;
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", program.Replace("#", string.Empty, StringComparison.Ordinal), $"UnprovenOriginRelation_Kd: {close}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", program.Replace("#", "    origin n outlives e\n", StringComparison.Ordinal), string.Empty);
+    }
+
+    // What is handed out so with the premise is read after the block that lent the other argument (PLAN G3166's natives, where the refused twin read freed memory).
+    [Fact]
+    public void AMeetHandedOutWithItsPremiseReadsItsValue()
+        => ScalarEmissionTest.EmitFixture("MeetReadAgain", MeetOfTwo + Lent + "    origin n outlives e\n" + OverD +
+            "    let x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/i32 during (d and m.s)>) = (.None, a0, tri(a0, a1, .Some(n)))\n" + HandsOut + "    return c(got(x.2))\n" +
+            "func use() -> i32\n    let ok: i32 = 7\n    var keep: ref/i32 = ok@ref\n    if true\n        let gone: Array<i32> = [1, 2, 3]\n        keep = k(ok@ref, gone[0]@ref, ok@ref, ok@ref)\n    return keep@follow\nConsole.writeLine(\"\\(use())\")\n", "7\n");
+
+    // A warm rebind of a declaration and a call whose meets are read again allocates nothing: the bounds that wait are reused with their rows.
+    [Fact]
+    [Trait("Purpose", "Allocation")]
+    public void AWarmRebindOfMeetsReadAgainDoesNotAllocate()
+    {
+        var c = MinimalEmissionTest.Analyze(MeetOfTwo + Lent + "    origin n outlives e\n" + OverD + "    let x: (Option<D{m}>, Option<ref/i32 during m.s>, Option<ref/i32 during (d and m.s)>) = (.None, a0, .Some(n))\n" +
+            "    let r = own3(a1, (.None, a0, .Some(n)))\n" + HandsOut + "    return c(got(r))\n" + MainDeclaration);
+        var valid = c.Bind().IsComplete;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid, MinimalEmissionTest.Describe(c));
+    }
 }
