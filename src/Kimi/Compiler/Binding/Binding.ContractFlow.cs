@@ -54,7 +54,7 @@ internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] 
 internal readonly record struct StoredMeet(short Node, short[] Slots);
 
 /// <summary>What a contract shows of a callable (SPEC 15.6.4).</summary>
-/// <param name="Nodes">The contract's nodes that its signature names, and those at which it may be given what stands there (<see cref="ContractFlow.Givers"/>).</param>
+/// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
 /// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
 internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
@@ -119,6 +119,22 @@ public sealed partial class Binding
             return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
+        var known = new List<HandedCallable>();
+        var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
+        for (var i = 0; i < callables.Length; i++)
+        {
+            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
+            {
+                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i].Nodes, taker.Above, taker.Into));
+                unseen.Add((handed[i], callables[i]));
+            }
+            else if (callables[i].Nodes.Length >= 2)
+            {
+                known.Add(handed[i]);
+            }
+        }
+
+        flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
         try
@@ -190,27 +206,7 @@ public sealed partial class Binding
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
             flow.State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             Relate(environment.Closure, at, flow);
-            flow.Choices = [.. from pair in environment.Choices from some in Nodes(pair.Some) from one in Nodes(pair.One) select (some, one)];
-            var known = new List<HandedCallable>();
-            var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
-            for (var i = 0; i < callables.Length; i++)
-            {
-                var places = callables[i] with { Nodes = flow.Givers(callables[i].Nodes) };
-                if (places.Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
-                {
-                    places.Takers.ForEach(taker => flow.AddUnseen(places.Nodes, taker.Above, taker.Into));
-                    unseen.Add((handed[i], places));
-                }
-                else if (places.Nodes.Length >= 2)
-                {
-                    known.Add(handed[i]);
-                }
-            }
-
-            flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
             return flow;
-
-            IEnumerable<short> Nodes(int node) => Enumerable.Range(0, at.Length).Where(x => at[x] == node).Select(static x => (short)x);
         }
         finally
         {
@@ -779,10 +775,6 @@ internal sealed class ContractFlow
     /// <summary>Gets the number of nodes that the contract's own Types show, the first ones; each other one is of an Origin that only a handed callable names.</summary>
     internal int Shown { get; init; }
 
-    /// <summary>Gets or sets each node of a hidden part at some choice of a callable with one that it may be (SPEC 15.6.4): what the callable leaves at the first
-    /// comes to the second by <see cref="Rows"/>; what the body gives it at the second is given at the first, and no two of the second ones are related.</summary>
-    internal (short Some, short One)[] Choices { get; set; } = [];
-
     /// <summary>Gets the meets at which its Types store a part.</summary>
     internal StoredMeet[] Meets { get; init; } = [];
 
@@ -837,11 +829,6 @@ internal sealed class ContractFlow
     /// <param name="origin">The Origin.</param>
     /// <returns>The node, or -1.</returns>
     internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
-
-    /// <summary>Gets the nodes at which a callable may be given a Loan: those that its signature names, and each one that one of these may be (<see cref="Choices"/>).</summary>
-    /// <param name="nodes">The nodes that its signature names.</param>
-    /// <returns>Them, and the others.</returns>
-    internal short[] Givers(short[] nodes) => [.. nodes.Union(this.Choices.Where(x => nodes.Contains(x.Some)).Select(static x => x.One))];
 
     /// <summary>Gets whether the contract's own Types show an Origin (<see cref="Shown"/>).</summary>
     /// <param name="origin">The Origin.</param>
