@@ -9,10 +9,10 @@ namespace Kimi.Compiler;
 // Responsibility: whether a call of one gives an asked exclusive layer, and whether one hands the body a raw pointer (HandsRaw).
 // Inputs: the callables of a case, listed once (HandedOf), each walked as a value is (Places) and read under its own relations
 //   (OriginPremiseRule.Handed); the inputs' places.
-// Output: LendingAnswer. A callable gives each outermost exclusive layer of its result that its own contract states (Gifts), and so each Place
-//   that an input of that layer's Type lends: any layer that none of its inputs lends; one that they lend through no shared layer only where the body
-//   has what the call takes, by the same question; none that they lend past a shared layer alone. It gives one only at an instance that its
-//   own contract admits, proven from the declaration's premises (Admitted).
+// Output: LendingAnswer. A callable gives each exclusive layer of its result that its own contract states (Gifts), and so each Place in it that
+//   an input of that layer's Type lends: any layer that none of its inputs lends; one that they lend through no shared layer only where the body
+//   has what the call takes, by the same question; none that they lend past a shared layer alone, nor what lies in such a one. It gives one only
+//   at an instance that its own contract admits, proven from the declaration's premises (Admitted).
 // Invariants: a callable's own names (its per-call Origins, a requirement's own Type parameters, a projection of one) take what they meet as
 //   their image, one name one image, and one without an image agrees with anything; a question asked before is a no; a list or a search that
 //   its bound cut, and a length that no rule decides, leave the answer open.
@@ -232,7 +232,7 @@ public sealed partial class Binding
         {
             this.AddHandedPremises(environment, gift.Giver, inputs);
             this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(owed));
-            this.AddPremise(environment, gift.Place.At.Longest!, own, false, OriginPremiseRule.Handed, RegionCases.Every);
+            this.AddPremise(environment, gift.Place.At.Bound!, own, false, OriginPremiseRule.Handed, RegionCases.Every);
             return this.Holds(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Handed) }, environment.Closure, images) ? ConstraintProof.Proven : ConstraintProof.Unknown;
         }
         finally
@@ -289,32 +289,42 @@ public sealed partial class Binding
     // A callable's parameter or result, walked past its shared layers too.
     private HeldWalk CallableValue(in LendingCase at, int index, BoundType type, bool stored)
     {
-        var held = this.Rooted(index, this.InView(type, at.View), stored, input: false, split: true);
+        var held = this.Rooted(index, this.InView(type, at.View), stored, handed: true, split: true);
         this.Places(held, at.View, past: true);
         this.lendingPointees.AddRange(held.Pointees);
         return held;
     }
 
-    // The gifts of the callable whose parameters are the walks from `first` and whose result is the walk `result`: for each outermost exclusive
-    // layer that the result shows through no shared layer, all that an input of that layer's Type lends, with the outermost exclusive layers
-    // through which a parameter lends the layer; none where one lends it past a shared layer alone. The callable's contract answers for the
-    // layer, and so for each Place in it. Whether each part of them was read, as far as it could decide a layer.
+    // The gifts of the callable whose parameters are the walks from `first` and whose result is the walk `result`: each Place that the result
+    // shows through no shared layer, where the callable's contract answers for every exclusive layer on the way: no parameter lends it, or one
+    // does through no shared layer. With a gift, the outermost exclusive layers through which a parameter lends the first of those layers that one
+    // lends. Whether each part of them was read, as far as it could decide a layer.
     private bool Gifts(in LendingCase at, in HandedCallable giver, int first, int result)
     {
-        var (read, lent) = (true, this.heldWalks[result].Places);
-        for (var i = 0; i < lent.Count; i++)
+        var (read, given) = (true, new Dictionary<HeldLayer, List<LendingAsk>>());
+        foreach (var part in this.heldWalks[result].Places)
         {
-            read &= lent[i].Kind is not (HeldPlaceKind.Undecided or HeldPlaceKind.Left);
-            if (lent[i] is not { Kind: HeldPlaceKind.Layer, Outer: < 0, At.Shared: false, Type: { } referent, Own: { } own })
+            read &= part.Kind is not (HeldPlaceKind.Undecided or HeldPlaceKind.Left);
+            List<LendingAsk>? from = null;
+            if (part.At.Shared || (part.At.Layer is { } around && !given.TryGetValue(around, out from)))
             {
+                continue;
+            }
+
+            if (part is not { Kind: HeldPlaceKind.Layer, Type: { } referent, Own: { } own })
+            {
+                if (from is not null)
+                {
+                    this.lendingGifts.Add(new(giver, part, from));
+                }
+
                 continue;
             }
 
             var (sources, past, open) = (new List<LendingAsk>(), false, false);
             for (var input = first; input < result; input++)
             {
-                var places = this.heldWalks[input].Places;
-                foreach (var place in places)
+                foreach (var place in this.heldWalks[input].Places)
                 {
                     open |= place.Kind is HeldPlaceKind.Undecided or HeldPlaceKind.Left;
                     if (!this.PathLasts(at, place.At, own) || this.Lends(at, place, referent, LendingSide.Takes, null) == LendingAnswer.No)
@@ -323,7 +333,7 @@ public sealed partial class Binding
                     }
 
                     past |= place.At.Shared;
-                    if (!place.At.Shared && places[place.Outer] is { Type: { } held, Own: { } bound } && new LendingAsk(held, bound) is var taken && !sources.Contains(taken))
+                    if (!place.At.Shared && place.At.Layer!.Outermost is { Referent: { } held, Own: { } bound } && new LendingAsk(held, bound) is var taken && !sources.Contains(taken))
                     {
                         sources.Add(taken);
                     }
@@ -331,17 +341,9 @@ public sealed partial class Binding
             }
 
             read &= sources.Count > 0 || !open;
-            if (sources.Count == 0 && (past || open))
+            if (sources.Count > 0 || !(past || open))
             {
-                continue;
-            }
-
-            foreach (var place in lent)
-            {
-                if (place.Outer == i && place is { At.Shared: false, Kind: not HeldPlaceKind.Layer })
-                {
-                    this.lendingGifts.Add(new(giver, place, sources));
-                }
+                given[new(referent, own, part.At.Layer)] = from is { Count: > 0 } ? from : sources;
             }
         }
 
@@ -349,8 +351,11 @@ public sealed partial class Binding
     }
 
     // Whether a Type is a name of a listed callable: a requirement's own Type parameter, or an abstract Type that names one.
-    private bool HandedName(BoundType type)
-        => type.IsAbstract && this.lendingHanded.Exists(x => x.Binder is FunctionKoto { GenericArguments: { Count: > 0 } own } binder && this.MentionsSlots(type, binder, this.AllSlots(own.Count)));
+    private bool HandedName(BoundType type) => this.lendingHanded.Exists(x => this.NamesOwn(type, x.Binder));
+
+    // Whether a Type is a Type parameter of `binder` itself, or an abstract Type that names one.
+    private bool NamesOwn(BoundType type, Koto? binder)
+        => type.IsAbstract && binder is FunctionKoto { GenericArguments: { Count: > 0 } own } function && this.MentionsSlots(type, function, this.AllSlots(own.Count));
 
     // Whether an Origin is a per-call Origin of a listed callable, or a meet of one.
     private bool HandedName(BoundOrigin origin) => this.lendingHanded.Exists(x => NamesPerCall(origin, x.Binder));
