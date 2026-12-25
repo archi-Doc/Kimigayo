@@ -2028,7 +2028,7 @@ public sealed partial class Binding
 
         internal HandedCallable[] Chain => [this with { Carried = [] }, .. this.Carried];
 
-        internal BoundType[] Inputs => [.. this.Chain.SelectMany(static x => TyCtxt.Inputs(x.Signature).ToArray())];
+        internal BoundType[] Inputs => [.. this.Chain.SelectMany(static x => TyCtxt.Inputs(x.Signature))];
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which

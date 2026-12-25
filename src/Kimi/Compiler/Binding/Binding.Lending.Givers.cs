@@ -11,8 +11,8 @@ namespace Kimi.Compiler;
 //   (OriginPremiseRule.Handed); the inputs' places.
 // Output: LendingAnswer. A callable gives each exclusive layer of its result that its own contract states (Gifts), and so each Place in it that
 //   an input of that layer's Type lends: any layer that none of its inputs lends; one that they lend through no shared layer only where the body
-//   has what the call takes, by the same question; none that they lend past a shared layer alone, nor what lies in such a one. It gives one only
-//   at an instance that its own contract admits, proven from the declaration's premises (Admitted).
+//   has what the call takes, by the same question; none that they lend past a shared layer alone, nor what lies in such a one; a Loan's storage
+//   none that another part of the result answers for (Refuses). It gives one at an instance that its own contract proves admitted (Admitted).
 // Invariants: a callable's own names (its per-call Origins, a requirement's own Type parameters, a projection of one) take what they meet as
 //   their image, one name one image, and one without an image agrees with anything; a question asked before is a no; a list or a search that
 //   its bound cut, and a length that no rule decides, leave the answer open.
@@ -29,6 +29,8 @@ public sealed partial class Binding
     private readonly LendingImages lendingFree = new(); // For a Place of the contract, which names no callable's name: an asked name agrees with it.
     private LendingAnswer? lendingList; // What the list says where nothing on it gives a layer: No, Open (a part of it is unread), or Yes (it rests on a record). Null: not listed yet.
     private bool lendingLengths; // Whether a comparison met two lengths that no rule decides.
+
+    private static bool Unread(HeldPlace place) => place.Kind is HeldPlaceKind.Undecided or HeldPlaceKind.Left;
 
     private void ForgetGivers()
     {
@@ -64,7 +66,7 @@ public sealed partial class Binding
             foreach (var gift in this.lendingGifts)
             {
                 var images = new LendingImages();
-                if (this.Lends(at, gift.Place, asked.Referent!, LendingSide.Excuses, images) != LendingAnswer.Yes)
+                if (gift.Place.At.Shared || this.Lends(at, gift.Place, asked.Referent!, LendingSide.Excuses, images) != LendingAnswer.Yes || (gift.Place.Kind == HeldPlaceKind.Any && this.Refuses(at, gift, asked)))
                 {
                     continue;
                 }
@@ -151,7 +153,7 @@ public sealed partial class Binding
                 this.CallableValue(at, walks + input, inputs[input], stored: false);
             }
 
-            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner, giver.Chain);
+            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain); // One that states nothing and takes nothing that lends answers for nothing.
             if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
@@ -305,69 +307,67 @@ public sealed partial class Binding
     }
 
     // The gifts of the callable whose inputs are the walks from `first` and whose result is the walk `result`: each Place that the result shows
-    // in an exclusive layer that the callable gives, a Loan's only where it gives each that the Loan's argument states at any depth and the
-    // argument was read whole. It gives a layer that lies in no other, or in a given one, where no input lends it, or one does through no
-    // shared layer. With a gift, the outermost exclusive layers through which an input lends the first of those layers that one lends. Whether
-    // each gift is decided: each part was read, as far as it could decide a layer, and the same ones lend each layer of a Loan that one lends.
-    private bool Gifts(in LendingCase at, in HandedCallable giver, int first, int result)
+    // in an exclusive layer that the callable gives. Each layer answers for itself, a Loan's argument as the borrow that it names: one that lies
+    // in no other, or in a given one, is given where no input lends it, or one does through no shared layer. What lies past a shared borrow, a
+    // Loan's abstract part included, answers so too and lends nothing (Refuses). With a gift, the outermost exclusive layers through which an
+    // input lends the first of its layers that one lends. Whether each part was read, as far as it could decide a layer.
+    private bool Gifts(LendingCase at, HandedCallable giver, int first, int result)
     {
-        var read = !this.heldWalks[result].Places.Exists(static x => x.Kind is HeldPlaceKind.Undecided or HeldPlaceKind.Left);
+        var lent = this.heldWalks[first..result].SelectMany(static x => x.Places).ToArray();
+        var (read, open) = (!this.heldWalks[result].Places.Exists(Unread), Array.Exists(lent, Unread));
         var (asked, given) = (new HashSet<HeldLayer>(), new List<(HeldLayer? Layer, HashSet<HeldLayer> From)> { (null, []) });
         for (var i = 0; i < given.Count; i++)
         {
             foreach (var part in this.heldWalks[result].Places)
             {
-                if (part.At.Shared || part.At.Layer != given[i].Layer || (part.Kind == HeldPlaceKind.Layer ? !asked.Add(new(part.Type, part.Own)) : i == 0))
+                var (layer, aside) = (new HeldLayer(part.Type, part.Own), part.At.Shared && !(part.At.Loan && part.Kind == HeldPlaceKind.Layer));
+                if (part.At.Layer != given[i].Layer || (aside ? part.Own is null : part.Kind == HeldPlaceKind.Layer ? !asked.Add(layer) : i == 0))
                 {
                     continue;
                 }
 
-                var (gives, differ, from) = (true, false, given[i].From);
-                foreach (var layer in part.Kind == HeldPlaceKind.Layer ? [part] : part.Kind == HeldPlaceKind.Any ? this.CallableValue(at, result + 1, part.Type!, stored: true).Places : [])
+                var lenders = part.Own is null ? [] : Array.FindAll(lent, x => this.PathLasts(at, x.At, part.Own) && this.Lends(at, x, part.Type!, LendingSide.Takes, null) != LendingAnswer.No);
+                var sources = (from x in lenders where x.At is { Shared: false, Outer: { Referent: not null, Own: not null } } select x.At.Outer!.Value).ToHashSet();
+                read &= part.Own is null || sources.Count > 0 || !open;
+                if (part.Own is null || sources.Count > 0 || !(open || Array.Exists(lenders, static x => x.At.Shared)))
                 {
-                    if (layer is not { Kind: HeldPlaceKind.Layer, Type: { } referent, Own: { } own })
-                    {
-                        gives &= layer.Kind is HeldPlaceKind.Shown or HeldPlaceKind.Any or HeldPlaceKind.Possible;
-                        continue;
-                    }
-
-                    var (sources, past, open) = (new HashSet<HeldLayer>(), false, false);
-                    for (var input = first; input < result; input++)
-                    {
-                        foreach (var place in this.heldWalks[input].Places)
-                        {
-                            open |= place.Kind is HeldPlaceKind.Undecided or HeldPlaceKind.Left;
-                            if (this.PathLasts(at, place.At, own) && this.Lends(at, place, referent, LendingSide.Takes, null) != LendingAnswer.No)
-                            {
-                                past |= place.At.Shared;
-                                if (place.At is { Shared: false, Outer: { Referent: not null, Own: not null } taken })
-                                {
-                                    sources.Add(taken);
-                                }
-                            }
-                        }
-                    }
-
-                    read &= sources.Count > 0 || !open;
-                    gives &= sources.Count > 0 || !(past || open);
-                    differ |= given[i].From.Count == 0 && from.Count > 0 && sources.Count > 0 && !from.SetEquals(sources);
-                    from = from.Count > 0 ? from : sources;
-                }
-
-                read &= !(gives && differ);
-                gives &= !differ;
-                if (gives && part.Kind == HeldPlaceKind.Layer)
-                {
-                    given.Add((new(part.Type, part.Own), from));
-                }
-                else if (gives)
-                {
+                    var from = given[i].From.Count > 0 ? given[i].From : sources;
                     this.lendingGifts.Add(new(giver, part, from));
+                    if (part.Kind == HeldPlaceKind.Layer && !aside)
+                    {
+                        given.Add((layer, from));
+                    }
                 }
             }
         }
 
         return read;
+    }
+
+    // Whether the result of a gift's callable, or of one that it shows, on every level, shows what may be or hold the asked layer and nobody
+    // gives from what the gift is given from, or a part that nothing read: that part answers for the layer, not a Loan beside it.
+    private bool Refuses(LendingCase at, LendingGift gift, HeldLayer asked)
+    {
+        var (met, results) = (new HashSet<BoundType> { gift.Giver.Signature }, new List<BoundType> { gift.Giver.Signature });
+        for (var i = 0; i < results.Count; i++)
+        {
+            var held = this.CallableValue(at, at.Contract.Inputs.Length + 1, results[i].Components[1], stored: true); // The givers are listed: none of their walks is read again.
+            if (i == PlacesBound || held.Places.Exists(x => Unread(x) || (May(x) && !this.lendingGifts.Exists(y => y.Place == x && (y.From.Count == 0 || y.From.SetEquals(gift.From))))))
+            {
+                return true;
+            }
+
+            results.AddRange(from callable in held.Callables from each in this.types.Callables(callable) where met.Add(each.Signature) select each.Signature);
+        }
+
+        return false;
+
+        bool May(HeldPlace place) => place.Type is { } type && place switch
+        {
+            { Kind: HeldPlaceKind.Layer, At: { Shared: true, Loan: false } } or { Kind: HeldPlaceKind.Shown, At: { Shared: false, Layer: not null } } => this.MayLend(at, type, asked.Referent!, new()),
+            { Kind: HeldPlaceKind.Possible, At.Loan: true } => this.MayLend(at, type, this.types.Reference(SemanticsKind.Uniq, asked.Referent!, asked.Own), new()),
+            _ => false,
+        };
     }
 
     // Whether a Type is a name of a listed callable: a requirement's own Type parameter, or an abstract Type that names one.
