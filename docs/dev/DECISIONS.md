@@ -115,7 +115,7 @@
 Decisions about the compiler's structure that SPEC/IMPL (language and implementation contracts) and
 [SETTLED](../SETTLED.md) (rejected language changes) do not record: new representations, components and vocabulary
 entries, responsibilities moved between phases, temporary structures and working-process decisions. The reduction
-[plan](../proposals/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md) §18 holds the
+[plan](../archive/Changes/2026-10-10%20Compiler%20Size%20Reduction%20and%20Single%20MIR%20Plan.md) §18 holds the
 decisions of its adoption; this log holds the later ones. [COMPILER_ARCHITECTURE](COMPILER_ARCHITECTURE.md) states the
 rules that result from them.
 
@@ -607,7 +607,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q22 The 90% rule is abolished; G396's remaining items are R7 exit conditions** (2026-11-19, the owner in K's dialog, verbatim
   「あと、「90% ルール」は撤廃します。」 and
   「G396 の残りの項目、「F7 の 2c-6・2c-7、F8、F10、A6 の 2g 単位、Unsupported_Kd 25個」はR7の出口条件に含めて、きちんと解決してください。」;
-  the [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §10.1 item 6, §5.4 and
+  the [R7, R8 and R9 plan](../archive/Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §10.1 item 6, §5.4 and
   revision 102; PLAN G396).
   - Rule 1: a stage exits only when every exit task is done. An exception is the owner's, approved and named per task, never
     granted by a percentage; nothing passes an exit as an unnamed or unstaged remainder.
@@ -626,7 +626,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q23 Short fixed-form texts, prototype-first designs, and the oracle before Ready** (2026-11-24, the owner in K's dialog,
   verbatim 「3案とも採用します。作業を開始してください。各セッションに意見を聞き、問題なければ適用してください。」, to the Coordinator's three
   proposals; [WORKFLOW](WORKFLOW.md) "Change classes", "Design" steps 3 and 4, "Review"; the
-  [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §3.3's RP17 bullet, §9 and
+  [R7, R8 and R9 plan](../archive/Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) §3.3's RP17 bullet, §9 and
   revision 119). For units whose design starts after this entry lands; a unit in progress may follow the rules but need not
   rewrite its documents.
   - Rule 1 (short, fixed-form texts): a Major design keeps its required parts (the chain, the sites sharing the cause, the options
@@ -849,7 +849,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   3 断られるようになった正しい書き方を戻す」): the Rule above and its landing condition hold for R7 and R9 too, which follow RegionSolution alone; its end is the start of the repairs, in the order of the three steps. PLAN's Hold rule and the order "RegionSolution, R7, class 1, a native leak of dev first" (12-23) rest until then.
   - Amended (the owner, 2026-12-24, verbatim 「RegionSolutionの2回目が着地したら、R7とR9をすぐに開始してください。」 and
     「コンパイル時間が、R7の開始時より増えていないこと→撤回します。ただし、着地毎の速度測定は行って、3%超えていたら修正単位を開始してください。」):
-    the first half of the [R7, R8 and R9 plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md)'s §10.1 item 3, Bind time not above
+    the first half of the [R7, R8 and R9 plan](../archive/Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md)'s §10.1 item 3, Bind time not above
     R7's start, is no exit condition of R7 any more. RP8 is measured at every landing; a rise above 3 % starts a repair unit and does not hold the landing.
 - **Q35 H7 is a named exception of R7: both 128-bit checks stay until PLAN G121** (2026-12-24, the owner in K's dialog, O-1154 (A), verbatim 「いずれもA」)
   - Rule: Binding's own refusal of the i128 and u128 division, remainder and floating-point conversions (R5-M190's H7) stays beside the capability table's operation rows when R7 ends. It goes with PLAN G121's kept operands and a body for the initializer of a layer that no constructor completes.
@@ -14318,7 +14318,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
 
 ## R7, R8 and R9 (adopted 2026-11-03)
 
-Entries of the [R7, R8 and R9 Implementation Plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) (the plan; its decisions are RP1–RP21 and its owner questions
+Entries of the [R7, R8 and R9 Implementation Plan](../archive/Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md) (the plan; its decisions are RP1–RP21 and its owner questions
 RQ1–RQ17, numbers that never collide with the R5 and R6 plan's PD and OQ). Units of R7, R8 and R9 record their entries here as R7-M*,
 R8-M* and R9-M* by the stage of the recording unit.
 

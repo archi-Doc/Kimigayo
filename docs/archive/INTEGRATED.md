@@ -1252,7 +1252,7 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 
 ## 2026-11-03 — R7, R8 and R9 implementation plan
 
-- [R7, R8 and R9 Implementation Plan](../proposals/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md): 一部取り込み (open). The owner
+- [R7, R8 and R9 Implementation Plan](Changes/2026-11-03%20R7%20R8%20R9%20Implementation%20Plan.md): 一部取り込み (open). The owner
   adopted it on 2026-11-03 as the formal plan for R7 (Binding consolidation), R8 (library algorithms in Kimigayo, 28 intrinsics) and R9
   (the front-end remainder, the Documentation and toolchain moves, the final documents), with its exit gates and its three-session
   arrangement, and answered its questions RQ1–RQ17 as recommended (verbatim 「RQ1〜RQ17 を推奨どおりで承認します」; its status line, §0 and
@@ -2220,3 +2220,72 @@ The owner's instruction (K's dialog, 2026-12-26, O-1237 (A), verbatim): 「「�
 2026-10-20 G170 Premise Dependencies and Inference PlanB.md 2026-10-20 G172 Associated Value Inference Plan.md 2026-10-22 Static Slots for P42.md
 をImplementingに移動してください。」 The rules are DECISIONS Q42 and [implementing/README](../implementing/README.md); each file stays 一部取り込み, only relative
 link targets changed, and its closing entry follows when it moves to `Changes`.
+
+## 2026-12-26 — The compiler reduction closed: the size reduction and single MIR plan, and the R7, R8 and R9 plan
+
+The owner's review of R9's exit (2026-12-25, 23:48, verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, DECISIONS R9-M42) ends the stages R0 to R9, and the owner's instruction of 2026-12-25 on nine
+proposals (recorded above) moves what is complete.
+
+- `Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md`: 取り込み済み (closed 2026-12-26), moved from `proposals/` with its status
+  sentence replaced and its relative links following the move. The whole file is now frozen. Every item has a disposition:
+  - §§0 to 4, §14 rules 2 to 15 and §18: incorporated in AGENTS ("Implementation Design", "Performance and Compiler Structure") and
+    COMPILER_ARCHITECTURE. **Rejected** later by the owner: every size cap and the budget (§10, §14 rule 1, G-Budget, §16-1, §18 P5: DECISIONS Q5);
+    §18 P11 and §14 rule 8 were replaced by DECISIONS Q3. The target of 84,350 lines is not reached: `src/Kimi/Compiler` holds 243,060 lines of C#
+    at the exit.
+  - §5 (architecture), §8 (Binding) and §9 (the disposition of each area): done by R1 to R9 (DECISIONS R5-M148, R5-M167, R5-M194, R7-M669, R8-M60, R9-M42).
+    For R7, R8 and R9 the plan of 2026-11-03 replaced the lists of targets by its own gates (R7-M1, RQ2).
+    - **Replaced by those gates or by later decisions:** five kinds of an Origin (there are ten; BU-24 and BU-100 among those that added them);
+      `KimiDeclarationId` at 40 to 60 (151, each a `#Lang` name: RQ9, R8-M45); one adaptation vocabulary inside Binding (one is published,
+      `HirAdjust`: R2b-D7); the MIR's vocabulary sizes (COMPILER_ARCHITECTURE, "Closed vocabularies"); `Slot<K, V>` for Dictionary (R8-M8);
+      no `Subst` layer (RP1).
+    - **Rejected at the closing:** a signed literal as ONE node of the syntax (§5.1 P1, §5.2). The tree keeps what is written, a sign and a number,
+      and most readers ask one helper (`KotoHelper.SignedNumber`, twelve calls); three places decide the sign themselves. No behavior depends on it. The owner's O-1235 (A), 2026-12-25, 23:54, verbatim 「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」.
+    - **Moved:** the five read-only declaration-table views and `PairBinder`'s enumeration (PLAN section 3 item 10); the hover's node-keyed
+      tables (PLAN G1069); the trial copy behind a constructor's valid calls that are refused (PLAN G988); `formatInteger128` (PLAN G3290); general statics (PLAN P42).
+    - **Debug information** (§5.7, §17.3; the R5 and R6 plan's PD24): the design record is `Sketches/R5 Step 0/C-design-2.md` §7, adopted by
+      `C-package.md` 3.11; the build stays with the open `proposals/2026-10-09 Kimi Debug Adapter Plan.md`.
+  - §6 (one `Unsupported_Kd`) and §7 (diagnostics): incorporated in SPEC 23.3.6 (the R1a and R1b-1 lines of the first entry) and done in the
+    compiler. What the narrow implementations left: PLAN G10, G65, G121, G156, P42 and PLAN section 3 item 9. **Rejected:** the renames of
+    phases and categories (§7, §16-7: RQ15).
+  - §11, the revisions, closes the "Open" list of the 2026-10-10 entry: the Note half of D3 is R1b-2 (f2af0b113d); IMPL 21.3.5 and §21's
+    limits are IMPL 21.3.2, each a Resource diagnostic at the affected place; IMPL A.3's phase order went with the rewrite of 2026-10-15,
+    which specifies none; SPEC 14.10.3 states the assumed paths; a callee's effect summary is SPEC 15.6.4 with 8.11.4's table; SETTLED,
+    "Instance-evaluated generic defaults", describes the template and its inline copy; T1 to T4 are R7-SP1; the attributes, the
+    representation structs and the whole-value updates are R8-SP1 to R8-SP4; the link manifest is R9-B1 (DECISIONS R9-M11). **Moved:** the inherited
+    conformance's exclusive witness (SPEC 8.6.2; §16-2), PLAN G3289, for the owner.
+  - §§12 and 13 (stages, gates, tests, measurements): done (the exits' entries in DECISIONS; `artifacts/benchmarks/r5-exit-areas.md`,
+    `r6-gen-exit-areas.md`, `r7-exit-areas.md`, `r8-exit-areas.md`, `r9-exit-areas.md`). G-Diff: DECISIONS R4-M165.
+  - §15 (risks), §17 (other plans), Appendix A: background. §16's other questions were answered as recommended (§18). §18 P8: Semantic Tokens, LSP
+    Completion and the debug adapter waited for this end; PLAN section 3 item 7 orders them.
+  - Appendix B: C1 to C6 and T1 to T4 done; X1 to X3 done with R4 (R4-M165).
+  - Rows of PLAN that hold the rest of Binding's targets: G375, G382, G621, G886, G1200, G300, G1459, G1571, G1842, G1947, G2257, G3285.
+- `Changes/2026-11-03 R7 R8 R9 Implementation Plan.md`: 取り込み済み (closed 2026-12-26), moved from `proposals/` with its status paragraph replaced and
+  its relative links following the move. A working plan of 171 revisions; the whole file is now frozen. Every item has a disposition:
+  - §2.1: RP1 to RP3, RP6, RP9, RP10, RP12 to RP20 done or in force where AGENTS, WORKFLOW and COMPILER_ARCHITECTURE state them; RP4, RP5, RP7, RP21 ended;
+    RP8 (time as a stop rule) and RP11 replaced by DECISIONS Q34 and WORKFLOW, "Windows".
+  - §2.2: RQ1 to RQ17 as answered. **Moved:** RQ5 and RQ17 (milestones) to PLAN section 3 item 7; RQ14 ("propose at R9's exit"), postponed to
+    the phase of repairs by the Coordinator, 2026-12-24, PLAN G3289; RQ16 to PLAN G3290.
+  - §5.1, R7: done, item by item in DECISIONS R7-M669 and the entries that it names. **Moved to the phase of repairs by the owner:** C2 b3 (PLAN G375, G382;
+    Q37), C2's rest (G3285; Q39), G1459's second judge (Q39), G621's limit (Q37), I2 e2 (G1947; O-719 (A)), H7 (G121; Q35), G886 (R) and G1842's last step (Q41).
+    Smaller rests: PLAN G140, G207, G348, G379, G514, G563, G629, G1003, G1067, G1141, G1500, G1501, G1600, G1636.
+    **Not built, with their reasons:** D1b (BU-105); D2 d2 but for its Error part, BU-237 (no header infers a Type since R7-M580); D2 e (Q38); D2 g's rest (Q36);
+    D3 B and C (no program has them: R7-M638); V2b (withdrawn, revision 138; R7-M16); V3 (R7-M138); C9 c (it does not exist: revision 170, R7-M16);
+    E6 (empty: RQ15).
+    - Row C9's other fixed points and `normalizingAssociated` stay, each with its reason: DECISIONS R7-M679.
+    - Row D2 f: done. The slots' facts are solved once, before the bodies (R7-M678, W-670); the loop over the declarations' judgments is gone (R7-M682,
+      W-671; the owner's O-1218 (A)).
+    - The suspended test rows: 39 run again, 44 carry the place that they wait for (Q-1607, W-669).
+  - §5.2, R8: done (R8-M60).
+  - §5.3, R9: done (R9-M42). **Moved:** F6's rest, PLAN G594 and G618; F.5's rest with the second copy of the Type suffix loop, PLAN G489; a parameter's attribute, PLAN G557.
+  - §5.4, the defects beside the stages: closed in PLAN_HISTORY or open as rows of PLAN: G103, G157, G216, G254, G255, G264, G272, G289, G311, G349, G387, G397,
+    G400, G416.
+  - §0, §1, §5.0 and §13: background and records of adoption. §11: answered with RQ1 to RQ17.
+  - §3 (arrangement), §4 (order), §5.5, §5.6, §8, §9 and §12: used up; what stays in force is WORKFLOW's and DECISIONS' (R7-M2 to R7-M4, Q14, Q15).
+  - §6 (new representations and what they delete): done; `ArchitectureRulesTest` keeps each deletion at 0, but for I2 e2's (PLAN G1947).
+  - §7 (measurements) and §10 (gates): the exits' entries and area records.
+  - Specification work: R7-SP1 and R8-SP1 to R8-SP4, each recorded when it landed; §5.1's SP2 needed no text, its SP3 is PLAN G3289, its SP4 fell with RQ15.
+  - Revisions 1 to 171: recorded above.
+- Links: rewritten in the 13 files that link to the two plans. Two of them, frozen, had a link that was broken before this move and is repaired with it:
+  `Obsolete/2026-10-13 R4 Completion Plan and Budget.md` and `Obsolete/2026-10-16 Preserves Results by Receiver Place.md`; three more that were broken
+  (`Changes/2026-10-11 Code Rules Analyzer.md`, `Changes/2026-10-16 Loan Identity by Base.md`, and one in the R7, R8 and R9 plan) resolve by the move alone. Mentions without a link and this file's earlier entries keep the old path, read at the commit
+  before this move. Closure implies no support beyond STATUS.
