@@ -622,9 +622,9 @@ public sealed partial class Binding
     // argument that it gives may show what no declaration does. Null where the table is not decided, or a stored part is past its bound.
     // - A Type of a class is stated in the view that the contract is read in, and over the class members that name no own parameter: `V is S.Nx.T` and
     //   `S.Nx is N` say `V is N.T`, which no premise need write. Each is one more for a Type, so it ends with the classes; one that grows meets the budget.
-    // - The numbers of an instance (TyCtxt.NumberedInstance) keep apart two arguments that a call may have as one, so a projection is also stated over what it is
-    //   of without Origins (`alike`), which is no name itself. For the arguments of a Contract that is exact, since a Type has no two conformances whose
-    //   references differ in Origins alone (SPEC 8.9.1, step 4); for a subject it may give a name too many, which only leaves one more Loan.
+    // - The numbers of an instance (TyCtxt.NumberedInstance) keep apart two arguments that a call may have as one, so a projection is also stated over its
+    //   Contract without Origins (`alike`), which is no name itself. That is exact: a Type has no two conformances whose references differ in Origins alone
+    //   (SPEC 8.9.1, step 4).
     internal List<FlowPair>? OwnNames(List<BoundConstraint> premises, List<BoundType> signatures, HashSet<BindingSymbol> own, RetentionView view)
     {
         var (past, alike, members, names) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new List<BoundType>(), new List<FlowPair>());
@@ -642,7 +642,7 @@ public sealed partial class Binding
                     stated.State(formed, depth);
                 }
 
-                if (type.Kind == BoundTypeKind.AssociatedProjection && this.types.Rebuild(type, [.. type.Components.Select(this.types.Erase)], type.Origin, [.. type.OriginArguments]) is var plain && !ReferenceEquals(plain, type))
+                if (type.Kind == BoundTypeKind.AssociatedProjection && this.types.Rebuild(type, [type.Components[0], .. type.Components.Skip(1).Select(this.types.Erase)], type.Origin, [.. type.OriginArguments]) is var plain && !ReferenceEquals(plain, type))
                 {
                     Identify(type, plain);
                     alike.Add(plain);
