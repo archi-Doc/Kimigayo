@@ -295,6 +295,25 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void ASignatureThatLeavesItsSlotUnboundIsJudgedAtItsOtherParts(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
+    // SPEC 10.5, 10.8 (PLAN G886): a known signature is a source as an argument's Type is: it is read again once another part of it,
+    // another signature or an argument fixes the binder of a layer it met, in either order.
+    [Theory]
+    [InlineData("sig-one-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: Option<i32>, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-one-vs", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/T, s/Option<X>) -> i32>\n    return 0\nfunc g(a: i64, b: Option<i32>) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-one-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: bool, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-one-is", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/T, s/Option<X>) -> i32>\n    return 0\nfunc g(a: i64, b: bool) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-res-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    X is Owned\n    F is Callable<(i32) -> (s/Option<X>, s/T)>\n    return 0\nfunc stop() -> Never => $abort(\"stop\")\nfunc g(a: i32) -> (Option<i32>, i64) => stop()\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-res-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    X is Owned\n    F is Callable<(i32) -> (s/Option<X>, s/T)>\n    return 0\nfunc stop() -> Never => $abort(\"stop\")\nfunc g(a: i32) -> (bool, i64) => stop()\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-two-v", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc go(a: Option<i32>) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(go, gk)\n", "clean")]
+    [InlineData("sig-two-i", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc gb(a: bool) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(gb, gk)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-refone-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: ref/Option<i32>, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-refone-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: ref/bool, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("chain-sig-v", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
+    [InlineData("chain-sig-vs", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(u/U, u/Option<t/T>, t/Option<s/S>, s/Option<X>) -> i32>\n    return 0\nfunc g(a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
+    [InlineData("chain-sig-i", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32 during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "1*NoApplicableOverload_Kd")]
+    public void ASignatureIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
+        => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
+
     [Fact]
     public void ANeverResultLeavesTheSlotToTheOtherArgument()
     {

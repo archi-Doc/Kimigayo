@@ -2582,6 +2582,78 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives: the meet of all fixed Origins that it leads to, null
+    // where it leads to none; a fixed one outlives a Borrow of `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read
+    // once, so regions that name each other end. One without an answer yet makes it `Open`, and so does, until the bodies are bound, any other Origin that neither the
+    // contract fixes nor a Borrow of a Place gave: an open initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A meet asked itself keeps its
+    // own name where an operand gives nothing; inside a region's value that operand is left out. `origin` itself where two Semantics cases give two Origins; `Every`
+    // false where some case gives none. A deferred atom is read as `static` (15.4.4), which its own row judges.
+    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, ExecutableBody body)
+    {
+        var (work, start, value, open, one, every, met, whole, held) =
+            (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, false, true, true, false, true, this.readsUnboundedRegion);
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            var (given, _, waits) = this.BoundValue(origin.Operands[i], body);
+            (whole, open) = (whole && given is not null, open || waits);
+        }
+
+        if (!whole)
+        {
+            return (origin, true, open);
+        }
+
+        body = IsLocalRegion(origin) ? origin.Body : body;
+        work.Add(origin);
+        for (var i = start; i < work.Count; i++)
+        {
+            var at = work[i] = this.InitializerSlot(work[i]);
+            if (work.IndexOf(at, start) < i)
+            {
+                continue;
+            }
+
+            if (at.Kind == OriginKind.Intersection)
+            {
+                work.AddRange(at.Operands);
+                continue;
+            }
+
+            at = at.Kind == OriginKind.Unbound && this.DeferredAtom(at) is not null ? BoundOrigin.Static : at;
+            if (IsLocalRegion(at) ? this.NoAnswerYet(at) : this.formingBody.IsBody && !FixedOrigin(at) && (at.Kind != OriginKind.Projection || PendingAtom(at)))
+            {
+                open = true;
+                continue;
+            }
+
+            if (!IsLocalRegion(at))
+            {
+                met |= value is not null;
+                value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
+                continue;
+            }
+
+            var own = this.RegionBody(at);
+            var (read, cased) = this.ValueIn(at, own, BorrowPattern.None);
+            var (varying, missing) = (cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None, ReferenceEquals(read, at));
+            for (var borrows = BorrowPattern.None.Next(varying); one && !borrows.IsNone; borrows = borrows.Next(varying))
+            {
+                var there = this.ValueIn(at, own, borrows).Read;
+                missing |= ReferenceEquals(there, at);
+                read = ReferenceEquals(read, at) ? there : read;
+                one = ReferenceEquals(there, at) || ReferenceEquals(there, read);
+            }
+
+            work.Add(read);
+            every &= !missing || ReferenceEquals(read, at);
+        }
+
+        work.RemoveRange(start, work.Count - start);
+        this.readsUnboundedRegion = held;
+        one &= every || !met; // A value of some cases inside a meet is two values.
+        return (one ? value : origin, every || !one, open);
+    }
+
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
     // carried by none (CarriedIn reads an enclosing body's).
     private (BoundOrigin Read, bool Cased) ReadValueIn(BoundOrigin origin, Koto? function, BorrowPattern request)

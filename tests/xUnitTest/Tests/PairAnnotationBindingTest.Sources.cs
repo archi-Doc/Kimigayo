@@ -211,6 +211,8 @@ public partial class PairAnnotationBindingTest
     // split: the leaf is an exact source (the owner's O-338 (a)), and its owner evidence and U's undetermined outer Semantics do not
     // agree (IsSource, BU-240 revision 2: p3's Language verdict, SPEC 10.8), so fr1w (which 2f4bec489 accepted) has p3's record at the
     // reference and rf1 (a reference in a candidate's argument, which 2f4bec489 accepted) at the call; rf1o is its `t is owner` twin.
+    // While a literal's default leaves T open, only the layer's Semantics is unknown: its closed target still refuses the literal, and the
+    // candidate drops out (oc-case, oc-arr; SPEC 10.2.1). Both fit in oc-case-i and oc-arr-i.
     [Theory]
     [InlineData("func put<s/W>(m: s/W, y: s/(ref/i32 during b) during a) -> i32\n    s is owner or ref\n    return 0\nfunc call(r: ref/i32) -> i32\n    let a: i64 = 1\n    return put(a@move, r)\n", "clean")] // n1
     [InlineData("func put<s/W>(y: s/(ref/i32 during b) during a, m: s/W) -> i32\n    s is owner or ref\n    return 0\nfunc call(r: ref/i32) -> i32\n    let a: i64 = 1\n    return put(r, a@move)\n", "clean")] // n2
@@ -389,8 +391,102 @@ public partial class PairAnnotationBindingTest
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc w<s/T, X>(x: s/(ref/X during b) during a, y: s/T) -> X\n    s is owner or ref\n    return stop()\nfunc use(p: ref/i32, rr: ref/(ref/i32 during p), n: i64, m: i32) -> i32\n    let q: i32 = w(rr, (n, m))\n    return q\n", "clean")] // N1e
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc w<s/T, X>(x: s/(ref/X during b) during a, y: s/T) -> X\n    s is owner or ref\n    return stop()\nfunc use(p: ref/i32, rr: ref/(ref/i32 during p), n: i64, m: i32) -> i32\n    let q = w(rr, (1, 2))\n    return 0\n", "clean")] // N1L
     [InlineData("func stop() -> Never => $abort(\"stop\")\nfunc w<s/T, X>(x: s/(ref/X during b) during a, y: s/T) -> X\n    s is owner or ref\n    return stop()\nfunc use(p: ref/i32, rr: ref/(ref/i32 during p), n: i64, m: i32) -> i32\n    let q = w(rr, (1, 2))\n    return q\n", "clean")] // N1Lq
+    [InlineData("func run<s/T>(p: s/Option<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Option<string>, x: s/T) -> () => ()\nfunc use() -> () => run(.Some(\"a\"), 1)\n", "clean")] // oc-case
+    [InlineData("func run<s/T>(p: s/Option<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Option<string>, x: s/T) -> () => ()\nfunc use() -> () => run(.None, 1)\n", "1*AmbiguousBinding_Kd")] // oc-case-i
+    [InlineData("func run<s/T>(p: s/Array<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Array<string>, x: s/T) -> () => ()\nfunc use() -> () => run([\"a\"], 1)\n", "clean")] // oc-arr
+    [InlineData("func run<s/T>(p: s/Array<i32>, x: s/T) -> () => ()\nfunc run<s/T>(p: s/Array<i64>, x: s/T) -> () => ()\nfunc use() -> () => run([1], 1)\n", "1*AmbiguousBinding_Kd")] // oc-arr-i
     public void AStructuredApplicationIsFormedAfterTheExactSources(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 10.8 ("Once `s` is bound, such a layer is formed"; "Traversal order ... never"; PLAN G886): one settle reads a source again once
+    // a layer it met can be formed, whatever kind of source fixed the binder, so the arguments' order decides nothing: two binders that fix
+    // each other across two arguments (cross), a layer that a signature forms and the expected result does not (wait-sig-exp), a whole met
+    // only when every typed argument is at rest (whole-chain, whole-sig), the expected result read again after an argument (exp-filled,
+    // exp-chain), an argument that fixes its own layer's binder (lit-own) and a layer whose binder stays open beside one that is formed
+    // (end2). The expected result fills after every argument (inv-late, inv-sig: the Origins of a slot an argument bound relate; inv-exp:
+    // it bound the slot itself).
+    [Theory]
+    [InlineData("cross-v", "func put<s/T, u/V, t/W, Y>(a: (s/Option<u/V during c> during c, t/Option<Y> during c, s/T), b: u/Option<t/W during d>) -> i32\n    s is owner or ref\n    u is owner or ref\n    t is owner or ref\n    return 0\nfunc use(a: (Option<i32>, Option<bool>, i64), b: Option<i16>) -> i32 => put(a@move, b@move)\n", "clean")]
+    [InlineData("cross-vs", "func put<s/T, u/V, t/W, Y>(a: (s/T, s/Option<u/V during c> during c, t/Option<Y> during c), b: u/Option<t/W during d>) -> i32\n    s is owner or ref\n    u is owner or ref\n    t is owner or ref\n    return 0\nfunc use(a: (i64, Option<i32>, Option<bool>), b: Option<i16>) -> i32 => put(a@move, b@move)\n", "clean")]
+    [InlineData("cross-i", "func put<s/T, u/V, t/W, Y>(a: (s/Option<u/V during c> during c, t/Option<Y> during c, s/T), b: u/Option<t/W during d>) -> i32\n    s is owner or ref\n    u is owner or ref\n    t is owner or ref\n    return 0\nfunc use(a: (Option<i32>, bool, i64), b: Option<i16>) -> i32 => put(a@move, b@move)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("cross-is", "func put<s/T, u/V, t/W, Y>(a: (s/T, s/Option<u/V during c> during c, t/Option<Y> during c), b: u/Option<t/W during d>) -> i32\n    s is owner or ref\n    u is owner or ref\n    t is owner or ref\n    return 0\nfunc use(a: (i64, Option<i32>, bool), b: Option<i16>) -> i32 => put(a@move, b@move)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("wait-sig-exp-v", "func stop() -> Never => $abort(\"stop\")\nfunc apply<F, s/T, X>(y: s/Option<X>, f: ref/F) -> X\n    s is owner or ref\n    F is Callable<(s/T) -> i32>\n    return stop()\nfunc gk(b: i64) -> i32 => 0\nfunc use(p: ref/i32 during q, o: Option<ref/i32 during q>) -> i32\n    let r: i32 = apply(o@move, gk)\n    return 0\n", "clean")]
+    [InlineData("wait-sig-exp-i", "func stop() -> Never => $abort(\"stop\")\nfunc apply<F, s/T, X>(y: s/Option<X>, f: ref/F) -> X\n    s is owner or ref\n    F is Callable<(s/T) -> i32>\n    return stop()\nfunc gk(b: i64) -> i32 => 0\nfunc use(p: ref/i32 during q, o: Option<ref/i32 during q>) -> i32\n    let r: bool = apply(o@move, gk)\n    return 0\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("whole-chain-v", "func put<s/T, u/V, Y>(l: Y, a: s/Option<Y>, b: u/Option<s/T during d>, c: u/V) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 0\nfunc use(x: i32, y: i32, a: Option<[2 of i32]>, b: Option<i64>, c: i16) -> i32 => put([x, y], a@move, b@move, c@move)\n", "clean")]
+    [InlineData("whole-chain-vs", "func put<s/T, u/V, Y>(c: u/V, b: u/Option<s/T during d>, a: s/Option<Y>, l: Y) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 0\nfunc use(x: i32, y: i32, a: Option<[2 of i32]>, b: Option<i64>, c: i16) -> i32 => put(c@move, b@move, a@move, [x, y])\n", "clean")]
+    [InlineData("whole-chain-i", "func put<s/T, u/V, Y>(l: Y, a: s/Option<Y>, b: u/Option<s/T during d>, c: u/V) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 0\nfunc use(x: i32, y: i32, a: Option<[2 of i32]>, b: Option<i64>, c: i16) -> i32 => put([x, y, x], a@move, b@move, c@move)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("whole-sig-v", "func put<F, Y>(l: Y, f: ref/F) -> i32\n    F is Callable<(Y) -> i32>\n    return 0\nfunc g(a: [2 of i32]) -> i32 => 0\nfunc use(x: i32, y: i32) -> i32 => put([x, y], g)\n", "clean")]
+    [InlineData("exp-filled-v", "func stop() -> Never => $abort(\"stop\")\nfunc mk<s/T, u/V, X>(b: u/Option<s/T during c>, l: X) -> (s/Option<X>, u/V)\n    s is owner or ref\n    u is owner or ref\n    return stop()\nfunc use(b: Option<i16>, x: i32, y: i32)\n    let r: (Option<[2 of i64]>, i64) = mk(b@move, [1, 2])\n", "clean")]
+    [InlineData("exp-filled-vs", "func stop() -> Never => $abort(\"stop\")\nfunc mk<s/T, u/V, X>(b: u/Option<s/T during c>, l: X, d: s/T, e: u/V) -> (s/Option<X>, u/V)\n    s is owner or ref\n    u is owner or ref\n    return stop()\nfunc use(b: Option<i16>, x: i32, y: i32, d: i16, e: i64)\n    let r: (Option<[2 of i64]>, i64) = mk(b@move, [1, 2], d@move, e@move)\n", "clean")]
+    [InlineData("exp-chain", "func stop() -> Never => $abort(\"stop\")\nfunc mk<s/T, u/V, X>(q: ref/i32 during a, b: u/Option<s/T during c>) -> (s/Option<X> during a, u/V during a)\n    s is owner or ref\n    u is owner or ref\n    return stop()\nfunc use(q: ref/i32, b: Option<i16>)\n    let r: (Option<i32>, i64) = mk(q, b@move)\n", "clean")]
+    [InlineData("inv-late-ob", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc stop() -> Never => $abort(\"stop\")\nfunc pick<s/T, u/V, X>(o: s/Option<X>, b: u/Option<s/T during d>) -> (s/Inv<X>, u/V)\n    s is owner or ref\n    u is owner or ref\n    return stop()\nfunc use(o: Option<ref/i32 during q>, b: Option<i64>, zz: ref/i32 during w) -> (Inv<ref/i32 during w>, i16)\n    origin q outlives w\n    return pick(o@move, b@move)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("inv-late-bo", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc stop() -> Never => $abort(\"stop\")\nfunc pick<s/T, u/V, X>(b: u/Option<s/T during d>, o: s/Option<X>) -> (s/Inv<X>, u/V)\n    s is owner or ref\n    u is owner or ref\n    return stop()\nfunc use(o: Option<ref/i32 during q>, b: Option<i64>, zz: ref/i32 during w) -> (Inv<ref/i32 during w>, i16)\n    origin q outlives w\n    return pick(b@move, o@move)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("inv-sig-o", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc stop() -> Never => $abort(\"stop\")\nfunc pick<F, s/T, X>(y: s/Option<X>, f: ref/F) -> Inv<X>\n    s is owner or ref\n    F is Callable<(s/T) -> i32>\n    return stop()\nfunc g(b: i64) -> i32 => 0\nfunc use(o: Option<ref/i32 during q>, zz: ref/i32 during w) -> Inv<ref/i32 during w>\n    origin q outlives w\n    return pick(o@move, g)\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData("inv-exp-o", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc stop() -> Never => $abort(\"stop\")\nfunc pick<s/T, X>(o: s/Option<X>) -> (s/Inv<X>, s/T)\n    s is owner or ref\n    return stop()\nfunc use(o: Option<ref/i32 during q>, zz: ref/i32 during w) -> (Inv<ref/i32 during w>, i64)\n    origin q outlives w\n    return pick(o@move)\n", "clean")]
+    [InlineData("lit-own-v", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, X>(p: (s/Option<X> during e, s/T during e)) -> i32\n    s is owner or ref\n    return 0\nfunc use(o: Option<i32>, k: i64) -> i32 => put((o@move, k@move))\n", "clean")]
+    [InlineData("over-misfit", "func pick<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 1\nfunc pick<F>(f: ref/F) -> i32 => 2\nfunc g(a: bool, b: i64) -> i32 => 0\nfunc use() -> i32 => pick(g)\n", "clean")]
+    [InlineData("over-misfit-s", "func pick<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/T, s/Option<X>) -> i32>\n    return 1\nfunc pick<F>(f: ref/F) -> i32 => 2\nfunc g(b: i64, a: bool) -> i32 => 0\nfunc use() -> i32 => pick(g)\n", "clean")]
+    [InlineData("end2-i", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, u/V, X>(p: (s/Option<X> during e, s/Option<X> during e, u/Option<V> during e), q: (u/Option<V> during d, s/T during d)) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 1\nfunc use(o: Option<bool>, y: Option<i32>, v: Option<i64>, w: Option<i64>, k: i64) -> i32 => put((o@move, y@move, v@move), (w@move, k@move))\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("end2-is", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, u/V, X>(q: (u/Option<V> during d, s/T during d), p: (s/Option<X> during e, s/Option<X> during e, u/Option<V> during e)) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 1\nfunc use(o: Option<bool>, y: Option<i32>, v: Option<i64>, w: Option<i64>, k: i64) -> i32 => put((w@move, k@move), (o@move, y@move, v@move))\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("end2-over-v", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, u/V, X>(p: (s/Option<X> during e, s/Option<X> during e, u/Option<V> during e), q: (u/Option<V> during d, s/T during d)) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 1\nfunc put(p: (Option<bool>, Option<i32>, Option<i64>), q: (Option<i64>, i64)) -> i32 => 2\nfunc use(o: Option<bool>, y: Option<i32>, v: Option<i64>, w: Option<i64>, k: i64) -> i32 => put((o@move, y@move, v@move), (w@move, k@move))\n", "clean")]
+    [InlineData("end2-over-vs", "func stop() -> Never => $abort(\"stop\")\nfunc put<s/T, u/V, X>(q: (u/Option<V> during d, s/T during d), p: (s/Option<X> during e, s/Option<X> during e, u/Option<V> during e)) -> i32\n    s is owner or ref\n    u is owner or ref\n    return 1\nfunc put(q: (Option<i64>, i64), p: (Option<bool>, Option<i32>, Option<i64>)) -> i32 => 2\nfunc use(o: Option<bool>, y: Option<i32>, v: Option<i64>, w: Option<i64>, k: i64) -> i32 => put((w@move, k@move), (o@move, y@move, v@move))\n", "clean")]
+    public void ASourceIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
+        => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
+
+    // SPEC 10.8, 10.5.1 bullet 2 (PLAN G886): after selection the literals' defaults and the nested calls' own Types are such sources too: one
+    // whose layer only a later one forms is read again (own, lit-lit). The literals come first in every order: once `7` or `(1, 2)` binds
+    // `s`, `5` at `s/(ref/X)` binds X = i32, and `wrap(6)` is checked there (lit-first); with no literal at X its own Type binds it
+    // (own-wrapping).
+    [Theory]
+    [InlineData("own-v", "func some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc same<A>(v: A) -> A => v@move\nfunc put<s/T, X>(a: s/Option<X>, b: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use() -> i32 => put(some(1), same(2))\n", "clean")]
+    [InlineData("own-vs", "func some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc same<A>(v: A) -> A => v@move\nfunc put<s/T, X>(b: s/T, a: s/Option<X>) -> i32\n    s is owner or ref\n    return 0\nfunc use() -> i32 => put(same(2), some(1))\n", "clean")]
+    [InlineData("own-i", "func some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc same<A>(v: A) -> A => v@move\nfunc put<s/T, X>(a: s/Option<X>, b: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use() -> i32 => put(same(1), same(2))\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("own-is", "func some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc same<A>(v: A) -> A => v@move\nfunc put<s/T, X>(b: s/T, a: s/Option<X>) -> i32\n    s is owner or ref\n    return 0\nfunc use() -> i32 => put(same(2), same(1))\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("lit-lit-v", "func put<s/T, X>(a: s/(ref/X during c) during c, m: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i64) -> i32 => put(5, 7)\n", "clean")]
+    [InlineData("lit-lit-vs", "func put<s/T, X>(m: s/T, a: s/(ref/X during c) during c) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i64) -> i32 => put(7, 5)\n", "clean")]
+    [InlineData("lit-lit-i", "func put<s/T, X>(a: s/(ref/(X, X) during c) during c, m: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i64) -> i32 => put((), 7)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("lit-first", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nfunc f<s/T, X>(a: s/(ref/X during c) during c, b: X, m: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32 => f(5, wrap(6), 7)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("lit-first-s", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nfunc f<s/T, X>(m: s/T, b: X, a: s/(ref/X during c) during c) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32 => f(7, wrap(6), 5)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("lit-first-whole", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nfunc f<s/T, X>(a: s/(ref/X during c) during c, b: X, m: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32 => f(5, wrap(6), (1, 2))\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("own-wrapping", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nfunc f<s/T, X>(a: s/Option<X>, b: Option<X>, m: s/T) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32 => f(wo(5), .Some(wrap(6)), same(7))\n", "clean")]
+    [InlineData("own-wrapping-s", "func stop() -> Never => $abort(\"stop\")\nfunc some<A>(v: A) -> Option<A> => .Some(v@move)\nfunc wo<A>(v: A) -> Option<Wrapping<A>>\n    A is PrimitiveInteger\n    return stop()\nfunc same<A>(v: A) -> A => v@move\nfunc wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\nfunc f<s/T, X>(m: s/T, b: Option<X>, a: s/Option<X>) -> i32\n    s is owner or ref\n    return 0\nfunc use(k: i32, q: ref/i32, o: Option<i32>) -> i32 => f(same(7), .Some(wrap(6)), wo(5))\n", "clean")]
+    public void ALateSourceIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
+        => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
+
+    // SPEC 10.5.1 bullet 2, 10.8 ("Traversal order ... never"; PLAN G886): the literals' defaults, then the nested calls' own Types, each read
+    // the binders as their stage found them, so typed evidence reads a layer that one of them opens before the next own Type does, in every
+    // order of the arguments, of a Tuple literal's parts and of a Case's payloads. `p` gives X = i64 before `5` takes its default (typed);
+    // `5` gives X = i32 before `wrap(6)` is read, which does not fit there (own), also where the call's Type fixes one binder and waits for
+    // another (both).
+    [Theory]
+    [InlineData("typed", "s/T, X", "s/(ref/X during c) during c|s/Option<X> during c|s/T during c", "5|p@move|7", true)]
+    [InlineData("typed-two", "s/T, u/V, X", "s/(ref/X during c) during c|u/Option<X> during c|s/T during c|u/V during c", "5|p@move|7|8", true)]
+    [InlineData("own", "s/T, X", "s/(ref/X during c) during c|s/(ref/X during c) during c|s/T during c", "5|wrap(6)|same(7)", false)]
+    [InlineData("both", "s/T, u/V, X", "u/(ref/X during c) during c|(s/Option<X> during c, u/V during c)|s/T during c", "5|mk(6)|same(7)", false)]
+    public void AStageOfOwnTypesReadsTheBindersAsItFoundThem(string form, string slots, string types, string arguments, bool fits)
+    {
+        const string Head = "func stop() -> Never => $abort(\"stop\")\nfunc same<A>(v: A) -> A => v@move\n" +
+            "func wrap<A>(v: A) -> Wrapping<A>\n    A is PrimitiveInteger\n    return stop()\n" +
+            "func mk<A>(v: A) -> (Option<Wrapping<A>>, i64)\n    A is PrimitiveInteger\n    return stop()\n";
+        var binders = string.Concat(slots.Split(", ").Where(static slot => slot.Contains('/')).Select(static slot => $"    {slot[0]} is owner or ref\n"));
+        var (written, given) = (types.Split('|'), arguments.Split('|'));
+        foreach (var order in Orders(written.Length))
+        {
+            var (layers, values) = (order.Select(i => written[i]).ToArray(), string.Join(", ", order.Select(i => given[i])));
+            Check("call", $"func f<{slots}>({string.Join(", ", layers.Select(static (type, i) => $"a{i}: {type}"))}) -> i32\n{binders}    return 0\nfunc use(p: Option<i64>) -> i32 => f({values})\n", "NoApplicableOverload_Kd");
+            Check("tuple", $"func f<{slots}>(a: ({string.Join(", ", layers)})) -> i32\n{binders}    return 0\nfunc use(p: Option<i64>) -> i32 => f(({values}))\n", "NoApplicableOverload_Kd");
+            Check("case", $"enum F<{slots}> {{c}}\n{binders}    P({string.Join(", ", layers)})\nfunc use(p: Option<i64>) -> i32\n    let e = F.P({values})\n    return 0\n", "TypeMismatch_Kd");
+
+            void Check(string shape, string source, string refusal)
+            {
+                var name = $"{form} {shape} {string.Concat(order)}";
+                Assert.Equal((name, fits ? "clean" : $"1*{refusal}"), (name, DiagnosticCorpus.RecordProfile(Head + source)));
+            }
+        }
+
+        static IEnumerable<int[]> Orders(int count)
+            => count == 0 ? [[]] : Orders(count - 1).SelectMany(order => Enumerable.Range(0, count).Select(i => (int[])[.. order[..i], count - 1, .. order[i..]]));
+    }
 
     // SPEC 8.1.1, 10.5.1 bullet 2, 10.8, 12.3.1 (PLAN G1266; DECISIONS BU-207; F's ruling G1266-2): the late evidence walk takes
     // the own Types in OwnTypeSteps' order, each literal's default first and the call step's own Types after every literal, and a
