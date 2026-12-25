@@ -631,8 +631,9 @@ public sealed partial class Binding
             }
 
             var paths = circle.Where(static x => x.Path is not null).ToHashSet();
-            while (paths.Count != 0 && circle.SelectMany(x => parts[x]).SelectMany(static x => x).ToList().FindAll(Certain).Count != 0)
+            for (var grew = paths.Count != 0 ? circle : []; grew.Count != 0;)
             {
+                grew = circle.Where(x => grew.Overlaps(awaits[x]) && Certain(x)).ToHashSet();
             }
 
             this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
@@ -669,20 +670,33 @@ public sealed partial class Binding
             return (held.Path!, own, held.Path!.PlacedConditions);
         }
 
-        // Publishes what `part` owes whatever its circle publishes in the end, and whether that is new: where it waits, those of its rows that each way gives by
-        // what stands already; none under inputs, which take away more as they come to give more.
-        bool Certain((BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation) part)
+        // Publishes what `column` owes whatever its circle publishes in the end, and whether that is new: what a part owes that waits for nothing; where it waits,
+        // those of its rows that each way to what its use asks gives by what stands already, read once for the whole use, which the column waits for too; none under
+        // inputs, which take away more as they come to give more.
+        bool Certain(EvidenceRest column)
         {
-            this.evidenceAwaits = [];
-            var at = this.PartUse(part.Path, part.Use, part.Inputs);
-            if (at.Comparison.Requirement.Binder is not null)
+            var grew = false;
+            foreach (var read in parts[column])
             {
-                return false;
+                var (path, owner, use, _, _, inputs, _) = read[0];
+                var at = this.PartUse(path, use, inputs);
+                List<OriginRelation>? given = null;
+                foreach (var part in at.Comparison.Requirement.Binder is null ? read : [])
+                {
+                    this.evidenceAwaits = [];
+                    var own = this.PartRows(at, [part], []);
+                    if (own.Count != 0 && this.evidenceAwaits.Count != 0)
+                    {
+                        given ??= inputs is null ? this.PartRows(at with { Given = true }, read, []) : [];
+                        own = own.FindAll(row => this.Implied(given, row, use));
+                        awaits[column].UnionWith(this.evidenceAwaits);
+                    }
+
+                    grew |= this.PublishRows(path, owner, at, own);
+                }
             }
 
-            var own = this.PartRows(at, [part], []);
-            var given = this.evidenceAwaits.Count == 0 ? own : part.Inputs is null ? this.PartRows(at with { Given = true }, [part], []) : [];
-            return this.PublishRows(part.Path, part.Owner, at, own.FindAll(row => this.Implied(given, row, part.Use)));
+            return grew;
         }
 
         void Restore(Dictionary<EvidenceRest, int> counts)
