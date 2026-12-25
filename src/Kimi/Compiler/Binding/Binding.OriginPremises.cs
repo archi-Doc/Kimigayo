@@ -983,7 +983,8 @@ public sealed partial class Binding
                         AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
                     }
 
-                    if ((some || one) && (forth || back || this.MayChooseOne(environment, projection, earlier))) // Two choices may meet in a third Type.
+                    // Where one is the other they may be one; two choices may meet in a third Type besides.
+                    if ((some || one) && (forth || back || this.MayChooseOne(environment, projection, earlier)))
                     {
                         environment.Choices.AddRange(some && one ? [(node, other), (other, node)] : [some ? (node, other) : (other, node)]);
                     }
