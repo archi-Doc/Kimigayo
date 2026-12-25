@@ -602,6 +602,19 @@ public class GenericFunctionReferenceTest
         }
     }
 
+    // SPEC 10.5.1, 15.2.3 (PLAN G379): an outer selection of several candidates owes nothing yet, so there a candidate whose Constraint waits for the value of a slot that it
+    // names (U at `v`, whose candidate `static` refutes it) falls where another slot has no common Type. One without a Constraint, or whose Constraint has no answer
+    // at any time (U at the input `p`), stands beside `f(a: i32)`, whatever `T` is.
+    [Theory]
+    [InlineData("U is not Owned", "Inv<v>", "")]
+    [InlineData("U is Owned", "Inv<p>", "AmbiguousBinding_Kd")]
+    [InlineData("", "Inv<v>", "AmbiguousBinding_Kd")]
+    public void AnOuterCandidateWhoseConstraintWaitsFallsForASlotWithoutACommonType(string clause, string other, string records)
+        => Assert.Equal(records, Codes(OverloadedReference("T T U", clause, $"Inv<p>;Inv<static>;{other}", true)
+            .Replace("func f<A, B, C>(a: Inv<ref/A during oa>, b: Inv<ref/B during ob>, c: Inv<ref/C during oc>)", "func f(a: i32)", StringComparison.Ordinal)
+            .Replace("(a: Inv<T>, b: Inv<T>, c: Inv<U>)", "(a: T, b: T, c: U)", StringComparison.Ordinal)
+            .Replace("func host(", "func run<A, B, C>(h: (i32) -> i32, a: A, b: B, c: C) -> i32 => 1\nfunc host(", StringComparison.Ordinal)));
+
     // The container of a member is one more slot: a region in it that waits for its answer decides no Constraint that names the function's own slot alone.
     [Theory]
     [InlineData("i32")]

@@ -526,25 +526,25 @@ public sealed partial class Binding
         {
             for (var i = 0; proof != ConstraintProof.Refuted && i <= last; i++)
             {
-                var apart = this.ConditionNames(function, i, slots.Apart);
+                var (apart, waits) = (this.ConditionNames(function, i, slots.Apart), this.ConditionNames(function, i, slots.Waiting));
                 if (!apart && i >= clauses.Count && i < last)
                 {
                     continue;
                 }
 
-                var waits = apart && this.ConditionNames(function, i, slots.Waiting);
                 var part = i == last ? this.ReferenceArgumentProof(function, frame.Types, scope, container, site, frame.Lengths, slots.Apart)
                     : apart && !waits ? Judge(i, read, holder) : Judge(i, frame.Types, container);
                 if (waits && part is (ConstraintProof.Refuted or ConstraintProof.Unknown))
                 {
-                    // The names do not hold it, so the candidate falls here and Final asks it whole (OweRefutations, JudgeRefutation); at a site that owes nothing,
-                    // the common Types of the bindings answer (MeetReferenceSlots).
+                    // The names do not hold it. By a condition that names a slot bound apart the candidate falls here, and Final asks it whole (OweRefutations,
+                    // JudgeRefutation). At a site that owes nothing it falls by any, where the bindings of some slot have no common Type; else these Types answer
+                    // (MeetReferenceSlots; temporary with it, no rule of SPEC's: the outer selection has to owe what it drops, PLAN G379).
                     if (site.Owed is null)
                     {
                         this.MeetReferenceSlots(use, function, frame, met);
-                        part = this.ConditionNames(function, i, UnboundSlots(function, met, frame.Lengths, ref unbound)) ? ConstraintProof.Refuted : Judge(i, met, container);
+                        part = !UnboundSlots(function, met, frame.Lengths, ref unbound).IsEmpty ? ConstraintProof.Refuted : apart ? Judge(i, met, container) : part;
                     }
-                    else if (this.HoldClause(null) is { } fallen)
+                    else if (apart && this.HoldClause(null) is { } fallen)
                     {
                         this.LeaveClause(fallen with { SoFar = true }, fallen.Outcome);
                         return ConstraintProof.Refuted;
