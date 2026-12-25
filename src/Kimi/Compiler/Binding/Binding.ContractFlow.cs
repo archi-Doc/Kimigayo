@@ -85,7 +85,7 @@ public sealed partial class Binding
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
-        var (meets, lent) = (new List<StoredMeet>(), new List<StoredMeet>());
+        var (meets, lent, unread) = (new List<StoredMeet>(), new List<StoredMeet>(), false);
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
@@ -97,6 +97,7 @@ public sealed partial class Binding
                 }
 
                 exits.Add(i == inputs.Length || place.Takes);
+                unread |= place.Hidden is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] }; // SPEC 8.2.3: a Type that its Self's conformance states, which no form gives here (KnownForm).
                 nodes.Add(this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
             }
 
@@ -190,7 +191,7 @@ public sealed partial class Binding
             }
 
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
-            flow.State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
+            flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             this.Relate(environment.Closure, at, flow);
             this.ChooseParts(environment, at, flow);
             this.Hand(flow, handed, callables, callee, view);
