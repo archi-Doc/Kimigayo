@@ -999,6 +999,19 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4 step 3 (the owner's O-1201): of the conditions of the conformance `self is contract`, by which `call` calls its requirement at the Type that it opened
+    // (OpenOccurrence), those that bound an own slot of that Type. It is an Origin of the callee's signature there, as in a method's, whose clauses state them
+    // (StateEvidence), so they are rows of the call before it fixes its regions. The call owes every condition against its fixed solution (OweEvidence).
+    private void BoundOwnSlots(BoundType self, BindingSymbol contract, BindingScope scope, Koto call)
+    {
+        if (this.publishesConditions == true && this.HasOpenOriginOf(self, call))
+        {
+            var rows = this.EvidenceOf([this.Proposition(self, contract)], new(scope, OutsideInputs(call), Late: this.formingBody.IsBody));
+            rows.RemoveAll(row => !HoldsOpenFrom(row.Shorter, call) || OpenedInArgument(row.Shorter, self, call));
+            this.FormEvidence(rows, call, stated: false);
+        }
+    }
+
     private BoundConstraint Proposition(BoundType type, BindingSymbol contract) => this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract));
 
     // Those of the conformance that proves `type is contract`.

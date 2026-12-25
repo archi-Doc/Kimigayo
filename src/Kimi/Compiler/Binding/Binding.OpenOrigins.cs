@@ -313,6 +313,22 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.8, 15.6.4 step 3 (the owner's O-983): whether `origin`, the shorter end of a condition of a conformance, names an Origin that `call` opened inside a Type
+    // argument of `occurrence` (OpenOccurrence): no condition bounds one, so the call owes the condition against its fixed solution (OweOccurrence, OweEvidence). An own
+    // slot is an Origin of the callee's signature, which a condition bounds.
+    private static bool OpenedInArgument(BoundOrigin origin, BoundType occurrence, Koto call)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (OpenedInArgument(origin.Operands[i], occurrence, call))
+            {
+                return true;
+            }
+        }
+
+        return IsCallRegion(origin) && ReferenceEquals(origin.Binder, call) && origin.Slot is <= DeclaringSlotKey and > PartRegionKey && !occurrence.OriginArguments.Contains(origin);
+    }
+
     // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver names a slot of the declaring
     // Type, or a clause may. The receiver alone bounds any other occurrence, so each region of it would have the receiver's Origin as its value.
     private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)

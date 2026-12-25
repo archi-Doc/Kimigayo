@@ -124,7 +124,7 @@ public sealed partial class Binding
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
+                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved, call);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -147,7 +147,7 @@ public sealed partial class Binding
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
+            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved, call: null);
         }
 
         this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solved);

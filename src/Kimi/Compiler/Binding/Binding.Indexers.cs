@@ -316,10 +316,10 @@ public sealed partial class Binding
             this.FailMismatch(argument, argument, supplied, parameter, failure);
         }
 
-        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null, solved: null);
+        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null, solved: null, call: null);
         if (element is not null)
         {
-            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null, solved: null);
+            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null, solved: null, call: null);
         }
     }
 
