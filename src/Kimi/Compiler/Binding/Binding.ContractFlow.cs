@@ -229,7 +229,7 @@ public sealed partial class Binding
 
     // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
     // the signatures of the Function parts at a same place, which no position shows. Two parts of unequal shape, one of which a premise gives a
-    // form that the other does not have, meet everywhere.
+    // form that the other does not have, meet everywhere, and nothing beside them does.
     internal void Pair(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
         this.metCallables.Clear();
@@ -339,15 +339,6 @@ public sealed partial class Binding
     {
         this.placePairs.Clear();
         var agree = this.PairPositions(left, right, behind: false, this.placePairs);
-        if (!agree)
-        {
-            this.placePairs.Clear();
-            for (var i = 0; i < this.Positions(left).Length * this.Positions(right).Length; i++)
-            {
-                this.placePairs.Add(new(i / this.Positions(right).Length, i % this.Positions(right).Length));
-            }
-        }
-
         foreach (var (given, taken) in this.placePairs)
         {
             var (a, b) = (this.Positions(left)[given], this.Positions(right)[taken]);

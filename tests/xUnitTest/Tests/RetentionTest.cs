@@ -1970,6 +1970,24 @@ public sealed partial class RetentionTest
             "func h<T>(q: ref/i32 during a, s: ref/T.(Fam).X(a)) -> ()\n    T is Pq\n    T.(Fam).X(a) is H\n    ()\n" +
             "func g<T>(q: ref/i32 during e, s: ref/T.(Fam).X(e)) -> ()\n    T is Pq\n    T.(Fam).X(e) is H\n    h<T>(q, s)\npublic func main() => ()\n"));
 
+    // SPEC 15.6.4, 8.2.3 (PLAN G<n>; class 3): a contract's Type and the caller's may be unlike in a part that a premise gives a form, and only those
+    // parts meet everywhere: f's `m: uniq/A` stands at a contract's `uniq/(ref/i32 during c)`, so what x lends may come to A, and what m itself borrows
+    // may not. Fail-before: both programs were refused at `var k = w@move`.
+    [Theory]
+    [InlineData("one<T.(H).I")] // the callee's premises one step away, the caller's two
+    [InlineData("two<T")]
+    public void OnlyTheUnlikePartsOfTwoTypesMeetEverywhere(string call)
+    {
+        string Records(string write) => MirBorrowsTest.Records($"{TwoKeys}contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I is Fb<B>\n" +
+            "func one<Y, A, B>(m: uniq/A, v: B) -> ()\n    Y is Fa<A>\n    Y is Fb<B>\n    m@follow = v@move\n" +
+            "func two<Y, A, B>(m: uniq/A, v: B) -> ()\n    Y is Pr<A, B>\n    one<Y.(H).I, A, B>(m, v@move)\n" +
+            "func g<T, A>(y: uniq/i32 during c, w: A) -> A\n    T is Pr<A, ref/i32 during c>\n    var k = w@move\n" +
+            $"    let f = func (m: uniq/A, x: ref/i32 during c) => {call}, A, ref/i32 during c>(m, x)\n    f(k@uniq, y@follow@ref)\n{write}    return k@move\n" +
+            "public func main() => ()\n");
+        Assert.Equal(string.Empty, Records(string.Empty));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records("    y@follow = 5\n"));
+    }
+
     // The same producer ends on a struct that grows in two ways (`gu-ref-v`): it reads no stored part of a Type past its storage's Limit, as the
     // storage walks do (Readable), so the call is their Limit (2^32 Types before).
     [Fact]
