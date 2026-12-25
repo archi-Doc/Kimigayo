@@ -127,7 +127,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, new(null, at.Bound, Shared: true, Raw: false, Stored: false, at.Cased), placed: true);
+                    this.Enter(held, part, new(null, null, Shared: true, Raw: false, Stored: false, at.Cased), placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -279,7 +279,7 @@ public sealed partial class Binding
     // Layer: the last exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.
     // Bound: how long a borrow formed there may last (SPEC 15.6.3): `exchange` hands the last layer out (15.7), so for its own Origin, the
     // longest of the path by well-formedness. Null: a Place of the body, which lasts no Origin of the contract (15.6.5), or, past a shared layer,
-    // the payload of an rc or arc handle, which other handles keep past the call.
+    // the payload of an rc or arc handle, which other handles keep past the call: behind a borrow too, since safe code copies the handle out.
     private readonly record struct HeldAt(HeldLayer? Layer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased)
     {
         internal BoundOrigin? Bound => this.Shared ? this.Origin : this.Layer?.Own;
