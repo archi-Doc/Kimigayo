@@ -120,19 +120,18 @@ public class PathCapabilityDiagnosticTest
     // exclusive and retaining shared methods; the group's glook borrows its argument, and its function bump has its body appended.
     private const string ElementStatics =
         "struct Pt\n    public var x: i32 = 0\n    public init() => ()\ngroup Store\n    public var pt: Pt = Pt.init()\n    public var pair: (i32, i32) = (1, 2)\n" +
-        "    public var fa: [2 of i32] = [1, 2]\n    public var values: Array<i32> = [1, 2]\n    public let lpair: (i32, i32) = (1, 2)\n" +
+        "    public var fa: [2 of i32] = [1, 2]\n    public let lpair: (i32, i32) = (1, 2)\n" +
         "    public let lfa: [2 of i32] = [1, 2]\n";
 
     private const string GroupNest =
-        "group State\n    public var nest: ((i32, i32), i32) = ((1, 2), 3)\n    public var ta: (Array<i32>, i32) = ([1, 2], 3)\n" +
-        "    public let lnest: ((i32, i32), i32) = ((1, 2), 3)\n    public let lta: (Array<i32>, i32) = ([1, 2], 3)\n";
+        "group State\n    public var nest: ((i32, i32), i32) = ((1, 2), 3)\n    public let lnest: ((i32, i32), i32) = ((1, 2), 3)\n";
+
+    // Statics that need a drop, so P42's limit (StaticStorageRecords).
+    private const string GroupArrays =
+        "group State\n    public var values: Array<i32> = [1, 2]\n    public var ta: (Array<i32>, i32) = ([1, 2], 3)\n" +
+        "    public let lta: (Array<i32>, i32) = ([1, 2], 3)\n";
 
     private const string GroupPairs = "group State\n    public var pair: (i32, i32) = (1, 2)\n    public let lpair: (i32, i32) = (1, 2)\n";
-
-    // The heads of ElementStatics' and GroupNest's statics that need a drop, so P42's limit (StaticStorageRecords).
-    private const string StoreStatics = "var values:";
-
-    private const string NestStatics = "var ta:|let lta:";
 
     private const string PairHead = "func f<s/T>(pair: s/(i32, i32), marker: s/T)\n";
 
@@ -430,7 +429,7 @@ public class PathCapabilityDiagnosticTest
 
     // PLAN G203 (SPEC 3.4.3, 4.7, 4.7.1, 15.1.5): an element of a mutable static's Tuple, fixed array or Array is an inline part of its
     // path and writable as its Field is (`Store.pt.x = 3`), so Binding accepts the write, assigned or updated
-    // (AStaticElementWriteRestsOnTheStaticStorageLimit). A `let` static's element keeps InvalidAssignment_Kd.
+    // (AnOwnedInlineElementWriteIsGenerated). A `let` static's element keeps InvalidAssignment_Kd.
     [Theory]
     [InlineData("    Store.lpair.0 = 3", "Store.lpair.0", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("    Store.lfa[1] = 3", "Store.lfa[1]", DiagnosticCode.InvalidAssignment_Kd)]
@@ -443,15 +442,14 @@ public class PathCapabilityDiagnosticTest
     }
 
     // PLAN G203 (DECISIONS BU-15, BU-16; SPEC 3.4.3, 4.7, 11, 13.5.5, 15.1.5): the rule is general, an owned inline element is writable
-    // where its owner is. So these SPEC-valid writes also move off InvalidAssignment_Kd: a static's (nested element, its Tuple's Array
-    // element, the bare static inside its group, `storage`'s element in a static's custom setter;
-    // AStaticElementWriteRestsOnTheStaticStorageLimit) and the others (AnOwnedInlineElementWriteIsGenerated). Each invalid counterpart
-    // keeps its error: a `let` static or slot, a `ref/Self` method, `owner or uniq` on a parameter or a `let` copy, a `let` handle, a
+    // where its owner is. So these SPEC-valid writes also move off InvalidAssignment_Kd: a static's (nested element, the bare static inside
+    // its group, `storage`'s element in a static's custom setter) and the others (AnOwnedInlineElementWriteIsGenerated), and an Array's in a
+    // static (AStaticElementWriteRestsOnTheStaticStorageLimit). Each invalid counterpart keeps its error: a `let` static or slot, a `ref/Self` method, `owner or uniq` on a parameter or a `let` copy, a `let` handle, a
     // `let` Field below a `var` root or two exclusive layers, through a handle, a user index or a pair layer's owner case (G164; each
     // `var` Field twin is accepted). Only the records after each row's prelude are compared.
     [Theory]
     [InlineData("lnest", GroupNest, "func f()\n    State.lnest.0.1 = 3\n", "InvalidAssignment_Kd State.lnest.0.1")]
-    [InlineData("lta", GroupNest, "func f()\n    State.lta.0[1] = 3\n", "InvalidAssignment_Kd State.lta.0[1]")]
+    [InlineData("lta", GroupArrays, "func f()\n    State.lta.0[1] = 3\n", "InvalidAssignment_Kd State.lta.0[1]")]
     [InlineData("bare_let", GroupPairs, "    public func g()\n        lpair.0 = 3\n", "InvalidAssignment_Kd lpair.0")]
     [InlineData("ref_self", "", "struct H\n    public var pr: (i32, i32) = (1, 2)\n    public init() => ()\n    public func m(self: ref/Self) => self.pr.0 = 3\n", "SharedPathAccess_Kd self.pr.0")]
     [InlineData("pair_param", PairHead + "    s is owner or uniq\n", "    pair@follow.0 = 3\n", "InvalidAssignment_Kd pair@follow.0")]
@@ -473,34 +471,28 @@ public class PathCapabilityDiagnosticTest
         Assert.True(string.Join("; ", shown) == records, $"{form}: expected [{records}], found [{string.Join("; ", shown)}]");
     }
 
-    // PLAN G203's valid writes to a mutable static's element (an inline part, a nested element, a Tuple's Array element, the bare static
-    // in its group, `storage`'s element in a static's custom setter) rest on the P42 limit since the MIR decides acceptance (H5; 1x): the
-    // old analysis's located Unsupported_Kd at the write (and at a static getter's `storage`) went with it, and check rejects the program
-    // with the collector's StaticStorage Unsupported_Kd at each of its statics that need a drop alone (DECISIONS R5-M82, R5-M156; SPEC
-    // 7.7.2/0's limit on the owner's (e) list), so generation refuses it. P42 makes these programs accepted.
+    // PLAN G203's valid writes to an element of a mutable static that needs a drop (an Array's, a Tuple's Array's) rest on the P42 limit since
+    // the MIR decides acceptance (H5; 1x): the old analysis's located Unsupported_Kd at the write went with it, and check rejects the program
+    // with the collector's StaticStorage Unsupported_Kd at each such static alone (DECISIONS R5-M82, R5-M156; SPEC 7.7.2/0's limit on the
+    // owner's (e) list), so generation refuses it. P42 makes these programs accepted.
     [Theory]
-    [InlineData(ElementStatics + "func f()\n    Store.pt.x = 3\n", StoreStatics, "Store.pt.x = 3")]
-    [InlineData(ElementStatics + "func f()\n    Store.pair.0 = 3\n", StoreStatics, "Store.pair.0 = 3")]
-    [InlineData(ElementStatics + "func f()\n    Store.pair.0 += 1\n", StoreStatics, "Store.pair.0 += 1")]
-    [InlineData(ElementStatics + "func f()\n    Store.fa[1] = 3\n", StoreStatics, "Store.fa[1] = 3")]
-    [InlineData(ElementStatics + "func f()\n    Store.fa[0] += 1\n", StoreStatics, "Store.fa[0] += 1")]
-    [InlineData(ElementStatics + "func f()\n    Store.values[0] = 3\n", StoreStatics, "Store.values[0] = 3")]
-    [InlineData(GroupNest + "func f()\n    State.nest.0.1 = 3\n", NestStatics, "State.nest.0.1 = 3")]
-    [InlineData(GroupNest + "func f()\n    State.ta.0[1] = 3\n", NestStatics, "State.ta.0[1] = 3")]
-    public void AStaticElementWriteRestsOnTheStaticStorageLimit(string program, string statics, string write)
+    [InlineData("State.values[0] = 3")]
+    [InlineData("State.ta.0[1] = 3")]
+    public void AStaticElementWriteRestsOnTheStaticStorageLimit(string write)
     {
-        var source = program + "public func main() => ()\n";
+        var source = GroupArrays + "func f()\n    " + write + "\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)).ToArray();
-        Assert.Equal(StaticStorageRecords(source, statics.Split('|')).Order(), records.Order());
+        Assert.Equal(StaticStorageRecords(source, ["var values:", "var ta:", "let lta:"]).Order(), records.Order());
         Assert.DoesNotContain((DiagnosticCode.Unsupported_Kd.ToString(), source.IndexOf(write, StringComparison.Ordinal), write.Length), records);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
 
-    // PLAN G203's valid writes outside static storage are accepted since the MIR decides acceptance (H5; 1a, the owner 2026-11-03),
-    // where the old analysis gave its located Unsupported_Kd: `storage`'s element in an instance's custom setter, a constructor's
-    // `self.pr.0`, a pair layer's element under `s is uniq` (a parameter, a `let` copy, an update) and a `var` copy under `owner or uniq`,
-    // and a `var` obj handle's payload element. Check accepts each program with no record, and a Library build generates the function
+    // PLAN G203's valid writes are accepted since the MIR decides acceptance (H5; 1a, the owner 2026-11-03), where the old analysis gave its
+    // located Unsupported_Kd: `storage`'s element in an instance's custom setter, a constructor's `self.pr.0`, a pair layer's element under
+    // `s is uniq` (a parameter, a `let` copy, an update) and a `var` copy under `owner or uniq`, and a `var` obj handle's payload element;
+    // and, since a static that needs no drop is supported (SPEC 22.4.3), a mutable static's part: a Field, an element, assigned or updated,
+    // a nested one, the bare static's in its group, `storage`'s in its custom setter. Check accepts each program with no record, and a Library build generates the function
     // that writes (every root, K11), a generic one as the instance `g` calls.
     [Theory]
     [InlineData("storage", "", "struct H\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n    public init() => ()\n", "item.Set")]
@@ -509,6 +501,12 @@ public class PathCapabilityDiagnosticTest
     [InlineData("pair_uniq_let", PairHead + "    s is uniq\n", "    let p = pair\n    p@follow.0 = 3\n" + PairCall, "f")]
     [InlineData("pair_uniq_update", PairHead + "    s is uniq\n", "    pair@follow.0 += 3\n" + PairCall, "f")]
     [InlineData("pair_var", PairHead + "    s is owner or uniq\n", "    var p = pair\n    p@follow.0 = 3\n" + PairCall, "f")]
+    [InlineData("static_field", ElementStatics, "func f()\n    Store.pt.x = 3\n", "f")]
+    [InlineData("static_tuple", ElementStatics, "func f()\n    Store.pair.0 = 3\n", "f")]
+    [InlineData("static_tuple_update", ElementStatics, "func f()\n    Store.pair.0 += 1\n", "f")]
+    [InlineData("static_element", ElementStatics, "func f()\n    Store.fa[1] = 3\n", "f")]
+    [InlineData("static_element_update", ElementStatics, "func f()\n    Store.fa[0] += 1\n", "f")]
+    [InlineData("static_nested", GroupNest, "func f()\n    State.nest.0.1 = 3\n", "f")]
     [InlineData("static_part", GroupPairs, "    public func g()\n        pair.0 = 3\n", "g")]
     [InlineData("static_storage", "", "group G\n    public var item: (i32, i32) = (1, 2)\n        get() -> (i32, i32) => storage\n        set(value: (i32, i32)) -> () => storage.0 = value.0\n", "item.Set")]
     [InlineData("obj_var", MakeObj, "func f()\n    var h = make(5@obj)\n    h@follow.0 = 3\n    h@follow.1 += 1\n", "f")]
