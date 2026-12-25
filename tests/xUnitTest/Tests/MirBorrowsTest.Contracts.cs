@@ -739,6 +739,44 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4 (PLAN G3437): one call has one choice, so what it is given at one part it leaves in the form of this part alone, though the body calls it at
+    // another part too; given at that one, where the declarations allow it, it comes to the other's form.
+    [Theory]
+    [InlineData("", "let k = m.lock(y)\n    return m.lock(x).out()", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("\n    origin c outlives a", "let g: M.G(a) = m.lock(y)\n    return g@move.out()", "ComparisonLoanConflict_Kd j@follow = []")]
+    public void ACallLeavesAtOneChoiceWhatItIsGivenThere(string outlives, string body, string records)
+    {
+        foreach (var write in new[] { "h", "j" })
+        {
+            Assert.Equal(records.Contains(write + "@", StringComparison.Ordinal) ? records : string.Empty, Records($$"""
+                contract Gc
+                    associate G(a)
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                struct Sl<T> {a}
+                    let t: Option<ref/i32 during a>
+                    public let v: T
+                    public init(v: T)
+                        self.t = .None
+                        self.v = v@move
+                    public func out(self: Self) -> T => self.v@move
+                func go<M>(m: ref/M, x: ref/i32 during a, y: ref/i32 during c, w: Option<ref/i32 during b>, u: Option<ref/i32 during d>) -> ref/i32 during b
+                    M is Gc
+                    M.G(a) is Sl<ref/i32 during b> during a
+                    M.G(c) is Sl<ref/i32 during d> during c{{outlives}}
+                    {{body}}
+                func run<M>(m: ref/M, h: uniq/Array<i32> during q, j: uniq/Array<i32> during q) -> ()
+                    M is Gc
+                    M.G(q) is Sl<ref/i32 during q> during q
+                    let w: Option<ref/i32 during q> = .None
+                    let r = go(m, h@follow[0]@ref, j@follow[0]@ref, w, w)
+                    {{write}}@follow = []
+                    Console.writeLine("\(r@follow)")
+                public func main() => ()
+
+                """));
+        }
+    }
+
     // SPEC 15.6.4, 8.5.4 (PLAN G3349): `associate G(a) is Ev` is proven by each implementation for every `a`, so a Loan at the `a` of a guard goes to nothing that `ev`
     // is given: a use of the guard ends the Loan of `m`. What `ev` gives out has it (`x`), and so does all where a Constraint of the body's own asks for `Put` at
     // its `o`, which the family states nowhere.

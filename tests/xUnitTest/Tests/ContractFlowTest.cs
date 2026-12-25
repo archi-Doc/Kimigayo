@@ -854,22 +854,25 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
 
     // SPEC 15.6.4 (PLAN G3383): what stands where a callable that `f` hands its body is given it, and where that may stand afterwards. `lock` is given what
     // stands at `M.G(p)`, or in the form that an identity gives this, for its `M.G(some)` may be that part; `locks` and `look` so what stands at the other's.
-    // So may the parts at which `ev` is asked: the family's, for each `a`, and what `lock` returns, at its `l`.
+    // So may the parts at which `ev` is asked: the family's, for each `a`, and what `lock` returns, at its `l`. One call has one choice: what stands at one of
+    // the parts comes to this one alone.
     // What `M` does not outlive, none of them leaves at an Origin that it chooses. `ev` keeps nothing past its shared receiver.
     [Theory]
-    [InlineData("M.G(p) is Put<ref/i32 during q>", "M M.G(a) M.G(l) M.G(p) M.G(some1) {0} > M M.G(a) M.G(l) M.G(p) M.G(some1) p", "M M.G(p) M.G(some1) {0} p q > M.G(p) p q")]
-    [InlineData("M.G(p) is uniq/(ref/i32 during q) during p", "M M.G(a) M.G(l) M.G(some1) {0} p q > M M.G(a) M.G(l) M.G(some1) p q", null)]
-    [InlineData("()", "M M.G(a) M.G(l) M.G(some1) {0} > M M.G(a) M.G(l) M.G(some1) p", null)]
-    public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string locked, string? put)
+    [InlineData("M.G(p) is Put<ref/i32 during q>", "M.G(a) M.G(l) M.G(p)", "", "M.G(a)|M M.G(a) p", "M.G(l)|M M.G(l) p", "M.G(p)|M M.G(p) p", "M.G(p) p q|M.G(p) p q")]
+    [InlineData("M.G(p) is uniq/(ref/i32 during q) during p", "M.G(a) M.G(l)", " p q", "M.G(a)|M M.G(a) p", "M.G(l)|M M.G(l) p", " p q|M p q")]
+    [InlineData("()", "M.G(a) M.G(l)", "", "M.G(a)|M M.G(a) p", "M.G(l)|M M.G(l) p")]
+    public void ACallableIsGivenWhatStandsAtAPartThatItMayChoose(string constraint, string parts, string given, params string[] choices)
     {
-        const string both = "M.P(some1, some1) M.P(some1, some2)";
+        const string some = "M.G(some1) M.P(some1, some1) M.P(some1, some2)";
         var (c, body) = Built($"{Guarded}func f<M>(m: uniq/M during p, y: ref/i32 during q)\n    M is Gp\n    {constraint}\n    ()\n");
         var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
         _ = c.Types.Handed(flow); // Then the groups have what a callable leaves at an Origin that it chooses.
         var groups = flow.StatedUnseen.ToArray().Chunk(flow.GroupWords).ToLookup(x => Names(to => Has(x, to), up: true), x => x[(2 * flow.Words)..]);
         Assert.Equal(
-            new[] { string.Format(locked, both), $"M M.G(some1) {both} > M {both} p", put is null ? null : string.Format(put, both) }.OfType<string>().Order(StringComparer.Ordinal),
+            choices.Select(x => x.Split('|')).Select(x => $"{Given(x[0])} > {x[1]}").Concat([$"M {parts} {some}{given} > p", $"M {some} > M {parts} {some} p"]).Order(StringComparer.Ordinal),
             groups.Select(x => $"{x.Key} > {Names(from => x.Any(into => Has(into, from)), up: false)}").Order(StringComparer.Ordinal));
+
+        static string Given(string at) => at.IndexOf(" p q", StringComparison.Ordinal) is >= 0 and var end ? $"M {at[..end]}{(end > 0 ? " " : string.Empty)}{some}{at[end..]}" : $"M {at} {some}";
 
         string Names(Func<int, bool> has, bool up)
         {
