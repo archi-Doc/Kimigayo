@@ -947,9 +947,9 @@ public sealed partial class Binding
     // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
     // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
-    // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
-    // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
-    // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
+    // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back, for no two of
+    // them are related by it; what a body gives the callable at one of them has no edge but a pair of Choices (ContractFlow.Choices). Two projections
+    // of one choice are judged each alone, wider than one choice for both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
     // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
     // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
@@ -977,6 +977,11 @@ public sealed partial class Binding
                     if (back)
                     {
                         AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
+                    }
+
+                    if (forth != back)
+                    {
+                        environment.Choices.Add(forth ? (node, other) : (other, node));
                     }
                 }
             }
@@ -1641,6 +1646,9 @@ public sealed partial class Binding
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
+        // In a contract's graph, each node of a projection at some choice with one that it may be (AddProjectionPremises), which no request's graph has.
+        internal List<(int Some, int One)> Choices { get; } = new();
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1675,6 +1683,7 @@ public sealed partial class Binding
             this.Shorter = null;
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (0, 0);
+            this.Choices.Clear();
             this.Base = default;
         }
     }
