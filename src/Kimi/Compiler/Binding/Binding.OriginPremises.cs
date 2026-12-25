@@ -1000,66 +1000,50 @@ public sealed partial class Binding
     // another rule aside (NotOfTypes) would read it back through the atoms' edges, which are of rule Associated. SPEC 15.6.4: what a callable
     // chooses in `a` (BoundOrigin.IsChoice) may be each Origin of `b`, one for all its places in `a`, and what it chooses in `b` is that alone.
     private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
-    {
-        var chosen = (Dictionary<BoundOrigin, BoundOrigin>?)null; // What stands in `b` where a choice of `a` was met first.
-        return this.AtEachPlace(a, b, (p, q) =>
+        => this.AtEachPlace(environment, a, b, static (binding, environment, p, q) =>
         {
             if (p.IsChoice)
             {
-                if ((chosen ??= new()).TryAdd(p, q))
+                if (environment.Chosen.TryAdd((p, false), (q, false)))
                 {
                     return true;
                 }
 
-                p = chosen[p];
+                p = environment.Chosen[(p, false)].Origin; // What stands in `b` where this choice of `a` was met first.
             }
 
-            return this.EqualOrigin(environment, p, q);
+            return binding.EqualOrigin(environment, p, q);
         });
-    }
 
     // SPEC 15.6.4: whether one choice for each of the two callables that name `a` and `b` (BoundOrigin.IsChoice), whose numbers are apart, makes them one Type, so
     // that what stands in the one may be given at the other. The part of the body itself names none: it is as it stands.
     private bool MayChooseOne(OriginPremiseEnvironment environment, BoundType a, BoundType b)
-    {
-        var chosen = new Dictionary<(BoundOrigin Origin, bool Other), (BoundOrigin Origin, bool Other)>(); // To what a choice is made equal.
-        return this.AtEachPlace(a, b, (p, q) =>
+        => this.AtEachPlace(environment, a, b, static (binding, environment, p, q) =>
         {
-            var (one, other) = (Last((p, false)), Last((q, q.IsChoice)));
+            var (one, other) = (environment.LastChosen((p, false)), environment.LastChosen((q, q.IsChoice)));
             if (one.Origin.IsChoice || other.Origin.IsChoice)
             {
-                return one == other || chosen.TryAdd(one.Origin.IsChoice ? one : other, one.Origin.IsChoice ? other : one);
+                return one == other || environment.Chosen.TryAdd(one.Origin.IsChoice ? one : other, one.Origin.IsChoice ? other : one);
             }
 
-            return this.EqualOrigin(environment, one.Origin, other.Origin);
+            return binding.EqualOrigin(environment, one.Origin, other.Origin);
         });
-
-        (BoundOrigin Origin, bool Other) Last((BoundOrigin Origin, bool Other) at)
-        {
-            while (chosen.TryGetValue(at, out var next))
-            {
-                at = next;
-            }
-
-            return at;
-        }
-    }
 
     // Whether `holds` does for the two Origins at each place of `a` and `b`, two Types equal modulo Origins, up to the first where it does not. A part that is
     // one in both, without a choice, is not walked, and two parts are walked once: one choice is one Origin wherever it stands.
-    private bool AtEachPlace(BoundType a, BoundType b, Func<BoundOrigin, BoundOrigin, bool> holds)
+    private bool AtEachPlace(OriginPremiseEnvironment environment, BoundType a, BoundType b, Func<Binding, OriginPremiseEnvironment, BoundOrigin, BoundOrigin, bool> holds)
     {
-        var met = (HashSet<(int A, int B)>?)null; // By Id, the parts below the whole.
+        environment.Met.Clear();
+        environment.Chosen.Clear();
         return Walk(a, b);
 
         bool Walk(BoundType one, BoundType other)
         {
-            if ((ReferenceEquals(one, other) && !this.NamesChoice(one)) || met?.Add((one.Id, other.Id)) == false)
+            if ((ReferenceEquals(one, other) && !this.NamesChoice(one)) || !environment.Met.Add((one.Id, other.Id)))
             {
                 return true;
             }
 
-            met ??= new();
             this.OriginProofMetrics?.ComparedPart();
             var (x, y) = (this.PartsOf(one), this.PartsOf(other));
             var all = Holds(one.Origin, other.Origin);
@@ -1076,7 +1060,7 @@ public sealed partial class Binding
             return all;
         }
 
-        bool Holds(BoundOrigin? p, BoundOrigin? q) => p is null || q is null ? ReferenceEquals(p, q) : holds(p, q);
+        bool Holds(BoundOrigin? p, BoundOrigin? q) => p is null || q is null ? ReferenceEquals(p, q) : holds(this, environment, p, q);
     }
 
     private bool EqualOrigin(OriginPremiseEnvironment environment, BoundOrigin p, BoundOrigin q)
@@ -1714,6 +1698,12 @@ public sealed partial class Binding
         // In a contract's graph, each node of a projection at some choice with one that it may be (AddProjectionPremises), which no request's graph has.
         internal List<(int Some, int One)> Choices { get; } = new();
 
+        // For one walk of two projections (AtEachPlace), the pairs of parts that it met, by Id, and what each choice was made equal to, one of the second
+        // projection's own apart from one of the first's.
+        internal HashSet<(int A, int B)> Met { get; } = new();
+
+        internal Dictionary<(BoundOrigin Origin, bool Other), (BoundOrigin Origin, bool Other)> Chosen { get; } = new();
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1733,6 +1723,16 @@ public sealed partial class Binding
             this.Closure.Truncate(mark, this.Places);
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+        }
+
+        internal (BoundOrigin Origin, bool Other) LastChosen((BoundOrigin Origin, bool Other) at)
+        {
+            while (this.Chosen.TryGetValue(at, out var next))
+            {
+                at = next;
+            }
+
+            return at;
         }
 
         internal void Clear()

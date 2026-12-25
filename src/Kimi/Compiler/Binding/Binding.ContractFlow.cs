@@ -387,9 +387,14 @@ public sealed partial class Binding
     // gives.
     private (ChosenPart Part, int Place)[] FormPlaces(OriginPremiseEnvironment environment, Dictionary<int, ChosenPart> parts)
     {
+        if (parts.Count == 0)
+        {
+            return [];
+        }
+
         var (closure, left) = (environment.Closure, new HashSet<(ChosenPart Part, int Place)>());
         var alike = new Dictionary<BoundType, List<int>>(ReferenceEqualityComparer.Instance); // By their form, the projections of the graph.
-        for (var node = 0; environment.Choices.Count > 0 && node < closure.NodeCount; node++)
+        for (var node = 0; node < closure.NodeCount; node++)
         {
             if (closure.Origin(node)?.Projection is { } part)
             {
@@ -668,7 +673,7 @@ public sealed partial class Binding
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
-        var some = new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance); // The parts, as the signature names them, that name an Origin which a call chooses.
+        var (one, several) = (((BoundOrigin? Part, short Node))(null, -1), false); // The part, as the signature names it, that names an Origin which a call chooses.
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
         {
@@ -694,7 +699,8 @@ public sealed partial class Binding
                     var at = Stated(origin);
                     if (origin.OwnedType is not null && this.Chooses(origin, callable.Binder, function.Binder))
                     {
-                        some.TryAdd(origin, at);
+                        several |= one.Part is { } part && !ReferenceEquals(part, origin);
+                        one = (origin, at);
                     }
 
                     var leaves = !inner && Leaves(place, i == inputs.Length);
@@ -740,7 +746,7 @@ public sealed partial class Binding
         }
 
         takers.AddRange(past ? [([], [.. nodes])] : []);
-        return new([.. nodes], takers, chosen, !past && some.Count == 1 ? some.First().Value : (short)-1);
+        return new([.. nodes], takers, chosen, past || several ? (short)-1 : one.Node);
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
@@ -901,7 +907,7 @@ internal sealed class ContractFlow
     private readonly ulong[] ways; // Rows.
     private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // StatedUnseen.
-    private readonly Dictionary<int, List<ChosenPart>> parts = []; // Choose's.
+    private Dictionary<int, List<ChosenPart>>? parts; // Choose's, none where no part may be another.
     private ulong[] proofs; // Proven's rows: `ways` where every edge is a premise.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
@@ -1024,14 +1030,14 @@ internal sealed class ContractFlow
     /// <param name="part">The part.</param>
     internal void Choose(int some, ChosenPart part)
     {
-        ref var parts = ref CollectionsMarshal.GetValueRefOrAddDefault(this.parts, some, out _);
+        ref var parts = ref CollectionsMarshal.GetValueRefOrAddDefault(this.parts ??= [], some, out _);
         (parts ??= []).Add(part);
     }
 
     /// <summary>Gets the parts that a hidden part at some choice may be (<see cref="Choose"/>).</summary>
     /// <param name="some">Its node.</param>
     /// <returns>Them.</returns>
-    internal ReadOnlySpan<ChosenPart> Parts(int some) => CollectionsMarshal.AsSpan(this.parts.GetValueOrDefault(some));
+    internal ReadOnlySpan<ChosenPart> Parts(int some) => CollectionsMarshal.AsSpan(this.parts?.GetValueOrDefault(some));
 
     /// <summary>Gets the nodes at which a callable may be given a Loan: those that its signature names, and each one that may stand there (<see cref="Choose"/>).</summary>
     /// <param name="nodes">The nodes that its signature names.</param>
@@ -1172,6 +1178,11 @@ internal sealed class ContractFlow
 
     private short[] With(short[] nodes, Func<ChosenPart, ulong[]> of)
     {
+        if (this.parts is null)
+        {
+            return nodes;
+        }
+
         var ones = new ulong[this.words];
         foreach (var node in nodes)
         {
