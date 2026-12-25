@@ -6251,16 +6251,30 @@ public sealed partial class Binding
     // So a `var`'s region that a call's value names takes each later bound of the slot, in the cases where the slot is that region alone.
     private void RecordRowParent(in BindingObligation row, RegionBound bound, BoundOrigin target, BoundOrigin named)
     {
-        this.RecordRegionParent(bound, target, row.Body);
-        if (target.Kind == OriginKind.Intersection && this.BoundableIn(bound.Origin, target, row.Body))
+        this.RecordParent(bound, target, named, row.Body);
+        if (!row.Compared || this.Region(target) is { EqualsValue: true })
         {
-            this.RecordOperands(bound, target, named, row.Body);
+            this.HandOn(bound, target, row.Body);
         }
+    }
 
-        var slot = this.Region(target);
-        if (PublishedValueIn(target, slot, BodyOwner(row.Use)) && (!row.Compared || slot.EqualsValue) && this.BoundableIn(bound.Origin, target, row.Body))
+    // RecordRowParent's first two steps: `bound` on the row of `target` itself and, where it is a meet, on its operands.
+    private void RecordParent(in RegionBound bound, BoundOrigin target, BoundOrigin named, ExecutableBody body)
+    {
+        this.RecordRegionParent(bound, target, body);
+        if (target.Kind == OriginKind.Intersection && this.BoundableIn(bound.Origin, target, body))
         {
-            this.HandBound(target, slot.Published, bound, row.Body);
+            this.RecordOperands(bound, target, named, body);
+        }
+    }
+
+    // RecordRowParent's last step: `bound`, of the slot `target`, on the entries of the value that the body of its evidence reads there.
+    private void HandOn(in RegionBound bound, BoundOrigin target, ExecutableBody body)
+    {
+        var slot = this.Region(target);
+        if (PublishedValueIn(target, slot, BodyOwner(bound.Evidence)) && this.BoundableIn(bound.Origin, target, body))
+        {
+            this.HandBound(target, slot.Published, bound, body);
         }
     }
 
