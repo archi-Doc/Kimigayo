@@ -134,8 +134,9 @@ public sealed partial class Binding
     // - Readers (closed; ArchitectureRulesTest "Readers of a class's form"): the one intake of each judgment SPEC states over identical
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
-    //   walk's root with a use (RelationWalk.Fits), CallableContractType, and a failed fit's record (RecordMismatch: its structure
-    //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
+    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, and a stored part as a body in the use's
+    //   scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
+    //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
     //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; PLAN G1226). The
@@ -184,8 +185,8 @@ public sealed partial class Binding
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
     //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
     //   requirement instances); no form
-    //   at FixCallSlots, at a first binding or in a pattern; no reader outside the list (a missing comparison is found by its judgment,
-    //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
+    //   at FixCallSlots, at a first binding or in the unifier's pattern (J4's written side; a match's pattern reads PartTypeIn);
+    //   no reader outside the list (a missing comparison is found by its judgment, never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
