@@ -1350,9 +1350,9 @@ public sealed partial class Binding
             List<EvidenceNode> parts = [];
             if (contract?.Intrinsic == IntrinsicKind.Copy && !JudgedByDeclaration(subject!) && !this.TryLeafCapability(subject!, IntrinsicKind.Copy, out _))
             {
-                foreach (var (part, _, _) in new CapabilityParts(subject!, BoundType.Unit))
+                for (var i = 0; i < subject!.Components.Count; i++)
                 {
-                    if (part is { StoresOrigin: true })
+                    if (subject.Components[i] is { StoresOrigin: true } part)
                     {
                         parts.Add(at(this.Proposition(part, contract), scope, supplies));
                     }

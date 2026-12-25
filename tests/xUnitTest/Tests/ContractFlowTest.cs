@@ -294,9 +294,10 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(graph, Graph(c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, [])));
     }
 
-    // A callable value's graph: a Closure's environment is above its call receiver, input 0; a Function value's nodes are its signature's.
+    // A callable value's graph: a Closure's environment and the fixed Origins of its signature are above its call receiver, input 0, as a borrow
+    // over the Closure asks (SPEC 15.6.1); a Function value's nodes are its signature's.
     [Theory]
-    [InlineData("(v: ref/i32 during a, w: ref/i32 during b)\n    let h = func [v] (x: ref/i32 during b, y: ref/i32) -> ref/i32 during b => x", "Projection a; b; Input; b | a>Projection")]
+    [InlineData("(v: ref/i32 during a, w: ref/i32 during b)\n    let h = func [v] (x: ref/i32 during b, y: ref/i32) -> ref/i32 during b => x", "Projection a; b; Input; b | a>Projection b>Projection")]
     [InlineData("(h: (ref/(ref/i32 during a) during b, ref/i32 during b) -> ref/i32 during a, v: ref/i32 during a, w: ref/i32 during b)", "b a; b; a | a>b")]
     public void ACallablesContractRelatesItsOrigins(string source, string graph)
     {

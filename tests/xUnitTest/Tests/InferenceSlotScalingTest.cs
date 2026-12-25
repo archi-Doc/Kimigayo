@@ -110,7 +110,8 @@ public class InferenceSlotScalingTest
     // per part), so a tree chain of n Tuple elements each holding a contextual Case whose payload is an anonymous function
     // (`(.Some(func (x) => true), (...))` at `(Option<(s0/Box) -> i32>, (...))`) takes split runs and formations of the open formed Type
     // (OpenMarkedWork: each declared component formed again below its mark; SN2) at most linear in n, and each body keeps its record
-    // (7c04029eb completed none: one run and Unsupported_Kd alone at every n).
+    // (7c04029eb completed none: one run and Unsupported_Kd alone at every n). The call itself rests on the unformed split: its one located
+    // Unsupported_Kd (FailUnformedCall, PLAN G886), which each Closure's false Owned record hid before (SPEC 7.7.4; DECISIONS R7-M595).
     [Fact]
     public void ASplitPartsTreeCompletesItsAnonymousFunctionsInRunsLinearInItsDepth()
     {
@@ -133,7 +134,7 @@ public class InferenceSlotScalingTest
                 $"func putN<s0/W0>(m0: s0/W0, n: {type}, k: s0/Box during c) -> i32\n    return 0\n" +
                 "func call<t0/U0>(k0: t0/U0, u0: U0) -> i32\n    t0 is owner or ref\n    U0 is Owned\n" +
                 $"    let f = putN<U0>\n    return f(u0@move, {argument}, stop())\n";
-            Assert.Equal($"{depth}*TypeMismatch_Kd {depth}*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile(source));
+            Assert.Equal($"{depth}*TypeMismatch_Kd 1*Unsupported_Kd", DiagnosticCorpus.RecordProfile(source));
             var binding = MinimalEmissionTest.Analyze(source).Binding;
             return (binding.SplitCaseRuns, binding.OpenMarkedWork);
         }
@@ -144,9 +145,9 @@ public class InferenceSlotScalingTest
     // `k: s0/Box during c`, the canonical run selects and the search ends there, so the split runs grow linearly in n (n = 10, 20, 40),
     // and the Closure is completed at the selected candidate's `(s0/Box) -> i32` with its body's record; with the second candidate at
     // `n: (s0/Box) -> i64` the call is ambiguous wherever a candidate applies and keeps its AmbiguousBinding_Kd (e5ed671be:
-    // Unsupported_Kd alone in both).
+    // Unsupported_Kd alone in both). The selected call rests on the unformed split, its Unsupported_Kd (as above).
     [Theory]
-    [InlineData(false, "1*TypeMismatch_Kd 1*UnprovenConstraint_Kd")]
+    [InlineData(false, "1*TypeMismatch_Kd 1*Unsupported_Kd")]
     [InlineData(true, "1*AmbiguousBinding_Kd")]
     public void ANamedCallsSelectionOnTheSplitTakesRunsLinearInItsSplitParameters(bool ambiguous, string records)
     {

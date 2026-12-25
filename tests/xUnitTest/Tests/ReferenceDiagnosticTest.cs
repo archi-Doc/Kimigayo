@@ -98,13 +98,16 @@ public class ReferenceDiagnosticTest
     }
 
     [Fact]
-    public void ErasingARequirementStillNeedsOwnedSignatureTypes()
+    public void ErasingARequirementAsksNothingOfItsSignatureTypes()
     {
-        const string Source = "func order<T>(a: ref/T, b: ref/T) -> i32\n    T is Comparable\n    let c: (ref/T, ref/T) -> i32 = T.compare\n    return c(a, b)\n()";
-        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        // SPEC 7.7.4: a Function Item has no environment, so its erasure asks nothing; as the callable itself it is Owned only by its signature (15.2.3).
+        const string Source = "func need<F>(f: F) -> i32\n    F is Owned\n    return 0\nfunc order<T>(a: ref/T, b: ref/T) -> i32\n    T is Comparable\n    let c: (ref/T, ref/T) -> i32 = T.compare\n    return c(a, b)\n()";
+        Assert.Empty(DiagnosticCorpus.Check(Source).Diagnostics);
+        var asked = Source.Replace("return c(a, b)", "return need(T.compare)", StringComparison.Ordinal);
+        var error = Assert.Single(DiagnosticCorpus.Check(asked).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
-        Assert.Equal("T.compare", Source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
-        Assert.Empty(DiagnosticCorpus.Check(Source.Replace("T is Comparable", "T is Comparable and Owned", StringComparison.Ordinal)).Diagnostics);
+        Assert.Equal("need(T.compare)", asked.Substring(error.Span!.Value.Start, error.Span.Value.Length));
+        Assert.Empty(DiagnosticCorpus.Check(asked.Replace("T is Comparable", "T is Comparable and Owned", StringComparison.Ordinal)).Diagnostics);
     }
 
     // SPEC 15.4.4, 9.7.2, 23.1.1: an Origin slot that a called member's expression qualifier omits, or names by a binding set that no
