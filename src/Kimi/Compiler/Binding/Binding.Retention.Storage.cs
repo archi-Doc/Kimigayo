@@ -1219,15 +1219,23 @@ public sealed partial class Binding
 
         this.KnownConformance(self, reference, out var known);
         BoundType? one = null;
-        foreach (var path in known.SelectMany(x => this.impls.PathsOf(x.Identity)).Where(x => !this.Unavailable(x, self, premises)))
+        foreach (var (identity, _) in known)
         {
-            var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
-            if (instance is null || (one is not null && !this.SameCompleteType(one, instance)))
+            foreach (var path in this.impls.PathsOf(identity))
             {
-                return form;
-            }
+                if (this.Unavailable(path, self, premises))
+                {
+                    continue;
+                }
 
-            one = instance;
+                var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
+                if (instance is null || (one is not null && !this.SameCompleteType(one, instance)))
+                {
+                    return form;
+                }
+
+                one = instance;
+            }
         }
 
         return one is null ? form : parts.Part(one, OriginVariance.Covariant);
