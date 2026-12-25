@@ -492,7 +492,7 @@ public sealed partial class Binding
         }
 
         this.lendingBinders.RemoveRange(binders, this.lendingBinders.Count - binders);
-        return fit;
+        return fit == LendingFit.No && held.IsAbstract ? LendingFit.May : fit; // A binding may make two instances of one projection one Type, whatever their parts are.
     }
 
     // Whether two Origins at one place are equal by the premises, a name of the held side read at its image, else at the asked Origin.
