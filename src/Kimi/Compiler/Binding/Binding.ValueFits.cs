@@ -93,7 +93,7 @@ public sealed partial class Binding
         => this.SameStructuralPart(this.ReadLayers(a, scope), this.ReadLayers(b, scope), out failure);
 
     // The same identity with the walk's failure where it does not hold, which a reader that records the difference passes on.
-    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, null, out failure);
+    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, use: null, out failure);
 
     // The same identity at a use, in whose view the walk forms the two Types (SPEC 8.2.3; J3): a function reference's input against S's (10.7).
     internal bool SameStructuralPart(BoundType a, BoundType b, Koto? use, out ComparisonFailure failure)
