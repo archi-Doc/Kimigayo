@@ -49,9 +49,11 @@ internal sealed partial class TyCtxt
 
     // Per erased Type and per substitution, the settled form; null for one that holds a projection without an Item, asked again at each
     // site. A conformance states its Item until an edit.
-    private readonly Dictionary<BoundType, BoundType?> settledTypes = new();
+    private readonly Dictionary<BoundType, (BoundType Type, int Query)> settledTypes = new(); // Query: the one that alone reads it; 0, until an edit.
     private readonly Dictionary<Subst, Subst> settledSubsts = new();
-    private int unsettled; // How often Settled left a projection on a closed subject.
+    private int settling; // The Types whose parts Settled is settling now.
+    private int settledQuery = 1; // The running query of Settled, or the next.
+    private int unsettled; // How often Settled left a projection on a closed subject, or read a Type that keeps one.
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
 
     // SPEC 6.1.3, 8.15.1: whether a body keyed by the definition is generated per closed substitution of its own and its enclosing
@@ -87,9 +89,13 @@ internal sealed partial class TyCtxt
         return erased;
     }
 
+    // The scaling rows' measure: the Types whose parts Settled settled past its memo.
+    internal int SettledWork { get; private set; }
+
     // SPEC 8.2.3, 8.13.3 (DECISIONS R7-M659): the Type erased, each associated projection in it on a closed subject its Item
     // (Binding.DeclaredItem), settled itself. One that names no Type stays, for its declaration's record or a height's at the reading site,
-    // and the collector refuses it in an instance (InstanceCollector.Open); an Item that names itself (SPEC 8.3.3) ends there too.
+    // and the collector refuses it in an instance (InstanceCollector.Open); an Item that names itself (SPEC 8.3.3) ends there too. A Type that
+    // keeps one is kept for its query alone, the outermost call: once for the parts that share it, and again at each site, which records its cause.
     internal BoundType Settled(BoundType type)
     {
         var erased = this.Erase(type);
@@ -98,12 +104,20 @@ internal sealed partial class TyCtxt
             return erased; // No projection, no length over one (BoundLength.HasAbstractPart), no closure context that may hold one.
         }
 
-        if (!this.settledTypes.TryGetValue(erased, out var settled) || settled is null)
+        if (this.settledTypes.TryGetValue(erased, out var known) && (known.Query == 0 || known.Query == this.settledQuery))
         {
-            this.settledTypes[erased] = erased; // What an Item that names the Type again reads.
-            var before = this.unsettled;
-            settled = this.SettleParts(erased);
-            this.settledTypes[erased] = before == this.unsettled ? settled : null;
+            this.unsettled += known.Query == 0 ? 0 : 1;
+            return known.Type;
+        }
+
+        this.settledTypes[erased] = (erased, 0); // What an Item that names the Type again reads.
+        this.settling++;
+        var before = this.unsettled;
+        var settled = this.SettleParts(erased);
+        this.settledTypes[erased] = (settled, before == this.unsettled ? 0 : this.settledQuery);
+        if (--this.settling == 0)
+        {
+            this.settledQuery++;
         }
 
         return settled;
@@ -294,6 +308,7 @@ internal sealed partial class TyCtxt
     // An erased Type with its parts settled (Settled) and, an associated projection, its Item.
     private BoundType SettleParts(BoundType erased)
     {
+        this.SettledWork++;
         var components = erased.Components.Count == 0 ? [] : new BoundType[erased.Components.Count];
         for (var i = 0; i < components.Length; i++)
         {
