@@ -311,9 +311,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 15.6.7, 16.3.3: the call's effects are i32's, Bump's or Tick's equality composed into (K, i32): pure meets nothing, a
     // write to the loaned olog or to Holder.n meets the Loan, and a write to another static (hits) meets none.
     [Theory]
-    [InlineData(StaticLoanI32, "Unsupported_Kd@2:12")]
-    [InlineData(StaticLoanWritesLoaned, "Unsupported_Kd@2:12 | ComparisonLoanConflict_Kd@15:36 <- 2:12")]
-    [InlineData(StaticLoanWritesAnother, "Unsupported_Kd@2:12")]
+    [InlineData(StaticLoanI32, "")]
+    [InlineData(StaticLoanWritesLoaned, "ComparisonLoanConflict_Kd@15:36 <- 2:12")]
+    [InlineData(StaticLoanWritesAnother, "")]
     [InlineData(DestroyStaticPure, "Unsupported_Kd@11:12")]
     [InlineData(DestroyStaticWritesLoaned, "Unsupported_Kd@17:12 | ComparisonLoanConflict_Kd@19:9 <- 17:12")]
     [InlineData(DestroyStaticWritesAnother, "Unsupported_Kd@16:12")]
