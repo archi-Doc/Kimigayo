@@ -368,6 +368,34 @@ public sealed partial class MirBorrowsTest
             $"func go(xa: ref/i32 during a) -> i32\n    let p0: Option<ref/i32 during {end}> = .None\n    var p = p0\n    let q0: Option<ref/i32 during static> = .None\n    var q = q0\n    var n = 5\n    let m = 6\n" +
             "    let y = S.init(n@ref, m@ref)\n    var z = D.init(p@move, q@move, y@move, 1, 2)\n    need(z@uniq)\n    let w = z.y.w\n    n = 7\n    return w@follow\npublic func main() => ()\n"));
 
+    // As above, of a Type that a requirement gives (`rp-inst/rvm/s-sf-stat-*`): Near's Key asks that A outlives b; A is X.Item at `static` and at n's borrow, so s.y may keep that borrow.
+    [Theory]
+    [InlineData("uniq", true)]
+    [InlineData("ref", false)]
+    public void AConstraintOfACalleeRelatesTheOriginsOfAnAssociatedType(string borrow, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n = 8" : string.Empty, Records(
+            "contract Keyed\n    associate Key\ncontract Lend\n    associate Item(o, p) is Copy\n    func item(self: ref/Self, a: Option<ref/i32 during o>, b: Option<ref/i32 during p>) -> Self.Item(o, p)\n" +
+            "struct Near<A> {b}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/A during b>\n    public var x: A\n    public var y: ref/i32 during b\n" +
+            $"    public init(x: A, y: ref/i32 during b)\n        self.x = x@move\n        self.y = y\nfunc run<E>(e: {borrow}/E) -> ()\n    E is Keyed\n    return\n" +
+            "func go<X>(x: ref/X) -> i32\n    X is Lend\n    let m: i32 = 5\n    var n: i32 = 7\n    let q0: Option<ref/i32 during static> = .None\n    var q = q0\n    let k: Option<ref/i32> = .Some(n@ref)\n" +
+            $"    var s = Near.init(x.item(q, k), m@ref)\n    run(s@{borrow})\n    let w = s.y\n    n = 8\n    return w@follow\npublic func main() => ()\n"));
+
+    // As above, without an exclusive borrow (`f-repairs/specbound/p4/{q-org,e-day}-*`): Rel's Z publishes `p outlives q`, so its Y, a Cu during q, may hold what t's p borrows. A specialization
+    // may use the relation in its body; the limit that it meets today leaves the caller's record.
+    [Theory]
+    [InlineData("func pick<T>(t: ref/T, n: T.Y) -> T.Y\n    T is Two\n    return n@move", "pick(t@ref, Cu.init(k@ref))", "")]
+    [InlineData("func pick<T>(t: ref/T) -> T.Y\n    T is Two\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)", "pick(t@ref)", "Unsupported_Kd Cu.init(t.x)")]
+    public void AnAssociatedTypeOfACalleesConstraintMayHoldWhatOutlivesIt(string pick, string call, string limit)
+    {
+        string At(string use) => Records(
+            "struct Cu {c}\n    Self is Copy\n    public let v: ref/i32 during c\n    public init(v: ref/i32 during c) => self.v = v\ncontract Two\n    associate Y\n    associate Z\n" +
+            "struct Rel {p, q}\n    Self is Two\n    associate Two.Y is Cu during q\n    associate Two.Z is ref/(ref/i32 during p) during q\n    public let x: ref/i32 during p\n    public let y: ref/i32 during q\n" +
+            $"    public init(x: ref/i32 during p, y: ref/i32 during q)\n        self.x = x\n        self.y = y\n{pick}\nfunc g(values: uniq/Array<i32>) -> i32\n    let k: i32 = 5\n" +
+            $"    let t = Rel.init(values@follow[0]@ref, k@ref)\n    let b = {call}\n    {use}\n    return n\npublic func main() => ()\n");
+        Assert.Equal((limit + "; ComparisonLoanConflict_Kd values@follow = [91]").TrimStart(';', ' '), At("values@follow = [91]\n    let n = b.v@follow"));
+        Assert.Equal(limit, At("let n = b.v@follow\n    values@follow = [91]"));
+    }
+
     // The owner's O-1214 (A), its second program (`rp-inst/cl/cl-join-none-v`): Pair<A, B> is Pair<V, V> at the call, by a Type argument of the call alone, and no condition of Same relates
     // the two, so x keeps no Loan of n.
     [Fact]
