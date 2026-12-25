@@ -442,7 +442,7 @@ internal sealed class ConstraintEnvironment
     /// <summary>Gets or sets a value indicating whether the grounds can hold an identity (SPEC 8.2.3; G1406-17, e2-7 R3.5 form (ii)): a
     /// fact is a Type-identity premise `X is U` of any subject, a ground of the identity relation and the identity classes' input
     /// (Binding.TypeIdentity), or a Contract premise whose Contract holds an identity clause (BoundContract.HoldsIdentity), which a
-    /// closure supplies; G721's interim reads it until G170's identity query answers which Types it makes identical.</summary>
+    /// closure supplies.</summary>
     internal bool HasTypeIdentity { get; set; }
 
     internal void Reset()

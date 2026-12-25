@@ -126,7 +126,8 @@ public sealed partial class Binding
     // - Responsibility: the one form every Type of an identity class takes in the view `scope` (design R3.3; R4.1's termination; R4.10's
     //   Representative): a Type of a valid class forms as its class, its Member rebuilt over its components' forms, else its
     //   Representative as written; a Type of an erroneous or incomplete class stays as written (its premise error is the declaration's);
-    //   a Type of no class, and a projection of a constructed subject (OfConstructed), is rebuilt over its parts' forms (FormParts).
+    //   a Type of no class (a constructed subject's projection that the table joined with no binding among them, FormClass) is rebuilt
+    //   over its parts' forms (FormParts).
     // - Inputs: a Type and the scope of the judgment that reads the form, never a producer's.
     // - Outputs: the form and its Completion (ContractSolver's header; W7 replaced W2 with SubstituteIdentity): Complete without an
     //   identity premise in the view, else the table's (W7); a re-entered build (no table) answers the Type itself, Provisional, and
@@ -134,11 +135,13 @@ public sealed partial class Binding
     // - Readers (closed; ArchitectureRulesTest "Readers of a class's form"): the one intake of each judgment SPEC states over identical
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
-    //   walk's root with a use (RelationWalk.Fits), CallableContractType, and a failed fit's record (RecordMismatch: its structure
-    //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
+    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, and a stored part as a body in the use's
+    //   scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
+    //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
-    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; PLAN G1226). The
+    //   PLAN G1240), a join's common-Type sources (SelectCommonType's intake; PLAN G1226) and a captured binding
+    //   (AcquiredType, through CallableContractType: SPEC 7.7.2, an entry `x` is the initializer of `let x = x`). The
     //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
     //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
@@ -186,8 +189,8 @@ public sealed partial class Binding
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
     //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
     //   requirement instances); no form
-    //   at FixCallSlots, at a first binding or in a pattern; no reader outside the list (a missing comparison is found by its judgment,
-    //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
+    //   at FixCallSlots, at a first binding or in the unifier's pattern (J4's written side; a match's pattern reads PartTypeIn);
+    //   no reader outside the list (a missing comparison is found by its judgment, never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
@@ -225,8 +228,7 @@ public sealed partial class Binding
         }
 
         BoundType formed;
-        var (least, member) = ((BoundType?)null, (BoundType?)null);
-        var root = classes.OfConstructed(type) ? -1 : classes.FormClass(type, out least, out member);
+        var root = classes.FormClass(type, out var least, out var member);
         if (member is not null)
         {
             classes.EnterForm(root);
@@ -379,10 +381,13 @@ public sealed partial class Binding
         internal BoundType? Member(BoundType type) => this.Scanned(type).Member;
 
         // R7-C2c2 c2-4b: the class ClassForm reads: its root (-1 for a Type of no class) with Scanned's Representative and Member (both
-        // null for an erroneous or incomplete class, whose Types stay as written).
+        // null for an erroneous or incomplete class, whose Types stay as written). A constructed subject's projection is its binding (SPEC
+        // 8.2.3 Projections), so it is of its class once BindingGrounds joined it with one: a Member keeps the projections that its premise
+        // or its binding's instance writes, which ContractType never read. Until then an identity premise about it may be an obligation
+        // (8.2.3 Identity premises), which its class would answer by itself.
         internal int FormClass(BoundType type, out BoundType? least, out BoundType? member)
         {
-            var root = this.ClassOf(type);
+            var root = this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n)) ? -1 : this.ClassOf(type);
             (least, member) = root < 0 ? default : this.Scanned(type);
             return root;
         }
@@ -391,8 +396,8 @@ public sealed partial class Binding
 
         // R7-C2c2 c2-4b (design R4.10): a projection of a constructed subject (its target a constructor) is that Type's declared
         // conformance's binding (SPEC 8.2.3 Projections), an obligation while the conformance is being declared (8.2.3 Identity
-        // premises): no abstract Type, so it never represents a class and is never formed by its class (ContractTypeCore's (E) and
-        // ProjectionSpecification complete it).
+        // premises): no abstract Type, so it never represents a class (ContractTypeCore's (E) and ProjectionSpecification complete it, and
+        // in a class's Member its class, FormClass).
         internal bool OfConstructed(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection && !this.Target(type.Components[0]).IsAbstractType;
 
         internal void SetForm(BoundType type, BoundType formed) => this.forms[type] = formed;

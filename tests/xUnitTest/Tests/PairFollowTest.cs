@@ -943,7 +943,7 @@ public class PairFollowTest
     // objuniq reference reaches only its own Type (10.2).
     // Rows 28-31 capture an object pair layer, an environment entry by the rule of its cases (7.7.2): a read under `objref` or
     // `objref or objuniq` is valid, a write through the objref case is invalid with its records (BU-177), and a capture of the owning
-    // `obj or rc` handles is invalid, with the concrete twin's record (G254b narrowed G721's interim row (1) to families).
+    // `obj or rc` handles is invalid, with the concrete twin's record (G254b narrowed G721's interim row to families).
     // Rows 32-34 are rows 5, 22 and an `objuniq/Self` call below a `uniq` layer, with n = 0's verdicts (3.4.3: the per-case rule reads
     // the terminal below the layers); row 35 is row 34 at n = 0, its objref case denying the exclusive receiver (15.6.2).
     [Theory]
