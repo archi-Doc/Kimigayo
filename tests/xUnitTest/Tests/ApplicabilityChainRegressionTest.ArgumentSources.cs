@@ -285,9 +285,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "w12", Sources + SourcesBody + "    r = g(if c => [identity(1), u@ref] else => [2, y])\n    return r\n", "")]
     [InlineData("guard", "w13w", Sources + SourcesBody + "    r = g(if c => [identity(y)] else => [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "w14", Sources + SourcesBody + "    r = g(if c => [2 of y] else => [y, y])\n    return r\n", "")] // The owner's O-346 (a), O-316 (a), O-333 R5 (a): the fill fixes the place (WholeEvidence).
-    [InlineData("G924", "w08a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of y])\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
-    [InlineData("G924", "w09a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of 1])\n    return r\n", "", Explicit = true)]
-    [InlineData("G924", "w18a", Sources + SourcesBody + "    let t = identity(if c => ([2 of u@ref], 1) else => ([2 of y], 2))\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
+    [InlineData("G924", "w08a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of y])\n    return r\n", "")] // V (O-352 (a)): the fills meet at their element place.
+    [InlineData("G924", "w09a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of 1])\n    return r\n", "")] // V (O-352 (a)): the fills meet at their element place.
+    [InlineData("G924", "w18a", Sources + SourcesBody + "    let t = identity(if c => ([2 of u@ref], 1) else => ([2 of y], 2))\n    return r\n", "")] // V (O-352 (a)): the fills meet at their element place.
     [InlineData("guard", "a05", Sources + SourcesBody + "    let t = identity(if c => [y, 1] else => [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "a05m", Sources + SourcesBody + "    let t = identity(if c => [u@ref] else => [y, 1])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
 
@@ -366,6 +366,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "u1t", LengthSources + "    return takeN(if c => [1, 2] else => [3, 4])\n", "")]
     [InlineData("guard", "u2n", LengthSources + "    return takeN(if c => zeros() else => zeros())\n", "UnboundTypeArgument_Kd: return takeN(if c => zeros() else => zeros())")]
     [InlineData("guard", "mjf", LengthSources + "    return takeN(if c => zeros() else => [2 of 0@i64])\n", "")]
+    [InlineData("G3386", "mjl", LengthSources + "    return takeN(if c => zeros() else => [1, 2])\n", "")] // Every array literal of the position gives its length, whatever its order.
+    [InlineData("G3386", "mjk", LengthSources + "    return takeN(if c => zeros() else => (if c => [2 of 1] else => [1, 2, 3]))\n", "NoApplicableOverload_Kd: return takeN(if c => zeros() else => (if c => [2 of 1] else => [1, 2, 3]))")]
 
     // SPEC 10.8, 10.5.1 (PLAN G587): a length slot that no evidence binds is an unbound slot as a Type slot is: the candidate stays applicable, a
     // nested call waits for its position, and a selected call's unbound length is UnboundTypeArgument_Kd. SPEC 4.4.1: a length equation is not

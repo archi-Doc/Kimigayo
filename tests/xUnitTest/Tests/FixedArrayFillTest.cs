@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Linq;
 using Kimi;
 using Xunit;
 
@@ -64,6 +65,59 @@ public class FixedArrayFillTest
         using var output = new StringWriter();
         Assert.False(compilation.Generate(output));
     }
+
+    // SPEC 4.3.1 Places, 4.3.3, 10.5.1, 14.9.2: a fill's value is typed as an array literal's element is: against the expected element
+    // Type, else at its place with the parts of every literal there, so a fill of `ref/i32` and one of `i32` meet at `i32`, as `[u, u]` and
+    // `[n, n]` do. The twin's second fill holds a value of another Type.
+    [Fact]
+    public void AFillsValueIsTypedAsAnElementIs()
+    {
+        const string Header = """
+            func byValue(x: [2 of i32]) -> () => ()
+            func byRef(x: ref/[2 of i32]) -> () => ()
+            func inTuple(x: ([2 of i32], i32)) -> () => ()
+            func inArray(x: Array<[2 of i32]>) -> () => ()
+            func inTable(x: Dictionary<string, [2 of i32]>) -> () => ()
+            func beside(x: [2 of i32]) -> () => ()
+            func beside(x: [2 of bool]) -> () => ()
+            func generic<T, length N>(x: [N of T]) -> T
+                T is Copy
+                return x[0]
+            func same<T>(x: T) -> T => x@move
+            func stop() -> Never => $abort("stop")
+            func f(c: bool, u: ref/i32, n: i32, w: i64) -> ()
+
+            """;
+        string[] uses =
+        [
+            "byValue(if c => [2 of u] else => #)", "byRef(do => if c => [2 of u] else => #)", "inTuple((if c => [2 of u] else => #, 1))",
+            "inArray([[2 of u], #])", "inArray([if c => [2 of u] else => #])", "inTable([\"a\": if c => [2 of u] else => #])", "beside(if c => [2 of u] else => #)",
+            "let k: i32 = generic(if c => [2 of u] else => #)", "let k = if c => [2 of u] else => #\n    byValue(k)", "let k = [[2 of u], #]\n    inArray(k@move)",
+            "let k = [\"a\": [2 of u], \"b\": #]\n    inTable(k@move)", "let k = same(if c => ([2 of u], 1) else => (#, 2))\n    inTuple(k)",
+        ];
+        foreach (var use in uses)
+        {
+            foreach (var other in new[] { "[2 of n]", "[2 of 1]", "[u, n]" })
+            {
+                Assert.Empty(Records(use.Replace("#", other)));
+            }
+
+            Assert.NotEmpty(Records(use.Replace("#", "[2 of w]")));
+            Assert.NotEmpty(Records(use.Replace("#", "[3 of n]")));
+        }
+
+        static IReadOnlyList<string> Records(string body) => [.. CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(Header + "    " + body + "\npublic func main() => ()\n")).Select(static x => $"{x.Code} {x.Text}")];
+    }
+
+    // SPEC 3.8, 4.3.3: a value of Type Never fits the expected element Type, which must be Copy whatever the value is.
+    [Theory]
+    [InlineData("let x: [2 of i32] = [2 of stop()]", true)]
+    [InlineData("take([0 of stop()])", true)]
+    [InlineData("take(if true => [0 of stop()] else => [0 of 1])", true)]
+    [InlineData("let x: [2 of string] = [2 of stop()]", false)]
+    [InlineData("let x = if true => [2 of text] else => [2 of text]", false)]
+    public void AFillsElementTypeIsCopyAlsoWhereItsValueNeverCompletes(string statement, bool valid)
+        => Assert.Equal(valid, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze($"func take(x: [0 of i32]) -> () => ()\nfunc stop() -> Never => $abort(\"stop\")\nfunc f(text: string) -> ()\n    {statement}\npublic func main() => ()\n")).Length == 0);
 
     [Fact]
     public void FillCodeSizeDoesNotDependOnTheLength()

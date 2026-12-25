@@ -941,7 +941,14 @@ public sealed partial class Binding
                 pattern = this.MaterializeAt(pattern, solved!, owner); // G2789: at the slot's solved Type, as at a pattern (SPEC 10.2 row 2).
             }
 
-            var fits = source is not ArrayLiteralKoto array || binding.AtPlace(binding.EvidenceMark, this.InferArrayLength(pattern, array));
+            var fits = true;
+            for (var i = start; i < end; i++)
+            {
+                // Each array literal or fill at the position, whatever its order, as each part of an element place is (SPEC 10.5.1).
+                fits &= KotoHelper.UnwrapParentheses(binding.positionParts[i].Node!) is not ArrayLiteralKoto array ||
+                    binding.AtPlace(binding.EvidenceMark, this.InferArrayLength(pattern, array));
+            }
+
             for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
                 var (child, mark) = (binding.positionParts.Count, binding.EvidenceMark);
