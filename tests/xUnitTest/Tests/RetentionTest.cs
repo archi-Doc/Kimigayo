@@ -1959,6 +1959,19 @@ public sealed partial class RetentionTest
             $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n"));
     }
 
+    // SPEC 15.6.4 (PLAN G3285): T's class never closes, so a form that a callee's identities give is undecided. A call that may leave no Loan anywhere rests on
+    // none: only a result that holds a Loan and a place that the callee may write ask for one. Fail-before: each of the first five was Unsupported_Kd.
+    [Theory]
+    [InlineData("func see<T>(r: ref/i32)\n    T is Mk\n    return\n", "    see<T>(y@ref)\n    y = 2\n", "")]
+    [InlineData("func see<T>(t: ref/T, r: ref/i32)\n    T is Mk\n    return\n", "    see<T>(s, y@ref)\n    y = 2\n", "")]
+    [InlineData("func see<T>(t: ref/T, r: ref/i32) -> i32\n    T is Mk\n    return r@follow\n", "    let n = see<T>(s, y@ref)\n    y = n\n", "")]
+    [InlineData("func bump<T>(t: ref/T, r: uniq/i32)\n    T is Mk\n    r@follow = 2\n", "    bump<T>(s, y@uniq)\n    y = 3\n", "")]
+    [InlineData("struct Log\n    public var n: i32\n    public init() => self.n = 0\n    public func add<T>(self: uniq/Self, t: ref/T)\n        T is Mk\n        self.n = self.n + 1\n", "    var log = Log.init()\n    log.add<T>(s)\n    log.add<T>(s)\n", "")]
+    [InlineData("func pick<T>(t: ref/T, r: ref/i32) -> ref/i32 during r\n    T is Mk\n    return r\n", "    let k = pick<T>(s, y@ref)\n    let n = k@follow\n    y = n\n", "Unsupported_Kd pick<T>(s, y@ref)")] // valid; its result holds the Loan
+    [InlineData("func put<T>(t: ref/T, d: uniq/(ref/i32 during a), r: ref/i32 during a)\n    T is Mk\n    d@follow = r\n", "    var h = z\n    put<T>(s, h@uniq, y@ref)\n    y = 2\n    let n = h@follow\n", "Unsupported_Kd put<T>(s, h@uniq, y@ref); ComparisonLoanConflict_Kd y = 2")] // invalid
+    public void ACallThatMayKeepNothingRestsOnNoUndecidedForm(string callee, string body, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records($"{TypeIdentityTest.Mk}{callee}func use<T>(s: ref/T, z: ref/i32)\n    T is Mk\n    var y: i32 = 1\n{body}public func main() => ()\n"));
+
     // SPEC 8.5.3 (PLAN G3435): a clause of a family binds its own name for the family's Origin, in the arguments of its Contract too, so that Buf conforms
     // and use's r names what `lend` borrowed. Fail-before: Buf was refused.
     [Fact]
