@@ -256,7 +256,7 @@ public sealed partial class Binding
     // cases; and, while its scope is open, each row that it wrote with the lower bounds that the body recorded there.
     private readonly Dictionary<ExecutableBody, int> carriers = [];
     private readonly List<(FunctionKoto Literal, int Before)> carrierChain = [];
-    private readonly Dictionary<BoundOrigin, ulong> carriedCases = [];
+    private readonly List<(BoundOrigin Region, ulong Cases)> carriedCases = [];
     private readonly List<(BoundOrigin Region, BoundOrigin Value, ulong Cases)> carriedValues = [];
     private readonly List<(LocalRegion Row, RegionEntry? Target)> unboundTargets = [];
 

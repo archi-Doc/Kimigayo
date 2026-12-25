@@ -87,18 +87,17 @@ public sealed partial class Binding
     private CarriedScope BindCarried(FunctionKoto function, ExecutableBody body)
     {
         var (carried, values, entries, first) = (this.carriedCases, this.carriedValues, this.caseEntries, this.caseEntries.Count);
+        Debug.Assert(this.unboundTargets.Count == 0, "One publication stands at a time: its scope takes back what the regions were given (InternalInvariant).");
         carried.Clear();
         values.Clear();
+        var varying = this.carriers.ContainsKey(body) ? this.VaryingBinders(function) ?? BorrowPattern.None : BorrowPattern.None;
         for (var number = this.carriers.GetValueOrDefault(body); number != 0; number = this.carrierChain[number - 1].Before)
         {
             var literal = this.carrierChain[number - 1].Literal;
-            foreach (var (region, cases) in this.CarriedRegions(ClosurePlan(literal)!, literal))
-            {
-                carried[region] = carried.GetValueOrDefault(region) | cases;
-            }
+            this.CarryEntries(ClosurePlan(literal)!, literal, varying, carried);
         }
 
-        var varying = carried.Count == 0 ? BorrowPattern.None : this.VaryingBinders(function) ?? BorrowPattern.None;
+        this.CarryInTurn(varying, carried);
         foreach (var (region, cases) in carried)
         {
             if (region.Body != body || this.Region(region) is not { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
