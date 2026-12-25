@@ -314,7 +314,8 @@ public enum PositionLayers : byte
     /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
     Signature = 8,
 
-    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
+    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it that the declaration shows (then with Written), or, beside
+    /// Signature, anywhere else.</summary>
     Named = 16,
 
     /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
@@ -325,8 +326,9 @@ public enum PositionLayers : byte
     /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
     Gives = 64,
 
-    /// <summary>Beside Exclusive: one way to it has such a layer above it and no shared layer first, so a callable that is given the whole may write there
-    /// (SPEC 15.6.4; PLAN G3404). Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
+    /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
+    /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
     Written = 128,
 }
 
