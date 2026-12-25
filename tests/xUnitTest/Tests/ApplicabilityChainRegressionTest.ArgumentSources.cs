@@ -93,8 +93,8 @@ public partial class ApplicabilityChainRegressionTest
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
-    // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
-    // until that unit lands and removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
+    // guard: the row runs today and must keep passing. Any other marker names the unit or PLAN row that the row came with; an Explicit row
+    // is Explicit until its PLAN row closes and its unit removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
     [Theory]
     // SPEC 14.9.2 step 2 (revision B's B1; the sentence is on dev): sources that differ only in safe reference layers over one Type, or are literals of
     // it, have that common Type and are value-read, in a `let`, as a call argument, nested and in a `match`. Their twins misfit (q1n, q1fl).
@@ -281,13 +281,13 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "c14", Sources + SourcesBody + "    let t = identity((if c => [(u@ref, 1)] else => [(y, 2)]))\n    return r\n", "")]
     [InlineData("guard", "c15", Sources + SourcesBody + "    let t = identity(match d\n        true => [(u@ref, 1)]\n        false => [(y, 2)]\n    )\n    return r\n", "")]
     [InlineData("guard", "w10", Sources + SourcesBody + "    let t = identity(if c => [(identity(1), u@ref)] else => [(2, y)])\n    return r\n", "")] // The owner's O-341 (a): identity(1) takes its own Type.
-    [InlineData("I2", "w11", Sources + SourcesBody + "    let j = if c => [(identity(1), u@ref)] else => [(2, y)]\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "w12", Sources + SourcesBody + "    r = g(if c => [identity(1), u@ref] else => [2, y])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "w11", Sources + SourcesBody + "    let j = if c => [(identity(1), u@ref)] else => [(2, y)]\n    return r\n", "")]
+    [InlineData("guard", "w12", Sources + SourcesBody + "    r = g(if c => [identity(1), u@ref] else => [2, y])\n    return r\n", "")]
     [InlineData("guard", "w13w", Sources + SourcesBody + "    r = g(if c => [identity(y)] else => [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "w14", Sources + SourcesBody + "    r = g(if c => [2 of y] else => [y, y])\n    return r\n", "")] // The owner's O-346 (a), O-316 (a), O-333 R5 (a): the fill fixes the place (WholeEvidence).
-    [InlineData("G924p8", "w08a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of y])\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
-    [InlineData("I2", "w09a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of 1])\n    return r\n", "", Explicit = true)]
-    [InlineData("G924p8", "w18a", Sources + SourcesBody + "    let t = identity(if c => ([2 of u@ref], 1) else => ([2 of y], 2))\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
+    [InlineData("G924", "w08a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of y])\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
+    [InlineData("G924", "w09a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of 1])\n    return r\n", "", Explicit = true)]
+    [InlineData("G924", "w18a", Sources + SourcesBody + "    let t = identity(if c => ([2 of u@ref], 1) else => ([2 of y], 2))\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
     [InlineData("guard", "a05", Sources + SourcesBody + "    let t = identity(if c => [y, 1] else => [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "a05m", Sources + SourcesBody + "    let t = identity(if c => [u@ref] else => [y, 1])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
 
@@ -321,7 +321,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "o11m", Sources + SourcesBody + "    let j = if c => xs@move else => [u@ref]\n    return r\n", "*: let j = if c => xs@move else => [u@ref] | ...")] // I: xs's i32 stands at the element place [u@ref] (4.3.1 P1), judged at the whole join's root (R7-I2 d2 U4).
     [InlineData("guard", "o12", Sources + SourcesBody + "    r = p2(if c => ([y], [u@ref]) else => ([y], [y]))\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "o16", Sources + SourcesBody + "    r = g(if c => ([y], 1) else => ([u@ref], 2))\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
-    [InlineData("I2", "o18", Sources + SourcesBody + "    let t = identity(([y], [u@ref]))\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "o18", Sources + SourcesBody + "    let t = identity(([y], [u@ref]))\n    return r\n", "")]
     [InlineData("guard", "o19", Sources + SourcesBody + "    let j = if c => ([y], [u@ref]) else => ([y], [y])\n    return r\n", "")] // V: SPEC 4.3.1 Places, 14.9.2 step 2 at every place (O-352 (a)); pinned I since R7-I1a (R7-I2 d2 U3, I2D2-26 D1).
     [InlineData("guard", "c16", Sources + SourcesBody + "    let t = identity(match d\n        true => [u@ref]\n        false => [y]\n    )\n    return r\n", "")] // The match form of o06: SPEC 14.9.2 step 2 at every place, the owner's O-352 (a) (label-p7a.md).
     [InlineData("guard", "c17", Sources + SourcesBody + "    let j = match d\n        true => [u@ref]\n        false => [y]\n    return r\n", "")] // V: SPEC 4.3.1 Places, 14.9.2 step 2 at every place (O-352 (a)); pinned I since R7-I1a (R7-I2 d2 U3, I2D2-26 D1).
@@ -333,11 +333,11 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 14.9.2 step 1, 10.2: a fixed expectation, an explicit Type argument's or a parameter's, fits each source, a reference at a value element
     // position value-read. A source conflict only makes the argument wait for the selected candidate (SPEC 10.5.1).
     [InlineData("guard", "e10", Sources + SourcesBody + "    r = g<Array<i32>>([u@ref])\n    return r\n", "")]
-    [InlineData("I2", "e11", Sources + SourcesBody + "    r = g<Array<i32>>(if c => [y] else => [u@ref])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "e11", Sources + SourcesBody + "    r = g<Array<i32>>(if c => [y] else => [u@ref])\n    return r\n", "")]
     [InlineData("guard", "e12", Sources + SourcesBody + "    r = ga<i32>([u@ref])\n    return r\n", "")]
-    [InlineData("I2", "e13", Sources + SourcesBody + "    r = ga<i32>(if c => [u@ref] else => [y])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "e13", Sources + SourcesBody + "    r = ga<i32>(if c => [u@ref] else => [y])\n    return r\n", "")]
     [InlineData("guard", "e14", Sources + SourcesBody + "    r = fai([u@ref])\n    return r\n", "")]
-    [InlineData("I2", "e15", Sources + SourcesBody + "    r = fai(if c => [u@ref] else => [y])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "e15", Sources + SourcesBody + "    r = fai(if c => [u@ref] else => [y])\n    return r\n", "")]
     [InlineData("guard", "e16", Sources + SourcesBody + "    let a: Array<i32> = [u@ref]\n    return r\n", "")]
     [InlineData("guard", "e17", Sources + SourcesBody + "    let a: Array<i32> = if c => [u@ref] else => [y]\n    return r\n", "")]
     [InlineData("guard", "e18", Sources + SourcesBody + "    r = h2<Array<i32>>([y], [u@ref])\n    return r\n", "")]
@@ -380,17 +380,17 @@ public partial class ApplicabilityChainRegressionTest
 
     // SPEC 14.9.2 step 2 (PLAN G443): sources are compared by their structural part only; the common Type's Origins are local regions and each fit an
     // ordinary Origin relation, never a mismatch.
-    [InlineData("I2", "q20", Sources + SourcesBody + "    r = g(if c => [u@ref] else => [v@ref])\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "q21", Sources + SourcesBody + "    let t = identity(if c => [u@ref] else => [v@ref])\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "q22", Sources + SourcesBody + "    let j = if c => [u@ref] else => [v@ref]\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "q23", Sources + SourcesBody + "    r = g(if c => [(u@ref, y)] else => [(v@ref, y)])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "q20", Sources + SourcesBody + "    r = g(if c => [u@ref] else => [v@ref])\n    return r\n", "")]
+    [InlineData("guard", "q21", Sources + SourcesBody + "    let t = identity(if c => [u@ref] else => [v@ref])\n    return r\n", "")]
+    [InlineData("guard", "q22", Sources + SourcesBody + "    let j = if c => [u@ref] else => [v@ref]\n    return r\n", "")]
+    [InlineData("guard", "q23", Sources + SourcesBody + "    r = g(if c => [(u@ref, y)] else => [(v@ref, y)])\n    return r\n", "")]
     [InlineData("guard", "q25", Sources + SourcesBody + "    r = g(if c => [u@ref, v@ref] else => [v@ref])\n    return r\n", "")]
-    [InlineData("I2", "q26", Sources + SourcesBody + "    r = ga(if c => [u@ref] else => [v@ref])\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "q27", Sources + SourcesBody + "    r = g(if c => [2 of u@ref] else => [2 of v@ref])\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "q28", Sources + SourcesBody + "    r = g(if c => (u@ref, y) else => (v@ref, y))\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "q29", Sources + SourcesBody + "    r = g(if c => [y: u@ref] else => [y: v@ref])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "q26", Sources + SourcesBody + "    r = ga(if c => [u@ref] else => [v@ref])\n    return r\n", "")]
+    [InlineData("guard", "q27", Sources + SourcesBody + "    r = g(if c => [2 of u@ref] else => [2 of v@ref])\n    return r\n", "")]
+    [InlineData("guard", "q28", Sources + SourcesBody + "    r = g(if c => (u@ref, y) else => (v@ref, y))\n    return r\n", "")]
+    [InlineData("guard", "q29", Sources + SourcesBody + "    r = g(if c => [y: u@ref] else => [y: v@ref])\n    return r\n", "")]
     [InlineData("guard", "q30", Sources + SourcesBody + "    r = g(if c => [u@ref] else => [u@ref])\n    return r\n", "")]
-    [InlineData("I2", "o20", Sources + SourcesBody + "    r = g(if c => ([u@ref], 1) else => ([v@ref], 2))\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "o20", Sources + SourcesBody + "    r = g(if c => ([u@ref], 1) else => ([v@ref], 2))\n    return r\n", "")]
 
     // SPEC 14.9.2 step 2, 10.5.1 (PLAN G159 (2)): `identity(5)` waits, so its Tuple supplies no candidate; the Type is formed by parts and fitted by
     // position.
@@ -422,16 +422,16 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 14.9.2, 10.5.1 (PLAN G159): at a fixed parameter, Tuple sources differing in an element's reference layer are valid under either reading
     // of step 2: value-read to the common Type, or no common Type, so the argument waits and each source fits the selected Type. Without a fixed
     // Type the reading is open, so `g(...)` and `let j = ...` have no row here.
-    [InlineData("I2", "g159t", FlowSources + "    let y: i64 = 1\n    takeT(if c => (y, x@ref) else => (y, x))\n    return 0\n", "", Explicit = true)]
-    [InlineData("I2", "g159tm", FlowSources + "    let y: i64 = 1\n    takeT(if c => (y, x) else => (y, x@ref))\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "g159t", FlowSources + "    let y: i64 = 1\n    takeT(if c => (y, x@ref) else => (y, x))\n    return 0\n", "")]
+    [InlineData("guard", "g159tm", FlowSources + "    let y: i64 = 1\n    takeT(if c => (y, x) else => (y, x@ref))\n    return 0\n", "")]
     [InlineData("guard", "g159ta", FlowSources + "    let y: i64 = 1\n    let t: (i64, i64) = if c => (y, x@ref) else => (y, x)\n    return 0\n", "")]
     [InlineData("guard", "g159tn", FlowSources + "    let y: i64 = 1\n    takeT(if c => (y, x@ref) else => (y, true))\n    return 0\n", "*: takeT(if c => (y, x@ref) else => (y, true)) | ...")]
 
     // SPEC 14.9.2 steps 2-3, 10.2 row 1 (PLAN G394): a source holding a literal default takes the typed source's Type, and a Place at a reference
     // element is a new shared borrow, as in the plain form g394p.
-    [InlineData("I2", "g394", Sources + SourcesBody + "    let j = if c => [(u@ref, y)] else => [(y, 2)]\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "g394m", Sources + SourcesBody + "    let j = if c => [(y, 2)] else => [(u@ref, y)]\n    return r\n", "", Explicit = true)]
-    [InlineData("I2", "g394a", Sources + SourcesBody + "    let t = identity(if c => [(u@ref, y)] else => [(y, 2)])\n    return r\n", "", Explicit = true)]
+    [InlineData("guard", "g394", Sources + SourcesBody + "    let j = if c => [(u@ref, y)] else => [(y, 2)]\n    return r\n", "")]
+    [InlineData("guard", "g394m", Sources + SourcesBody + "    let j = if c => [(y, 2)] else => [(u@ref, y)]\n    return r\n", "")]
+    [InlineData("guard", "g394a", Sources + SourcesBody + "    let t = identity(if c => [(u@ref, y)] else => [(y, 2)])\n    return r\n", "")]
     [InlineData("guard", "g394p", Sources + SourcesBody + "    let a: (ref/i32, i32) = (y, 2)\n    return r\n", "")]
 
     // SPEC 14.9.2 step 1, 10.2: the e rows' invalid twins: a value read reaches i32, not the fixed i64.
@@ -480,7 +480,7 @@ public partial class ApplicabilityChainRegressionTest
     // position's typed parts are one control-flow argument, adapted at the candidate's Type (value reads, borrows, a shared reference
     // through a uniq slot), and its borrow covers every part's Loan; a waiting Dictionary literal part fits whole (BU-43). Invalid twins:
     // a part that adapts to no common Type, an exclusive/shared mismatch. j14 (layers value-read into a common i32) passes on dev and
-    // must not regress; j15 needs the position's value adapted once (R7-I2 d's position source). A position whose one value, of a value
+    // must not regress; j15 needs the position's value adapted once (PLAN G729). A position whose one value, of a value
     // Type, sits at a `ref/U` element inside the join's sources, and such a position is the sources' own (SPEC 3.6, 14.2.1; PLAN G924
     // rule B, R8 (B1): G729's interim and its whitelist, AdaptsPerSource, deleted): each source adapts its part there, so Places are
     // borrowed in their sources and accepted (j04, j07, j09 retained, j18), layers are value-read per source (j17, j26), a value beside a
@@ -498,7 +498,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j08", JoinPositions + "    return pn((if c => (n, 1) else => (m, 2), 3))\n", "")]
     [InlineData("G729", "j09", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = pick(if c => (x, 1) else => (y, 2))\n    return q\n", "")]
     [InlineData("guard", "j14", JoinPositions + "    let nn = m@ref\n    return p2(if c => (n, 1) else => (nn, 2))\n", "")]
-    [InlineData("I2", "j15", JoinPositions + "    let nn = m@ref\n    return gr(if c => (n, 1) else => (nn, 2))\n", "", Explicit = true)]
+    [InlineData("G729", "j15", JoinPositions + "    let nn = m@ref\n    return gr(if c => (n, 1) else => (nn, 2))\n", "", Explicit = true)]
     [InlineData("guard", "j10", JoinPositions + "    return fdt(if c => ([1: 2], v) else => ([3: 4], 5))\n", "")]
     [InlineData("guard", "j11", JoinPositions + "    let d: Dictionary<i32, i32> = [1: 2]\n    return fdt(if c => (d@move, 1) else => ([3: 4], 2))\n", "")]
     [InlineData("guard", "j12", JoinPositions + "    return fdt(if c => ([1: 2], 1) else => ([3: 4], 2))\n", "")]
@@ -532,7 +532,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j18", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return gr<i32>(if c => (x, 1) else => (y, 2))\n", "")]
     [InlineData("guard", "j18n", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return gr<i64>(if c => (x, 1) else => (y, 2))\n", "NoApplicableOverload_Kd: return gr<i64>(if c => (x, 1) else => (y, 2))")]
     [InlineData("guard", "j19", "func pn2(p: ((ref/i32 during a, ref/i32 during a), i32)) -> i32 => p.1\n" + JoinPositions + "    return pn2(if c => ((n, m), 1) else => ((m, n), 2))\n", "")]
-    [InlineData("G924p8", "j19n", JoinPositions + "    return pn(if c => ((n, m), 1) else => ((m, n), 2))\n", "", Explicit = true)] // V by the j20n sentences (label-p7a.md); owed to AF-2 phase 8: a typed Tuple literal part at a fixed parameter is still fitted whole (BU-43).
+    [InlineData("guard", "j19n", JoinPositions + "    return pn(if c => ((n, m), 1) else => ((m, n), 2))\n", "")] // V by the j20n sentences (label-p7a.md).
     [InlineData("G814-V", "j20", "func fw(p: ((ref/i32 during a, ref/i32 during a), i32)) -> bool => true\nfunc fw(p: (ref/(ref/i32 during a, ref/i32 during a) during b, i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (n, m)\n    let q = fw(if c => ((n, m), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => (q2, 2))")]
     [InlineData("guard", "j20n", "func fta(p: (Array<i32>, i32)) -> i32 => p.1\n" + JoinPositions + "    return fta(if c => ([n], 1) else => ([m], 2))\n", "")] // SPEC 10.5.1 ¶2, 4.3.1 ¶1: each element is fitted at the candidate's element Type (supersedes BU-43's typed-whole part here; label-p7a.md).
     // SPEC 10.2 row 2, 4.3.1, 3.6 (R7-I2 d2 H8): a waiting aggregate at a `ref/U` position inside a join's sources is the owner temporary
@@ -952,7 +952,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G924", "t-o01r", Wholes + "    let r = put([2 of y], [y, y])\n    return 0\n", "")]
     [InlineData("G924", "push", Wholes + "    let r = put([1, 2], wide@move)\n    return 0\n", "")] // `wide` is an owned Array, so the by-value argument is written as a move (TransferRequired_Kd otherwise).
     [InlineData("G924", "p1", Wholes + "    let r = fr([y, y], 0)\n    return 0\n", "")]
-    [InlineData("G924p8", "p2", Wholes + "    let r = fr([1, 2], 0)\n    return 0\n", "", Explicit = true)] // V by W6; owed to AF-2 phase 8: a literal-only whole at 7.4.4 (its Tuple twin fr((1, 2), 0) gives the same record on dev).
+    [InlineData("guard", "p2", Wholes + "    let r = fr([1, 2], 0)\n    return 0\n", "")] // V by W6.
     [InlineData("G924", "p8", Wholes + "    let r = fr([y, 1], 0)\n    return 0\n", "")]
     [InlineData("G924", "r01", Wholes + "    let r = put([[y@ref, y@ref], f], [f])\n    return 0\n", "NoApplicableOverload_Kd: let r = put([[y@ref, y@ref], f], [f]) | ...")]
     [InlineData("G924", "r01r", Wholes + "    let r = put([f], [[y@ref, y@ref], f])\n    return 0\n", "NoApplicableOverload_Kd: let r = put([f], [[y@ref, y@ref], f]) | ...")]
@@ -1174,8 +1174,8 @@ public partial class ApplicabilityChainRegressionTest
     public void AnExplicitTypeArgumentFixesItsParameterType(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 14.9.2, 10.5.1 (PLAN G275 (2)): a held join has one verdict whatever delivers it, a label, an expression body, parentheses, or a Tuple, array
     // or Dictionary part: valid, beside a misfit (the `t` forms) and over a failed leaf (the `f` forms). h_dict itself waits for the Dictionary

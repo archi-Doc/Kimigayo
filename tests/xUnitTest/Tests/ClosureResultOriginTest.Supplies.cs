@@ -199,16 +199,18 @@ public partial class ClosureResultOriginTest
     // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. Where s and a t{i} are borrows m.s is o, as h.s gives nothing (15.3.6), so
     // c.s has the lower bounds b and o, in no order, and no candidate: w's own `b outlives m.s` fails there too, a failure of its own (23.1.2), which `part` mends
     // where t0 is the one other binder. A definition beyond the case bound has its one record.
+    // `stated`: `U{i} outlives o` at the return, one for each t{i}, which SPEC does not give: `Option<t{i}/U{i} during m.s>` only states U{i} outlives m.s, and the result takes that bound as a
+    // source (PLAN G2769, which takes these records back). With the premise the program is VALID (blind .80, .75) and has these records alone: the owner's O-1210 (A).
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
     [InlineData(15)]
     public void WhatIsSuppliedAtASlotWithAValueInSomeCasesIsReadInEach(int others)
     {
-        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result];
-        Assert.Equal(others > 5 ? limit : both, Records(string.Empty, string.Empty));
-        Assert.Equal(others > 5 ? limit : others > 1 ? both : result, Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
-        Assert.Equal(others > 5 ? limit : [], Records(string.Empty, "    origin b outlives o\n"));
+        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result], stated = [.. Enumerable.Repeat(result[0], others)];
+        Assert.Equal(others > 5 ? limit : [.. both, .. stated], Records(string.Empty, string.Empty));
+        Assert.Equal(others > 5 ? limit : [.. others > 1 ? both : result, .. stated], Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
+        Assert.Equal(others > 5 ? limit : stated, Records(string.Empty, "    origin b outlives o\n"));
 
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, others).Select(text));
         IEnumerable<string> Records(string part, string premise)
@@ -322,6 +324,48 @@ public partial class ClosureResultOriginTest
             "public func main()\n    let b = 7\n    let o = 1\n    Console.writeLine(\"\\(k(b@ref, o@ref)@follow)\")\n";
         ScalarEmissionTest.EmitFixture("ClosureResultOriginSupplied", source, "7\n");
     }
+
+    // SPEC 15.8.2, 15.3.6 (PLAN G3371): a callee may store by each premise of an input, so the region graph moves between two premises of one walk (Binding.RecordSupply), and whether
+    // the next, the atom of a projection, holds at the layer is asked of the premises as they stand then (WellFormedPremises.StatedWhole). The walk ended the check (CheckFaulted_Kd)
+    // where the item is a Tuple that holds a variable and a projection. `held` is the invalid twin: `kept` may hold the pair that it writes.
+    [Theory]
+    [InlineData("function", "fill(pair@uniq, kept@uniq)", "")]
+    [InlineData("requirement", "v.put(pair@uniq, kept@uniq)", "")]
+    [InlineData("method", "m.keep(pair@uniq, kept@uniq)", "")]
+    [InlineData("shared", "show(pair@ref, kept@uniq)", "")]
+    [InlineData("reference", "var whole: ref/(U, W.(Source).Item) = seed\n    aim(pair@uniq, whole@uniq)", "")]
+    [InlineData("held", "fill(pair@uniq, kept@uniq)\n    pair = (5, 6)", "ComparisonLoanConflict_Kd: pair = (5, 6)")]
+    public void APremiseBesideASupplyIsAskedOfThePremisesAsTheyStand(string form, string call, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, StoringCall("v: ref/V, m: ref/Box<(U, W.(Source).Item)>, seed: ref/(U, W.(Source).Item)", ", V", "    V is Fill<(U, W.(Source).Item)>\n", call, "look(kept@ref)", "()"), records);
+
+    [Fact]
+    public void ACallThatMayStoreBesideAProjectionRuns()
+        => ScalarEmissionTest.EmitFixture(
+            "ClosureResultOriginProjectionSupplied", StoringCall(string.Empty, string.Empty, string.Empty, "fill(pair@uniq, kept@uniq)", "pair.0 + pair.1", "Console.writeLine(\"\\(use<i32, Plain>())\")"), "7\n");
+
+    // The same beside a bound of the Origin that an open initializer infers (Binding.RecordInitializerBound): the second projection of V gives the bound alone, as the first one's rows
+    // stand already, and the third one is asked. `held` is the invalid twin: `o` holds the borrow of `n`.
+    [Theory]
+    [InlineData("whole", "", "")]
+    [InlineData("held", "\n    n = 2\n    let seen = o", "ComparisonLoanConflict_Kd: n = 2")]
+    public void APremiseBesideABoundOfAnOpenInitializerIsAskedOfThePremisesAsTheyStand(string form, string after, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, InitializerBoundProgram(after), records);
+
+    private static string InitializerBoundProgram(string after)
+        => "contract Parts\n    associate A\n    associate B\n    associate C\ncontract Source\n    associate X(a) is Parts\n    func x(self: ref/Self, v: ref/i32 during q) -> Self.X(q)\n" +
+            "func same<E>(x: E) -> E => x@move\nfunc f<V>(p: ref/V, y: uniq/Option<ref/i32 during w>, x: Option<ref/(V.(Parts).A, V.(Parts).B, V.(Parts).C) during w>) -> i32\n    V is Parts\n    return 1\n" +
+            "func use<P>(p: ref/P)\n    P is Source\n    var n: i32 = 1\n    let m: i32 = 1\n    var o: Option<ref/i32> = .Some(n@ref)\n    var xv = p.x(m@ref)\n" +
+            $"    let k = f(xv@ref, same<uniq/Option<ref/i32>>(o@uniq), .None){after}\npublic func main() => ()\n";
+
+    // The program of the first theory and the fact above.
+    private static string StoringCall(string parameters, string variables, string clauses, string call, string result, string main)
+        => "contract Source\n    associate Item\nstruct Plain\n    Self is Source\n    associate Item is i32\n" +
+            "contract Fill<E>\n    func put(self: ref/Self, from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> ()\n" +
+            "struct Box<E>\n    public init() => ()\n    public func keep(self: ref/Self, from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> () => ()\n" +
+            "func fill<E>(from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> () => from@follow = (3, 4)\n" +
+            "func show<E>(from: ref/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> () => ()\nfunc aim<E>(from: uniq/(i32, i32) during q, to: uniq/(ref/E during q)) -> () => ()\n" +
+            $"func look<E>(o: ref/Option<ref/E during a>) -> i32 => 1\nfunc use<U, W{variables}>({parameters}) -> i32\n    W is Source\n{clauses}    var pair: (i32, i32) = (1, 2)\n" +
+            $"    var kept: Option<ref/(U, W.(Source).Item)> = .None\n    {call}\n    return {result}\npublic func main() => {main}\n";
 
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t.s, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)

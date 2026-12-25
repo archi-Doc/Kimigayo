@@ -5,8 +5,8 @@ using Xunit;
 namespace XunitTest;
 
 // R7-P1: the call pipeline's acceptance rows, as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records),
-// each verdict from SPEC. A unit other than guard is the R7 plan's unit whose rule makes the row pass: the row is Explicit until that
-// unit lands and removes the marker; a guard row holds on dev and must keep holding.
+// each verdict from SPEC. A marker other than guard names the unit or PLAN row that the row came with: an Explicit row names the PLAN row
+// it waits for and is Explicit until that row closes and its unit removes the marker; a guard row holds on dev and must keep holding.
 public partial class ApplicabilityChainRegressionTest
 {
     private const string Take2 = "func take(v: i32, w: i32) -> () => ()\nfunc f() -> ()\n";
@@ -115,13 +115,13 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.1, 10.4, 12.3.3, 23.1.2 (PLAN G377, G500): beside an unbound failed argument, a misfit or a tie that reads no Type of that
     // argument is an independent failure and keeps its record (G377: the unresolved name hid NoApplicable; w2's and w6's sources are lost,
     // these are the forms PLAN names). g377-tu contradicts ACallBesideAFailedPartReportsWhatReadsNoArgumentType's `take(true,
-    // undefinedName)` row (UnresolvedBinding_Kd alone), which P3 moves with it; no existing row pins g377-ut's or g500-tie's form.
+    // undefinedName)` row (UnresolvedBinding_Kd alone), which G377's unit moves with it; no existing row pins g377-ut's or g500-tie's form.
     [Theory]
-    [InlineData("P3", "g377-tu", Take2 + "    take(true, undefinedName)\n", "NoApplicableOverload_Kd: take(true, undefinedName) | UnresolvedBinding_Kd: take(true, undefinedName)", Explicit = true)]
-    [InlineData("P3", "g377-ut", Take2 + "    take(undefinedName, true)\n", "NoApplicableOverload_Kd: take(undefinedName, true) | UnresolvedBinding_Kd: take(undefinedName, true)", Explicit = true)]
+    [InlineData("G377", "g377-tu", Take2 + "    take(true, undefinedName)\n", "NoApplicableOverload_Kd: take(true, undefinedName) | UnresolvedBinding_Kd: take(true, undefinedName)", Explicit = true)]
+    [InlineData("G377", "g377-ut", Take2 + "    take(undefinedName, true)\n", "NoApplicableOverload_Kd: take(undefinedName, true) | UnresolvedBinding_Kd: take(undefinedName, true)", Explicit = true)]
     [InlineData("guard", "g377-t1", Take2 + "    take(true, 1)\n", "NoApplicableOverload_Kd: take(true, 1)")]
     [InlineData("guard", "g377-u1", Take2 + "    take(undefinedName, 1)\n", "UnresolvedBinding_Kd: take(undefinedName, 1)")]
-    [InlineData("P2", "g500-tie", CTie + "    c(undefinedName, 1)\n", "AmbiguousBinding_Kd: c(undefinedName, 1) | UnresolvedBinding_Kd: c(undefinedName, 1)", Explicit = true)]
+    [InlineData("G500", "g500-tie", CTie + "    c(undefinedName, 1)\n", "AmbiguousBinding_Kd: c(undefinedName, 1) | UnresolvedBinding_Kd: c(undefinedName, 1)", Explicit = true)]
     [InlineData("guard", "g500-tie1", CTie + "    c(true, 1)\n", "AmbiguousBinding_Kd: c(true, 1)")]
     public void AnIndependentFailureBesideAFailedArgumentKeepsItsRecord(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
@@ -133,23 +133,23 @@ public partial class ApplicabilityChainRegressionTest
     // Case form does (`E.A(true, undefinedName)` above), while the direct, method and constructor forms lose it and every form loses a tie.
     // With two Callable clauses the constraint-based call loses the misfit too (SPEC 8.10 "Several Constraints": `true` fits neither
     // signature, whatever the name is; PLAN G500 names these forms): cf-f2-tu and cf-f2-ut contradict the two `both` rows over
-    // `(i32, i32)` and `(i64, i64)` of ACallBesideAFailedPartReportsWhatReadsNoArgumentType (UnresolvedBinding_Kd alone), which P2
+    // `(i32, i32)` and `(i64, i64)` of ACallBesideAFailedPartReportsWhatReadsNoArgumentType (UnresolvedBinding_Kd alone), which G500's unit
     // moves with them. No existing row pins the other Explicit rows' forms.
     [Theory]
-    [InlineData("P2", "cf-f2-tu", CallableBoth + "    return action(true, undefinedName)\n", "NoApplicableOverload_Kd: return action(true, undefinedName) | UnresolvedBinding_Kd: return action(true, undefinedName)", Explicit = true)]
-    [InlineData("P2", "cf-f2-ut", CallableBoth + "    return action(undefinedName, true)\n", "NoApplicableOverload_Kd: return action(undefinedName, true) | UnresolvedBinding_Kd: return action(undefinedName, true)", Explicit = true)]
+    [InlineData("G500", "cf-f2-tu", CallableBoth + "    return action(true, undefinedName)\n", "NoApplicableOverload_Kd: return action(true, undefinedName) | UnresolvedBinding_Kd: return action(true, undefinedName)", Explicit = true)]
+    [InlineData("G500", "cf-f2-ut", CallableBoth + "    return action(undefinedName, true)\n", "NoApplicableOverload_Kd: return action(undefinedName, true) | UnresolvedBinding_Kd: return action(undefinedName, true)", Explicit = true)]
     [InlineData("guard", "cf-m-tie", MethodTie + "    h.m(true, 1)\n", "AmbiguousBinding_Kd: h.m(true, 1)")]
-    [InlineData("P2", "cf-m-tie-u", MethodTie + "    h.m(undefinedName, 1)\n", "AmbiguousBinding_Kd: h.m(undefinedName, 1) | UnresolvedBinding_Kd: h.m(undefinedName, 1)", Explicit = true)]
+    [InlineData("G500", "cf-m-tie-u", MethodTie + "    h.m(undefinedName, 1)\n", "AmbiguousBinding_Kd: h.m(undefinedName, 1) | UnresolvedBinding_Kd: h.m(undefinedName, 1)", Explicit = true)]
     [InlineData("guard", "cf-m-mis", MethodOne + "    h.m(true, 1)\n", "NoApplicableOverload_Kd: h.m(true, 1)")]
-    [InlineData("P3", "cf-m-mis-u", MethodOne + "    h.m(true, undefinedName)\n", "NoApplicableOverload_Kd: h.m(true, undefinedName) | UnresolvedBinding_Kd: h.m(true, undefinedName)", Explicit = true)]
+    [InlineData("G500", "cf-m-mis-u", MethodOne + "    h.m(true, undefinedName)\n", "NoApplicableOverload_Kd: h.m(true, undefinedName) | UnresolvedBinding_Kd: h.m(true, undefinedName)", Explicit = true)]
     [InlineData("guard", "cf-c-tie", InitTie + "    let p = P.init(true, 1)\n", "AmbiguousBinding_Kd: let p = P.init(true, 1)")]
-    [InlineData("P2", "cf-c-tie-u", InitTie + "    let p = P.init(undefinedName, 1)\n", "AmbiguousBinding_Kd: let p = P.init(undefinedName, 1) | UnresolvedBinding_Kd: let p = P.init(undefinedName, 1)", Explicit = true)]
+    [InlineData("G500", "cf-c-tie-u", InitTie + "    let p = P.init(undefinedName, 1)\n", "AmbiguousBinding_Kd: let p = P.init(undefinedName, 1) | UnresolvedBinding_Kd: let p = P.init(undefinedName, 1)", Explicit = true)]
     [InlineData("guard", "cf-c-mis", InitOne + "    let p = P.init(true, 1)\n", "NoApplicableOverload_Kd: let p = P.init(true, 1)")]
-    [InlineData("P3", "cf-c-mis-u", InitOne + "    let p = P.init(true, undefinedName)\n", "NoApplicableOverload_Kd: let p = P.init(true, undefinedName) | UnresolvedBinding_Kd: let p = P.init(true, undefinedName)", Explicit = true)]
+    [InlineData("G500", "cf-c-mis-u", InitOne + "    let p = P.init(true, undefinedName)\n", "NoApplicableOverload_Kd: let p = P.init(true, undefinedName) | UnresolvedBinding_Kd: let p = P.init(true, undefinedName)", Explicit = true)]
     [InlineData("guard", "cf-v-mis", ValueTwo + "    g(true, 1)\n", "NoApplicableOverload_Kd: g(true, 1)")]
     [InlineData("guard", "cf-v-mis-u", ValueTwo + "    g(true, undefinedName)\n", "NoApplicableOverload_Kd: g(true, undefinedName) | UnresolvedBinding_Kd: g(true, undefinedName)")]
     [InlineData("guard", "cf-f-tie", CallableTie + "    return action(true, 1)\n", "AmbiguousBinding_Kd: return action(true, 1)")]
-    [InlineData("P2", "cf-f-tie-u", CallableTie + "    return action(undefinedName, 1)\n", "AmbiguousBinding_Kd: return action(undefinedName, 1) | UnresolvedBinding_Kd: return action(undefinedName, 1)", Explicit = true)]
+    [InlineData("G500", "cf-f-tie-u", CallableTie + "    return action(undefinedName, 1)\n", "AmbiguousBinding_Kd: return action(undefinedName, 1) | UnresolvedBinding_Kd: return action(undefinedName, 1)", Explicit = true)]
     [InlineData("guard", "cf-f-mis", CallableOne + "    return action(true, 1)\n", "NoApplicableOverload_Kd: return action(true, 1)")]
     [InlineData("guard", "cf-f-mis-u", CallableOne + "    return action(true, undefinedName)\n", "NoApplicableOverload_Kd: return action(true, undefinedName) | UnresolvedBinding_Kd: return action(true, undefinedName)")]
     public void EachCallFormTiesAndKeepsIndependentRecordsByOneRule(string unit, string form, string program, string records)
@@ -256,13 +256,13 @@ public partial class ApplicabilityChainRegressionTest
     // G354's remainder, DECISIONS BU-86): a judgment on the unbound U neither hides F's refutation nor depends on the argument order.
     // With the overload the call is valid (p24, p23); alone the generic candidate is inapplicable (p24n, p23n). The four contradict
     // CallableSignatureInferenceTest.TheEnvironmentJudgmentIsChosenBySlotOrder's rows (UnprovenConstraint_Kd, "no evidence for U"):
-    // p24 and p23 its rows 3-4, p24n and p23n its rows 1-2, which P3 moves with them. G354's one-slot form (`make(c@ref, n, 2)`) is
+    // p24 and p23 its rows 3-4, p24n and p23n its rows 1-2, which G354's unit moves with them. G354's one-slot form (`make(c@ref, n, 2)`) is
     // that class's AnEnvironmentResultDecidesOnlyAnUnsolvedSlot row 1.
     [Theory]
-    [InlineData("P3", "p24", MakeFirst + MakeBody + "    return make(c@ref, e@ref, n, 2)\n", "", Explicit = true)]
-    [InlineData("P3", "p23", MakeSecond + MakeBody + "    return make(e@ref, c@ref, n, 2)\n", "", Explicit = true)]
-    [InlineData("P3", "p24n", MakeFirstOne + MakeBody + "    return make(c@ref, e@ref, n, 2)\n", "NoApplicableOverload_Kd: return make(c@ref, e@ref, n, 2)", Explicit = true)]
-    [InlineData("P3", "p23n", MakeSecondOne + MakeBody + "    return make(e@ref, c@ref, n, 2)\n", "NoApplicableOverload_Kd: return make(e@ref, c@ref, n, 2)", Explicit = true)]
+    [InlineData("G354", "p24", MakeFirst + MakeBody + "    return make(c@ref, e@ref, n, 2)\n", "", Explicit = true)]
+    [InlineData("G354", "p23", MakeSecond + MakeBody + "    return make(e@ref, c@ref, n, 2)\n", "", Explicit = true)]
+    [InlineData("G354", "p24n", MakeFirstOne + MakeBody + "    return make(c@ref, e@ref, n, 2)\n", "NoApplicableOverload_Kd: return make(c@ref, e@ref, n, 2)", Explicit = true)]
+    [InlineData("G354", "p23n", MakeSecondOne + MakeBody + "    return make(e@ref, c@ref, n, 2)\n", "NoApplicableOverload_Kd: return make(e@ref, c@ref, n, 2)", Explicit = true)]
     public void AJudgmentOnAnUnboundSlotHidesNoRefutation(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -277,12 +277,12 @@ public partial class ApplicabilityChainRegressionTest
     // does not check there (SPEC 10.5.1), so `outer` is inapplicable (F's ruling G1556-1). A row whose unit is "R1e (n)" is PLAN R1e's
     // remainder item (n): it pins today's records, short of, or beside, SPEC's (c6 pins the interim Unsupported_Kd at the literal), and
     // that item moves them. r1e-mut is the mutation `overload-parameter-type` (tests/diagnostics/mutations.json) in small, a written
-    // entry (remainder (4)): it stays Explicit with SPEC's records, and the mutation keeps its expectation (NoApplicableOverload_Kd
+    // entry (remainder (4)): it stays Explicit with SPEC's records until that remainder closes, and the mutation keeps its expectation (NoApplicableOverload_Kd
     // alone). The receiver classification over an undecided body leaves no use unlisted (rcv-a, rcv-r, rcv-v: no InternalInvariant_Kd).
     // rcv-a's omitted list copies `p: s/T`, whose Copy needs declared evidence (SPEC 7.7.2), so SPEC's records add an independent Copy
     // failure at the literal (8.14, 23.1.2), judged only at publication, as oc1's (remainder (2)).
     [Theory]
-    [InlineData("R1e", "r1e-mut", Find + "    return find(items, func [target] (value: bool) => value == target)\n", "NoApplicableOverload_Kd: return find(items, func [target] (value: bool) => value == target) | TypeMismatch_Kd: return find(items, func [target] (value: bool) => value == target)", Explicit = true)]
+    [InlineData("PLAN 3.9", "r1e-mut", Find + "    return find(items, func [target] (value: bool) => value == target)\n", "NoApplicableOverload_Kd: return find(items, func [target] (value: bool) => value == target) | TypeMismatch_Kd: return find(items, func [target] (value: bool) => value == target)", Explicit = true)]
     [InlineData("guard", "r1e-mutsel", FindBool + "    return find(items, func [target] (value: bool) => value == target)\n", "TypeMismatch_Kd: return find(items, func [target] (value: bool) => value == target)")]
     [InlineData("guard", "r1e-mutok", Find + "    return find(items, func [target] (value: i32) => value == target)\n", "")]
     [InlineData("R1e", "t-vc1m", ValueCallee + "    return h(func (x) => missing, 1, 2)\n", "NoApplicableOverload_Kd: return h(func (x) => missing, 1, 2) | UnresolvedBinding_Kd: return h(func (x) => missing, 1, 2)")]

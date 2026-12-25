@@ -1574,7 +1574,7 @@ public sealed partial class RetentionTest
     [InlineData("T is Mark<ref/(ref/bool during w) during self>", "")]
     public void AWhereClausesTypesRelateALendersOrigins(string clause, string expected)
     {
-        var c = MinimalEmissionTest.Analyze("contract Mark<E>\nstruct Cells {a}\n    let cellar: raw/u8 during self\n    let first: ref/i32 during a\n" +
+        var c = MinimalEmissionTest.Analyze("contract Mark<E>\nstruct Cells {a}\n    let cellar: raw/(ref/i32 during a) during self\n    let first: ref/i32 during a\n" +
             $"    func slot<T>(self: ref/Self, m: T, d: ref/bool during w) -> uniq/(ref/i32 during self.a) during w\n        {clause}\n        return $abort(\"x\")\n");
         Assert.Equal(expected, LentRows(c));
     }
@@ -1670,7 +1670,7 @@ public sealed partial class RetentionTest
     {
         const string P = "func p(kk: (rc/Q0, ref/i32 during static), ww: uniq/(ref/i32 during static) during u2, zz: ref/(ref/i32 during a) during u";
         const string Lender = " -> uniq/(ref/i32 during a) during u\n";
-        var declarations = "struct Q0\n    public let cellar: raw/u8 during self\n" + (enclosing
+        var declarations = "struct Q0\n    public let cellar: raw/(ref/i32 during static) during self\n" + (enclosing
             ? $"func stash{generics}(k: (rc/Q0, ref/i32 during static), w: uniq/(ref/i32 during static) during u2, z: ref/(ref/i32 during a) during u{inputs})\n{clauses}    {P}){Lender}        return $abort(\"x\")\n"
             : $"{P}{inputs}){Lender}{clauses}    return $abort(\"x\")\n") + "public func main() => ()\n";
         foreach (var source in new[] { Domains + declarations, declarations + Domains })
@@ -4013,7 +4013,7 @@ public sealed partial class RetentionTest
     [InlineData(false, ") -> uniq/(ref/i32 during self.a) during self", "")]
     public void AnExclusivePositionOnlyASharedInputLendsIsPublished(bool raw, string signature, string expected)
     {
-        var c = MinimalEmissionTest.Analyze("struct Cells {a}\n" + (raw ? "    let cellar: raw/u8 during self\n" : string.Empty) + "    let first: ref/i32 during a\n" +
+        var c = MinimalEmissionTest.Analyze("struct Cells {a}\n" + (raw ? "    let cellar: raw/(ref/i32 during a) during self\n" : string.Empty) + "    let first: ref/i32 during a\n" +
             $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
         Assert.Equal(expected, LentRows(c));
     }
