@@ -157,13 +157,18 @@ public partial class TypeIdentityTest
         => Assert.Equal(records, PremiseRecords(source));
 
     // SPEC 6.3.2, 8.2.3, 8.3.3, 23.1.2 (PLAN G3389): a construction whose qualifier the premises make no structure has no constructor only where
-    // they are read whole: over contradictory ones it rests on their record, and over a cut reading on the limit's refusal.
+    // they are read whole: over contradictory ones it rests on their record, and over a cut reading on the limit's refusal. One that they make a
+    // structure without an `init` member has that structure's own answer: nothing beside its base's failed constructor, or its unproven premise.
     [Theory]
     [InlineData("struct R\n    public let n: i32 = 1\nfunc f<T>(v: ref/T) -> i32\n    T is R\n    return T.init().n\n", "")]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    let x = T.init()\n    return 1\n", "UnresolvedBinding_Kd@3")]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    T is string\n    let x = T.init()\n    return 1\n", "InvalidConstraint_Kd@3")]
     [InlineData(CE + "func f<T>(v: ref/T) -> i32\n    T is C\n    T.(C).E is i32\n    T.(C).E is string\n    let x = T.(C).E.init()\n    return 1\n", "InvalidConstraint_Kd@6")]
     [InlineData(LimChain + "func f<T>(v: ref/T) -> i32\n    T is " + PastLimit + "\n    let x = T.init()\n    return 1\n", "AnalysisLimit_Kd@12")]
+    [InlineData("open struct B\n    public init(y: Missing = 1) => ()\nstruct D : B\n    public let n: i32 = 1\nfunc f() -> i32\n    let e = D.init()\n    return 1\n", "UnresolvedBinding_Kd@2")]
+    [InlineData("open struct B\n    public init(y: Missing = 1) => ()\nstruct D : B\n    public let n: i32 = 1\nfunc f<T>() -> i32\n    T is D\n    let e = T.init()\n    return 1\n", "UnresolvedBinding_Kd@2")]
+    [InlineData("open struct B<Z>\n    public let x: i32\n    public init()\n        Z is Copy\n        self.x = 1\nstruct D<Z> : B<Z>\n    public let n: i32 = 1\nstruct R\n    public let n: i32 = 1\nfunc f() -> i32\n    let e = D<R>.init()\n    return 1\n", "UnprovenConstraint_Kd@11")]
+    [InlineData("open struct B<Z>\n    public let x: i32\n    public init()\n        Z is Copy\n        self.x = 1\nstruct D<Z> : B<Z>\n    public let n: i32 = 1\nstruct R\n    public let n: i32 = 1\nfunc f<T>() -> i32\n    T is D<R>\n    let e = T.init()\n    return 1\n", "UnprovenConstraint_Kd@12")]
     public void AConstructionReadsItsQualifiersClassWhole(string source, string records)
         => Assert.Equal(records, PremiseRecords(source));
 

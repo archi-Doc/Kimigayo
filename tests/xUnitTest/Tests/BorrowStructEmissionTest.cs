@@ -55,7 +55,8 @@ public class BorrowStructEmissionTest
     [InlineData("let x = Option<i32>.init()", "Option<i32>.init", "Option<i32> declares no constructor")]
     [InlineData("func make<T>() -> i32\n    let x = T.init()\n    return 1\nlet y = make<i32>()", "T.init", "The Type parameter T declares no constructor")]
     [InlineData("func make<T, V>(v: V) -> i32\n    V is i32\n    let x = T.init()\n    return 1\nlet y = make<i32, i32>(1)", "T.init", "The Type parameter T declares no constructor")] // SPEC 8.2.3 (PLAN G3389): V's identity gives T none.
-    [InlineData("func make<T>() -> i32\n    T is i32\n    let x = T.init()\n    return 1\nlet y = make<i32>()", "T.init", "The Type parameter T declares no constructor")] // i32 has none.
+    [InlineData("func make<T>() -> i32\n    T is i32\n    let x = T.init()\n    return 1\nlet y = make<i32>()", "T.init", "i32 declares no constructor")] // SPEC 8.2.3: T is i32 there.
+    [InlineData("struct S\n    let n: i32\nfunc make<T>() -> i32\n    T is S\n    let x = T.init()\n    return 1\nlet y = make<S>()", "T.init", "S has no constructor: its Field n has no initializer")] // As S.init.
     [InlineData("let x = Wrapping<i32>.init()", "Wrapping<i32>.init", "Wrapping<i32> is a Kimi Type whose representation the compiler manages")]
     [InlineData("func make<T>() -> Wrapping<T>\n    T is PrimitiveInteger\n    return Wrapping<T>.init()\nlet w = make<i32>()", "Wrapping<T>.init", "Wrapping<T> is a Kimi Type whose representation the compiler manages")]
     [InlineData("let x = Slice<i32>.init()", "Slice<i32>.init", "Slice<i32> is a Kimi Type whose representation the compiler manages")]
