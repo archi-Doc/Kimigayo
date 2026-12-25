@@ -1482,11 +1482,12 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
+        List<BoundConformance> members = [identity];
         var (awaits, verified) = (this.evidenceAwaits, at.Verified);
-        var ways = this.PathsLeave(identity, type, ConstraintProof.Proven, at);
+        var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
         if (ways.Count == 0 && at.Late)
         {
-            (open, ways) = (true, this.PathsLeave(identity, type, ConstraintProof.Unknown, at));
+            (open, ways) = (true, this.PathsLeave(members, type, ConstraintProof.Unknown, at));
             if (ways.Exists(way => !way.Awaits.SetEquals(ways[0].Awaits) || !Relations(way.Rows).SetEquals(Relations(ways[0].Rows))))
             {
                 ways.Clear();
@@ -1517,11 +1518,11 @@ public sealed partial class Binding
         static HashSet<OriginRelation> Relations(List<OriginRelation> rows) => rows.Select(x => x with { Syntax = rows[0].Syntax }).ToHashSet();
     }
 
-    // What each path of `identity` whose conditions are `judged` at `type` leaves, and what that rests on; of a Given reading, each that is available there.
-    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(BoundConformance identity, BoundType type, ConstraintProof judged, in EvidenceUse at)
+    // What each path of `members` whose conditions are `judged` at `type` leaves, and what that rests on; of a Given reading, each that is available there.
+    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
-        foreach (var path in this.impls.PathsOf(identity))
+        foreach (var path in members.SelectMany(this.impls.PathsOf))
         {
             if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
             {
