@@ -437,8 +437,8 @@ internal sealed class ConstraintEnvironment
     /// closure supplies; G721's interim reads it until G170's identity query answers which Types it makes identical.</summary>
     internal bool HasTypeIdentity { get; set; }
 
-    /// <summary>Gets the declaration's own facts, never a use's supply (Declares), in Facts' order.</summary>
-    internal IEnumerable<BoundConstraint> DeclaredFacts => this.Facts.Where(this.Declares);
+    /// <summary>Gets the facts that Declares holds for, in one pass: the written ones, then the derived ones, each as often as it was derived.</summary>
+    internal IEnumerable<BoundConstraint> DeclaredFacts => this.DirectFacts.Concat(this.DerivedFacts.Take(this.Declared).Select(static derived => derived.Fact));
 
     internal void Reset()
     {
