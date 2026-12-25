@@ -5020,7 +5020,7 @@ public sealed partial class Binding
     // publication on, `region`'s own body reads `value` in its place, so a relation recorded on it before is one on the regions of the body
     // that `value` names, and is recorded there too: each Origin it outlives, one that `value` outlives (RecordRegionTarget), and, where
     // `value` is one region in each case it has an Origin in, each Origin that outlives it, one that outlives that region; each in its cases joined
-    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it and not the source, goes on to that value too (15.8.2; RecordSupply). Must not: leave a bound on `region` alone, where no
+    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it, goes on to that value too (15.8.2; RecordSupply). Must not: leave a bound on `region` alone, where no
     // walk from another region reaches it (BoundAtoms, CaseStrongest and ChainsOf read a published value). A comparison's later bound names the
     // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
     // (RecordRegionTarget). Of a call's region that waited for its body's end, the Origins that outlive it are those that the call recorded (AtCall): a later relation is judged against its value.
@@ -5050,11 +5050,6 @@ public sealed partial class Binding
         for (var i = 0; i < record.Supplied?.Count; i++)
         {
             var (entry, named) = record.Supplied[i];
-            if (named?.Operands.Contains(entry.Origin) == true)
-            {
-                continue; // it outlives the meet whatever the other slots hold; an Array literal of n nodes puts each at the meet of all (PLAN G2654)
-            }
-
             if (!ReferenceEquals(asked, named ?? region))
             {
                 this.SupplyTargets(asked = named ?? region);
@@ -6434,7 +6429,9 @@ public sealed partial class Binding
     // from a captured Type's well-formedness and a candidate that it reads as a region's value, so no chain of the region's own body need lead from the source to what that body
     // publishes. What `body` itself puts at a meet of its own regions is marked Own, as its value's fit asks it there (R7-M312; RegionEntry.Relayed), and so is what a value of a
     // nested body puts at one region of it, which is a bound there; `given` is Own where `body` supplies it itself, not a body nested in it, whose supply `body`'s slot hands on
-    // (HandBounds). A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated). A supply that the graph takes moves the
+    // (HandBounds). A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated), and an operand of `meet` is none there: it
+    // outlives the meet whatever the other slots hold, so nothing asks `end` for it (a temporary's or a Closure literal's layer has the meet of what it stores; an Array literal of n
+    // nodes puts each at the meet of all, PLAN G2654). A supply that the graph takes moves the
     // Origin state, as a row does (AddRow): the walk of an input's premises hands each on (SupplyInput) and asks its session's environment between two
     // (WellFormedPremises.StatedWhole), which is then built anew (PLAN G3371).
     private void RecordSupply(RegionEntry given, BoundOrigin end, BoundOrigin? meet, ExecutableBody body)
@@ -6453,8 +6450,9 @@ public sealed partial class Binding
         var region = this.WrittenRegion(end);
         for (var k = 0; k < Math.Max(source.Operands.Count, 1); k++)
         {
-            var supply = (given with { Origin = source.Kind == OriginKind.Intersection ? source.Operands[k] : source, Own = own }, meet);
-            if (region.Supplied?.Contains(supply) != true)
+            var atom = source.Kind == OriginKind.Intersection ? source.Operands[k] : source;
+            var supply = (given with { Origin = atom, Own = own }, meet);
+            if (meet?.Operands.Contains(atom) != true && region.Supplied?.Contains(supply) != true)
             {
                 EnsureWritable(region);
                 (region.Supplied ??= new()).Add(supply);
