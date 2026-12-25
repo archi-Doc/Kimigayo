@@ -536,11 +536,12 @@ public class ConformanceConditionTest
         string[] clauses = ["    Self is KA when T is Owned\n", "    Self is KB when U is Owned, T is K\n"];
         foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
         {
-            Assert.Equal((paths, records), (paths, MirBorrowsTest.Records(
+            var source =
                 $"contract K\ncontract Kz\n    associate W\n    associate V\n    func mk(self: ref/Self) -> Self.V\ncontract KA: Kz\ncontract KB: Kz\nfunc up<N>(n: ref/N) -> N.V\n    N is Kz\n    return n.mk()\nstruct QQ<T, U> {{a, k}}\n{paths}" +
                 "    associate Kz.W is Option<ref/(ref/i32 during a) during k>\n    associate Kz.V is ref/i32 during k\n    public let t: Option<T>\n    public let u: Option<U>\n    public let r: ref/i32 during a\n    public let w: ref/i32 during k\n" +
                 "    public init(t: Option<T>, u: Option<U>, r: ref/i32 during a, w: ref/i32 during k)\n        self.t = t@move\n        self.u = u@move\n        self.r = r\n        self.w = w\n    public func mk(self: ref/Self) -> ref/i32 during a => self.r\n" +
-                $"func go(x: ref/i32 during q) -> i32\n{Open}    let o2: Option<ref/i32 during q> = .Some(x)\n    var p2 = o2\n    var n: Array<i32> = [7, 8, 9]\n    let m: i32 = 5\n    let w = QQ.init(p, p2, n[0]@ref, m@ref)\n    let r = up(w@ref)\n{end}")));
+                $"func go(x: ref/i32 during q) -> i32\n{Open}    let o2: Option<ref/i32 during q> = .Some(x)\n    var p2 = o2\n    var n: Array<i32> = [7, 8, 9]\n    let m: i32 = 5\n    let w = QQ.init(p, p2, n[0]@ref, m@ref)\n    let r = up(w@ref)\n{end}";
+            Assert.Equal((paths, records), (paths, MirBorrowsTest.Records(source)));
         }
     }
 
@@ -2267,19 +2268,6 @@ public class ConformanceConditionTest
         }
     }
 
-    private static string TwoParents(string parents, bool free)
-        => "contract Mx\n    associate W\nstruct S {a}\n    Self is Mx\n    associate Mx.W is Option<ref/(ref/i32 during a) during static>\n    public let r: ref/i32 during a\n" +
-            $"contract Kq<X>\ncontract Ka<X>: Kq<X>\ncontract Kb<X>: Kq<X>\ncontract Pr<X>\n    associate E is Kq<X>\ncontract Ch<X, Z>: {parents}\n" +
-            $"struct Et<Y, X, Z>\n    Self is Ka<X>{(free ? string.Empty : " when Y is Mx")}\n    Self is Kb<Z> when Y is Mx\n    public let y: Option<Y>\nopen struct Bs<X, Z> {{a}}\n    Self is Ch<X, Z>\n" +
-            "    associate Pr<X>.E is Et<S during a, X, Z>\n    associate Pr<Z>.E is Et<S during a, X, Z>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
-            "struct Hr {a}: Bs<i32, i32> during a\n    public init(r: ref/i32 during a): base(r) => ()\nopen struct Hx<X, Z> {a}: Bs<X, Z> during a\n    public init(r: ref/i32 during a): base(r) => ()\n" +
-            "struct Hy {a}: Hx<i32, i32> during a\n    public init(r: ref/i32 during a): base(r) => ()\nstruct Hp<D>\n    D is Pr<i32>\n    public let d: Option<D>\n";
-
-    private static string Listed(string paths)
-        => "contract Keyed\n    associate Key\nstruct Name {a}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/(ref/i32 during a) during static>\n    public let text: ref/i32 during a\n" +
-            $"contract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\nstruct Table<I, K>\n{paths}    public let i: Option<I>\n    public let k: Option<K>\n" +
-            "struct Page<D>\n    D is Lister<i32>\n    public let d: Option<D>\n";
-
     // SPEC 8.6.1, 8.9.2 (PLAN G2658; `rp-inst/p/fo-owe-*`): what a use owes is read over the paths of every conformance that names the reference: the condition
     // of the one that holds, whatever their order, and nothing where another that holds is free.
     [Theory]
@@ -2310,6 +2298,19 @@ public class ConformanceConditionTest
             "func us<D>(d: ref/D) -> i32\n    D is Pr<i32>\n    return 0\nfunc go(d: ref/(Bs<i32, i32> during q)) -> i32 => us(d)\n";
         OriginRelationDiagnosticTest.AssertRecords(parents + bound, source, string.Empty, null);
     }
+
+    private static string TwoParents(string parents, bool free)
+        => "contract Mx\n    associate W\nstruct S {a}\n    Self is Mx\n    associate Mx.W is Option<ref/(ref/i32 during a) during static>\n    public let r: ref/i32 during a\n" +
+            $"contract Kq<X>\ncontract Ka<X>: Kq<X>\ncontract Kb<X>: Kq<X>\ncontract Pr<X>\n    associate E is Kq<X>\ncontract Ch<X, Z>: {parents}\n" +
+            $"struct Et<Y, X, Z>\n    Self is Ka<X>{(free ? string.Empty : " when Y is Mx")}\n    Self is Kb<Z> when Y is Mx\n    public let y: Option<Y>\nopen struct Bs<X, Z> {{a}}\n    Self is Ch<X, Z>\n" +
+            "    associate Pr<X>.E is Et<S during a, X, Z>\n    associate Pr<Z>.E is Et<S during a, X, Z>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+            "struct Hr {a}: Bs<i32, i32> during a\n    public init(r: ref/i32 during a): base(r) => ()\nopen struct Hx<X, Z> {a}: Bs<X, Z> during a\n    public init(r: ref/i32 during a): base(r) => ()\n" +
+            "struct Hy {a}: Hx<i32, i32> during a\n    public init(r: ref/i32 during a): base(r) => ()\nstruct Hp<D>\n    D is Pr<i32>\n    public let d: Option<D>\n";
+
+    private static string Listed(string paths)
+        => "contract Keyed\n    associate Key\nstruct Name {a}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/(ref/i32 during a) during static>\n    public let text: ref/i32 during a\n" +
+            $"contract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\nstruct Table<I, K>\n{paths}    public let i: Option<I>\n    public let k: Option<K>\n" +
+            "struct Page<D>\n    D is Lister<i32>\n    public let d: Option<D>\n";
 
     // A use of the heir D's Kid owes `x outlives static`: refused over h, accepted over static.
     private static void AssertOwedAtTheHeir(string form, string declarations)

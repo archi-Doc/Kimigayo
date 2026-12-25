@@ -1085,14 +1085,15 @@ public class IndexableContractTest
     [InlineData("    Self is A<X> when T is string\n    Self is B<Y> when T is i32\n")]
     [InlineData("    Self is B<Y> when T is i32\n    Self is A<X> when T is string\n")]
     public void TheIndexOfTheConformanceThatHoldsRuns(string clauses)
-        => ScalarEmissionTest.EmitFixture(
-            "IndexOfTheConformanceThatHolds" + clauses[12],
+    {
+        var source =
             $"contract A<K>: Indexable<K>\ncontract B<K>: Indexable<K>\nopen struct D<T, X, Y>\n{clauses}    associate Indexable<X>.Element is i32\n    associate Indexable<Y>.Element is i32\n" +
             "    var a: i32 = 1\n    var b: i32 = 2\n    public init() => ()\n    public func index(self: ref/Self, key: ref/X) -> ref/i32 during self => self.a@ref\n" +
             "    public func index(self: ref/Self, key: ref/Y) -> ref/i32 during self => self.b@ref\nstruct F<T, X, Y>: D<T, X, Y>\n    public init(): base() => ()\n" +
             "func rd<S>(s: ref/S, k: ref/isize) -> i32\n    S is Indexable<isize>\n    S.Element is i32\n    return s[k]\n" +
-            "let d = D<i32, isize, isize>.init()\nlet f = F<i32, isize, isize>.init()\nlet k: isize = 0\nConsole.writeLine(\"\\(d[k]) \\(rd(d@ref, k@ref)) \\(f[k])\")\n",
-            "2 2 2\n");
+            "let d = D<i32, isize, isize>.init()\nlet f = F<i32, isize, isize>.init()\nlet k: isize = 0\nConsole.writeLine(\"\\(d[k]) \\(rd(d@ref, k@ref)) \\(f[k])\")\n";
+        ScalarEmissionTest.EmitFixture("IndexOfTheConformanceThatHolds" + clauses[12], source, "2 2 2\n");
+    }
 
     // m1, a guard row: a Dictionary element, s=ref. It ran ok on dev too, where its indexer was indexUniq's body: the code moves, not
     // the output, so this row guards the Dictionary path rather than reproducing the defect.

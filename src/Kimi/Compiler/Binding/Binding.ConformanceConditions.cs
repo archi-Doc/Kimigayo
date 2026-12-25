@@ -80,9 +80,6 @@ public sealed partial class Binding
     // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows): what each owes is judged once they are known (JudgeOpenUses).
     private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, List<OriginRelation> Owed)> undecidedUses = new();
 
-    // What the open paths of the use being read may leave (AddEvidenceRows).
-    private List<OriginRelation> openRows = [];
-
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
 
@@ -92,6 +89,9 @@ public sealed partial class Binding
     // How often a Type's given conditions were asked: what they are is of that moment (readsGiven, the publication, the regions so far), so a position
     // formed over them is not kept (SlotOf).
     private int givenReads;
+
+    // What the open paths of the use being read may leave (AddEvidenceRows).
+    private List<OriginRelation> openRows = [];
 
     // The rows of each atom of the use being read, as its proof reads it, with what they rest on: an atom that two of them rest on is walked once. An
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet).
@@ -181,6 +181,10 @@ public sealed partial class Binding
         => [.. ways.SelectMany((way, i) => ways.Where((other, j) => j != i && Settled(other.Awaits)).Aggregate(way.Rows, static (rows, other) =>
             [.. rows.SelectMany(x => other.Rows.Select(y => x with { Cases = x.Cases.And(y.Cases) }))
                 .Where(static x => x.Cases.Fixed == BorrowPattern.All || !x.Cases.IsEmpty).Distinct()])).Distinct()];
+
+    // The relation of a body that `row`, a condition of the evidence at `use`, is there.
+    private static BindingObligation EvidenceRow(OriginRelation row, Koto use)
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax) { Cases = Required(row.Cases), OnOpenPath = row.OnOpenPath };
 
     // Whether what rests on `awaits` is as it will be: of open paths (Undecided) a late use has what it owes however they end.
     private static bool Settled(HashSet<EvidenceRest> awaits) => awaits.All(static x => x.Undecided);
@@ -1403,10 +1407,6 @@ public sealed partial class Binding
             this.FormBodyRelation(EvidenceRow(row, use) with { Stated = stated });
         }
     }
-
-    // The relation of a body that `row`, a condition of the evidence at `use`, is there.
-    private static BindingObligation EvidenceRow(OriginRelation row, Koto use)
-        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax) { Cases = Required(row.Cases), OnOpenPath = row.OnOpenPath };
 
     // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names; a Callable
     // one supplies where the use does.
