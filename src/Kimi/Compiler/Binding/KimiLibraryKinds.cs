@@ -50,12 +50,12 @@ internal readonly record struct IntrinsicContract
     internal bool SelfRequirement { get; init; }
 
     /// <summary>Gets a value indicating whether the capability engine judges K over the components whose OwnedOrigins a Type has (SPEC
-    /// 15.2.3): every Type argument, stored Type and inherited argument, a declaration's by its component summary, and a cycle of such
-    /// works alone is coinductive (SPEC 15.3.5).</summary>
+    /// 15.2.3): every Type argument and stored Type, a declaration's by its component summary, and a callable's captures, never an
+    /// argument that it binds or inherits; a cycle of such works alone is coinductive (SPEC 15.3.5).</summary>
     internal bool Components { get; init; }
 
-    /// <summary>Gets a value indicating whether K also asks each Origin of those components, a signature's fixed ones included, to be
-    /// <c>static</c> (SPEC 15.2.3).</summary>
+    /// <summary>Gets a value indicating whether K also asks each Origin of those components to be <c>static</c>, and a
+    /// callable's call signature with it (SPEC 15.2.3).</summary>
     internal bool StaticOrigins { get; init; }
 
     internal static IntrinsicContract Of(IntrinsicKind kind) => kind switch

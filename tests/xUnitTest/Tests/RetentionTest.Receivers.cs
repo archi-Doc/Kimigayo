@@ -50,6 +50,8 @@ public sealed partial class RetentionTest
     // A Closure contract states the premises of its environment alone (SPEC 15.6.4): no edge over no capture and over scalars, as a named
     // function's; for each captured holder one receiver edge per slot, its clause's two, and each slot's pair with its value, which is what its
     // row forms from D.init's regions (SPEC 15.3.6, No candidate): eight per holder, linear in the number of them, in one premise closure.
+    // The Closure's own Type counts the fixed Origins of its call signature too, t0.a and t0.b, and a borrow of it needs them to outlive it
+    // (SPEC 15.2.3, 15.6.1; DECISIONS R7-M595): one edge each, none for a scalar signature.
     [Fact]
     public void AClosureReceiversPremisesAreThoseOfItsEnvironment()
     {
@@ -57,7 +59,7 @@ public sealed partial class RetentionTest
         Assert.Equal((1, 0), Work(Scalars + "pass\n"));
         Assert.Equal((1, 0), Work(Scalars + "func (z: ref/i32) -> ref/i32 => z\n"));
         Assert.Equal((1, 0), Work(Scalars + "func [n] (z: ref/i32) -> ref/i32 => z\n"));
-        Assert.All([1, 2, 16], static size => Assert.Equal((1, 8 * size), Work(Over(size))));
+        Assert.All([1, 2, 16], static size => Assert.Equal((1, (8 * size) + 2), Work(Over(size))));
 
         static string Over(int size)
         {
