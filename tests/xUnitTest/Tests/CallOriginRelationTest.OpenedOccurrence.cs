@@ -44,13 +44,14 @@ public partial class CallOriginRelationTest
     [InlineData("method-i", false, "r0.pick(o, p)", "UnprovenOriginRelation_Kd: return r0.pick(o, p)")]
     [InlineData("function-i", false, "pick(r0, o, p)", "UnprovenOriginRelation_Kd: return pick(r0, o, p)")]
     public void ASlotOfAMethodsTypeIsARegionOfTheCall(string form, bool held, string call, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form,
+    {
+        var program =
             "struct Rc {a}\n    public let q9: ref/i32 during a\n    public init(q9: ref/i32 during a) => self.q9 = q9\n" +
             "    public func pick(self: ref/Self during z, v: ref/i32 during a, p: ref/i32 during z) -> ref/i32 during z\n        return v\n" +
             "func pick(self0: ref/(Rc during a) during z, v: ref/i32 during a, p: ref/i32 during z) -> ref/i32 during z\n    return v\n" +
-            $"func carry(o: ref/i32 during b, p: ref/i32 during e, r0: ref/(Rc during m) during e) -> ref/i32 during e\n{(held ? "    origin b outlives e\n" : string.Empty)}    return {call}\n" + Main,
-            records);
+            $"func carry(o: ref/i32 during b, p: ref/i32 during e, r0: ref/(Rc during m) during e) -> ref/i32 during e\n{(held ? "    origin b outlives e\n" : string.Empty)}    return {call}\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
 
     // SPEC 13.3.4, 15.6.4: a condition of a provider's conformance over the Origins of a construction's own regions, of a value in a body (let) and
     // of Borrows of its locals (local). Fail first: the let was TypeMismatch_Kd; the local was InternalInvariant_Kd until W-666.
@@ -74,11 +75,12 @@ public partial class CallOriginRelationTest
     [InlineData("held-res-v", "    return take(h@move, p)\n", "")]
     [InlineData("held-res-i", "    let n: i32 = 4\n    return take(h@move, n@ref)\n", "UnsatisfiedOriginRelation_Kd: return take(h@move, n@ref)")]
     public void AFunctionArgumentsResultIsBoundedByItsInput(string form, string body, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form,
+    {
+        var program =
             "func take(h: (ref/i32 during d) -> ref/i32 during c, x: ref/i32 during d) -> ref/i32 during c => h(x)\n" +
-            "func go(p: ref/i32, h: (ref/i32) -> ref/i32) -> ref/i32 during p\n" + body + Main,
-            records);
+            "func go(p: ref/i32, h: (ref/i32) -> ref/i32) -> ref/i32 during p\n" + body + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
 
     // SPEC 15.6.1, 15.6.5: a literal that is bound before its call is judged by its own Type as any other argument is. Each row returned the Borrow of `u` at
     // the provider's Origin and, with `a` assigned while `r` is used, read 9 for 5 natively at O0 and O2.
@@ -89,19 +91,21 @@ public partial class CallOriginRelationTest
     [InlineData("generic", "generic", "ref/Box<ref/i32 during z>", "(u, 1)", "Box<ref/i32>.init(one@ref)")]
     [InlineData("base", "slot", "ref/(D during z)", "(u, 1)", "D.init(one@ref)")]
     public void ALiteralBoundBeforeItsCallCannotOutliveItsParts(string form, string types, string type, string literal, string value, string end = "z")
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form,
+    {
+        var program =
             Provider(types) + $"func pick(u: ref/i32 during y, v: {type}) -> ref/i32 during {end}\n    return v + {literal}\n" +
-            $"public func main()\n    let one = 1\n    let keep = {value}\n    var a = 5\n    let r = pick(a@ref, keep@ref)\n    a = 9\n    require r == 5 else => $abort(\"the borrowed value changed\")\n",
-            "UnprovenOriginRelation_Kd: return v + " + literal);
+            $"public func main()\n    let one = 1\n    let keep = {value}\n    var a = 5\n    let r = pick(a@ref, keep@ref)\n    a = 9\n    require r == 5 else => $abort(\"the borrowed value changed\")\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, "UnprovenOriginRelation_Kd: return v + " + literal);
+    }
 
     [Fact]
     public void ALiteralBoundBeforeItsCallKeepsItsOwnOrigin()
-        => ScalarEmissionTest.EmitFixture(
-            "CallOriginRelationLiteralOperand",
+    {
+        var program =
             Provider("slot") + "func pick(u: ref/i32 during y, k: i32, v: ref/(Keep during z), n: ref/i32 during z) -> ref/i32 during (y and z)\n    return v + (u, k)\n" +
-            "public func main() -> ()\n    let one = 1\n    let keep = Keep.init(one@ref)\n    var a = 5\n    let r = pick(a@ref, 1, keep@ref, one@ref)\n    require r == 5 else => $abort(\"the borrowed value changed\")\n",
-            string.Empty);
+            "public func main() -> ()\n    let one = 1\n    let keep = Keep.init(one@ref)\n    var a = 5\n    let r = pick(a@ref, 1, keep@ref, one@ref)\n    require r == 5 else => $abort(\"the borrowed value changed\")\n";
+        ScalarEmissionTest.EmitFixture("CallOriginRelationLiteralOperand", program, string.Empty);
+    }
 
     // A warm Bind of N opened calls allocates nothing where no conformance has a condition. The conditions of a conformance that the opened Type uses are formed
     // for each call, at its own regions (OweOccurrence, BoundOwnSlots): what a further call costs does not grow with the calls before it.

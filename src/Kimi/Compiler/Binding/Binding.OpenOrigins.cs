@@ -216,6 +216,22 @@ public sealed partial class Binding
         return origin.Open && ReferenceEquals(origin.Binder, source);
     }
 
+    // SPEC 10.8, 15.6.4 step 3 (the owner's O-983): whether `origin`, the shorter end of a condition of a conformance, names an Origin that `call` opened inside a Type
+    // argument of `occurrence` (OpenOccurrence): no condition bounds one, so the call owes the condition against its fixed solution (OweOccurrence, OweEvidence). An own
+    // slot is an Origin of the callee's signature, which a condition bounds.
+    private static bool OpenedInArgument(BoundOrigin origin, BoundType occurrence, Koto call)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (OpenedInArgument(origin.Operands[i], occurrence, call))
+            {
+                return true;
+            }
+        }
+
+        return IsCallRegion(origin) && ReferenceEquals(origin.Binder, call) && origin.Slot is <= DeclaringSlotKey and > PartRegionKey && !occurrence.OriginArguments.Contains(origin);
+    }
+
     // Whether `type` names an open region that `source` supplied.
     private bool HasOpenOriginOf(BoundType type, Koto source)
     {
@@ -315,22 +331,6 @@ public sealed partial class Binding
         {
             this.partForms.End(query);
         }
-    }
-
-    // SPEC 10.8, 15.6.4 step 3 (the owner's O-983): whether `origin`, the shorter end of a condition of a conformance, names an Origin that `call` opened inside a Type
-    // argument of `occurrence` (OpenOccurrence): no condition bounds one, so the call owes the condition against its fixed solution (OweOccurrence, OweEvidence). An own
-    // slot is an Origin of the callee's signature, which a condition bounds.
-    private static bool OpenedInArgument(BoundOrigin origin, BoundType occurrence, Koto call)
-    {
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (OpenedInArgument(origin.Operands[i], occurrence, call))
-            {
-                return true;
-            }
-        }
-
-        return IsCallRegion(origin) && ReferenceEquals(origin.Binder, call) && origin.Slot is <= DeclaringSlotKey and > PartRegionKey && !occurrence.OriginArguments.Contains(origin);
     }
 
     // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver names a slot of the declaring
