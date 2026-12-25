@@ -33,7 +33,8 @@ public sealed partial class Binding
     private readonly List<BindingObligation> comparisonRows = new();
 
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
-    // local initializer inference, inherited declarations and every new obligation (AddObligation; R5 and J1 read their region bounds).
+    // local initializer inference, inherited declarations, every new obligation (AddObligation; R5 and J1 read their region bounds) and every
+    // new supply (RecordSupply).
     // A reused environment (a premise session's, a Callable comparison's, a body's oracle) is valid only at the version it was built at,
     // and a proof request leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests.
     // Within an open premise session, regionVersion does not move between a session environment's build and its reuse at the same

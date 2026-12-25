@@ -323,6 +323,34 @@ public partial class ClosureResultOriginTest
         ScalarEmissionTest.EmitFixture("ClosureResultOriginSupplied", source, "7\n");
     }
 
+    // SPEC 15.8.2, 15.3.6 (PLAN G3371): a callee may store by each premise of an input, so the region graph moves between two premises of one walk (Binding.RecordSupply), and whether
+    // the next, the atom of a projection, holds at the layer is asked of the premises as they stand then (WellFormedPremises.StatedWhole). The walk ended the check (CheckFaulted_Kd)
+    // where the item is a Tuple that holds a variable and a projection. `held` is the invalid twin: `kept` may hold the pair that it writes.
+    [Theory]
+    [InlineData("function", "fill(pair@uniq, kept@uniq)", "")]
+    [InlineData("requirement", "v.put(pair@uniq, kept@uniq)", "")]
+    [InlineData("method", "m.keep(pair@uniq, kept@uniq)", "")]
+    [InlineData("shared", "show(pair@ref, kept@uniq)", "")]
+    [InlineData("reference", "var whole: ref/(U, W.(Source).Item) = seed\n    aim(pair@uniq, whole@uniq)", "")]
+    [InlineData("held", "fill(pair@uniq, kept@uniq)\n    pair = (5, 6)", "ComparisonLoanConflict_Kd: pair = (5, 6)")]
+    public void APremiseBesideASupplyIsAskedOfThePremisesAsTheyStand(string form, string call, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, StoringCall("v: ref/V, m: ref/Box<(U, W.(Source).Item)>, seed: ref/(U, W.(Source).Item)", ", V", "    V is Fill<(U, W.(Source).Item)>\n", call, "look(kept@ref)", "()"), records);
+
+    [Fact]
+    public void ACallThatMayStoreBesideAProjectionRuns()
+        => ScalarEmissionTest.EmitFixture(
+            "ClosureResultOriginProjectionSupplied", StoringCall(string.Empty, string.Empty, string.Empty, "fill(pair@uniq, kept@uniq)", "pair.0 + pair.1", "Console.writeLine(\"\\(use<i32, Plain>())\")"), "7\n");
+
+    // The program of the theory and the fact above.
+    private static string StoringCall(string parameters, string variables, string clauses, string call, string result, string main)
+        => "contract Source\n    associate Item\nstruct Plain\n    Self is Source\n    associate Item is i32\n" +
+            "contract Fill<E>\n    func put(self: ref/Self, from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> ()\n" +
+            "struct Box<E>\n    public init() => ()\n    public func keep(self: ref/Self, from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> () => ()\n" +
+            "func fill<E>(from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> () => from@follow = (3, 4)\n" +
+            "func show<E>(from: ref/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> () => ()\nfunc aim<E>(from: uniq/(i32, i32) during q, to: uniq/(ref/E during q)) -> () => ()\n" +
+            $"func look<E>(o: ref/Option<ref/E during a>) -> i32 => 1\nfunc use<U, W{variables}>({parameters}) -> i32\n    W is Source\n{clauses}    var pair: (i32, i32) = (1, 2)\n" +
+            $"    var kept: Option<ref/(U, W.(Source).Item)> = .None\n    {call}\n    return {result}\npublic func main() => {main}\n";
+
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t.s, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)
         => $"{SupplyTypes}func hand(x: ref/i32 during p, s: uniq/(ref/i32 during q))\n    origin p outlives q\n    s@follow = x\n" +

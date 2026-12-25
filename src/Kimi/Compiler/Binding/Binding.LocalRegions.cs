@@ -6303,7 +6303,8 @@ public sealed partial class Binding
     // wherever a body reads it (15.6.5), so what is supplied there is supplied at each region that the candidate names. What `body` itself puts at a meet
     // of its own regions is marked Own, as its value's fit asks it there (R7-M312; RegionEntry.Relayed), and so is what a value of a nested body puts at one
     // region of it. A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated). A slot whose value
-    // differs by case is read in each (8.15.2).
+    // differs by case is read in each (8.15.2). A supply that the graph takes moves the Origin state, as a row does (AddRow): the walk of an input's premises
+    // hands each on (SupplyInput) and asks its session's environment between two (WellFormedPremises.StatedWhole), which is then built anew (PLAN G3371).
     private void RecordSupply(RegionBound bound, BoundOrigin target, ExecutableBody body)
     {
         var (read, source) = (this.supplyReads, bound.Origin);
@@ -6397,6 +6398,7 @@ public sealed partial class Binding
                     EnsureWritable(region);
                     (region.Supplied ??= new()).Add(supply);
                     this.regionVersion++;
+                    this.originStateVersion++;
                 }
             }
         }
