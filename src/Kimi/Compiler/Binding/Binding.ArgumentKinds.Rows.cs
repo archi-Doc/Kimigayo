@@ -215,10 +215,10 @@ public sealed partial class Binding
     // candidate's positions name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call input i at
     // CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each
     // position contributes, in one walk of the retained rows: a position without evidence (a Signature leaf row, or a Signature root
-    // without child rows) names every variable it holds into `waiting` (EveryPosition; a pair layer's outer Origin only where the call binds the
-    // pair to a borrow: PLAN G2905); an evidence position (an Evidence leaf row, an
-    // Evidence root without child rows, the receiver) names into `covariant` a Type slot where the bound it gives
-    // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
+    // without child rows) names every variable it holds into `waiting` (EveryPosition; a pair layer's outer Origin only where the call
+    // binds the pair to a borrow: PLAN G2905); an evidence position (an Evidence leaf row, an Evidence root without child rows, the
+    // receiver) names into `covariant` a Type slot where the bound it gives is an upper bound (SPEC 15.3.6's direction;
+    // SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
     // elsewhere: BindsCovariantly, the slot's polarity gate, holds vacuously where no binding was made. An Origin parameter or input needs
     // no such name: its polarity in the solve decides (`Openable`), and what bounds it there, evidence, a premise or a clause, is an
     // upper bound beside the waiting part's (PLAN G441). `blocked` is O-368 (a)'s set,
@@ -286,8 +286,9 @@ public sealed partial class Binding
         }
     }
 
-    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`. Its Contract
-    // reference is not read (PLAN G1834, the Front's open issue).
+    // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`. It is proven
+    // as declared, from premises (SPEC 8.3, 10.1 step 5), so its Types are read without the call's frame: a pair layer names its outer
+    // Origin whatever the call binds. Its Contract reference is not read (PLAN G1834, the Front's open issue).
     private void AddConstraintNames(BoundConstraint? constraint, in SlotSolution solution, ref SlotSet blocked)
     {
         if (constraint is null)
@@ -299,7 +300,7 @@ public sealed partial class Binding
         {
             if (type is not null)
             {
-                this.AddNames(type, EveryPosition, solution, ref blocked);
+                this.AddNames(type, EveryPosition, solution with { Frame = default }, ref blocked);
             }
         }
 
@@ -347,7 +348,7 @@ public sealed partial class Binding
         if (type.CarriesOrigin && polarity == EveryPosition)
         {
             // SPEC 8.1.2: a pair layer's outer Origin stands only where its binder is a borrow, so it is read off the layer that the frame
-            // forms; a value call has no frame, since its callee's Types are formed already.
+            // forms; a value call has no frame, since its callee's Types are formed already, and a Constraint none (AddConstraintNames).
             this.AddOriginNames(type.Origin is not null && solution.Frame.IsSet && solution.FrameType(type) is { } layer ? layer.Origin : type.Origin, solution, ref names);
             for (var i = 0; i < parts.Origins.Count; i++)
             {

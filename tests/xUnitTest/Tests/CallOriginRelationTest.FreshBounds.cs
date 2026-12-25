@@ -68,6 +68,20 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(argument, program, string.Empty);
     }
 
+    // SPEC 8.3, 10.1 step 5: a Constraint is proven as declared, so a pair layer in it names its outer Origin although the call binds the pair to an owner: a0 is no
+    // region that the waiting argument alone may fix. `*`: the Constraint's Type.
+    [Theory]
+    [InlineData("explicit", "Option<s2/U during a0>", "mk<Option<i32>, i32>(o, n, wp, .None)")]
+    [InlineData("inferred", "Option<s2/U during a0>", "mk(o, n, wp, .None)")]
+    [InlineData("array", "[2 of s2/U during a0]", "mk<[2 of i32], i32>(a, n, wp, .None)")]
+    public void AConstraintNamesItsOriginsWhateverTheCallBinds(string form, string required, string call)
+    {
+        var program = FreshSlot + "func mk<V, s2/U>(v: V, u: s2/U, wp: ref/i32 during p0, wa: Option<ref/i32 during a0>) -> Inv{r}\n" + FreshClauses + $"    V is {required}\n    return $abort(\"no\")\n" +
+            $"func f(wp: ref/i32 during p, x: ref/i32 during c, n: i32, o: Option<i32>, a: [2 of i32]) -> i32\n#    var t = {call}\n    put(t@ref, x)\n    return 0\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", "    origin c outlives p\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("#", string.Empty), $"UnprovenOriginRelation_Kd: var t = {call}");
+    }
+
     // SPEC 15.3.6 ("A relation of a callee's contract that holds unconditionally as declared .. gives no bound"; the owner's O-948 (2); PLAN G2513): the clause, a
     // published condition and a layer of a parameter Type alike. Where s is owner, q has no other bound: with none t's region has no candidate, and
     // (t and r) outlives r is no premise. A relation that only the call makes one over `static` stays q's bound (PLAN G1944).
