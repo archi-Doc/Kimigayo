@@ -111,6 +111,11 @@ public sealed class ForKoto : ExpressionKoto
 
         if (this.IsTupleBinding)
         {
+            if (this.bindings.Count == 1)
+            {
+                builder.Append(Constants.CommaChar); // `(x,)`: a Tuple of one slot (SPEC 14.6.1).
+            }
+
             builder.Append(Constants.CloseParenthesisChar);
         }
 
