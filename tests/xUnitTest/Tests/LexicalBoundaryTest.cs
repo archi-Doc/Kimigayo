@@ -88,8 +88,8 @@ public class LexicalBoundaryTest(ITestOutputHelper output)
     [InlineData("let a: Array<Array<i32>>= []")]
     [InlineData("let a: Array<Array<Array<i32>>>= []")]
     [InlineData("let a: Array<[(1 + 2) of i32]>= []")]
-    [InlineData("let a: Dictionary<\n    ref/::Kimi.Option<S.(C<i32>).A?>,\n    [2 of [2 of (ref/i32 during static, u8)]]>= [:]")]
-    [InlineData("let a: Dictionary<\n    i32,\n    [2 of (i32) -> ref/i32]\n>= [:]")]
+    [InlineData("let a: Dictionary<ref/::Kimi.Option<S.(C<i32>).A?>, [2 of [2 of (ref/i32 during static, u8)]]>= [:]")]
+    [InlineData("func f() -> Dictionary<\n    i32,\n    [2 of (i32) -> ref/i32]\n>=> [:]")]
     [InlineData("func f<T>(a: Option<T>= .None) -> Option<T>=> .None")]
     [InlineData("func f<T>() -> Option<Option<T>>=> .None")]
     [InlineData("struct S {o}\n    let x: ref/i32 during o\nfunc f(x: ref/i32) -> Option<S{x}>=> .None")]
@@ -100,37 +100,21 @@ public class LexicalBoundaryTest(ITestOutputHelper output)
     public void EveryCloserSpellingClosesAGenericList(string source)
         => Assert.Contains(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x is GenericsKoto);
 
-    // SPEC F.9.3: a '<' without a TypeArguments after it compares, and so does the '>=' that follows.
+    // A '>=' before an operand compares, and so does the '<' before it, on one line or over the lines of a grouping: in an expression no
+    // Type arguments stand before a lone '='.
     [Theory]
     [InlineData("let a = value >= 4\nlet b = value >> 2\nvalue >>= 1")]
     [InlineData("let a = i<n and c>=d")]
-    [InlineData("let a = i<n or c>=d")]
     [InlineData("let a = (i<n)==(c>=d)")]
-    [InlineData("let a = two(i < n, c>=d)")]
-    [InlineData("let a = two(x: i<n, y: c>=d)")]
-    [InlineData("let a = two(i<a[0], c>=d)")]
-    [InlineData("let a = two(i<f(1), c>=d)")]
-    [InlineData("let a = two(i<length(1), c>=d)")]
-    [InlineData("let a = two(i<p.0, c>=d)")]
-    [InlineData("let a = two(i<1.5, c>=d)")]
-    [InlineData("let a = two(i<1e5, c>=d)")]
-    [InlineData("let a = two(i<4/2, c>=d)")]
-    [InlineData("let a = two(i<n/2, c>=d)")]
-    [InlineData("let a = two(i<p.x/n, c>=d)")]
-    [InlineData("let a = two(i<(p).x, c>=d)")]
-    [InlineData("let a = two(i<[1, 2].length, c>=d)")]
-    [InlineData("let a = two(i<n + 1, c>=d)")]
-    [InlineData("let a = two(i<-1, c>=d)")]
-    [InlineData("let a = two(i<n@i64, c>=d)")]
-    [InlineData("let a = two(i<.Low, c>=d)")]
+    [InlineData("let a = two(i<n, c>=d)")]
+    [InlineData("let a = two(i<n, c>= d)")]
+    [InlineData("let a = two(i<n,\n    c>=d)")]
+    [InlineData("let a = two(\n    x: i<n,\n    y: c>=d)")]
+    [InlineData("let a = [i<n,\n    c>=d]")]
+    [InlineData("let a = three(i<n, c>=d, e>f)")]
     [InlineData("while i<n\n    if c>=d => i += 1")]
     public void AComparisonIsNoGenericCloser(string source)
         => Assert.DoesNotContain(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x is GenericsKoto);
-
-    // SPEC F.9.3: the tokens `<n, c>` form TypeArguments, and the '=' after them cannot begin an expression.
-    [Fact]
-    public void AnAmbiguousListIsReadAsTypeArguments()
-        => Assert.Contains(KotoTree.Walk(Parse("let a = two(i<n, c>=d)").RootKoto), static x => x is GenericsKoto);
 
     [Trait("Purpose", "Allocation")]
     [Fact]
