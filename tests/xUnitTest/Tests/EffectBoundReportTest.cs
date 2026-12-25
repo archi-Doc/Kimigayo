@@ -24,27 +24,20 @@ public class EffectBoundReportTest
     private const string Main = "public func main() => ()\n";
 
     [Theory]
-    [InlineData(Sink + Metrics + "struct LoggingSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Metrics.record()\n        return .Ok(())\n", "var puts: isize = 0")]
-    [InlineData(Sink + "struct ConsoleSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Console.writeLine(\"put\")\n        return .Ok(())\n", "")]
-    [InlineData(Sink + "struct DeviceSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        unsafe\n            let register = 0x40000000@raw/i32\n            *register = value\n        return .Ok(())\n", "")]
-    public void ReportsTheViolatingEffect(string declarations, string storage)
+    [InlineData(Sink + Metrics + "struct LoggingSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Metrics.record()\n        return .Ok(())\n")]
+    [InlineData(Sink + "struct ConsoleSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Console.writeLine(\"put\")\n        return .Ok(())\n")]
+    [InlineData(Sink + "struct DeviceSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        unsafe\n            let register = 0x40000000@raw/i32\n            *register = value\n        return .Ok(())\n")]
+    public void ReportsTheViolatingEffect(string declarations)
     {
         var result = DiagnosticCorpus.Check(declarations + Main);
-        var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.IncompatibleContractImplementation_Kd));
+        var error = Assert.Single(result.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.IncompatibleContractImplementation_Kd), error.Code);
         Assert.Equal(MirTargetSide.At("Self is Sink").Resolve(declarations), error.Span!.Value);
         Assert.Null(error.Label);
         Assert.Null(error.Note);
         Assert.Null(error.Related);
 
-        // A mutable static beside it is also the collector's StaticStorage record at its declaration, at check (DECISIONS
-        // R5-M82, R5-M156); P42 reverts it.
-        var others = result.Diagnostics.Where(static x => x.Code != nameof(DiagnosticCode.IncompatibleContractImplementation_Kd));
-        Assert.Equal(
-            storage.Length == 0 ? [] : [(nameof(DiagnosticCode.Unsupported_Kd), declarations.IndexOf(storage, StringComparison.Ordinal), storage.Length)],
-            others.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)));
-
-        (DiagnosticCode, SyntaxLocation)[] storages = storage.Length == 0 ? [] : [(DiagnosticCode.Unsupported_Kd, MirTargetSide.At(storage))];
-        EffectBoundImplementationTest.AssertBound(MinimalEmissionTest.Analyze(declarations + Main), valid: false, "Self is Sink", storages);
+        EffectBoundImplementationTest.AssertBound(MinimalEmissionTest.Analyze(declarations + Main), valid: false, "Self is Sink");
     }
 
     // The standard bounds are library declarations: their violations offer no change to them.
