@@ -996,7 +996,7 @@ public sealed partial class Binding
         {
             foreach (var (supply, meet, evidence) in CollectionsMarshal.AsSpan(this.Region(region)!.Supplied))
             {
-                if (supply.Own || !supply.Cases.StandsFrom(borrows) || (meet is not null && !this.EndsFormed(meet, body)))
+                if (supply.Own || !supply.Cases.StandsFrom(borrows) || (meet is not null && !this.EndsFormed(meet, region, body)))
                 {
                     continue;
                 }
@@ -1028,16 +1028,18 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("directly or through its own regions"): whether a meet that a nested body relates to is an end of that relation in `body`. One that names a region of the nested
     // body is none: the relation is read on from where that region is a source (FormedInto). Nor is one that names the per-call Origin of the nested body's result: that relation
-    // belongs to "each call of it", which may choose the Origin so that it holds; no call asks it yet (PLAN G3212).
-    private bool EndsFormed(BoundOrigin meet, ExecutableBody body)
+    // belongs to "each call of it", which may choose the Origin so that it holds; no call asks it yet (PLAN G3212). RecordSupply holds the relation at each region that the meet names: it is
+    // read once, at `region`, where that is the first of them.
+    private bool EndsFormed(BoundOrigin meet, BoundOrigin region, ExecutableBody body)
     {
-        var ends = this.ClassedIn(meet, body);
+        var (ends, first) = (this.ClassedIn(meet, body), default(BoundOrigin));
         for (var i = 0; ends && i < meet.Operands.Count; i++)
         {
             ends = !FixedByResult(meet.Operands[i]);
+            first ??= meet.Operands[i].Body == body && (IsLocalRegion(meet.Operands[i]) || meet.Operands[i].Kind == OriginKind.Anchor) ? meet.Operands[i] : null;
         }
 
-        return ends;
+        return ends && ReferenceEquals(first, region);
     }
 
     // DEBUG (S-presence S-p1, R-2): whether `at`, a request's value of `origin` over `cases`, is the entry standing in every case of the set

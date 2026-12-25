@@ -38,7 +38,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirOrigins
 {
     private readonly List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> formed = []; // What nested bodies form into the class's regions (Formed), reused.
-    private readonly List<(int Tail, int Head, SourceRef Site)> owed = []; // Those not yet proven by a region's value, as nodes, reused.
+    private readonly List<(int Tail, int Head, SourceRef Site)> owed = []; // Those not yet proven by a region's value, as nodes (OweFormed), reused.
     private int[] lawTails = []; // The class's edges before the law, by edge, indexed by tail and by head.
     private int[] lawHeads = [];
     private int[] lawOutStart = [];
@@ -76,7 +76,7 @@ internal sealed partial class MirOrigins
     {
         (this.lawNodes, this.meetWords) = (0, 0);
         this.owed.Clear();
-        if (this.LawNodes(borrows, out var lower) == 0)
+        if (!this.LawNodes(borrows, out var lower))
         {
             return true;
         }
@@ -156,10 +156,10 @@ internal sealed partial class MirOrigins
         return true;
     }
 
-    // Takes the body's atoms that the law has not taken as its nodes, the counted ones those that it reads; `lower`: whether one of them reads its lower bounds.
-    private int LawNodes(BorrowPattern borrows, out bool lower)
+    // Takes the atoms of the body's table that are no nodes of the law yet; whether the law reads one of them, and (`lower`) whether one of them reads its lower bounds.
+    private bool LawNodes(BorrowPattern borrows, out bool lower)
     {
-        var (first, count) = (this.lawNodes, 0);
+        var (first, any) = (this.lawNodes, false);
         this.lawNodes = this.slice.Atoms.Count;
         MirDataflow.Grow(ref this.lawShorter, this.lawNodes);
         MirDataflow.Grow(ref this.lawLower, this.lawNodes);
@@ -170,16 +170,16 @@ internal sealed partial class MirOrigins
             var atom = this.slice.Atoms[v].Atom;
             this.lawShorter[v] = open && types.ReadsShorter(atom, borrows);
             lower |= this.lawLower[v] = open && types.ReadsLower(atom, borrows);
-            count += this.lawShorter[v] || this.lawLower[v] || this.IsMeet(v) ? 1 : 0;
+            any |= this.lawShorter[v] || this.lawLower[v] || this.IsMeet(v);
         }
 
-        return count;
+        return any;
     }
 
     // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an
     // `origin` clause"; PLAN G3212): each relation u -> t that a nested body forms (TyCtxt.FormedInto) and may prove by the value of a region of this body read by its lower bounds, once: u
-    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t (LeadsTo). No edge of the class leads from the value to t. Here
-    // each as nodes, which the law takes with the others; OweFormed, those that a region proves.
+    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t (LeadsTo). No edge of the class leads from the value to t. Formed
+    // reads each as nodes, before the law takes its nodes; OweFormed draws those that a region proves.
     private void Formed(BorrowPattern borrows)
     {
         this.formed.Clear();
@@ -220,16 +220,24 @@ internal sealed partial class MirOrigins
         }
     }
 
-    // Whether the walk stamped `stamp` (Lead) reaches `head`, itself or, a meet, by an operand, which outlives it.
+    // Whether the walk stamped `stamp` (Lead) reaches `head`, itself or, a meet, by one of its operands, as each of them outlives it (SPEC 15.2.2).
     private bool LeadsTo(int head, int stamp, SourceRef site)
     {
-        var leads = this.ledStamps[head] == stamp;
-        for (var (i, at) = (0, leads || !this.IsMeet(head) ? -1 : this.Operands(head, site)); !leads && at >= 0 && i < this.MeetOperands(head); i++)
+        if (this.ledStamps[head] == stamp || !this.IsMeet(head))
         {
-            leads = this.operandNodes[at + i] is var operand && operand < this.lawNodes && this.ledStamps[operand] == stamp;
+            return this.ledStamps[head] == stamp;
         }
 
-        return leads;
+        var at = this.Operands(head, site);
+        foreach (var operand in this.operandNodes.AsSpan(at, this.MeetOperands(head)))
+        {
+            if (operand < this.lawNodes && this.ledStamps[operand] == stamp)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The edges of one relation that a region proves (Formed): `tail` -> `head`, but for a head whose value, read by its lower bounds, is `tail` what it leads to, in turn, stands for it, so
