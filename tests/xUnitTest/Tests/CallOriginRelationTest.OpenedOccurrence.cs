@@ -103,23 +103,31 @@ public partial class CallOriginRelationTest
             "public func main() -> ()\n    let one = 1\n    let keep = Keep.init(one@ref)\n    var a = 5\n    let r = pick(a@ref, 1, keep@ref, one@ref)\n    require r == 5 else => $abort(\"the borrowed value changed\")\n",
             string.Empty);
 
+    // A warm Bind of N opened calls allocates nothing where no conformance has a condition. The conditions of a conformance that the opened Type uses are formed
+    // for each call, at its own regions (OweOccurrence, BoundOwnSlots): what a further call costs does not grow with the calls before it.
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData("clause", "v.see((n, 1))")]
-    [InlineData("clause", "seeF(v, (n, 1))")]
-    public void AWarmBindOfAnOpenedOccurrenceReusesItsStorage(string types, string call)
+    [InlineData("clause", "v.see((n, 1))", false)]
+    [InlineData("clause", "seeF(v, (n, 1))", false)]
+    [InlineData("clause", "v + (n, 1)", false)]
+    [InlineData("own", "v.see((n, 1))", true)]
+    [InlineData("own", "v + (n, 1)", true)]
+    public void AWarmBindOfOpenedCallsAllocatesForTheirConditionsAlone(string types, string call, bool conditions)
     {
-        var c = MinimalEmissionTest.Analyze(
-            Provider(types) + (types == "clause"
-                ? "func f(v: ref/PP{k}, n: ref/i32 during c) -> ref/i32 during (k.a and k.b and c)\n"
-                : "func f(v: ref/Sh<Pr{h}>, x: Pr{k}, na: ref/i32 during a, nb: ref/i32 during b) -> i32\n    origin h.a == a\n    origin h.b == b\n    origin k.a == a\n    origin k.b == b\n    origin a outlives b\n") +
-            $"    return {call}\n" + Main);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var valid = true;
-        var first = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
-        var second = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
-        Assert.Equal((0L, 0L), ((long)first, (long)second));
-        Assert.True(valid);
+        var (one, two, four) = (Allocated(1), Allocated(2), Allocated(4));
+        Assert.True(conditions ? two > one && four - two <= (two - one) * 2.2 : (one, two, four) == (0, 0, 0), $"{call}: {one} at 1, {two} at 2, {four} at 4");
+
+        long Allocated(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(
+                Provider(types) + (conditions ? "func f(v: ref/CF{k}, n: ref/i32 during c) -> ()\n    origin k.a outlives k.b\n" : "func f(v: ref/PP{k}, n: ref/i32 during c) -> ()\n") +
+                string.Concat(Enumerable.Range(0, n).Select(i => $"    let r{i} = {call}\n")) + Main);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            var valid = true;
+            var allocated = AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete);
+            Assert.True(valid);
+            return allocated;
+        }
     }
 
     // One provider with its requirement, the same contract as a method (see) and as a function (seeF).

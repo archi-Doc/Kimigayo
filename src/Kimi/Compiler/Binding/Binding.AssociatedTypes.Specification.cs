@@ -693,7 +693,7 @@ public sealed partial class Binding
             var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
             if (NamesFollowed(longer) || NamesFollowed(shorter))
             {
-                continue;
+                continue; // The forming site owes it: a row of its body, or, for an Origin of an enclosing one, its verdict (CheckTypeOriginRelations).
             }
 
             var provisional = false;

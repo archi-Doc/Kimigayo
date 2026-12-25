@@ -1007,7 +1007,14 @@ public sealed partial class Binding
         if (this.publishesConditions == true && this.HasOpenOriginOf(self, call))
         {
             var rows = this.EvidenceOf([this.Proposition(self, contract)], new(scope, OutsideInputs(call), Late: this.formingBody.IsBody));
-            rows.RemoveAll(row => !HoldsOpenFrom(row.Shorter, call) || OpenedInArgument(row.Shorter, self, call));
+            for (var i = rows.Count - 1; i >= 0; i--)
+            {
+                if (!HoldsOpenFrom(rows[i].Shorter, call) || OpenedInArgument(rows[i].Shorter, self, call))
+                {
+                    rows.RemoveAt(i);
+                }
+            }
+
             this.FormEvidence(rows, call, stated: false);
         }
     }
