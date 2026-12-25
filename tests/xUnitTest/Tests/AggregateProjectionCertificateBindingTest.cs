@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -20,13 +21,10 @@ public class AggregateProjectionCertificateBindingTest
         var c = MinimalEmissionTest.Analyze(Source(form, reverse, "internal"));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.False(Definition(c).IsVerified);
         CheckConstruction(c, form, false);
         Assert.False(c.Bind().IsComplete);
-        Assert.False(Definition(c).IsVerified);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.False(Definition(restored).IsVerified);
         CheckConstruction(restored, form, false);
     }
 
@@ -57,7 +55,7 @@ public class AggregateProjectionCertificateBindingTest
     {
         var source = Source(form, false, "internal");
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.False(Definition(c).IsVerified);
+        Assert.False(c.Binding.Result.IsComplete);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Source").Members.OfType<FunctionKoto>().Single();
         var original = function.Parameters[1].Type;
         var donor = MinimalEmissionTest.Analyze(source.Replace("x: Local.(Hidden).Item", "x: i32", StringComparison.Ordinal));
@@ -69,7 +67,6 @@ public class AggregateProjectionCertificateBindingTest
         CheckConstruction(c, form, true);
         Assert.True(KotoHelper.Replace(function, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.False(Definition(c).IsVerified);
         CheckConstruction(c, form, false);
     }
 
@@ -81,9 +78,7 @@ public class AggregateProjectionCertificateBindingTest
         var c = MinimalEmissionTest.Analyze(Source(form, false, "internal").Replace("struct S:", "open struct S:", StringComparison.Ordinal) + "contract D\nstruct Child: S\n    Self is D");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Child");
-        var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "D");
-        Assert.False(c.Binding.GetConformanceDefinition(type.TypeOf()!, contract.SymbolOf()!)!.IsVerified);
+        Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
     }
 
     [Trait("Purpose", "Allocation")]

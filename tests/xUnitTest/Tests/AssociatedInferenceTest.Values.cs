@@ -387,7 +387,7 @@ public partial class AssociatedInferenceTest
     [InlineData("G1795", "ad-r4n", G1795R4n, "NoApplicableOverload_Kd: needTwo(x)")]
     [InlineData("A1b", "rest-order", RestOrder, "")]
     [InlineData("A1b", "rest-order-p", RestOrderP, "")]
-    [InlineData("A1b", "rest-order-nested-i", RestOrderNested, "InvalidConstraint_Kd: Self is H2 when V is u8 | IncompatibleContractImplementation_Kd: Self is Kind")]
+    [InlineData("A1b", "rest-order-nested-i", RestOrderNested, "InvalidConstraint_Kd: Self is H2 when V is u8")] // Q13, Q-1606: the dependent IC at E goes
     [InlineData("AD", "inf-id", AdInfId, "")]
     [InlineData("AD", "ad-v1", AdV1, "")]
     [InlineData("AD", "ext-id", AdExtId, "")]
