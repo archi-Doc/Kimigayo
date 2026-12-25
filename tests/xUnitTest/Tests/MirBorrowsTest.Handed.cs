@@ -563,6 +563,80 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 8.2.3, 15.3.4, 15.6.4 (PLAN G3440; class 1, native; `f-repairs/percall/p/{t-arg,t-tup,t-rel,e-ref,n-stp}-i`, 55 for 7 before): a requirement's clauses are a part of its
+    // contract, so an Origin that they name, which no input and no result of it has, meets the contract that is handed it: by an identity, a relation, or what the
+    // Contract of a reference gives, in one step or two. A clause that relates nothing to an Origin which the call chooses brings nothing there.
+    [Theory]
+    [InlineData("v: ref/i32 during u)|T is ref/i32 during u", "@R", "z", "s.v@follow", true)]
+    [InlineData("v: T)", "@R", "z", "s.v@follow", true)] // The same contract, written out.
+    [InlineData("v: ref/i32 during u)|T is (ref/i32 during u, i32)", "(@R, i32)", "(z, 1)", "s.v.0@follow", true)]
+    [InlineData("v: ref/i32 during u, y: Option<ref/i32 during x>)|origin u outlives x|T is ref/i32 during x", "@R", "z", "s.v@follow", true)]
+    [InlineData("v: ref/i32 during u)|T is Of<ref/i32 during u>", "Kq<@R>", "Kq.init(z)", "s.v.y@follow", true)]
+    [InlineData("v: ref/i32 during u)|T is By<ref/i32 during u>", "Kq<@R>", "Kq.init(z)", "s.v.y@follow", true)]
+    [InlineData("v: ref/i32 during u)", "@R", "z", "s.v@follow", false)]
+    [InlineData("v: ref/i32 during u)|T is Tag<ref/i32 during u>", "Kq<@R>", "Kq.init(z)", "s.v.y@follow", false)]
+    [InlineData("v: ref/i32 during u)|T is Mark", "Kq<@R>", "Kq.init(z)", "s.v.y@follow", false)]
+    public void ARequirementsClausesNameOriginsOfItsContract(string see, string argument, string value, string read, bool owed)
+    {
+        var clauses = see.Replace("|", "\n        ", StringComparison.Ordinal);
+        var source = "contract Mark\ncontract Of<X>\n    func put(self: uniq/Self, x: X)\ncontract By<X>\n    func set(self: uniq/Self, x: ref/i32 during w)\n        X is ref/i32 during w\n" +
+            "contract Tag<X>\n    func num(self: ref/Self) -> i32\nstruct Kq<Y>\n    Y is Copy\n    Self is Mark\n    Self is Of<Y>\n    Self is By<Y>\n    Self is Tag<Y>\n    public var y: Y\n    public init(y: Y) => self.y = y\n" +
+            "    public func put(self: uniq/Self, x: Y) => self.y = x\n    public func num(self: ref/Self) -> i32 => 1\n    public func set(self: uniq/Self, x: ref/i32 during w)\n        Y is ref/i32 during w\n        self.y = x\n" +
+            $"contract Vs<T>\n    func see(self: uniq/Self, {clauses}\nstruct Kp<W>\n    Self is Vs<W>\n    public var v: W\n    public init(v: W) => self.v = v@move\n" +
+            $"    public func see(self: uniq/Self, {clauses.Replace("T is", "W is", StringComparison.Ordinal).Replace("v: T", "v: W", StringComparison.Ordinal)}\n        ()\n" +
+            $"func feed<S>(e: ref/Array<i32> during a, s: uniq/S, j: ref/i32 during b)\n    origin a outlives b\n    S is Vs<{argument.Replace("@R", "ref/i32 during b", StringComparison.Ordinal)}>\n" +
+            $"    let t: ref/i32 during b = e@follow[0]@ref\n    s.see(t{(see.Contains("y: Option", StringComparison.Ordinal) ? ", .Some(j)" : string.Empty)})\n" +
+            $"func k(c: uniq/Array<i32> during q, z: ref/i32 during w) -> i32\n    origin q outlives w\n    var s: Kp<{argument.Replace("@R", "ref/i32 during w", StringComparison.Ordinal)}> = Kp.init({value})\n    feed(c@follow@ref, s@uniq, z)\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + $"    c@follow = [1, 2, 3, 4]\n    let n = {read}\n    return n\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + $"    let n = {read}\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
+    // The same for what a requirement gives (`f-repairs/percall/p/{g-arg,g-ref}-i`): the result of `take` has what s holds at a.
+    [Theory]
+    [InlineData("T is ref/i32 during u", "@R", "@E", true)]
+    [InlineData("T is Src<ref/i32 during u>", "Kq<@R>", "Kq.init(@E)", true)]
+    [InlineData("T is Mark", "Kq<@R>", "Kq.init(@E)", false)]
+    public void ARequirementsClausesNameOriginsOfWhatItGives(string clause, string argument, string value, bool owed)
+    {
+        var type = $"Kp<{argument.Replace("@R", "ref/i32 during q", StringComparison.Ordinal)}>";
+        var source = "contract Mark\ncontract Src<X>\n    func out(self: ref/Self) -> X\nstruct Kq<Y>\n    Y is Copy\n    Self is Mark\n    Self is Src<Y>\n    public var y: Y\n    public init(y: Y) => self.y = y\n    public func out(self: ref/Self) -> Y => self.y\n" +
+            $"contract Gs<T>\n    func get(self: ref/Self) -> Option<ref/i32 during u>\n        {clause}\nstruct Kp<W>\n    Self is Gs<W>\n    public var v: W\n    public init(v: W) => self.v = v@move\n" +
+            $"    public func get(self: ref/Self) -> Option<ref/i32 during u>\n        {clause.Replace("T is", "W is", StringComparison.Ordinal)}\n        return .None\n" +
+            $"func take<S>(s: S, j: ref/i32 during b, o: Option<ref/i32 during a>) -> Option<ref/i32 during b>\n    origin a outlives b\n    S is Gs<{argument.Replace("@R", "ref/i32 during a", StringComparison.Ordinal)}>\n    let r: Option<ref/i32 during a> = s.get()\n    return r\n" +
+            $"func k(c: uniq/Array<i32> during q, z: ref/i32 during w) -> i32\n    origin q outlives w\n    let s: {type} = Kp.init({value.Replace("@E", "c@follow[0]@ref", StringComparison.Ordinal)})\n    let o: Option<ref/i32 during q> = .None\n    let r = take<{type}>(s@move, z, o)\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return match r\n        .Some(let x) => x@follow\n        .None => 0\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = match r\n        .Some(let x) => x@follow\n        .None => 0\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
+    // Where a clause hands the requirement on at a larger Type each time, once or in more ways: a requirement's own contract reads what its
+    // clauses hand it as a group, since no one sees that body, so nothing is asked of the larger ones (`f-repairs/percall/p/{y-one,y-two,y-rg6}`).
+    [Theory]
+    [InlineData("X is Gr<Option<X>>")]
+    [InlineData("X is Gr<Option<X>>\n        X is Gr<(X, i32)>")]
+    [InlineData("X is Gr<X>")]
+    public void ARequirementThatHandsItselfALargerTypeIsAGroup(string clauses)
+    {
+        var source = $"contract Gr<X>\n    func grow(self: uniq/Self, x: X)\n        {clauses}\nstruct Kg<Z>\n    Z is Copy\n    Self is Copy\n    Self is Gr<Kg<Z>>\n    public var z: Z\n    public init(z: Z) => self.z = z\n" +
+            "    public func grow(self: uniq/Self, x: Kg<Z>) => self.z = x.z\ncontract Gs<T, G>\n    func get(self: ref/Self) -> ref/i32 during u\n        T is ref/i32 during u\n        G is Gr<G>\n" +
+            "struct Kp<W, H>\n    W is Copy\n    H is Copy\n    Self is Gs<W, H>\n    public var v: W\n    public var h: H\n    public init(v: W, h: H)\n        self.v = v\n        self.h = h\n" +
+            "    public func get(self: ref/Self) -> ref/i32 during u\n        W is ref/i32 during u\n        H is Gr<H>\n        return self.v\n" +
+            "func take<S>(s: ref/S, x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during a\n    S is Gs<ref/i32 during a, Kg<(ref/i32 during b, ref/i32 during b)>>\n    return s.get()\n" +
+            "func k(c: uniq/Array<i32> during q, z: ref/i32 during w) -> i32\n    origin q outlives w\n    let s = Kp.init(c@follow[0]@ref, Kg.init((z, z)))\n    let r = take(s@ref, c@follow[0]@ref, z)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6 (a Loan in a fixed Origin of the body is live to its end), 15.6.4 (PLAN G3440; `f-repairs/percall/p/d-ou2-i`, freed memory read before): called at a Type parameter, the
+    // requirement's own contract has them too, so what comes to T's Origin is in S's, though the value of S ends before the write: Kr holds an exclusive reference to a slot of its caller.
+    [Theory]
+    [InlineData("v: ref/i32 during u)\n        T is ref/i32 during u", true)]
+    [InlineData("v: T)", true)]
+    [InlineData("v: ref/i32 during u)", false)]
+    public void ARequirementsClausesNameOriginsOfItsContractAtADirectCall(string see, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            $"contract Vs<T>\n    func see(self: uniq/Self, {see}\nfunc eat<S>(s: S) => ()\nfunc k<S>(c: uniq/Array<i32> during q, z: ref/i32 during w, s: S)\n    origin q outlives w\n    S is Vs<ref/i32 during w>\n" +
+            "    var r = s@move\n    let t: ref/i32 during w = c@follow[0]@ref\n    r.see(t)\n    eat(r@move)\n    c@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192; `q1570/c5/pr`, 91 for 7 before): what a call hands at a projection of a known Self stands where the associated
     // Type of the conformance that the call proves says, also where the reference that the projection names carries Origins: `F.(Cn<G>).Pl` is Im's G, so
     // what comes at G is in x. Where Pl is H, another slot of the subject, x holds nothing of c.

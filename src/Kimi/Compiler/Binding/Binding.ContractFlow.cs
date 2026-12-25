@@ -71,6 +71,7 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
 // retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
 // sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it.
+// A requirement's clauses are a part of its contract: the Origins that they name are nodes of it, and of one that is handed it (HandedPlace.Through).
 // An edge holds in some Semantics case of the view. `static` is a node like any other (SPEC 15.6): a premise may place an Origin of the caller there.
 // Must not: decide a verdict, read what a callable that is handed over may do (the graph of a call, stage 2, composes those), or relate the
 // nodes of a callable that the call does not see: its signature's edges are here, what its body may do besides is the reader's.
@@ -78,6 +79,9 @@ public sealed partial class Binding
 {
     private readonly List<PositionPair> placePairs = []; // PairPlaces' pairs.
     private readonly HashSet<(int Left, int Right, OriginVariance Variance)> metCallables = []; // The parts that Pair has walked to Function parts, by Id.
+
+    // Whether a member's own clauses name Types, by which its contract may relate an Origin that it chooses per call to one that no input and no result names.
+    internal static bool StatesClauses(Subst? member) => member?.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 };
 
     internal ContractFlow FormContract(
         FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view)
@@ -114,8 +118,7 @@ public sealed partial class Binding
         var own = callee is { IsRequirement: true };
         var clauses = own ? this.ClauseTypes(types, view) : [];
         this.ClauseOrigins(clauses).ForEach(x => Node(x, adds: true));
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, !own ? this.ClauseOrigins(this.ClauseTypes(callable.Member, view))
-            : ReferenceEquals(callable.Member, types) ? this.ClauseOrigins(clauses) : this.LinkedOrigins(callable, this.ClauseTypes(callable.Member, view))));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, Named(callable)));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -227,6 +230,13 @@ public sealed partial class Binding
             this.EndRetention(environment);
         }
 
+        List<BoundOrigin> Named(HandedCallable callable)
+        {
+            var itself = own && ReferenceEquals(callable.Member, types);
+            var named = itself ? clauses : this.ClauseTypes(callable.Member, view);
+            return own && !itself ? this.LinkedOrigins(callable, named) : this.ClauseOrigins(named);
+        }
+
         short Node(BoundOrigin origin, bool adds)
         {
             if (!index.TryGetValue(origin, out var node))
@@ -242,6 +252,27 @@ public sealed partial class Binding
 
             return node;
         }
+    }
+
+    // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type or the
+    // Contract reference of each; Unit for one that does not substitute.
+    internal BoundType[] ClauseTypes(Subst? member, RetentionView view)
+    {
+        if (!StatesClauses(member) || this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints is not { } clauses)
+        {
+            return [];
+        }
+
+        var types = new List<BoundType>();
+        foreach (var fact in clauses.DirectFacts)
+        {
+            foreach (var named in (ReadOnlySpan<BoundType?>)[fact.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Contract or ConstraintKind.Callable ? fact.Subject : null, WhereType(fact)])
+            {
+                types.Add(named is not null && this.Instantiated(clauses.Stated(named), member) is { } type ? this.InView(type, view) : BoundType.Unit);
+            }
+        }
+
+        return [.. types];
     }
 
     // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
@@ -344,30 +375,6 @@ public sealed partial class Binding
                 }
             }
         }
-    }
-
-    // Whether a member's own clauses name Types, by which its contract may relate an Origin that it chooses per call to one that no input and no result names.
-    internal static bool StatesClauses(Subst? member) => member?.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 };
-
-    // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type or the
-    // Contract reference of each; Unit for one that does not substitute.
-    internal BoundType[] ClauseTypes(Subst? member, RetentionView view)
-    {
-        if (!StatesClauses(member) || this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints is not { } clauses)
-        {
-            return [];
-        }
-
-        var types = new List<BoundType>();
-        foreach (var fact in clauses.DirectFacts)
-        {
-            foreach (var named in (ReadOnlySpan<BoundType?>)[fact.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Contract or ConstraintKind.Callable ? fact.Subject : null, WhereType(fact)])
-            {
-                types.Add(named is not null && this.Instantiated(clauses.Stated(named), member) is { } type ? this.InView(type, view) : BoundType.Unit);
-            }
-        }
-
-        return [.. types];
     }
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
