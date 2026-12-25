@@ -111,7 +111,7 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2 ("a callable by its contract"), 15.6.4: what a nested body calls may store z in y at t.s, a region of that body, by a clause of its own or by what
     // it assumes of an input's Type, so b is a source of t.s, unlike where a Type or a local's clause only states the relation (the rows stated-inner and
     // stated-clause; BindingObligation.Stated), also where the argument's own Type proves the premise, so that the call forms no row of it (proven;
-    // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; SupplyCallable,
+    // RecordContractSupply; PLAN G3093), and where a callee may call what the body hands it: a comparison proves what it relates (handed; OweCallable,
     // FormComparisonRows), also by the condition of a conformance or a Type, or by what the evidence for such a condition rests on (type-clause, contract-clause, and
     // written-argument, where no declaration states it; PLAN G3151), and a Function value that another body converted has none (handed-on; SupplyHanded), "whether or not
     // anything calls it" (handed-uncalled; the owner's O-1132 (A)). An argument's form decides nothing: a literal that holds the place supplies as a local does (literal-*); nor does a second place

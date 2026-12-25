@@ -768,7 +768,7 @@ public class ArchitectureRulesTest
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
     // subject the judge judged). The well-formedness walk reads none (G2871): the instance it is given is ContractTypeCore's answer.
-    // PLAN G3093 (R7-M610): SupplyCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
+    // PLAN G3093 (R7-M610): OweCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
     // A further reader fails here until its row is reviewed.
     [InlineData("Readers of a class's Member", "src/Kimi/Compiler", @"\bMemberOf\(", "Binding/Binding.Capabilities.cs=2;Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractTypes.cs=1;Binding/Binding.Contracts.cs=1;Binding/Binding.TypeIdentity.Keys.cs=1")]
     // R7-C2c2 c2-4b (design R4.12b, R4.12c; ClassForm's contract in Keys.cs): an identity class's one form reaches Types only through

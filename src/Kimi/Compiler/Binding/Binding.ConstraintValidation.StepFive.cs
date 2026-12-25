@@ -276,7 +276,7 @@ public sealed partial class Binding
 
     // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one that EntryIn reads (J2's evidence candidate stays
     // spelled `(E and region)`; one that is owed stays the region); after selection, one that its call has fixed (FixedAtCall) at values that differ by case: one with
-    // one value in every case stays the region, which each judge reads as that value and a whole-Type clause leaves to the body (LeftToBody).
+    // one value in every case stays the region, which each judge reads as that value and a Callable clause leaves to the body (LeftToBody).
     private bool IsCaseRegion(BoundOrigin region, in CandidateBindings bindings)
     {
         if (!IsCallRegion(region) || !ReferenceEquals(region.Binder, bindings.Call))

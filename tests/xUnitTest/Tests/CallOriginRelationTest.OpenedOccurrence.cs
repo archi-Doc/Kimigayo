@@ -37,6 +37,27 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 15.6.4 step 3, 15.6.1, 8.2.3: a clause of the receiver's Type that compares two whole Types, a Callable bound or a Type identity, relates two slots of the Type, regions
+    // of the call. A Callable bound leaves the relation to the calling body, which judges it as its own and passes the Loan of `a` from the argument to the result (-i), also in the
+    // function, where the value's slots are regions (`var`); an identity makes the two slots one. Between fixed Origins an identity's result lives as long as both (-fixed-v) and no longer.
+    [Theory]
+    [InlineData("callable-let-v", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    let q = r@follow\n    a = 5\n    return q + a\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "")]
+    [InlineData("callable-let-i", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    a = 5\n    return r@follow\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "ComparisonLoanConflict_Kd: a = 5")]
+    [InlineData("callable-var-v", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    var k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    let q = r@follow\n    a = 5\n    return q + a\n", "v.see((a@ref, 2))|seeF(v, (a@ref, 2))", "")]
+    [InlineData("callable-var-i", "mapped", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    var k = MP.init(keep, .Some(p), .Some(n@ref))\n    let v = k@ref\n    let r = CALL\n    a = 5\n    return r@follow\n", "v.see((a@ref, 2))|seeF(v, (a@ref, 2))", "ComparisonLoanConflict_Kd: a = 5")]
+    [InlineData("identity-v", "identity", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = ZI.init(It.init(p), p)\n    let v = k@ref\n    let r = CALL\n    let q = r@follow\n    a = 5\n    return q + a\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "")]
+    [InlineData("identity-i", "identity", "() -> i32\n    var n = 1\n    var a = 2\n    let p = n@ref\n    let k = ZI.init(It.init(p), p)\n    let v = k@ref\n    let r = CALL\n    a = 5\n    return r@follow\n", "v.see((a@ref, 2))|v + (a@ref, 2)", "ComparisonLoanConflict_Kd: a = 5")]
+    [InlineData("identity-fixed-v", "identity", "(v: ref/ZI<It during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during (a and c)\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "")]
+    [InlineData("identity-fixed-i", "identity", "(v: ref/ZI<It during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during a\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
+    [InlineData("callable-fixed-i", "mapped", "(v: ref/MP<(ref/i32 during a) -> ref/i32 during a, ref/i32 during a, ref/i32 during a>, n: ref/i32 during c) -> ref/i32 during a\n    return CALL\n", "v.see((n, 2))|v + (n, 2)", "UnprovenOriginRelation_Kd: return CALL")]
+    public void AClauseOverWholeTypesLeavesItsRelationsToTheBody(string form, string types, string body, string calls, string records)
+    {
+        foreach (var call in calls.Split('|'))
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}", Provider(types) + "func f" + body.Replace("CALL", call, StringComparison.Ordinal) + Main, records.Replace("CALL", call, StringComparison.Ordinal));
+        }
+    }
+
     // SPEC 15.6.4 step 1, 15.2.1 (PLAN G2252): a slot of a method's own Type is a fresh region of the call, not the receiver's Origin.
     [Theory]
     [InlineData("method-v", true, "r0.pick(o, p)", "")]
@@ -235,6 +256,13 @@ public partial class CallOriginRelationTest
         "layers" => "struct CC {s}\n    Self is Copy\n    Self is Addable<(ref/i32 during s, i32)>\n    associate Output is ref/i32 during s\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
             "    public func added(self: ref/Self, right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n    public func see(self: ref/Self, right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n" +
             "func seeF(v: ref/(CC during s), right: ref/(ref/i32 during s, i32)) -> ref/i32 during s => right.0\n",
+        "mapped" => "func keep(x: ref/i32 during p) -> ref/i32 during p => x\nstruct MP<F, X, R>\n    F is Callable<(X) -> R>\n    X is Copy\n    Self is Addable<(X, i32)>\n    associate Output is R\n" +
+            "    public let f: F\n    public let x: Option<X>\n    public let r: Option<R>\n    public init(f: F, x: Option<X>, r: Option<R>)\n        self.f = f@move\n        self.x = x\n        self.r = r@move\n" +
+            "    public func added(self: ref/Self, right: ref/(X, i32)) -> R => self.f(right.0)\n    public func see(self: ref/Self, right: ref/(X, i32)) -> R => self.f(right.0)\n" +
+            "func seeF<F, X, R>(v: ref/MP<F, X, R>, right: ref/(X, i32)) -> R\n    F is Callable<(X) -> R>\n    X is Copy\n    return v.f(right.0)\n",
+        "identity" => "contract HasItem\n    associate Item\nstruct It {s}\n    Self is Copy\n    Self is HasItem\n    associate Item is ref/i32 during s\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
+            "struct ZI<I, X>\n    I is HasItem\n    I.Item is X\n    X is Copy\n    Self is Addable<(X, i32)>\n    associate Output is X\n    public let i: I\n    public let x: X\n    public init(i: I, x: X)\n        self.i = i@move\n        self.x = x\n" +
+            "    public func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n    public func see(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n",
         "reader" => "struct FN {s}\n    Self is Addable<((ref/i32 during s) -> i32, i32)>\n    associate Output is i32\n    public var g: (ref/i32 during s) -> i32\n    public init(g: (ref/i32 during s) -> i32) => self.g = g@move\n" +
             "    public func added(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n" +
             "    public func put(self: uniq/Self, h: (ref/i32 during s) -> i32) -> () => self.g = h@move\n    public func call(self: ref/Self, h: (ref/i32 during s) -> i32, x: ref/i32 during s) -> i32 => h(x) + self.g(x)\n" +

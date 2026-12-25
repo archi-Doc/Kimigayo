@@ -259,7 +259,7 @@ public sealed partial class Binding
         if (proposition.Kind == ConstraintKind.TypeIdentity)
         {
             var (subject, required) = (proposition.Subject!, proposition.RequiredType!);
-            if (this.IdentityProven(subject, required, scope, out var read) || this.LeftToBody(proposition, scope))
+            if (this.IdentityProven(subject, required, scope, out var read))
             {
                 return ConstraintProof.Proven;
             }

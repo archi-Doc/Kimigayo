@@ -287,7 +287,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.8.2, 15.6.4 (PLAN G3093): a call in a nested body supplies what its callee may store by each premise of a parameter, those that an argument's own Type
     // proves included, so each premise is recorded once more at the call (RecordContractSupply), and the walks grow linearly in the n parameters: all of them
     // proving one relation (`one`), or each its own at a region of its own (`each`); also where the callee is handed to a Callable Constraint with n inputs
-    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; SupplyCallable), which compares its contract once more. Each program is valid as b outlives o (n = 5 to 40, asserted).
+    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; OweCallable), which compares its contract once more. Each program is valid as b outlives o (n = 5 to 40, asserted).
     [Theory]
     [InlineData("one")]
     [InlineData("each")]
