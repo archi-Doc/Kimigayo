@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Verification;
 using Xunit;
 
 namespace XunitTest;
@@ -96,6 +97,41 @@ public class AssociatedRefinementCapabilityBindingTest
                 throw new InvalidOperationException("Associated refinement proof failed.");
             }
         }));
+    }
+
+    // PLAN G170: the inputs that Benchmark --premises measures (PremiseWorkloads): each has its SPEC outcome at every Bind and binds warm without
+    // allocation; an edit program keeps its outcome through the edit of one premise and back.
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData("depth")]
+    [InlineData("width")]
+    [InlineData("shared")]
+    [InlineData("identity")]
+    [InlineData("uses")]
+    [InlineData("edit")]
+    [InlineData("exhausted")]
+    public void PremiseWorkloadsKeepTheirOutcomeAndRebindWithoutAllocation(string axis)
+    {
+        const int Size = 8;
+        var code = PremiseWorkloads.Axes.Single(x => x.Axis == axis).Code;
+        var c = CompilationTestHelper.ParseSuccess(PremiseWorkloads.Create(axis, Size));
+        Assert.True(PremiseWorkloads.Holds(c, code), MinimalEmissionTest.Describe(c));
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!PremiseWorkloads.Holds(c, code))
+            {
+                throw new InvalidOperationException("The workload lost its outcome.");
+            }
+        }));
+        if (axis == "edit")
+        {
+            var edit = PremiseWorkloads.Edit(c, CompilationTestHelper.ParseSuccess(string.Empty), Size);
+            for (var i = 0; i < 2; i++)
+            {
+                edit();
+                Assert.True(PremiseWorkloads.Holds(c, code), MinimalEmissionTest.Describe(c));
+            }
+        }
     }
 
     private static FunctionKoto Function(Compilation c)
