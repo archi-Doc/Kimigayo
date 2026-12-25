@@ -138,6 +138,26 @@ public partial class TypeDagScalingTest
         Assert.NotNull(c.Types.OwnRetains(f.SymbolOf()!));
     }
 
+    // PLAN G2644 (SPEC 8.2.3): a Case payload whose premised Type is a Tuple tree of depth n (2^n paths), read in the body's scope
+    // (Binding.PartTypeIn) and by the builder's Place: what a match on it adds to the same body without one, in Binding and the builder
+    // together, is linear in n. `.A(_)`: a payload bound to a local walks the paths (PLAN G3438).
+    [Fact]
+    public void AMatchOnAPremisedPayloadIsLinearInItsPremises()
+    {
+        var work = new[] { 16, 32, 64 }.Select(static n => Work(n, "    match v\n        .A(_) => return 1\n        _ => return 0\n") - Work(n, "    return 0\n")).ToArray();
+        Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
+
+        static long Work(int n, string body)
+        {
+            var source = IdentitySource("tree", n).Replace("func f<", "contract HasItem\n    associate Item\nenum En<T>\n    T is HasItem\n    A(T.(HasItem).Item)\n    B\nfunc f<T, ", StringComparison.Ordinal)
+                .Replace("(v: T0) -> i32\n", "(v: En<T>) -> i32\n    T is HasItem\n    T.(HasItem).Item is T0\n", StringComparison.Ordinal).Replace("    return 0\n", body, StringComparison.Ordinal);
+            var c = MirBuildTest.Compile(source);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            Assert.Empty(c.BuildMir().Findings);
+            return c.Binding.IdentityClassWork + c.Binding.IdentityKeyWork + c.Binding.ContractPartWork + c.Binding.TermWalkWork;
+        }
+    }
+
     // R7-C3a (the provisional path's bound, Binding.TypeIdentity's contract): a table read under a Provisional availability (a Contract's
     // supplied identity) is rebuilt at each read, so its work is the reads times the view's premise nodes: linear in the uses, and in
     // the premises their own clauses' reads times their nodes.
