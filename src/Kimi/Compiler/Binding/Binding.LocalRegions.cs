@@ -697,11 +697,7 @@ public sealed partial class Binding
                     var value = ValueIn(new(reads[k].Case));
                     if (value is null && this.limitedRead is null && !Valued(start))
                     {
-                        // SPEC 15.8.2: published as a fixed Origin of its own (FixedResultOrigin). The located limit where a lower bound is a region that has no answer
-                        // yet (EndsOpenAround) and, at an invariant position alone, where lower bounds stand (LowerWithoutCandidate) beside a source, in whatever
-                        // case it stands, as for a supplied one (HeldValue).
-                        return (null, false, count == 1 && this.LowerWithoutCandidate(origin, reads[k].Case, body) &&
-                            (this.EndsOpenAround(origin, reads[k].Case, body) || (holds && this.SourcesInCase(origin, null, body) is not null)));
+                        return (null, false, count == 1 && (Undecided(reads[k].Case) || Undecided(BorrowPattern.All)));
                     }
 
                     if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value) || !this.OutlivesOpenMeets(origin, reads[k].Case, body))
@@ -734,6 +730,12 @@ public sealed partial class Binding
                 this.limitedRead = held;
             }
         }
+
+        // SPEC 15.8.2: whether the region, with a value in no case, is the located limit and not published as a fixed Origin of its own (FixedResultOrigin): it has lower
+        // bounds in the case whose borrows are `borrows` (LowerWithoutCandidate), and one is a region that has no answer yet (EndsOpenAround) or, at an invariant
+        // position alone, a source stands beside them, in whatever case, as for a supplied one (HeldValue).
+        bool Undecided(BorrowPattern borrows)
+            => this.LowerWithoutCandidate(origin, borrows, body) && (this.EndsOpenAround(origin, borrows, body) || (holds && this.SourcesInCase(origin, null, body) is not null));
 
         // `value`, met with each region part that stands (StandsIn) in one of the weakest cases (Read's range from `start`), where `value` is its
         // sources': no source's Origin is the value of a region without a

@@ -8,6 +8,9 @@ namespace XunitTest;
 // an input of the inferred result is published with every end that it leads to (15.8.2; Binding.BindCarried; PLAN G3429).
 public partial class ClosureResultOriginTest
 {
+    private const string OpenEnds = "var hh: Option<C{h}> = .None|var cc: Option<C{c}> = .None|let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None|let e0: Option<ref/(ref/i32 during c.s) during ";
+    private const string OpenCarried = "var rr: Option<D{r}> = .Some(D.init(q))|let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None|return func [e4, e7] (z: ref/i32 during c.s) -> ref/i32 during ";
+
     // c.s, contravariant, has the lower bound b, and leads through h.s to r.s, which a Closure that carries it reads as o. No premise orders b and o, so c.s has no candidate and is a fixed
     // Origin of its own, which b does not outlive. Published as b, the result gave b's value out at o (99 for 7 at O0 and O2 on dev). With `b outlives o` c.s is b, and each is valid.
     // r.s may get its value behind the Closure (late), be reached through one more region (in-turn), or be carried one body further in (two-deep); the result may be a value beside it. Labels: blind, sets 1225-m-uh and -ui.
@@ -55,14 +58,43 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CarriedProgram("    origin b outlives o\n", lines, use), string.Empty);
     }
 
-    // With a source, no candidate and an exclusive input alone, 15.8.2 publishes the source, which no rule here reads yet: the located limit, never an error of the language (valid: b outlives o, l and p).
-    [Fact]
-    public void ASourceBesideLowerBoundsAtAnExclusiveInputIsTheLocatedLimit()
+    // q.s, a region of f's body, has no answer yet where the nested body's result is published: it is a fixed Origin equal to its candidate there (15.6.5), which each Origin that is
+    // recorded as outliving it outlives, whatever f's body adds later. So c.s, with the bounds X and q.s, is X where X outlives o (ordered, in-turn, one-end); where no bound says so, or q.s
+    // reads its lower bounds (lower), it is the located limit, never an Origin of its own. A later line that shortens q.s is asked of what comes out (shortened-later, in-a-loop).
+    // Labels: blind, set 1226-m-uz, for ordered, one-end, one-region and lower; the author's for the others.
+    [Theory]
+    [InlineData("ordered", "var q = o", OpenEnds + "b> = .None|" + OpenCarried + "o => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{c}> = .None", "")]
+    [InlineData("in-turn", "var q2 = o|var q = q2", OpenEnds + "b> = .None|" + OpenCarried + "o => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{c}> = .None", "")]
+    [InlineData("one-end", "var q = o", OpenEnds + "o> = .None|" + OpenCarried + "o => z", "", "return g(o)", "", "")]
+    [InlineData("one-region", "var q = o", "var hh: Option<C{h}> = .None|let e0: Option<ref/(ref/i32 during h.s) during o> = .None|let e7: Option<ref/(ref/i32 during h.s) during q> = .None|return func [e7] (z: ref/i32 during h.s) -> i32 => z@follow", "", "let n = g(o)|return o", "", "")]
+    [InlineData("shortened-later", "var q = o", OpenEnds + "o> = .None|" + OpenCarried + "q => z", "q = b", "return g(o)", "UnprovenOriginRelation_Kd: return g(o)", "")]
+    [InlineData("in-a-loop", "var q = o|var n = 0|while n < 2|    n = n + 1|    let g2 = func [q, b, o] ()|        return func [q] (z: ref/i32 during o) -> ref/i32 during q => z|    let y0 = g2()|    q = y0(o)|    q = b", OpenEnds + "o> = .None|" + OpenCarried + "q => z", "", "return g(o)", "UnprovenOriginRelation_Kd: return g(o)", "")]
+    [InlineData("lower", "var hh: Option<C{h}> = .None|var rr: Option<D{r}> = .Some(D.init(o))|let q: Option<ref/(ref/i32 during h.s) during r.s> = .None", "var cc: Option<C{c}> = .None|let e0: Option<ref/(ref/i32 during c.s) during b> = .None|let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None|return func [e4, q] (z: ref/i32 during c.s) -> ref/i32 during o => z", "", "return g(b)", "Unsupported_Kd: var cc: Option<C{c}> = .None", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
+    public void ARegionOfAnOuterBodyWithoutAnAnswerIsReadByItsBounds(string form, string outer, string inner, string later, string use, string records, string ordered)
     {
-        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, l: ref/i32, p: ref/i32) -> ref/i32 during o\n    origin b outlives l\n    origin b outlives p\n    origin b outlives o\n    let f = func [b, l, p] ()\n" +
-            "        var cc: Option<C{c}> = .None\n        let e1: Option<ref/(ref/i32 during c.s) during l> = .None\n        let e2: Option<ref/(ref/i32 during c.s) during p> = .None\n        let r1: Option<ref/i32 during c.s> = .Some(b)\n" +
-            "        return func [r1] (t: uniq/(Option<ref/i32 during c.s>)) => t@follow = r1\n    let m = f@move()\n    var y: Option<ref/i32> = .None\n    m(y@uniq)\n    match y\n        .Some(let x) => return x\n        .None => return o\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines("source", program, "Unsupported_Kd: var cc: Option<C{c}> = .None");
+        foreach (var (premise, expected) in new[] { (string.Empty, records), ("    origin b outlives o\n", ordered) })
+        {
+            var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}    let f = func [o, b] ()\n        {outer.Replace("|", "\n        ")}\n        let g1 = func [q, b, o] ()\n" +
+                $"            {inner.Replace("|", "\n            ")}\n        {later}\n        return g1@move\n    let m = f@move()\n    let g = m()\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}{premise}", program, expected);
+        }
+    }
+
+    // With a source, no candidate and an exclusive input alone, 15.8.2 publishes the source, which no rule here reads yet: the located limit, never an error of the language, in whatever case the source
+    // or the bounds stand; without a source c.s is a fixed Origin of its own. Valid: b outlives o, l and p. Labels: blind, set 1226-m-uz, for source-in-ref; the author's for the others.
+    [Theory]
+    [InlineData("every-case", "ref/(ref/i32 during c.s)", "Option<ref/i32 during c.s> = .Some(b)", "Option<s/i32 during b> = x@move", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
+    [InlineData("source-in-ref", "ref/(ref/i32 during c.s)", "Option<s/i32 during c.s> = x@move", "Option<ref/i32 during b> = .None", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
+    [InlineData("both-in-ref", "s/(ref/i32 during c.s)", "Option<s/i32 during c.s> = x@move", "Option<ref/i32 during b> = .None", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
+    [InlineData("two-sources", "ref/(ref/i32 during c.s)", "Option<s/i32 during c.s> = x@move", "Option<z/i32 during c.s> = x2@move", "Unsupported_Kd: var cc: Option<C{c}> = .None")]
+    [InlineData("no-source", "ref/(ref/i32 during c.s)", "Option<s/i32 during b> = x@move", "Option<z/i32 during b> = x2@move", "")]
+    public void ASourceBesideLowerBoundsAtAnExclusiveInputIsTheLocatedLimit(string form, string bound, string first, string second, string records)
+    {
+        var program = $"{SupplyTypes}func k<s/T, z/W>(b: ref/i32, o: ref/i32, l: ref/i32, p: ref/i32, x: Option<s/i32 during b>, x2: Option<z/i32 during b>, w: ref/(s/T), w2: ref/(z/W)) -> ref/i32 during o\n" +
+            "    s is owner or ref\n    z is owner or ref\n    origin b outlives l\n    origin b outlives p\n    origin b outlives o\n    let f = func [b, l, p, x@move, x2@move] ()\n        var cc: Option<C{c}> = .None\n" +
+            $"        let e1: Option<{bound} during l> = .None\n        let e2: Option<{bound} during p> = .None\n        let r1: {first}\n        let r2: {second}\n" +
+            "        return func [r1@move, r2@move] (t: uniq/(Option<ref/i32 during c.s>)) => ()\n    let m = f@move()\n    var y: Option<ref/i32> = .None\n    m@move(y@uniq)\n    match y\n        .Some(let v) => return v\n        .None => return o\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
     // c.s in the meet of each of two exclusive inputs: neither names it whole, so each is the located limit without the clause (99 for 7 on dev). Label: Q-1628's reader.
