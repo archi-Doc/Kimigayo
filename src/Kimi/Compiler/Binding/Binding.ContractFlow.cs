@@ -636,7 +636,7 @@ public sealed partial class Binding
             for (; read < stated.Types.Count; read++)
             {
                 var (type, depth) = stated.Types[read];
-                if (this.InView(type, view) is var formed && !ReferenceEquals(formed, type))
+                if (type.IsAbstractType && this.InView(type, view) is var formed && !ReferenceEquals(formed, type))
                 {
                     Identify(type, formed);
                     stated.State(formed, depth);
@@ -649,7 +649,7 @@ public sealed partial class Binding
                 }
             }
 
-            classes = read > OriginsAsideBudget || past.Exists(x => OwnParameters.Names(own, x)) ? null : this.StatedClasses(view.Premises!, stated.Seen, premises);
+            classes = read > OriginsAsideBudget || past.Exists(x => OwnParameters.Names(own, x)) ? null : this.StatedClasses(view.Premises!, [.. stated.Types.Select(static x => x.Type).Where(static x => x.IsAbstractType)], premises);
             if (classes is not { Worst: IdentityClasses.One })
             {
                 return null;
@@ -657,6 +657,11 @@ public sealed partial class Binding
 
             for (var i = 0; i < read; i++)
             {
+                if (!stated.Types[i].Type.IsAbstractType)
+                {
+                    continue; // It is what its parts make it (SPEC 8.2.3, replacement).
+                }
+
                 stated.State(Outside(stated.Types[i].Type), stated.Types[i].Depth);
                 Members(stated.Types[i].Type).ForEach(x => stated.State(x.IsAbstractType && OwnParameters.Names(own, x) ? null : x, stated.Types[i].Depth));
             }

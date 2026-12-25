@@ -197,7 +197,7 @@ public sealed partial class Binding
     /// <c>D12&lt;T&gt;.Item</c>, <c>Box&lt;T.Y&gt;.X</c>), its declaration node (a Type parameter's or a pair's GenericParameterKoto, a
     /// Contract's node for its <c>Self</c>) as Binder and Occurrence; a closed projection, which names none (<c>i32.Up</c>,
     /// <c>Src.Item</c>), by the Contract that declares its associated Type, the key space Self-rooted projections use, where a Contract
-    /// declares no Origin slot (SPEC 15.3). The slot is 0 for the root itself and else the projection's Type id, never 0 (DECISIONS
+    /// declares no Origin slot (SPEC 15.3). The slot is 0 for the declared root itself and else the Type's id, never 0 (DECISIONS
     /// BU-220); never a negative slot (the pair's <c>o</c>, <see cref="PairOuterOrigin"/>). An edit that interns A anew replaces the atom,
     /// as OriginAtom's edit rule does.</summary>
     /// <param name="type">A Type.</param>
@@ -216,7 +216,7 @@ public sealed partial class Binding
             throw new InvalidOperationException($"The abstract Type `{type}` has no root for its owned atom (InternalInvariant; PLAN G2134).");
         }
 
-        var key = (binder, OriginKind.Parameter, ReferenceEquals(root, type) ? 0 : type.Id, binder, false);
+        var key = (binder, OriginKind.Parameter, ReferenceEquals(root, type) && root is not { Symbol.IsRenamed: true } ? 0 : type.Id, binder, false);
         if (!this.originAtoms.TryGetValue(key, out var origin) || !ReferenceEquals(origin.OwnedType, type))
         {
             this.originAtoms[key] = origin = new(OriginKind.Parameter, binder, key.Item3, $"OwnedOrigins({type})")

@@ -631,7 +631,7 @@ internal sealed partial class TyCtxt
             {
                 if (!this.renamed.TryGetValue((slot, member), out var made))
                 {
-                    var symbol = new BindingSymbol(slot.Name, slot.Kind, slot.Declaration, slot.Scope) { Slot = -1 };
+                    var symbol = new BindingSymbol(slot.Name, slot.Kind, slot.Declaration, slot.Scope) { Slot = -1, IsRenamed = true };
                     symbol.WholeType = symbol.Type = made = this.Parameter(slot.Name, BoundTypeKind.Parameter, symbol);
                     this.renamed.Add((slot, member), made);
                 }

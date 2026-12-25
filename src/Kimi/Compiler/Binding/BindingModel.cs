@@ -574,6 +574,10 @@ public sealed class BindingSymbol
     // (TyCtxt.Selector, its one maker); null for every declared symbol, a pair's included, which is the selector of its own layers.
     internal BoundType? Selected { get; init; }
 
+    // SPEC 8.15.1, 15.6.4: whether this symbol stands for a declared Type parameter in one more instance of its requirement (TyCtxt.Renamed), apart from the
+    // declared one, whose declaration and scope it has.
+    internal bool IsRenamed { get; init; }
+
     // The generic parameter (a Contract's Self included) that a made selector's Type is rooted at (BoundType.AtomRoot), which has the slot and
     // the scope that the selector is read in; any other symbol is its own.
     internal BindingSymbol Root => this.Selected?.AtomRoot?.Symbol ?? this;
