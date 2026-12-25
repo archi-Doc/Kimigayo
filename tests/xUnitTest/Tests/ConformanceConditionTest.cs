@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace XunitTest;
@@ -2071,6 +2072,8 @@ public class ConformanceConditionTest
     [InlineData("Lister<i32>", "(self: ref/Self) -> ((Page<D>) -> F)", "(self: ref/Self) -> ((Page<Dual<Name during a, Loop during a>>) -> ref/i32 during a)", false, "Dual<Name during @, Loop during @>", "struct Dual<A, B>\n    Self is ByRow<i32> when B is Keyed\n    Self is ByRank<i32> when A is Keyed\n    public let x: Option<(A, B)>\nstruct Need<P, D, E, F>\n    P is Reads<D, E, F>\n    public let x: Option<P>\nstruct Loop {p}\n    Self is Keyed\n    associate Keyed.Key is Option<Need<Im<i32> during p, Dual<Name during p, Loop during p>, ref/i32 during p, ref/i32 during static>>\n    public let y: ref/i32 during p\n")]
     [InlineData("Lister<i32>", "(self: ref/Self) -> ((Page<D>) -> F)", "(self: ref/Self) -> ((Page<Dual<Name during a, Name during a>>) -> ref/i32 during a)", true, "Dual<Name during @, Name during @>", "struct Dual<A, B>\n    Self is ByRow<i32> when B is Keyed\n    Self is ByRank<i32> when A is Keyed\n    public let x: Option<(A, B)>\n")]
     [InlineData("Keyed", "(self: ref/Self) -> ((Hold<D>) -> F)", "(self: ref/Self) -> ((Hold<Late during a>) -> ref/i32 during a)", true, "Late during @", "struct Need<P, D, E, F>\n    P is Reads<D, E, F>\n    public let x: Option<P>\nstruct Late {p}\n    Self is Keyed\n    associate Keyed.Key is (ref/(ref/i32 during p) during static, Option<Need<Im<i32> during p, Late during p, ref/i32 during p, ref/i32 during static>>)\n    public let y: ref/i32 during p\n")]
+    [InlineData("Keyed", "(self: ref/Self) -> ((Hold<D>) -> F)", "(self: ref/Self) -> ((Hold<Late during a>) -> ref/i32 during a)", true, "Late during @", "struct Need<P, D, E, F>\n    P is Reads<D, E, F>\n    public let x: Option<P>\nstruct Late {p}\n    Self is Keyed\n    associate Keyed.Key is (Option<Hold<Name during p>>, Option<Need<Im<i32> during p, Late during p, ref/i32 during p, ref/i32 during static>>)\n    public let y: ref/i32 during p\n")]
+    [InlineData("Keyed", "(self: ref/Self) -> ((Hold<D>) -> F)", "(self: ref/Self) -> ((Hold<Late during a>) -> ref/i32 during a)", false, "Late during @", "struct Need<P, D, E, F>\n    P is Reads<D, E, F>\n    public let x: Option<P>\nstruct Late {p}\n    Self is Keyed\n    associate Keyed.Key is Option<Need<Im<i32> during p, Late during p, ref/i32 during p, ref/i32 during static>>\n    public let y: ref/i32 during p\n")]
     [InlineData("Keyed", "(self: ref/Self) -> ((Option<D>) -> F)", "(self: ref/Self) -> ((Option<Late during a>) -> ref/i32 during a)", false, "Late during @", "struct Need<P, D, E, F>\n    P is Reads<D, E, F>\n    public let x: Option<P>\nstruct Late {p}\n    Self is Keyed\n    associate Keyed.Key is (ref/(ref/i32 during p) during static, Option<Need<Im<i32> during p, Late during p, ref/i32 during p, ref/i32 during static>>)\n    public let y: ref/i32 during p\n")]
     [InlineData("Lister<i32>", "(self: ref/Self) -> ((Page<D>) -> F)", "(self: ref/Self) -> ((Page<Ring<Knot during a, Name during a>>) -> ref/i32 during a)", true, "Ring<Knot during @, Name during @>", "struct Ring<A, B>\n    Self is ByRow<i32> when A is Keyed, A.(Keyed).Key is Lister<i32>\n    Self is ByRank<i32> when B is Keyed\n    public let x: Option<(A, B)>\nstruct Knot {p}\n    Self is Keyed\n    associate Keyed.Key is Ring<Knot during p, Name during p>\n    public let y: ref/i32 during p\n")]
     public void AConformanceTakesWhatItsComparisonLeavesUnprovenWhereItIsAsked(string premise, string requirement, string implementation, bool proven, string named = "", string declared = "")
@@ -2087,6 +2090,41 @@ public class ConformanceConditionTest
             {
                 OriginRelationDiagnosticTest.AssertRecords(implementation + given, program, proven || given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd uses(i@ref, d@move, e, f)", null);
             }
+        }
+    }
+
+    // SPEC 8.3.3, 8.6.1, 8.9.2 (PLAN G3186; `rp-g3186/rv6/{pd,s4,t4,v3,y3}*`): conformances that wait for each other owe the same, whichever stands first: what an input gives counts only
+    // what stands without their circle, so that a relation is published by each whose binding needs it. `via X` has X's conformance as one of two ways, `gives` needs `p outlives static`.
+    [Theory]
+    [InlineData("((via B) -> gives); (Option<Hold<B>>, ((via A) -> gives))")]
+    [InlineData("(((via C) -> gives), ((Hold<C>) -> gives)); Option<Hold<A>>; (((Hold<A>) -> gives), Option<via B>)")]
+    [InlineData("((Hold<B>) -> gives); (Option<via C>, ((via A) -> gives)); Option<Hold<A>>")]
+    [InlineData("Option<via B>; ((Hold<C>) -> gives); Option<via D>; ((Hold<A>) -> gives)")]
+    [InlineData("Option<via B>; ((via C) -> gives); Option<via D>; ((via A) -> gives)")]
+    public void ConformancesThatWaitForEachOtherOweTheSameInEveryOrder(string keys)
+    {
+        var types = keys.Split("; ").Select(static (key, i) => (Name: (char)('A' + i), Key: Regex.Replace(Regex.Replace(key.Replace("gives", "Option<Hold<Name during p>>"), "Hold<([A-D])>", "Hold<$1 during p>"), "via ([A-D])", "Page<Table<Name during p, $1 during p>>"))).ToArray();
+        var uses = string.Concat(types.Select(static x => $"func go{x.Name}(x: ref/i32 during q) -> i32\n    let of{x.Name}: Option<{x.Name} during q> = .None\n    return only(of{x.Name}@move)\n"));
+        foreach (var first in types)
+        {
+            var declared = string.Concat(types.OrderBy(x => x != first).Select(static x => $"struct {x.Name} {{p}}\n    Self is Keyed\n    associate Keyed.Key is {x.Key}\n    public let y: ref/i32 during p\n"));
+            OriginRelationDiagnosticTest.AssertRecords($"{keys}; {first.Name} first", TwoWays() + "func only<K>(k: Option<K>) -> i32\n    K is Keyed\n    return 0\n" + declared + uses, string.Join("; ", types.Select(static x => $"UnprovenOriginRelation_Kd only(of{x.Name}@move)")), null);
+        }
+    }
+
+    // SPEC 8.3.3, 8.6.1 (PLAN G3186; `rp-g3186/rv5/pd{f,r}-*`): the same where one of the two is a premise-free conformance whose argument is the signature: a use of it owes the relation, not the declarations.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AConformanceOverASignatureOwesWhatItsInputWaitsFor(bool proven)
+    {
+        const string Signature = "((Page<Table<Name during @, Loop during @>>) -> Option<Hold<Name during @>>)";
+        var loop = $"struct Loop {{p}}\n    Self is Keyed\n    associate Keyed.Key is Option<Need<Price during p, {Signature.Replace("@", "p")}>>\n";
+        var price = $"struct Price {{n}}\n    Self is Tag<{Signature.Replace("@", "n")}>\n    public let head: ref/i32 during n\n";
+        var use = $"func go(x: ref/i32 during q, t: ref/Price{{s}}) -> i32\n    origin s.n == q\n{(proven ? "    origin q outlives static\n" : string.Empty)}    let f: Option<{Signature.Replace("@", "q")}> = .None\n    return width(t, f@move)\n";
+        foreach (var declared in new[] { loop + price, price + loop })
+        {
+            OriginRelationDiagnosticTest.AssertRecords(declared, TwoWays() + "contract Tag<X>\nstruct Need<P, X>\n    P is Tag<X>\n    public let p: Option<P>\nfunc width<T, X>(t: ref/T, x: Option<X>) -> i32\n    T is Tag<X>\n    return 0\n" + declared + use, proven ? string.Empty : "UnprovenOriginRelation_Kd width(t, f@move)", null);
         }
     }
 
@@ -2353,6 +2391,10 @@ public class ConformanceConditionTest
         => "contract Keyed\n    associate Key\nstruct Name {a}\n    Self is Keyed\n    associate Keyed.Key is Option<ref/(ref/i32 during a) during static>\n    public let text: ref/i32 during a\n" +
             $"contract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\nstruct Table<I, K>\n{paths}    public let i: Option<I>\n    public let k: Option<K>\n" +
             "struct Page<D>\n    D is Lister<i32>\n    public let d: Option<D>\n";
+
+    // Table<I, K> is a Lister<i32> in two ways, by the conformance of each argument; a Hold asks for its argument's.
+    private static string TwoWays()
+        => Listed("    Self is ByRow<i32> when K is Keyed\n    Self is ByRank<i32> when I is Keyed\n") + "struct Hold<K>\n    K is Keyed\n    public let x: Option<K>\n";
 
     // A use of the heir D's Kid owes `x outlives static`: refused over h, accepted over static.
     private static void AssertOwedAtTheHeir(string form, string declarations)

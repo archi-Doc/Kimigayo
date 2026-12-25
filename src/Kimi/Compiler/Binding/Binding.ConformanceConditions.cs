@@ -109,6 +109,9 @@ public sealed partial class Binding
     // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
     private HashSet<EvidenceRest> evidenceHeld = [];
 
+    // SPEC 8.3.3: how many rows each column of that circle has without the circle (PublishColumns): those alone does a Type of it give (Standing).
+    private Dictionary<EvidenceRest, int> evidenceStood = [];
+
     // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
     // publishes (HoldConformanceConditions). The library's do neither (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
@@ -628,6 +631,16 @@ public sealed partial class Binding
             }
 
             var paths = circle.Where(static x => x.Path is not null).ToHashSet();
+            foreach (var part in circle.SelectMany(x => parts[x]).Where(static x => x.Count > 1).SelectMany(static x => x))
+            {
+                // A part of a use that waits for nothing stands, though another part of that use waits.
+                this.evidenceAwaits = [];
+                var at = this.PartUse(part.Path, part.Use, part.Inputs);
+                List<OriginRelation> own = at.Comparison.Requirement.Binder is null ? this.PartRows(at, [part], []) : [];
+                _ = this.evidenceAwaits.Count == 0 && this.PublishRows(part.Path, part.Owner, at, own);
+            }
+
+            this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
             foreach (var (path, own, placed) in paths.Select(x => ReadHeld(x, circle)).ToList())
             {
                 path.OriginConditions.AddRange(own);
@@ -635,6 +648,7 @@ public sealed partial class Binding
             }
 
             circle = paths.Count != 0 ? paths : Grow(circle);
+            this.evidenceStood = [];
             this.evidenceForming.ExceptWith(circle);
             Settle(circle);
         }
@@ -650,12 +664,12 @@ public sealed partial class Binding
         // takes nothing away that rests on what is held (AddEvidenceRows). Every column is left as it was.
         (BoundConformancePath Path, List<OriginRelation> Own, List<(Koto At, OriginRelation Row)>? Placed) ReadHeld(EvidenceRest held, HashSet<EvidenceRest> circle)
         {
-            var (forming, first, counts) = (this.evidenceForming, awaits, circle.ToDictionary(static x => x, x => Column(x).Count));
+            var (forming, first) = (this.evidenceForming, awaits);
             (this.evidenceForming, this.evidenceHeld, awaits) = ([.. circle], [held], new(first));
             Settle([held]);
             Grow([.. this.evidenceForming]);
-            List<OriginRelation> own = [.. Column(held).Skip(counts[held])];
-            Restore(counts);
+            List<OriginRelation> own = [.. Column(held).Skip(this.evidenceStood[held])];
+            Restore(this.evidenceStood);
             (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
             return (held.Path!, own, held.Path!.PlacedConditions);
         }
@@ -1301,7 +1315,7 @@ public sealed partial class Binding
         this.evidenceAwaits.UnionWith(this.evidenceForming.Contains(new(Formed: formed.Symbol)) ? [new(Formed: formed.Symbol)] : []);
         if (this.originDeclarations.TryGetValue(formed.Symbol!.Declaration, out var stated))
         {
-            foreach (var row in this.RelationsAt(formed, stated.FormationEvidence, at))
+            foreach (var row in this.RelationsAt(formed, this.Standing(new(Formed: formed.Symbol), stated.FormationEvidence, at), at))
             {
                 if ((at.Given || this.Remains(row, at)) && !rows.Contains(row))
                 {
@@ -1505,7 +1519,7 @@ public sealed partial class Binding
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
     // conditions of every available path of every conformance that may name the reference prove (Common, MayGive), since a use may have chosen any; a path that is
-    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far.
+    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far, in a circle with those that stand without it (Standing).
     // A path that rests on the evidence itself is none for either (SPEC 8.3.3).
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
@@ -1778,14 +1792,19 @@ public sealed partial class Binding
     // The columns of `path` at `type`, read at `at`: its declared path's at the declared Self, `declared`, and beside it an inherited path's own (SPEC 8.8.2).
     private List<OriginRelation> ColumnsAt(BoundConformancePath path, BoundType type, (BoundConformancePath Path, BoundType Type) declared, in EvidenceUse at)
     {
-        var rows = this.RelationsAt(declared.Type, CollectionsMarshal.AsSpan(declared.Path.OriginConditions), at);
+        var rows = this.RelationsAt(declared.Type, this.Standing(new(declared.Path), CollectionsMarshal.AsSpan(declared.Path.OriginConditions), at), at);
         if (path.InheritedFrom is not null)
         {
-            Join(rows, this.RelationsAt(type, CollectionsMarshal.AsSpan(path.OriginConditions), at));
+            Join(rows, this.RelationsAt(type, this.Standing(new(path), CollectionsMarshal.AsSpan(path.OriginConditions), at), at));
         }
 
         return rows;
     }
+
+    // SPEC 8.3.3: of a column's rows those that a reader at `at` may take. What a Type gives rests on no verification of the circle that is being read, so
+    // that what the circle's paths owe only grows, in whatever order they are read; what a use owes counts them all.
+    private ReadOnlySpan<OriginRelation> Standing(EvidenceRest column, ReadOnlySpan<OriginRelation> rows, in EvidenceUse at)
+        => at.ByEach && this.evidenceStood.TryGetValue(column, out var count) ? rows[..count] : rows;
 
     // The images of relations published over `type`'s declaration at its occurrence `at` (RelationAt, its Semantics cases there).
     private List<OriginRelation> RelationsAt(BoundType type, ReadOnlySpan<OriginRelation> relations, in EvidenceUse at)
