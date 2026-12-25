@@ -24,7 +24,7 @@ public sealed class LspProcessTest : IDisposable
     public async Task ServerProcessPublishesDiagnosticsAndExitsCleanly()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(120));
+        timeout.CancelAfter(LspTestClient.Patience);
         var token = timeout.Token;
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"), "lsp")
         {

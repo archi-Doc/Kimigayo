@@ -497,8 +497,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Equal(problems, c.Problems.Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}".Split('\n')[0]));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.2.3 Projections: an instance's stored projection is its binding, substituted.
     [InlineData("guard", "g187", StoredElement + "func g(w: W<Src>) -> i32 => w.e\n", "")]
