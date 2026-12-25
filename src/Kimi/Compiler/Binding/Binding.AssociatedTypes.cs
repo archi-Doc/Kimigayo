@@ -1898,9 +1898,9 @@ public sealed partial class Binding
 
         internal Koto? ProblemDetail { get; set; }
 
-        // The values an excluded source reads (InferenceProblem.Dependency; RecordProblemReads), each with its binding in the request and
-        // whether it is a value of the current definition; null until the binding first fails so.
-        internal List<(BoundType Read, AssociatedBinding? Binding, bool Own)>? ProblemReads { get; set; }
+        // The values on the way from an excluded source (InferenceProblem.Dependency; RecordProblemReads), each with the source that reads it,
+        // its binding and its role (InferenceFacts); null until the binding first fails so.
+        internal List<(BoundType Read, FunctionKoto Source, AssociatedBinding? Binding, byte Role)>? ProblemReads { get; set; }
 
         internal List<AssociatedEvidence> EvidenceSources { get; } = new();
 

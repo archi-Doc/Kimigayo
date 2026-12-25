@@ -56,6 +56,12 @@ public sealed partial class Binding
 
     private readonly Dictionary<(AssociatedBinding Binding, int Hold), HeldAnswer> inferenceValues = new();
 
+    // The open request's reads of values with no Type, each run's a list through InferenceRead.Next (its head the run's ValueReads);
+    // and the states one record's way has asked (ReadsBack).
+    private readonly List<InferenceRead> inferenceReads = new();
+
+    private readonly HashSet<(AssociatedBinding Binding, int Hold)> problemStates = new();
+
     // The open request's held entries in hold-space order, after its bindings (HeldEntry.RequestIndex), and their states (HeldFact; O-639
     // (e) A1c): request-local, as the binding states.
     private readonly List<HeldEntry> inferenceHeld = new();
@@ -260,6 +266,7 @@ public sealed partial class Binding
     private bool RunComponent(int component, int start, int end)
     {
         this.inferenceValues.Clear();
+        this.inferenceReads.Clear();
         this.heldFacts.Clear();
         this.inferenceBindingIndex.Clear();
         this.inferenceBindings.Clear();
@@ -481,7 +488,7 @@ public sealed partial class Binding
             return new(null, HeldState.Pending);
         }
 
-        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, ownRun.Read) : new HeldAnswer(found, HeldState.Type);
+        var answer = conflict ? new HeldAnswer(null, HeldState.Conflict) : found is null ? new HeldAnswer(null, HeldState.Missing, ownRun.ValueReads) : new HeldAnswer(found, HeldState.Type);
         this.inferenceValues[(binding, hold)] = answer;
         this.InferenceStates++;
 
@@ -776,6 +783,10 @@ public sealed partial class Binding
         try
         {
             this.CollectRun(batch, run);
+            if (run.Records)
+            {
+                this.RecordProblemReads(batch, run);
+            }
         }
         finally
         {
@@ -1248,9 +1259,9 @@ public sealed partial class Binding
         internal static HeldFactKey Reference(BindingSymbol type, BoundType a, BoundType b) => new(HeldKind.Reference, type, null, null, default, a, b);
     }
 
-    // A held state's answer (design §3.1): a Type, or pending, missing or a conflict. Read: the first value a missing one's own run reads
-    // with no Type (AssociatedInference.Read), the edge a record of an exclusion follows (RecordProblemReads).
-    internal readonly record struct HeldAnswer(BoundType? Type, HeldState State, BoundType? Read = null);
+    // A held state's answer (design §3.1): a Type, or pending, missing or a conflict. Reads: the values with no Type that a missing one's
+    // own run read (its ValueReads; those at its own hole exclude it), the edges a record of an exclusion follows (ReadsBack); else -1.
+    internal readonly record struct HeldAnswer(BoundType? Type, HeldState State, int Reads = -1);
 
     // A held fact's state answer (HeldFact): its proof, null while it is evaluated, and a Proven eligibility's witness set (the set its
     // evaluation filled; ProvenWitnesses), else null; the set goes back to InheritedConformances' pool when the request ends. Limit: the
