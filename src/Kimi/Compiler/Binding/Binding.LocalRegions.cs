@@ -2156,11 +2156,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an
     // `origin` clause"; PLAN G3212): the relations into a region of `body`, or a meet that names one, that nested bodies form in the case whose borrows are `borrows`, as RecordSupply holds
-    // them; a source that is a region of the nested body is read there in turn, as ReadAbove reads it. A5 owes those that a nested body proves by a candidate it reads as a region's
+    // them, each at the callable that `body` forms, whose Type it belongs to; a source that is a region of the nested body is read there in turn, as ReadAbove reads it. A5 owes those that a nested body proves by a candidate it reads as a region's
     // value, to which no relation of `body` leads (MirOrigins.Formed).
     internal void FormedInto(ExecutableBody body, BorrowPattern borrows, List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> into)
     {
-        var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
+        var (entries, start, function) = (this.valueAtoms, this.valueAtoms.Count, this.BodyFunction(body));
         for (var (region, last) = (this.suppliedBodies.GetValueOrDefault(body), default(BoundOrigin)); region is not null && !ReferenceEquals(region, last); (last, region) = (region, this.Region(region)!.SuppliedBefore))
         {
             foreach (var (supply, meet, evidence) in CollectionsMarshal.AsSpan(this.Region(region)!.Supplied))
@@ -2170,7 +2170,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.BoundEntries(supply, this.BodyFunction(body), entries);
+                var callable = evidence;
+                while (BodyOwner(callable) is { } owner && !ReferenceEquals(owner, function))
+                {
+                    callable = owner;
+                }
+
+                this.BoundEntries(supply, function, entries);
                 for (var i = start; i < entries.Count; i++)
                 {
                     var source = entries[i].Origin;
@@ -2180,7 +2186,7 @@ public sealed partial class Binding
                     }
                     else if (this.ClassedIn(source, body))
                     {
-                        into.Add((source, meet ?? region, SourceRef.Written(evidence)));
+                        into.Add((source, meet ?? region, SourceRef.Written(callable)));
                     }
                 }
 
