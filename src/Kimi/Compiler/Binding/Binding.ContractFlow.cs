@@ -335,6 +335,14 @@ public sealed partial class Binding
         return !tied.Contains(origin);
     }
 
+    // An Origin that a callee declares, as a call's Subst gives it.
+    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
+
+    private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
+
+    // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
+    private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
     // The two sides of each identity that a requirement's own Constraints state (SPEC 8.2.3), as its instance states them: its signature names them too.
     private List<(BoundType Left, BoundType Right)> Identities(Subst member)
     {
@@ -373,14 +381,6 @@ public sealed partial class Binding
             return false;
         }
     }
-
-    // An Origin that a callee declares, as a call's Subst gives it.
-    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
-
-    private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
-
-    // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
-    private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
 
     // The closure of the edges between the nodes `at`, into the graph's rows, with where each place of `left` leads (FormPlaces); and that of the premises
     // alone, where an edge is none.

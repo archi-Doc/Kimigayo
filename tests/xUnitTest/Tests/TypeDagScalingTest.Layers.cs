@@ -305,6 +305,43 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 15.6.4, 8.2.3 (PLAN G3437): two parts of unlike form pair each place of the one with each of the other, once for the two parts. An abstract part has
+    // its hidden place and one for each Origin that it shows, so the pairs are at most the product of what is written: here n places of a premise's Tuple
+    // against the item of a guard, which shows one Origin. A Tuple of n items has n such parts, each with the places of its own alone.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PartsOfUnlikeFormPairLinearlyInTheirPlaces(bool parts)
+    {
+        var work = new[] { 0, 8, 32, 128 }.Select(n => RetentionWork(Program(n)).Paired).ToArray();
+        Assert.True(work[1] >= work[0] + 16, string.Join(", ", work));
+        Assert.True(work[2] - work[0] <= 5 * (work[1] - work[0]), string.Join(", ", work));
+        Assert.True(work[3] - work[0] <= 5 * (work[2] - work[0]), string.Join(", ", work));
+
+        string Program(int n)
+        {
+            string Each(string form) => string.Concat(Enumerable.Range(0, n).Select(k => string.Format(form, k)));
+            var tuple = "(i32, i32" + (parts ? string.Empty : Each(", ref/i32 during b{0}")) + ")";
+            var result = "(i32, i32" + (parts ? Each(", Self.It{0}") : ", Self.It") + ")";
+            return $$"""
+                contract Rq
+                    associate It{{(parts ? Each("\n    associate It{0}") : string.Empty)}}
+                    func all(self: ref/Self) -> {{result}}
+                contract Rqh<E>: Rq
+                    Self.(Rq).It is E{{(parts ? Each("\n    Self.(Rq).It{0} is E") : string.Empty)}}
+                contract Gc
+                    associate G(a) is Rq
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                func go<M>(m: ref/M, x: ref/i32 during a, w: ref/i32 during b{{(parts ? string.Empty : Each(", w{0}: ref/i32 during b{0}"))}}) -> ()
+                    M is Gc
+                    M.G(a) is Rqh<{{(parts ? "ref/i32 during b" : tuple)}}>
+                    let g = m.lock(x)
+                    let r = g.all()
+
+                """ + LayerMain;
+        }
+    }
+
     // SPEC 15.4.2: a borrow layer nested in an input names its Origin, so each layer below the outermost one names a_k, the innermost one
     // `innermost` where given.
     internal static string RefLayers(int layers, string terminal, string? innermost = null)
@@ -391,43 +428,6 @@ public partial class TypeDagScalingTest
         }
 
         return source.Append(end).Append(LayerMain).ToString();
-    }
-
-    // SPEC 15.6.4, 8.2.3 (PLAN G3437): two parts of unlike form pair each place of the one with each of the other, once for the two parts. An abstract part has
-    // its hidden place and one for each Origin that it shows, so the pairs are at most the product of what is written: here n places of a premise's Tuple
-    // against the item of a guard, which shows one Origin. A Tuple of n items has n such parts, each with the places of its own alone.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PartsOfUnlikeFormPairLinearlyInTheirPlaces(bool parts)
-    {
-        var work = new[] { 0, 8, 32, 128 }.Select(n => RetentionWork(Program(n)).Paired).ToArray();
-        Assert.True(work[1] >= work[0] + 16, string.Join(", ", work));
-        Assert.True(work[2] - work[0] <= 5 * (work[1] - work[0]), string.Join(", ", work));
-        Assert.True(work[3] - work[0] <= 5 * (work[2] - work[0]), string.Join(", ", work));
-
-        string Program(int n)
-        {
-            string Each(string form) => string.Concat(Enumerable.Range(0, n).Select(k => string.Format(form, k)));
-            var tuple = "(i32, i32" + (parts ? string.Empty : Each(", ref/i32 during b{0}")) + ")";
-            var result = "(i32, i32" + (parts ? Each(", Self.It{0}") : ", Self.It") + ")";
-            return $$"""
-                contract Rq
-                    associate It{{(parts ? Each("\n    associate It{0}") : string.Empty)}}
-                    func all(self: ref/Self) -> {{result}}
-                contract Rqh<E>: Rq
-                    Self.(Rq).It is E{{(parts ? Each("\n    Self.(Rq).It{0} is E") : string.Empty)}}
-                contract Gc
-                    associate G(a) is Rq
-                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
-                func go<M>(m: ref/M, x: ref/i32 during a, w: ref/i32 during b{{(parts ? string.Empty : Each(", w{0}: ref/i32 during b{0}"))}}) -> ()
-                    M is Gc
-                    M.G(a) is Rqh<{{(parts ? "ref/i32 during b" : tuple)}}>
-                    let g = m.lock(x)
-                    let r = g.all()
-
-                """ + LayerMain;
-        }
     }
 
     // The Binding's work (TermWalkWork), the relation's walks (RelationVisitWork), the parts that the position lists' walks take (PositionWork), the
