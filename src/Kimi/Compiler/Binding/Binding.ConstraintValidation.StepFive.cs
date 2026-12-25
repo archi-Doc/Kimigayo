@@ -274,8 +274,8 @@ public sealed partial class Binding
         return this.IsCaseRegion(origin, bindings);
     }
 
-    // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one with an entry
-    // (OriginInference.Opened) that is no J2 evidence candidate, whose solution stays spelled `(E and region)`; after selection, one that its call has fixed (FixedAtCall).
+    // G944 (R7-M256): whether `region` is a region of the call that its solve gave a value by case: at the trial, one that EntryIn reads (J2's evidence candidate stays
+    // spelled `(E and region)`; one that is owed stays the region); after selection, one that its call has fixed (FixedAtCall).
     private bool IsCaseRegion(BoundOrigin region, in CandidateBindings bindings)
     {
         if (!IsCallRegion(region) || !ReferenceEquals(region.Binder, bindings.Call))
@@ -283,20 +283,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (bindings.Opened is not { } opened)
-        {
-            return this.FixedAtCall(region);
-        }
-
-        foreach (var (at, entry, waits) in opened)
-        {
-            if (ReferenceEquals(at, region) && !(waits && entry.Cases.IsEvery))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return bindings.Opened is { } opened ? opened.EntryIn(region, null) is not null : this.FixedAtCall(region);
     }
 
     // G944: `origin` in the case whose borrows are `borrows`, each region NamesCaseRegion finds at its value there (CaseValue).
@@ -333,15 +320,7 @@ public sealed partial class Binding
             return this.Region(region) is { Published.IsEmpty: false } ? this.SourcesValue(region, this.InBody(borrows, bindings.Call!, this.formingBody)) ?? region : region;
         }
 
-        foreach (var (at, entry, _) in opened)
-        {
-            if (ReferenceEquals(at, region) && entry.Cases.In(borrows))
-            {
-                return entry.Origin;
-            }
-        }
-
-        return region;
+        return opened.EntryIn(region, borrows)?.Origin ?? region;
     }
 
     // G944 (the owner's O-677 (A); SPEC 15.6.5, 8.15.2): whether the Semantics case whose borrows are `borrows` (the call's numbering, the
@@ -432,6 +411,6 @@ public sealed partial class Binding
 
         internal Koto? Call { get; init; }
 
-        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)>? Opened { get; init; }
+        internal OriginInference? Opened { get; init; }
     }
 }

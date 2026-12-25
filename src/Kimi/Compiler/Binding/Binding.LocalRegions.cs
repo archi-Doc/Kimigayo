@@ -2596,19 +2596,17 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives: the meet of all fixed Origins that it leads to, null
-    // where it leads to none; a fixed one outlives a Borrow of `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read
-    // once, so regions that name each other end. One without an answer yet makes it `Open`, and so does, until the bodies are bound, any other Origin that neither the
-    // contract fixes nor a Borrow of a Place gave: an open initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A meet asked itself keeps its
-    // own name where an operand gives nothing; inside a region's value that operand is left out. `origin` itself where two Semantics cases give two Origins; `Every`
-    // false where some case gives none. A deferred atom is read as `static` (15.4.4), which its own row judges.
-    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, ExecutableBody body)
+    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives a use in `body` at `use`: its value in each Semantics
+    // case (CaseValue), null where it leads to no fixed Origin in any. A meet asked itself keeps its own name where an operand gives nothing in any case; one that gives
+    // nothing in a case is left out there, as inside a region's value. The value of one case is the bound's where each other case's equals it by the premises there;
+    // `origin` itself where none is, as two cases then give two Origins. `Every` false where some case gives none: a premise that the others alone have is no reader's
+    // to ask, so an operand that they prove to outlive another is left out here (LeastOperands). `Open`: CaseValue.
+    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, Koto use, ExecutableBody body)
     {
-        var (work, start, value, open, one, every, met, whole, held) =
-            (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, false, true, true, false, true, this.readsUnboundedRegion);
+        var (whole, open, held) = (true, false, this.readsUnboundedRegion);
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            var (given, _, waits) = this.BoundValue(origin.Operands[i], body);
+            var (given, _, waits) = this.BoundValue(origin.Operands[i], use, body);
             (whole, open) = (whole && given is not null, open || waits);
         }
 
@@ -2618,6 +2616,54 @@ public sealed partial class Binding
         }
 
         body = IsLocalRegion(origin) ? origin.Body : body;
+        var (values, start, varying, borrows, every) = (this.caseValues, this.caseValues.Count, BorrowPattern.None, BorrowPattern.None, true);
+        do
+        {
+            var there = this.CaseValue(origin, body, borrows, ref varying, ref open);
+            every &= there is not null;
+            if (there is not null)
+            {
+                values.Add((there, borrows));
+            }
+        }
+        while (!(borrows = borrows.Next(varying)).IsNone);
+
+        var (value, none) = ((BoundOrigin?)null, values.Count == start);
+        for (var i = start; value is null && i < values.Count; i++)
+        {
+            var one = values[i].Value;
+            value = this.OutlivesInCases(one, null, start, varying, use, body) && this.OutlivesInCases(null, one, start, varying, use, body) ? one : null;
+        }
+
+        value = every || value is not { Kind: OriginKind.Intersection } ? value : this.LeastOperands(value, start, varying, use, body);
+        values.RemoveRange(start, values.Count - start);
+        this.readsUnboundedRegion = held;
+        return value is null && !none ? (origin, true, open) : (value, every, open);
+    }
+
+    // Whether `longer` outlives `shorter`, null for the value that a case has (caseValues from `start` on), by the premises of each of these cases at `use`.
+    private bool OutlivesInCases(BoundOrigin? longer, BoundOrigin? shorter, int start, BorrowPattern varying, Koto use, ExecutableBody body)
+    {
+        for (var i = start; i < this.caseValues.Count; i++)
+        {
+            var (value, borrows) = this.caseValues[i];
+            if (!ReferenceEquals(longer ?? value, shorter ?? value) && !this.ProvesOriginOutlives(longer ?? value, shorter ?? value, use, body, RegionCases.Exact(borrows, varying)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // BoundValue in the case whose borrows are `borrows`: the meet of all fixed Origins that `origin` leads to there, null for none; a fixed one outlives a Borrow of
+    // `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read once, so regions that name each other end. One without an
+    // answer yet makes it `open`, and so does, until the bodies are bound, any other Origin that neither the contract fixes nor a Borrow of a Place gave: an open
+    // initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A deferred atom is read as `static` (15.4.4), which its own row judges.
+    // `varying` gains the numbers of each definition with a region that reads by case.
+    private BoundOrigin? CaseValue(BoundOrigin origin, ExecutableBody body, BorrowPattern borrows, ref BorrowPattern varying, ref bool open)
+    {
+        var (work, start, value) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null);
         work.Add(origin);
         for (var i = start; i < work.Count; i++)
         {
@@ -2640,32 +2686,28 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!IsLocalRegion(at))
+            if (IsLocalRegion(at))
             {
-                met |= value is not null;
-                value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
+                var own = this.RegionBody(at);
+                var (read, cased) = this.ValueIn(at, own, borrows);
+                varying |= cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None;
+                work.Add(read);
                 continue;
             }
 
-            var own = this.RegionBody(at);
-            var (read, cased) = this.ValueIn(at, own, BorrowPattern.None);
-            var (varying, missing) = (cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None, ReferenceEquals(read, at));
-            for (var borrows = BorrowPattern.None.Next(varying); one && !borrows.IsNone; borrows = borrows.Next(varying))
-            {
-                var there = this.ValueIn(at, own, borrows).Read;
-                missing |= ReferenceEquals(there, at);
-                read = ReferenceEquals(read, at) ? there : read;
-                one = ReferenceEquals(there, at) || ReferenceEquals(there, read);
-            }
-
-            work.Add(read);
-            every &= !missing || ReferenceEquals(read, at);
+            value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
         }
 
         work.RemoveRange(start, work.Count - start);
-        this.readsUnboundedRegion = held;
-        one &= every || !met; // A value of some cases inside a meet is two values.
-        return (one ? value : origin, every || !one, open);
+        return value;
+    }
+
+    // SPEC 15.2.2: `meet` without each operand that outlives another in each case with a value (OutlivesInCases).
+    private BoundOrigin LeastOperands(BoundOrigin meet, int start, BorrowPattern varying, Koto use, ExecutableBody body)
+    {
+        var ends = new List<BoundOrigin>(meet.Operands);
+        DropImplied(ends, (kept, dropped) => this.OutlivesInCases(dropped, kept, start, varying, use, body));
+        return this.MeetOf(CollectionsMarshal.AsSpan(ends));
     }
 
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
