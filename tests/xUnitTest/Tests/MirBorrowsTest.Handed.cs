@@ -591,6 +591,31 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + $"    let n = {read}\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
     }
 
+    // A clause relates its Origins as far as the callables that it gives do, for the requirement itself as for one that it hands: `Copy`, and a Contract whose one member keeps nothing, tie no
+    // Origin of K to S, whatever else the clause names (`f-repairs/percall/atk/p/{w-min,w-cpy,v-eq,v-two}-v`, which the first form refused); one that takes at u does.
+    // A Type parameter of its own, which nobody has given where feed is handed the requirement, stands for itself in a clause (`f-repairs/percall/p/q-{ref,stp}-i`).
+    [Theory]
+    [InlineData("T is ref/i32 during u\n        K is Copy", "v", false)]
+    [InlineData("T is ref/i32 during u\n        K is Eq<K>", "v", false)]
+    [InlineData("T is ref/i32 during u\n        K is Rule<T>", "v", false)]
+    [InlineData("K is Rule<ref/i32 during u>", "w", false)]
+    [InlineData("K is Of<ref/i32 during u>", "w", true)]
+    [InlineData("Q is ref/i32 during u\n        K is Of<Q>", "w", true)]
+    [InlineData("Q is ref/i32 during u\n        K is Rule<Q>", "w", false)]
+    [InlineData("K is Of<Q>", "w", false)]
+    public void ARequirementsClauseThatGivesNoTakerRelatesNothing(string clauses, string given, bool owed)
+    {
+        var (own, choice) = clauses.Contains('Q', StringComparison.Ordinal) ? ("<Q>", "<ref/i32 during c>") : (string.Empty, string.Empty);
+        var source = "contract Eq<X>\n    func eq(self: ref/Self, x: ref/X) -> bool\ncontract Rule<X>\n    func ok(self: ref/Self, x: ref/X) -> bool\ncontract Of<X>\n    func put(self: uniq/Self, x: X)\nstruct Key<X, Y>\n    Y is Copy\n    Self is Copy\n    Self is Eq<Key<X, Y>>\n    Self is Rule<X>\n    Self is Of<Y>\n" +
+            "    public var y: Y\n    public init(y: Y) => self.y = y\n    public func eq(self: ref/Self, x: ref/Key<X, Y>) -> bool => true\n    public func ok(self: ref/Self, x: ref/X) -> bool => true\n    public func put(self: uniq/Self, x: Y) => self.y = x\n" +
+            $"contract Sink<T, K>\n    func put{own}(self: uniq/Self, v: ref/i32 during u)\n        {clauses}\n" +
+            $"func feed<S>(s: uniq/S, v: ref/i32 during b, w: ref/i32 during c)\n    S is Sink<ref/i32 during b, @K>\n    s.put{choice}({given})\n" +
+            "func mid<S>(m: uniq/Array<i32> during a, k: ref/i32 during b, w: ref/i32 during c, s: uniq/S)\n    origin a outlives c\n    S is Sink<ref/i32 during b, @K>\n    let e: ref/i32 during c = m@follow[0]@ref\n" +
+            "    feed<S>(s, k, e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n";
+        var key = $"Key<ref/i32 during {(clauses.Contains("Rule<ref", StringComparison.Ordinal) || clauses.Contains("Rule<Q>", StringComparison.Ordinal) ? "c" : "b")}, ref/i32 during c>";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(source.Replace("@K", key, StringComparison.Ordinal)));
+    }
+
     // The same for what a requirement gives (`f-repairs/percall/p/{g-arg,g-ref}-i`): the result of `take` has what s holds at a.
     [Theory]
     [InlineData("T is ref/i32 during u", "@R", "@E", true)]

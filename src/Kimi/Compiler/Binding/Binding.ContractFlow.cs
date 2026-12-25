@@ -88,7 +88,7 @@ public sealed partial class Binding
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
-        var (meets, lent, unread) = (new List<StoredMeet>(), new List<StoredMeet>(), false);
+        var (meets, lent, unread, unstated) = (new List<StoredMeet>(), new List<StoredMeet>(), false, false);
         for (var i = 0; i <= inputs.Length; i++)
         {
             var type = i < inputs.Length ? inputs[i] : result;
@@ -113,18 +113,18 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.4, 15.6.4: an Origin that a clause of a requirement names is one of its contract, as those of its inputs and its result are.
-        // What it hands on in turn is a group in it: each clause of that one leads where it names an Origin that a call of it chooses (LinkedOrigins), so no
-        // contract is asked for one that its own clauses hand, which may be larger each time.
+        // It and what it hands on in turn are groups in it, with the Origins to which their clauses lead (LinkedOrigins): no contract is asked for one that its own
+        // clauses hand, which may be larger each time. Any other contract asks that of the requirement, so each Origin that its clauses name is a node there.
         var own = callee is { IsRequirement: true };
-        var clauses = own ? this.ClauseTypes(types, view) : [];
+        var clauses = own ? Stated(this.ClauseTypes(types, view)) : [];
         this.ClauseOrigins(clauses).ForEach(x => Node(x, adds: true));
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, Named(callable)));
-        if (origins.Count > TyCtxt.FlowBound)
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, own ? Stated(this.LinkedOrigins(callable, view)) : this.ClauseOrigins(Stated(this.ClauseTypes(callable.Member, view)))));
+        if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
         }
 
-        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Meets = [.. meets], Clauses = clauses };
+        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Meets = [.. meets], Clauses = [.. clauses] };
         if (origins.Count < 2)
         {
             return flow; // One node relates to itself alone: no premise and no callable is asked.
@@ -216,7 +216,7 @@ public sealed partial class Binding
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
             flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             Relate(environment.Closure, at, default, flow.Relate);
-            if (clauses.Length > 0)
+            if (clauses.Count > 0)
             {
                 // SPEC 15.6.4: a clause passes a Loan as far as what it gives relates its Types; what its evidence owes beyond that is no such relation.
                 flow.Links = new ulong[flow.Rows.Length];
@@ -230,11 +230,10 @@ public sealed partial class Binding
             this.EndRetention(environment);
         }
 
-        List<BoundOrigin> Named(HandedCallable callable)
+        List<T> Stated<T>(List<T>? named)
         {
-            var itself = own && ReferenceEquals(callable.Member, types);
-            var named = itself ? clauses : this.ClauseTypes(callable.Member, view);
-            return own && !itself ? this.LinkedOrigins(callable, named) : this.ClauseOrigins(named);
+            unstated |= named is null;
+            return named ?? [];
         }
 
         short Node(BoundOrigin origin, bool adds)
@@ -255,8 +254,8 @@ public sealed partial class Binding
     }
 
     // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type, the
-    // Contract reference or the Callable bound's signature of each; Unit for one that does not substitute and for both of a clause that requires no Type.
-    internal BoundType[] ClauseTypes(Subst? member, RetentionView view)
+    // Contract reference or the Callable bound's signature of each that requires a Type; null where one does not substitute (FlowState.Limited).
+    internal List<BoundType>? ClauseTypes(Subst? member, RetentionView view)
     {
         if (!StatesClauses(member) || this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints is not { } clauses)
         {
@@ -266,14 +265,29 @@ public sealed partial class Binding
         var types = new List<BoundType>();
         foreach (var fact in clauses.DirectFacts)
         {
-            var required = fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
-            foreach (var named in (ReadOnlySpan<BoundType?>)[required is null ? null : fact.Subject, required])
+            if ((fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact)) is { } required && !this.AddClause(clauses, fact.Subject!, required, member, view, types))
             {
-                types.Add(named is not null && this.Instantiated(clauses.Stated(named), member) is { } type ? this.InView(type, view) : BoundType.Unit);
+                return null;
             }
         }
 
-        return [.. types];
+        return types;
+    }
+
+    // The two Types of a clause as `member` instantiates them, in `view`, into `types`; whether both substitute.
+    private bool AddClause(ConstraintEnvironment clauses, BoundType subject, BoundType required, Subst member, RetentionView view, List<BoundType> types)
+    {
+        foreach (var named in (ReadOnlySpan<BoundType>)[subject, required])
+        {
+            if (this.Instantiated(clauses.Stated(named), member) is not { } type)
+            {
+                return false;
+            }
+
+            types.Add(this.InView(type, view));
+        }
+
+        return true;
     }
 
     // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
@@ -580,7 +594,7 @@ public sealed partial class Binding
     }
 
     // The Origins of the Types that a member's clauses name (ClauseTypes), each once, those of a Callable bound's signature among them (CallableOrigins).
-    private List<BoundOrigin> ClauseOrigins(ReadOnlySpan<BoundType> clauses)
+    private List<BoundOrigin> ClauseOrigins(List<BoundType> clauses)
     {
         var origins = new List<BoundOrigin>();
         foreach (var type in clauses)
@@ -591,20 +605,76 @@ public sealed partial class Binding
         return origins;
     }
 
-    // Those of them to which a clause leads from an Origin that a call of the member chooses, or gives for a Type parameter of its own: the ones of each clause
-    // that names such a one, or one of another such clause.
-    private List<BoundOrigin> LinkedOrigins(HandedCallable callable, BoundType[] clauses)
+    // SPEC 15.6.4: the Origins to which a member's clauses lead from one of its signature that a call of it chooses, or gives for a Type parameter of its own,
+    // in one step or several. A step is an identity that the clauses state or give (IdentityFacts), at each same place of its two Types, or a callable that they hand
+    // (TyCtxt.StatedBy) and that may leave a Loan somewhere, between the Origins of its signature; one that leaves none, as `Copy` and `Eq` have, relates
+    // nothing. What the clauses of such a callable hand in turn, which may be larger each time, is not asked: each of its clauses is a step between the
+    // Origins that it names. Null where a Type of one does not substitute.
+    private List<BoundOrigin>? LinkedOrigins(HandedCallable callable, RetentionView view)
     {
-        var linked = new List<BoundOrigin>();
+        if (!StatesClauses(callable.Member))
+        {
+            return [];
+        }
+
+        var (steps, pairs) = (new List<List<BoundOrigin>>(), new List<FlowPair>());
+        var types = new List<BoundType>();
+        var clauses = this.ConstraintScope(callable.Member!.Target.Declaration).Constraints!;
+        if (this.types.StatedBy(callable.Member, view) is not { } stated || clauses.IdentityFacts.Exists(x => !this.AddClause(clauses, x.Subject!, x.RequiredType!, callable.Member, view, types)))
+        {
+            return null;
+        }
+
+        for (var i = 0; i < types.Count; i += 2)
+        {
+            this.Pair(types[i], types[i + 1], OriginVariance.Invariant, pairs);
+        }
+
+        pairs.ForEach(x => steps.Add([x.Left, x.Right]));
+        foreach (var handed in stated)
+        {
+            if (this.ClauseTypes(handed.Member, view) is not { } named)
+            {
+                return null;
+            }
+
+            var (index, origins, own) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<List<BoundOrigin>>());
+            for (var i = 0; i < named.Count; i += 2)
+            {
+                own.Add(this.ClauseOrigins(named.GetRange(i, 2)));
+            }
+
+            if (this.CallableNodes(handed, Node, [], this.Linked(handed, own)).Takers.Count > 0)
+            {
+                steps.Add(origins);
+            }
+
+            short Node(BoundOrigin origin, bool adds)
+            {
+                if (adds && index.TryAdd(origin, (short)origins.Count))
+                {
+                    origins.Add(origin);
+                }
+
+                return index.GetValueOrDefault(origin, (short)-1);
+            }
+        }
+
+        return this.Linked(callable, steps);
+    }
+
+    // The Origins of the steps by which one is reached that a call of the member chooses, or gives in its signature.
+    private List<BoundOrigin> Linked(HandedCallable callable, List<List<BoundOrigin>> steps)
+    {
+        var (linked, signature) = (new List<BoundOrigin>(), this.CallableOrigins(callable.Signature));
         for (var count = -1; count != linked.Count;)
         {
             count = linked.Count;
-            for (var i = 0; i < clauses.Length; i += 2)
+            foreach (var step in steps)
             {
-                var named = this.ClauseOrigins(clauses.AsSpan(i, 2));
-                if (named.Exists(x => linked.Contains(x) || this.Quantifies(callable.Member, x) || this.Chooses(x, callable.Binder, null)))
+                if (step.Exists(x => linked.Contains(x) || this.Chooses(x, callable.Binder, null) || (this.Quantifies(callable.Member, x) && signature.Contains(x))))
                 {
-                    linked.AddRange(named.Except(linked).ToArray());
+                    linked.AddRange(step.Except(linked).ToArray());
                 }
             }
         }

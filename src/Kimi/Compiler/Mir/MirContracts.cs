@@ -456,7 +456,9 @@ internal sealed class ContractRow
     private readonly List<FlowTie> ties = new();
     private readonly ulong[] edges; // Closed, of the declarations and the handed callables alone.
     private readonly ulong[] entered; // The same with what enters at a stored meet (MirContracts.Enter); `edges` itself of a contract without one.
-    private readonly ulong[]? links; // ContractFlow.Links with what the handed callables add.
+    // Of a requirement with clauses: ContractFlow.Links with what the handed callables add. It is `edges` without what the clauses' evidence owes: that bounds a region, so a Loan that is
+    // given follows it, but a clause passes none on by it (SPEC 15.6.4: only as far as what the reference gives relates its Types).
+    private readonly ulong[]? links;
     private ulong[] group = []; // AddUnseen's.
     private ulong[]? linked; // Links' rows: `links` with what each group may do, closed; null until it is asked, and after a change.
     private bool tied;

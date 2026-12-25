@@ -300,8 +300,8 @@ internal sealed partial class TyCtxt
     private List<HandedPlace> MeetClauses(ContractFlow flow, in Binding.HandedCallable callable, ContractFlow own, List<HandedPlace> places, Binding.RetentionView view)
     {
         var (met, meets) = (new List<HandedPlace>(), new List<HandedPlace>());
-        var types = own.Clauses.Length == 0 ? [] : binding.ClauseTypes(callable.Member, view);
-        for (var i = 0; i < types.Length; i++)
+        var types = own.Clauses.Length == 0 ? [] : binding.ClauseTypes(callable.Member, view) ?? []; // Null: the contract that hands it has no graph (FormContract).
+        for (var i = 0; i < types.Count; i++)
         {
             this.Meet(types[i], own.Clauses[i], OriginVariance.Invariant, own, origin => (short)flow.Node(origin), met);
         }
@@ -485,7 +485,8 @@ internal sealed partial class TyCtxt
     // The list of what a contract hands its body, each with the reading that its row takes: what Binding.HandedSignatures found, instantiated
     // (retentionBounds), the Function parts of the instance's Types (InstanceParts), what the declared Types among them state of their own
     // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, its own
-    // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them.
+    // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them. The Type parameters of its own that a
+    // requirement's clauses name stand for themselves there (Open).
     private Binding.HandedCallable[] HandedBy(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view)
     {
         var handed = this.retentionBounds;
@@ -504,7 +505,25 @@ internal sealed partial class TyCtxt
             handed.Add(itself);
         }
 
-        return [.. handed.Select((x, i) => i < unseen ? x : x with { Row = this.RowOf(x) })];
+        return [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+    }
+
+    // SPEC 15.6.4, 8.6.4: a member with clauses that a contract hands its body, whose own Type parameters no call has given: each call chooses them, so each
+    // stands for itself, and a clause that names one is read.
+    private Subst? Open(Subst? member)
+    {
+        if (!Binding.StatesClauses(member) || !member!.Types.IsEmpty || member.Target.Schema is not { GenericSlots: { Count: > 0 } slots })
+        {
+            return member;
+        }
+
+        var (types, lengths) = (new BoundType?[slots.Count], new BoundLength?[slots.Count]);
+        for (var i = 0; i < slots.Count; i++)
+        {
+            (types[i], lengths[i]) = slots[i].Kind == GenericSlotKind.Length ? (null, this.SlotLength(slots[i].Symbol)) : (slots[i].Symbol.WholeType, (BoundLength?)null);
+        }
+
+        return this.Intern(member.Target, member.Self, member.Declaring, types, lengths, [], []);
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
@@ -558,6 +577,13 @@ internal sealed partial class TyCtxt
 
         return stated;
     }
+
+    /// <summary>Gets the callables that a member's own clauses state, at what its instance gives them.</summary>
+    /// <param name="member">The member.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>The callables; null where one of them does not substitute.</returns>
+    internal List<Binding.HandedCallable>? StatedBy(Subst member, Binding.RetentionView view)
+        => this.StatedIn(member.Target.Declaration, binding.ConstraintScope(member.Target.Declaration), member, view)?.ConvertAll(x => x with { Member = this.Open(x.Member) });
 
     // What `scope` states of the arguments that `instance` gives a declaration; null where one of them does not substitute.
     private List<Binding.HandedCallable>? StatedIn(Koto declaration, BindingScope scope, Subst? instance, Binding.RetentionView view)
