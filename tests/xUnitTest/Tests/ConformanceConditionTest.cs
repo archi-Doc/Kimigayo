@@ -1312,14 +1312,14 @@ public class ConformanceConditionTest
 
     // SPEC 8.6.1, 8.6.3, 15.6.1 (PLAN G2676; `slotuse/f5/joint/w3/p/ev-*`): a comparison assumes what each use of the conformance proves: the
     // conditions of the evidence for the Constraints of its Contract and of its reference's Containers, and for the requirement's own, which
-    // only a call of that member proves. `look`'s input needs `a outlives b` by them; the declaration states nothing.
+    // the conformance publishes where `look` takes them (SPEC 8.6.1 as of 12-25; PLAN G3402), so that a use of `num` alone owes them too. `look`'s input needs `a outlives b` by them; the declaration states nothing.
     [Theory]
-    [InlineData("the reference", "contract Ho<B>\n    B is Keeper\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is Ho<B>\n    return x.num()\n", true)]
-    [InlineData("an associated Type", "contract Ho\n    associate B is Keeper\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<Self.B>>) -> i32\n", "    Self is Ho\n    associate B is Pair{t}\n        origin t.a == a\n        origin t.b == b\n", "    X is Ho\n    return x.num()\n", true)]
-    [InlineData("the reference's Container", "struct G<B>\n    B is Keeper\n    public contract Ho\n        func num(self: ref/Self) -> i32\n        func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n", "    Self is G<Pair{t}>.Ho\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is G<B>.Ho\n    return x.num()\n", true)]
-    [InlineData("the requirement's clause", "contract Ho<B>\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n        B is Keeper\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is Ho<B>\n    return x.look(.None)\n", true)]
-    [InlineData("the requirement's clause, another member called", "contract Ho<B>\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n        B is Keeper\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    X is Ho<B>\n    return x.num()\n", false)]
-    public void AComparisonAssumesWhatEachUseOfItsConformanceProves(string form, string contract, string conformance, string use, bool owed)
+    [InlineData("the reference", "contract Ho<B>\n    B is Keeper\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is Ho<B>\n    return x.num()\n")]
+    [InlineData("an associated Type", "contract Ho\n    associate B is Keeper\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<Self.B>>) -> i32\n", "    Self is Ho\n    associate B is Pair{t}\n        origin t.a == a\n        origin t.b == b\n", "    X is Ho\n    return x.num()\n")]
+    [InlineData("the reference's Container", "struct G<B>\n    B is Keeper\n    public contract Ho\n        func num(self: ref/Self) -> i32\n        func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n", "    Self is G<Pair{t}>.Ho\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is G<B>.Ho\n    return x.num()\n")]
+    [InlineData("the requirement's clause", "contract Ho<B>\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n        B is Keeper\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    B is Keeper\n    X is Ho<B>\n    return x.look(.None)\n")]
+    [InlineData("the requirement's clause, another member called", "contract Ho<B>\n    func num(self: ref/Self) -> i32\n    func look(self: ref/Self, x: Option<Shelf<B>>) -> i32\n        B is Keeper\n", "    Self is Ho<Pair{t}>\n    origin t.a == a\n    origin t.b == b\n", "    X is Ho<B>\n    return x.num()\n")]
+    public void AComparisonAssumesWhatEachUseOfItsConformanceProves(string form, string contract, string conformance, string use)
     {
         foreach (var given in new[] { string.Empty, "    origin p outlives q\n" })
         {
@@ -1327,7 +1327,7 @@ public class ConformanceConditionTest
                 $"struct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\n{contract}struct Hx {{a, b}}\n{conformance}    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public func num(self: ref/Self) -> i32 => 1\n" +
                 "    public func look(self: ref/Self, x: Option<Shelf<Pair{u}>>) -> i32\n        origin u.a == a\n        origin u.b == b\n        return 0\n" +
                 $"func g<X, B>(x: ref/X, b: Option<B>) -> i32\n{use}func k(p: ref/i32, q: ref/i32, h: ref/Hx{{s}}, w: Option<Pair{{t}}>) -> i32\n    origin s.a == p\n    origin s.b == q\n    origin t.a == p\n    origin t.b == q\n{given}    return g(h, w@move)\n";
-            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, owed && given.Length == 0 ? "UnprovenOriginRelation_Kd g(h, w@move)" : string.Empty, null);
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length == 0 ? "UnprovenOriginRelation_Kd g(h, w@move)" : string.Empty, null);
         }
     }
 
@@ -2044,6 +2044,23 @@ public class ConformanceConditionTest
                 var use = $"func go(x: ref/i32 during q) -> i32\n{given}    let k: Option<i32> = .None\n    let i = Im.init(x, k)\n    let d: Option<Table<i32, Name during q>> = .None\n    let r: Option<ref/i32 during q> = .None\n    return uses(i@ref, d@move, r)\n";
                 OriginRelationDiagnosticTest.AssertRecords(paths + implementation + given, source + use, given.Length == 0 ? "UnprovenOriginRelation_Kd uses(i@ref, d@move, r)" : string.Empty, null);
             }
+        }
+    }
+
+    // SPEC 8.6.1 (PLAN G3402; `rp-g3186/ask/line{o,p}-*`): the same where the premise has one way, by which any use would take the relation: Price publishes `n outlives static`, which title takes by its
+    // own clause or by its result, so a use that calls size alone owes it, as `Im<I>`'s does, and nothing for u, which title does not take.
+    [Theory]
+    [InlineData("static\n        origin n outlives static\n        return self.head")]
+    [InlineData("n => self.head")]
+    public void AConformanceOwesWhatItTakesFromAPremiseOfOneWay(string title)
+    {
+        var source = "contract Keyed\n    associate Key\nstruct Name {p}\n    Self is Keyed\n    associate Keyed.Key is ref/(ref/i32 during p) during static\nstruct Line<A, B>\n    Self is Keyed when A is Keyed, B is Keyed\n    associate Keyed.Key is i32\n" +
+            "contract Column<D>\n    func size(self: ref/Self) -> i32\n    func title(self: ref/Self) -> ref/i32 during static\n        D is Keyed\nstruct Price {n, u}\n    Self is Column<Line<Name during n, Name during u>>\n    public let head: ref/i32 during n\n    public let unit: ref/i32 during u\n" +
+            $"    public func size(self: ref/Self) -> i32 => 8\n    public func title(self: ref/Self) -> ref/i32 during {title}\nfunc width<T, D>(column: ref/T, line: Option<D>) -> i32\n    T is Column<D>\n    return column.size()\n";
+        foreach (var given in new[] { "    origin a outlives static\n", string.Empty, "    origin b outlives static\n" })
+        {
+            var use = $"func go(p: ref/Price{{s}}, l: Option<Line<Name during a, Name during b>>) -> i32\n    origin s.n == a\n    origin s.u == b\n{given}    return width(p, l@move)\n";
+            OriginRelationDiagnosticTest.AssertRecords(title + given, source + use, given.Contains("origin a") ? string.Empty : "UnprovenOriginRelation_Kd width(p, l@move)", null);
         }
     }
 

@@ -125,9 +125,9 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.8.2, 15.6.1 "An Origin well-formedness condition is published by the contract that needs it" (PLAN G3186): what the implementation of the requirement at
     // `at` takes from the evidence for its premises: each relation that their comparison asks (PremiseEvidence.Asked: result, inputs, their formation, clauses), that the
-    // comparison's premises do not prove, with what each way gives that a use may take (GivenEvidence), and that they prove with what the paths available in the
-    // verification of the conformance give. The conformance publishes the relation as it stands, so each use owes it, whatever evidence proves it. One that names an
-    // Origin of the requirement, which no use can state, is taken by the Type's own: its shorter end by the meet of those that outlive it, `static` where none does, its longer end by each that it outlives.
+    // comparison's premises do not prove, and that they prove with what the paths available in the verification of the conformance give. The conformance publishes the
+    // relation as it stands, so each use owes it, whatever evidence proves it and whichever member it calls. One that names an Origin of the requirement, which no use can
+    // state, is each call's where each way that a use may take gives it (GivenEvidence), and else taken by the Type's own: its shorter end by the meet of those that outlive it, `static` where none does, its longer end by each that it outlives.
     // A premise is a clause of the requirement or one that forming a Type of its signature or its clauses proves.
     private List<OriginRelation> TakenEvidence(EvidenceUse at)
     {
@@ -167,7 +167,7 @@ public sealed partial class Binding
         try
         {
             this.CompareCallableContracts(new((FunctionKoto)requirement.Binder!), new(implementation), at.Scope, requirement.Conformance, requirement.Self, mapped.DeclaringType, slots, new BoundOrigin[implementation.Origins.Count], new BoundOrigin[InputOriginCount(implementation)], mapped.BasePath, evidence);
-            foreach (var asked in evidence.Asked.SelectMany(Directions).Select(x => x with { Syntax = at.Use, Rule = OriginPremiseRule.Evidence }).Distinct().Where(x => !Proven(each, x)).ToList())
+            foreach (var asked in evidence.Asked.SelectMany(Directions).Select(x => x with { Syntax = at.Use, Rule = OriginPremiseRule.Evidence }).Distinct().Where(x => !Proven(OfType(x.Longer, owner) && OfType(x.Shorter, owner) ? new([]) : each, x)).ToList())
             {
                 var shorter = OfType(asked.Shorter, owner) ? asked.Shorter : this.MeetOf([.. own.Where(x => Proven(each, asked with { Longer = x }))]);
                 taken.AddRange((OfType(asked.Longer, owner) ? [asked.Longer] : own.Where(x => Proven(each, asked with { Shorter = x }))).Select(x => asked with { Longer = x, Shorter = shorter }).Where(x => Proven(evidence, x)));
