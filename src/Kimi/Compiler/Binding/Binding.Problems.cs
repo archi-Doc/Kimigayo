@@ -307,7 +307,7 @@ public sealed partial class Binding
                 this.ReportDuplicateBindingSet((TypeSemanticsKoto)node, store, index, problem, named); // A binding set's reused name (RecordReusedName).
                 break;
             case BindingRequirement.Duplicate when this.FactOf(index, ProblemFactKind.Related) is { } first:
-                ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site));
+                ReportDuplicate(node, store, problem, this.compilation.SyntaxOf(first.Site), this.LocatedPart(index));
                 break;
             case BindingRequirement.ParameterShapeMismatch when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }: // Role 0: the conflicting parameter, then its parties.
                 this.ReportParameterShapes(node, store, index, problem);
