@@ -160,13 +160,13 @@ public sealed partial class Binding
             }
 
             // SPEC 15.6: a part that a Type stores is read with the Loans of each slot that it stands at, also where a call only reads the Type (lent). A meet
-            // has them by its own relations; a projection outlives its slots, which says the reverse.
+            // has them by its own relations; a projection outlives its slots, which says the reverse, so the edge back is no premise.
             lent.AddRange(meets);
             foreach (var (part, slots) in lent)
             {
                 for (var i = 0; i < slots.Length && origins[part].Projection is not null; i++)
                 {
-                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Associated, RegionCases.Every);
+                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Way, RegionCases.Every);
                 }
             }
 
@@ -205,7 +205,7 @@ public sealed partial class Binding
 
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
             flow.State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
-            Relate(environment.Closure, at, flow);
+            this.Relate(environment.Closure, at, flow);
             return flow;
         }
         finally
@@ -346,27 +346,37 @@ public sealed partial class Binding
     // An Origin that a callee declares, as a call's Subst gives it.
     internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
-    // The closure of the premises between the nodes `at`, into the graph's rows.
-    private static void Relate(OriginPremiseClosure closure, ReadOnlySpan<int> at, ContractFlow flow)
-    {
-        var some = new RegionCases(BorrowPattern.All);
-        for (var to = 0; to < at.Length; to++)
-        {
-            closure.Close(at[to], -1, some);
-            for (var from = 0; from < at.Length; from++)
-            {
-                if (closure.Reached(at[from]))
-                {
-                    flow.Relate(from, to);
-                }
-            }
-        }
-    }
-
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
+    // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
+    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow)
+    {
+        var way = OriginPremiseRules.Of(OriginPremiseRule.Way);
+        Close(default, flow.Relate);
+        if (closure.HasEdges(way))
+        {
+            Close(way, flow.Prove);
+        }
+
+        void Close(OriginPremiseRules excluded, Action<int, int> relate)
+        {
+            for (var to = 0; to < at.Length; to++)
+            {
+                closure.Close(at[to], -1, new(BorrowPattern.All), excluded);
+                this.OriginProofMetrics?.ContractClosure();
+                for (var from = 0; from < at.Length; from++)
+                {
+                    if (closure.Reached(at[from]))
+                    {
+                        relate(from, to);
+                    }
+                }
+            }
+        }
+    }
 
     // Pair by the places that the two Types share (PairPositions): a position of either may be with several of the other.
     private void PairPlaces(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
@@ -689,8 +699,8 @@ public sealed partial class Binding
 }
 
 /// <summary>What the declarations alone say of a call's contract (SPEC 15.6.4, stage 1 of a call's graph; PLAN G3008): its nodes, the Origins
-/// at the positions of its inputs and its result, `static` among them, and which of them outlives which, so that a Loan at the one may stand at the
-/// other after the call (<see cref="Proven"/>).</summary>
+/// at the positions of its inputs and its result, `static` among them, which of them outlives which (<see cref="Proven"/>), and where a Loan at the one
+/// may stand at the other after the call, there and by what the Types store (<see cref="Rows"/>).</summary>
 internal sealed class ContractFlow
 {
     /// <summary>The result, beside the inputs.</summary>
@@ -712,9 +722,10 @@ internal sealed class ContractFlow
     private readonly bool[] exits;
     private readonly int[] starts;
     private readonly int words;
-    private readonly ulong[] outlives;
+    private readonly ulong[] ways; // Rows.
     private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // StatedUnseen.
+    private ulong[] proofs; // Proven's rows: `ways` where every edge is a premise.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="types">The Type of each input, then the result's.</param>
@@ -729,7 +740,7 @@ internal sealed class ContractFlow
     {
         (this.types, this.origins, this.index, this.nodes, this.exits, this.starts, this.exclusive) = (types, origins, index, nodes, exits, starts, exclusive);
         this.words = (origins.Length + 63) >> 6;
-        this.outlives = new ulong[this.words * origins.Length];
+        this.ways = this.proofs = new ulong[this.words * origins.Length];
         for (var node = 0; node < origins.Length; node++)
         {
             this.Relate(node, node);
@@ -742,8 +753,9 @@ internal sealed class ContractFlow
     /// <summary>Gets the number of inputs.</summary>
     internal int Inputs => Math.Max(this.starts.Length - 2, 0);
 
-    /// <summary>Gets the rows of <see cref="Proven"/>, for <see cref="Tie"/>.</summary>
-    internal ReadOnlySpan<ulong> Rows => this.outlives;
+    /// <summary>Gets, for each node, those at which a Loan at it may stand by the declarations alone: what it is proven to outlive, and what a Type stores at it
+    /// (<see cref="OriginPremiseRule.Way"/>).</summary>
+    internal ReadOnlySpan<ulong> Rows => this.ways;
 
     /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node.</summary>
     internal int GroupWords => 3 * this.words;
@@ -858,12 +870,12 @@ internal sealed class ContractFlow
     /// <returns>Whether it may.</returns>
     internal bool Exit(int input, int position) => this.exits[this.starts[this.Run(input)] + position];
 
-    /// <summary>Gets whether the declarations prove that one node outlives another, so that a Loan at the first may stand at the second; each does
-    /// itself.</summary>
+    /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which
+    /// is not all that <see cref="Rows"/> say.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
     /// <returns>Whether they do.</returns>
-    internal bool Proven(int from, int to) => this.Has(this.outlives, from, to);
+    internal bool Proven(int from, int to) => this.Has(this.proofs, from, to);
 
     /// <summary>Gets whether an edge is one that a stored meet gives back to a slot of it (<see cref="Meets"/>).</summary>
     /// <param name="from">The node it begins at.</param>
@@ -887,10 +899,19 @@ internal sealed class ContractFlow
     /// <returns>Whether they have it.</returns>
     internal bool Has(ReadOnlySpan<ulong> rows, int from, int to) => (rows[(from * this.words) + (to >> 6)] & (1UL << to)) != 0;
 
-    /// <summary>Relates one node to another: it outlives it.</summary>
+    /// <summary>Relates one node to another: a Loan at it may stand at the other, and it outlives the other, unless <see cref="Prove"/> says what does.</summary>
+    /// <param name="from">The node with the Loan.</param>
+    /// <param name="to">The other node.</param>
+    internal void Relate(int from, int to) => this.ways[(from * this.words) + (to >> 6)] |= 1UL << to;
+
+    /// <summary>Says that one node outlives another, of a graph with an edge that is no premise: every such pair is said so then, a node and itself too.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
-    internal void Relate(int from, int to) => this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
+    internal void Prove(int from, int to)
+    {
+        this.proofs = ReferenceEquals(this.proofs, this.ways) ? new ulong[this.ways.Length] : this.proofs;
+        this.proofs[(from * this.words) + (to >> 6)] |= 1UL << to;
+    }
 
     /// <summary>Adds what a callable may do whose own contract is not known (<see cref="StatedUnseen"/>), where each node of its group takes what leads to it.</summary>
     /// <param name="nodes">Its group.</param>
