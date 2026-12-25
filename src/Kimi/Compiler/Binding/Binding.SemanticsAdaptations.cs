@@ -153,9 +153,9 @@ public sealed partial class Binding
         var target = source;
         if (IsObjectSemantics(semantics))
         {
-            if (TryAdaptationSelector(source, out var whole))
+            if (TryAdaptationSelector(source, out _))
             {
-                return this.AdaptationFamily(whole.Symbol!, source, value, scope, semantics, exclusive);
+                return this.AdaptationFamily(source.Symbol!, source, value, scope, semantics, exclusive);
             }
 
             // SPEC 13.5.6: a Copy of an `objref` is its operand, with the Origin BorrowOrigin gives it.
