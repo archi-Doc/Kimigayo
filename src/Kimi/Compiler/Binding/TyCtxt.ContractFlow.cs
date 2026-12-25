@@ -89,6 +89,32 @@ internal sealed partial class TyCtxt
     internal ContractFlow Premises(BoundType callee, BoundType signature, BindingSymbol? owner, ReadOnlySpan<PairCase> view)
         => this.ValueContract(callee, signature, binding.EffectPremises(owner), view);
 
+    /// <summary>Gets what the declarations say of the destruction of a part whose `drop` no one sees (<see cref="ContractFlow"/>; SPEC 15.6.4, 8.5.4):
+    /// the well-formedness of an unresolved projection, with its family's `origin` clauses and formation Type, for no binding may add to them.</summary>
+    /// <param name="part">The part; a handle for its payload.</param>
+    /// <param name="owner">The definition whose body asks; null for a module's top-level statements.</param>
+    /// <param name="view">The Semantics case it is read in.</param>
+    /// <returns>The graph, whose input is the part numbered; null where the places are one group or one place: a Type parameter, a Function value, and a
+    /// handle's payload, whose own Type may be a derived one.</returns>
+    internal ContractFlow? Destruction(BoundType part, BindingSymbol? owner, ReadOnlySpan<PairCase> view)
+    {
+        if (part.Kind != BoundTypeKind.AssociatedProjection || this.Positions(part).Length < 2)
+        {
+            return null;
+        }
+
+        var type = this.Numbered(part);
+        var key = this.ContractKey(null, type, null, new(binding.EffectPremises(owner), this.CasesOf(type, view)));
+        if (!this.contracts.TryGetValue(key, out var flow))
+        {
+            this.retentionSubjects.Clear();
+            flow = binding.FormContract(null, [type], BoundType.Unit, null, binding.AppliedFormation(type, key.View.Premises!), [], key.View);
+            this.contracts.Add(key, flow);
+        }
+
+        return flow;
+    }
+
     /// <summary>Gets the callables that a contract hands its body whose own contract is known, each with what its declarations say of it: a
     /// Closure, an Item, and a requirement at a Self that is known, which is read by the Contract's signature with what the conformance owes,
     /// never by the member that runs. The others are groups (<see cref="ContractFlow.StatedUnseen"/>).</summary>

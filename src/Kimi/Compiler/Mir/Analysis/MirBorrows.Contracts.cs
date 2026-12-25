@@ -56,20 +56,22 @@ internal sealed partial class MirBorrows
         (this.namingAt, this.slotsRead) = (null, false);
     }
 
-    /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
-    /// places are one group; a group of a known one is decided so too, for a number says nothing of this body.</summary>
+    /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does: an unresolved
+    /// projection's relates what its Type states (<see cref="TyCtxt.Destruction"/>), and the places of any other part are one group; a group of a known
+    /// one is decided so too, for a number says nothing of this body.</summary>
     /// <param name="drop">The `drop`; null for an erased destruction.</param>
-    /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it.</param>
+    /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it; a handle for its payload, erased.</param>
     /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
     /// <param name="site">The Drop's site.</param>
     /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
     internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
     {
-        var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
+        var stated = drop is null ? types.Destruction(part, this.body.Key.Decl, cases.View) : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
+        var contract = stated ?? ContractFlow.None;
         var row = this.contracts.Flow(this.program, contract);
         var first = this.graphNodes.Count;
-        var places = types.Positions(part);
-        var behind = contract.Origins.IsEmpty ? default : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
+        var places = types.Positions(part.Kind == BoundTypeKind.Semantics ? part.Components[0] : part);
+        var behind = contract.Origins.IsEmpty ? default : drop is null ? types.OwnPositions(contract.Type(0)) : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
         if (!contract.Origins.IsEmpty && behind.Count != places.Length)
         {
             throw Unlike(part, contract.Type(0), site);
@@ -79,7 +81,7 @@ internal sealed partial class MirBorrows
         for (var p = 0; p < places.Length; p++)
         {
             var origin = types.PlaceOrigin(places[p]);
-            var node = drop is null ? this.FirstAt(places, origin) : (short)-1;
+            var node = stated is null ? this.FirstAt(places, origin) : (short)-1;
             if (!contract.Origins.IsEmpty)
             {
                 node = contract.Nodes(0)[behind.Of(p)[0]];
@@ -103,7 +105,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        if (drop is null)
+        if (stated is null)
         {
             this.GatherNodes(first);
             this.AddPairs(this.graphEdges);

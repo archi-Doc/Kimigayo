@@ -18,7 +18,7 @@ internal sealed partial class MirBorrows
 {
     private readonly List<int> placeSpots = []; // By graph and place: the spots there; ~spot for the storage of the spot's group alone (Placed).
     private readonly List<int> placeEnds = []; // Where each place's spots end.
-    private readonly List<(BindingSymbol? Drop, BoundType Part)> dropBodies = []; // The `drop` bodies of a destruction, null for an erased one.
+    private readonly List<(BindingSymbol? Drop, BoundType Part)> dropBodies = []; // The `drop` bodies of a destruction, null for an erased one, a handle's payload by the handle.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), SlotRun> bodiesOf = []; // By numbered Type and the view's cases of what it reads.
     private Delivery[] deliveries = []; // By location.
     private bool deep; // Whether a graph of the location that is checked is undecided past a walk's bound (R4-M153), read and reset by Check.
@@ -224,7 +224,7 @@ internal sealed partial class MirBorrows
                 return MirTypes.Destruction(types, payload, cases.View, ref bodies, depth + 1);
             }
 
-            this.dropBodies.Add((null, type.Components[0]));
+            this.dropBodies.Add((null, type));
         }
         else if (AdtDef.DestructorSymbol(type) is { } destructor)
         {

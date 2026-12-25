@@ -351,14 +351,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         var owner = graph.Key.Decl;
         if (AdtDef.DestructorSymbol(type) is { } destructor)
         {
-            var contract = types.Premises(destructor, types.Synthesized(destructor, type, [], []), owner, cases.View);
-            var places = new List<HandedPlace>();
-            if (!contract.Origins.IsEmpty)
-            {
-                types.Meet(type, contract.Type(0).Components[0], OriginVariance.Invariant, contract, graph.Node, places);
-            }
-
-            graph.Add(contract, places, []);
+            Add(types.Premises(destructor, types.Synthesized(destructor, type, [], []), owner, cases.View), static contract => contract.Type(0).Components[0]);
             var visitor = new Destroyed(this, types, graph);
             return MirTypes.Parts(types, type, cases.View, ref visitor, depth);
         }
@@ -372,10 +365,28 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         var erased = type.Kind == BoundTypeKind.Semantics ? type.Components[0] : type;
         if (erased.IsAbstract && !types.Copies(owner).Copy(erased))
         {
-            graph.Group(types.Positions(erased));
+            if (types.Destruction(type, owner, cases.View) is { } stated)
+            {
+                Add(stated, static contract => contract.Type(0));
+            }
+            else
+            {
+                graph.Group(types.Positions(erased));
+            }
         }
 
         return false;
+
+        void Add(ContractFlow contract, Func<ContractFlow, BoundType> destroyed)
+        {
+            var places = new List<HandedPlace>();
+            if (!contract.Origins.IsEmpty)
+            {
+                types.Meet(type, destroyed(contract), OriginVariance.Invariant, contract, graph.Node, places);
+            }
+
+            graph.Add(contract, places, []);
+        }
     }
 
     // One nested body's graph while it is made: each Origin that the view of the body classes is one node; any other, which a signature in one of

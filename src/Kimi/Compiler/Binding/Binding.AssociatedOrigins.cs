@@ -306,7 +306,7 @@ public sealed partial class Binding
     }
 
     // The formation Type that the family of `projection` fixes or names, for the application's Origins and its subject's Type.
-    private BoundType? AppliedFormation(BoundType projection, BindingScope scope)
+    internal BoundType? AppliedFormation(BoundType projection, BindingScope scope)
     {
         var declaration = projection.Symbol!.Declaration;
         if (AssociatedFormationType(declaration) is not { } formation)
