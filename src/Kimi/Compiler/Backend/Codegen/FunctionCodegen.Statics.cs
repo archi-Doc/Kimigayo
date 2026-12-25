@@ -191,8 +191,7 @@ internal sealed partial class FunctionCodegen
     }
 
     // SPEC 22.4.3: a registered slot's link, the next of its chain and the function that finishes it, and that function: the slot marked
-    // Finished, then its value destroyed in place by its Type's glue, whose failures report the start of the static's declaration (SPEC
-    // 22.5.1).
+    // Finished, then its value destroyed in place by its Type's glue, whose failures report the static's `let` or `var` (SPEC 22.5.1).
     private void WriteFinish(int glue)
     {
         if (!this.Location(default, out var declaration))
