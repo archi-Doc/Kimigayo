@@ -435,7 +435,9 @@ public sealed partial class Binding
     // `headSelf`: the slots of the head scope's Owner (the Type declaration: HeadScope's), own and inherited, are its variables, bound by the member's parts
     // (A1c's binder side); a builtin row's head is the member, with no head scope. Then, in the same substitution, the projection's Contract
     // reference against `headReference` (the head's bound reference at the member's instance; a builtin row's, BuiltinReference), then each identity atom of
-    // the head scope's facts. Excluded: no unifier. Selected: an exact unifier (Unification's collisionExact). A top class matches every term,
+    // the head scope's facts. Excluded: no unifier. Selected: an exact unifier (Unification's collisionExact), a pair of head terms that the view
+    // proves one Type (IdentityClasses.Same: its Origins and lengths agree by a premise, or a Function Type's quantified Origins by position)
+    // counted as exact (8.2.3: the references match in this identity; DECISIONS R7-M659). A top class matches every term,
     // so both bits are set. Open: neither bit. Selected and Excluded each only grow with the view. Limited: an own-selection read of a head term
     // was past PremiseClosureLimit, a qualifier of the answer that is read with it (OpenOn). Error: the head's failed input (HeadMatch's: its
     // premise error or its Language-failed eligibility's failed path; 8.8.2, 8.3.2: never Selected, and not Excluded by it), read with the
@@ -494,7 +496,13 @@ public sealed partial class Binding
         var unifies = this.MayUnify(member, headSelf, rightBinder: head?.Owner, identity: read.Classes);
         for (var i = first; unifies && i < this.headTerms.Count; i += 2)
         {
-            unifies = this.UnifyTypes(new(this.ReadParts(this.headTerms[i]), CollisionSide.None), new(this.ReadParts(this.headTerms[i + 1]), CollisionSide.None));
+            var (asked, stated, exact) = (this.ReadParts(this.headTerms[i]), this.ReadParts(this.headTerms[i + 1]), this.collisionExact);
+            unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
+            if (exact && unifies && !this.collisionExact)
+            {
+                this.collisionExact = read.Classes.Same(asked, stated, out var provisional);
+                pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
+            }
         }
 
         this.collisionReads = int.MaxValue;

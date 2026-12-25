@@ -93,6 +93,9 @@ public sealed partial class Binding
         return witness;
     }
 
+    // SPEC 8.6.3, 8.9.2: whether two witnesses of one requirement and one member are one mapping. The member's Origin arguments follow from
+    // the requirement's signature and the receivers (CompareCallableContracts solves them), so they tell no mapping apart: two references that
+    // an Origin alone tells apart give one member two of them.
     private bool SameFunctionWitness(BoundFunctionWitness? a, BoundFunctionWitness? b, BindingScope scope, QuerySite site)
     {
         if (a is null || b is null)
@@ -100,28 +103,8 @@ public sealed partial class Binding
             return a is null && b is null;
         }
 
-        if (!this.SameMemberPath(a.BasePath, b.BasePath, scope, site) || a.ObjectCompatibility != b.ObjectCompatibility || !this.SameConformanceType(a.DeclaringType, b.DeclaringType, scope, site) || !this.SameConformanceType(a.RequirementReceiver, b.RequirementReceiver, scope, site) || !this.SameConformanceType(a.ImplementationReceiver, b.ImplementationReceiver, scope, site) || a.Origins.Length != b.Origins.Length || a.InputOrigins.Length != b.InputOrigins.Length)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < a.Origins.Length; i++)
-        {
-            if (!ReferenceEquals(a.Origins[i], b.Origins[i]))
-            {
-                return false;
-            }
-        }
-
-        for (var i = 0; i < a.InputOrigins.Length; i++)
-        {
-            if (!ReferenceEquals(a.InputOrigins[i], b.InputOrigins[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return this.SameMemberPath(a.BasePath, b.BasePath, scope, site) && a.ObjectCompatibility == b.ObjectCompatibility && this.SameConformanceType(a.DeclaringType, b.DeclaringType, scope, site) &&
+            this.SameConformanceType(a.RequirementReceiver, b.RequirementReceiver, scope, site) && this.SameConformanceType(a.ImplementationReceiver, b.ImplementationReceiver, scope, site);
     }
 
     private bool SameMemberPath(BoundMemberPath? a, BoundMemberPath? b, BindingScope scope, QuerySite site)

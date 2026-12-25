@@ -567,6 +567,14 @@ public sealed class BindingSymbol
 
     internal BoundType? WholeType { get; set; }
 
+    // SPEC 8.1.2, 8.2.3 (PLAN G886): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
+    // (TyCtxt.Selector, its one maker); null for every declared symbol, a pair's included, which is the selector of its own layers.
+    internal BoundType? Selected { get; init; }
+
+    // The generic parameter (a Contract's Self included) that a made selector's Type is rooted at (BoundType.AtomRoot), which has the slot and
+    // the scope that the selector is read in; any other symbol is its own.
+    internal BindingSymbol Root => this.Selected?.AtomRoot?.Symbol ?? this;
+
     // The stored shape of a struct or enum declaration, refilled by each pass.
     internal AdtDef? Adt { get; set; }
 
@@ -598,7 +606,11 @@ public sealed class BindingSymbol
 
     internal BindingSymbol? Pair { get; set; }
 
-    internal BindingScope Scope { get; set; }
+    internal BindingScope Scope
+    {
+        get => this.Selected is null ? field : this.Root.Scope;
+        set;
+    }
 
     /// <summary>Gets or sets the executable body that declares this function or local, which EvaluatingBody returns for a function
     /// (SPEC 15.3.4; Binding.ExecutableBodies.cs): a Closure's evaluating body, which binds its header and captures, written by its header

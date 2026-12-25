@@ -420,7 +420,7 @@ public sealed partial class Binding
     private bool CopyPart(BoundType part, BindingScope scope)
     {
         var classes = this.FirstRows(part, scope, this.retentionCopyRows);
-        var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
+        var copy = this.RowsRefine(this.retentionCopyRows, this.Library.Copy, scope, classes);
         this.retentionCopyRows.Clear();
         return copy;
     }

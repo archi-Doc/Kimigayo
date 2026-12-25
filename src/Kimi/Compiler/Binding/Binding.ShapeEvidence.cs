@@ -401,7 +401,7 @@ public sealed partial class Binding
         // whose binder is open gives its target: the result that fills the target fixes the binder. It decides no Unknown, so it writes none.
         BoundType Layer(BoundType type, BoundType? expected, FunctionKoto function, SlotFrame frame)
         {
-            while (type.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(CallSlotOwner(function), type.Symbol!) is >= 0 and var pair)
+            while (type.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(CallSlotOwner(function), type.Symbol!.Root) is >= 0 and var pair)
             {
                 var target = type.Components[0];
                 var mark = this.unformedWrites;
