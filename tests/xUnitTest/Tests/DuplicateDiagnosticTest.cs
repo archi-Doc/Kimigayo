@@ -131,6 +131,7 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [InlineData(Method + "        if true\n            let self = 5\n            return self\n        return 0\n", "4:17 self")]
     [InlineData("struct Gauge\n    public var n: i32\n    public init(n: i32)\n        let f = func (self: i32) => self\n        self.n = f(n)\n", "4:23 self")]
     [InlineData("struct Gauge\n    drop\n        if true\n            let self = 5\n            _ = self\n", "4:17 self")]
+    [InlineData("struct S\n    public func read(self, f: (i32) -> i32 = func (self: i32) => self) -> i32 => f(1)\n", "2:52 self")]
     public void AnActiveContextualBindingIsNotRedeclared(string source, params string[] at)
         => Assert.Equal(at.Select(static x => $"DuplicateBinding_Kd {x}, first declaration"), DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n"));
 
@@ -145,6 +146,8 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [InlineData(Getter + "            label storage: loop\n                exit to storage\n            return 1\n", "clean")]
     [InlineData(Method + "        if true\n            let value = 5\n            let storage = 6\n            return value + storage\n        return (func (value: i32) => value)(storage)\n", "clean")]
     [InlineData("struct Gauge\n    public var act: (i32) -> i32 = func (self) => self\n    public func make() -> i32\n        let self = 5\n        return (func (self: i32) => self)(self)\n", "clean")]
+    [InlineData("struct S\n    public func read(f: (i32) -> i32 = func (self: i32) => self, self) -> i32 => f(1)\n", "clean")] // SPEC 7.2.3: a default uses preceding parameters.
+    [InlineData("open struct B\n    public init(f: (i32) -> i32) => ()\nstruct D : B\n    public init() : base(func (self: i32) => self) => ()\n", "clean")] // SPEC 6.3.3.
     [InlineData("group G\n    func f(self: i32) -> i32\n        if true\n            let self = 5\n            return self\n        return (func () => self)()\n", "clean")]
     [InlineData("struct S\n    public init() => ()\n    public func read(self, k: i32) -> i32\n        if true\n            let self = 1\n        return k\nfunc use(s: S) -> i32 => s.read(true)\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
     public void AnInactiveContextualNameIsAnOrdinaryName(string source, string records)

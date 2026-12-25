@@ -34,8 +34,9 @@ public sealed partial class Binding
     private static bool GeneratedStatement(Koto node) => node.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } };
 
     // SPEC 9.3, 7.3.1, 11.3: the contextual binding `name` (a receiver `self`, a setter's `value`, a stored accessor's `storage`) active in
-    // `scope`: found through its blocks and anonymous functions up to the body that has it, never outside a local named function.
-    private static BindingSymbol? ActiveContextual(string name, BindingScope scope)
+    // `scope`: found through its blocks and anonymous functions up to the body that has it, never outside a local named function. None where
+    // `use` may not name it: a default before the receiver (SPEC 7.2.3) and a constructor's base arguments.
+    private static BindingSymbol? ActiveContextual(string name, BindingScope scope, Koto use)
     {
         if (name is not ("self" or "value" or "storage"))
         {
@@ -46,7 +47,7 @@ public sealed partial class Binding
         {
             if (current.Values.TryGetValue(name, out var symbol) && (symbol.Kind == BindingSymbolKind.Storage || IsContextualBinding(symbol)))
             {
-                return symbol;
+                return ParameterVisible(symbol, use) && !InBaseArguments(symbol, use) ? symbol : null;
             }
 
             if (current.Owner is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto or DeclarationContainerKoto)
@@ -57,6 +58,10 @@ public sealed partial class Binding
 
         return null;
     }
+
+    // SPEC 6.3.3: whether `use` lies in the base arguments of the constructor whose `self` the symbol is; they may not access it.
+    private static bool InBaseArguments(BindingSymbol self, Koto use)
+        => self.Declaration is FunctionKoto { BaseInitializer: { } initializer } && IsWithin(use, initializer);
 
     private BindingScope GetScope(Koto node, BindingScope? parent) => this.KeptScope(ref KeptScopes.Slot(node), node, parent);
 
@@ -142,7 +147,7 @@ public sealed partial class Binding
         {
             this.FailDuplicate(node, conflict.Declaration);
         }
-        else if (values && ActiveContextual(name, scope) is { } active)
+        else if (values && ActiveContextual(name, scope, node) is { } active)
         {
             this.RecordRedeclared(node, name, kind, active); // SPEC 9.3: no block or anonymous function redeclares a contextual binding.
         }
