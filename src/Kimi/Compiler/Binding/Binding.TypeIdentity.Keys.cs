@@ -126,7 +126,8 @@ public sealed partial class Binding
     // - Responsibility: the one form every Type of an identity class takes in the view `scope` (design R3.3; R4.1's termination; R4.10's
     //   Representative): a Type of a valid class forms as its class, its Member rebuilt over its components' forms, else its
     //   Representative as written; a Type of an erroneous or incomplete class stays as written (its premise error is the declaration's);
-    //   a Type of no class, and a projection of a constructed subject (OfConstructed), is rebuilt over its parts' forms (FormParts).
+    //   a Type of no class (a constructed subject's projection that the table joined with no binding among them, FormClass) is rebuilt
+    //   over its parts' forms (FormParts).
     // - Inputs: a Type and the scope of the judgment that reads the form, never a producer's.
     // - Outputs: the form and its Completion (ContractSolver's header; W7 replaced W2 with SubstituteIdentity): Complete without an
     //   identity premise in the view, else the table's (W7); a re-entered build (no table) answers the Type itself, Provisional, and
@@ -223,8 +224,7 @@ public sealed partial class Binding
         }
 
         BoundType formed;
-        var (least, member) = ((BoundType?)null, (BoundType?)null);
-        var root = classes.OfConstructed(type) ? -1 : classes.FormClass(type, out least, out member);
+        var root = classes.FormClass(type, out var least, out var member);
         if (member is not null)
         {
             classes.EnterForm(root);
@@ -377,10 +377,13 @@ public sealed partial class Binding
         internal BoundType? Member(BoundType type) => this.Scanned(type).Member;
 
         // R7-C2c2 c2-4b: the class ClassForm reads: its root (-1 for a Type of no class) with Scanned's Representative and Member (both
-        // null for an erroneous or incomplete class, whose Types stay as written).
+        // null for an erroneous or incomplete class, whose Types stay as written). A constructed subject's projection is its binding (SPEC
+        // 8.2.3 Projections), so it is of its class once BindingGrounds joined it with one: a Member keeps the projections that its premise
+        // or its binding's instance writes, which ContractType never read. Until then an identity premise about it may be an obligation
+        // (8.2.3 Identity premises), which its class would answer by itself.
         internal int FormClass(BoundType type, out BoundType? least, out BoundType? member)
         {
-            var root = this.ClassOf(type);
+            var root = this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n)) ? -1 : this.ClassOf(type);
             (least, member) = root < 0 ? default : this.Scanned(type);
             return root;
         }
@@ -389,8 +392,8 @@ public sealed partial class Binding
 
         // R7-C2c2 c2-4b (design R4.10): a projection of a constructed subject (its target a constructor) is that Type's declared
         // conformance's binding (SPEC 8.2.3 Projections), an obligation while the conformance is being declared (8.2.3 Identity
-        // premises): no abstract Type, so it never represents a class and is never formed by its class (ContractTypeCore's (E) and
-        // ProjectionSpecification complete it).
+        // premises): no abstract Type, so it never represents a class (ContractTypeCore's (E) and ProjectionSpecification complete it, and
+        // in a class's Member its class, FormClass).
         internal bool OfConstructed(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection && !this.Target(type.Components[0]).IsAbstractType;
 
         internal void SetForm(BoundType type, BoundType formed) => this.forms[type] = formed;

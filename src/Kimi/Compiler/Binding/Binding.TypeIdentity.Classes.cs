@@ -33,6 +33,7 @@ public sealed partial class Binding
         private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same judged by Meet
         private readonly List<(BoundType A, BoundType B)> decomposition = new(); // the last round's agreeing meets' parts (Decomposition)
         private readonly HashSet<(int Node, BoundType Binding)> grounded = new(); // each projection node's binding instances joined (BindingGrounds, R7-C2c2 c2-4; per instance: O-639 (e) A1c)
+        private readonly HashSet<int> selected = new(); // the projection nodes joined with a binding's instance (BindingGrounds; FormClass)
         private readonly HashSet<int> resting = new(); // RS (O-639 (e) A1c): projection nodes resting in an inference's view, kept across the build's rounds (RestingPass)
         private readonly Dictionary<int, int> restReaders = new(); // RestingPass' readers: per class root, its first link, else none; reset each round in place
         private readonly List<(int Node, int Next)> restReaderLinks = new();
@@ -213,6 +214,7 @@ public sealed partial class Binding
             this.parts.Clear();
             this.decomposition.Clear();
             this.grounded.Clear();
+            this.selected.Clear();
             this.resting.Clear();
             this.familyGrounded.Clear();
             this.groundOrigin.Clear();
@@ -1270,6 +1272,7 @@ public sealed partial class Binding
 
                         var at = this.Add(instance);
                         this.pending.Add((n, at)); // each binding a ground of the node
+                        this.selected.Add(n);
                         this.Derive(at, count, use);
                     }
 
