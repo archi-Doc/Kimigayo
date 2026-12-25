@@ -672,6 +672,68 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4, 8.2.3 (PLAN G3349): the form that a premise gives what a requirement gives out may be an abstract part, or have one: it names no Origin, and
+    // the Loan of the guard may stand in it, whatever its Type is there. One proven `Owned` holds none (SPEC 15.8.1).
+    [Theory]
+    [InlineData("Ev", "Eb", "T", "return m.lock(x).ev()")]
+    [InlineData("Ev", "Eb", "Option<T>", "return m.lock(x).ev()")]
+    [InlineData("Ev", "Eb", "M.K", "return m.lock(x).ev()")]
+    [InlineData("Ev", "Eb", "N.P", "return m.lock(x).ev()")]
+    [InlineData("Gq", "Hb", "T", "return m.lock(x).sub().ev()")]
+    [InlineData("Nx", "Nb", "T", "var g = m.lock(x)\n    return g.nx()")]
+    [InlineData("Pr", "Pb", "T", "return m.lock(x).it")]
+    [InlineData("Ev", "Eb", "T", "return m.lock(x).ev()", "Owned")]
+    public void AFormOfWhatARequirementGivesMayBeAnAbstractPart(string family, string premise, string form, string body, string known = "Copy")
+    {
+        foreach (var (write, records) in new[] { ("h@follow = []\n    ", known == "Owned" ? string.Empty : "ComparisonLoanConflict_Kd h@follow = []"), (string.Empty, string.Empty) })
+        {
+            Assert.Equal(records, Records($$"""
+                contract Ev
+                    associate It
+                    func ev(self: ref/Self) -> Self.It
+                contract Eb<E>: Ev
+                    Self.(Ev).It is E
+                contract Gq
+                    associate H is Ev
+                    func sub(self: ref/Self) -> Self.H
+                contract Hb<E>: Gq
+                    Self.(Gq).H is Eb<E>
+                contract Nx
+                    associate It
+                    func nx(self: uniq/Self) -> Self.It
+                contract Nb<E>: Nx
+                    Self.(Nx).It is E
+                contract Pr
+                    associate It
+                    property it: Self.It has get
+                contract Pb<E>: Pr
+                    Self.(Pr).It is E
+                contract Pc
+                    associate P
+                contract Gc
+                    associate K
+                    associate G(a) is {{family}}
+                    func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
+                func see<X>(x: X) -> () => ()
+                func go<M, N, T>(m: ref/M, n: ref/N, x: ref/i32 during a, w: Option<T>) -> {{form}}
+                    M is Gc
+                    N is Pc
+                    T is {{known}}
+                    M.G(a) is {{premise}}<{{form}}>
+                    {{body}}
+                func run<M, N, T>(m: ref/M, n: ref/N, h: uniq/Array<i32> during q, w: Option<T>) -> ()
+                    M is Gc
+                    N is Pc
+                    T is {{known}}
+                    M.G(q) is {{premise}}<{{form}}>
+                    let r = go(m, n, h@follow[0]@ref, w@move)
+                    {{write}}see(r@move)
+                public func main() => ()
+
+                """));
+        }
+    }
+
     // SPEC 15.6.4, 15.6, 8.2.3 (PLAN G3437): what a callable leaves at a part at some choice of it, it leaves at each place of the Type that a premise makes the
     // part, whoever supplies the identity, whichever Type is the other side, however deep the Origin stands in it, whether the value is a result, an input's or a
     // known callable's, and by a second identity. The identity alone, or one that the family fixes for each choice, brings nothing from `a` to `b`.

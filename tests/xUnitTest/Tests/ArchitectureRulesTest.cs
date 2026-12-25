@@ -353,7 +353,7 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
         "Binding.ContractFlow.cs:GivenForm=1 unchanged", // PLAN G3008, G3437: a part against the form that the view gives it (InView).
-        "Binding.ContractFlow.cs:Hand=1 sufficient", // PLAN G3349: a requirement's Contract reference among those that the family's declaration states, as written: one that a premise makes equal may be so at one Origin alone, and holds nothing.
+        "Binding.ContractFlow.cs:Hand=1 sufficient", // PLAN G3349: a requirement's Contract reference among those that the family's declaration states, as written: one that a premise makes equal may be so at one Origin alone; a miss holds nothing.
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
         "Binding.Contracts.Expansion.cs:PathLength=1 declared",

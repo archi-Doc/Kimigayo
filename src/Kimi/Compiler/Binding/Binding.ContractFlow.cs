@@ -417,10 +417,10 @@ public sealed partial class Binding
 
         void Leave(ChosenPart chosen, BoundType? type)
         {
-            foreach (ref readonly var place in this.Positions(type))
+            foreach (var origin in this.PlaceOrigins(type))
             {
                 this.OriginProofMetrics?.FormedPlace();
-                if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin)
+                if (origin.Kind != OriginKind.Static)
                 {
                     left.Add((chosen, this.PremiseNode(environment, origin)));
                 }
@@ -470,7 +470,7 @@ public sealed partial class Binding
             var places = own with { Nodes = flow.Givers(own.Nodes) };
             if (places.Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased)
             {
-                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held && !this.FormsOrigin(handed[i].Unformed!))
+                if (handed[i].Member is { Self.Kind: BoundTypeKind.AssociatedProjection } member && HeldForEach(member) is { Count: > 0 } held && !this.FormsPlace(handed[i].Unformed!))
                 {
                     places = places with { Nodes = Array.FindAll(places.Nodes, x => !held.Contains(flow.Origins[x])) };
                 }
@@ -503,7 +503,7 @@ public sealed partial class Binding
         // SPEC 15.6.4, 8.5.4: the Origins that the unresolved projection which a requirement's Self is shows (ShownOrigins) and for each choice of which the
         // requirement holds. From that projection inward to the one whose argument the Origin is, the family's own declaration states the Contract reference,
         // which names it nowhere, so every implementation proves the reference for every choice; neither the subject nor the reference of that one names it. Not
-        // where a premise gives a part of the requirement's signature a form that names an Origin (FormsOrigin), which may be another one.
+        // where a premise gives a part of the requirement's signature a form with a place (FormsPlace): what that part holds at this choice may stand there.
         HashSet<BoundOrigin> HeldForEach(Subst member)
         {
             var (held, named) = (new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance));
@@ -525,11 +525,11 @@ public sealed partial class Binding
         }
     }
 
-    // Whether a premise gives a part of a handed signature, as its instance states it, a form that names an Origin (SPEC 8.2.3). One past the position limit
-    // shows no part.
-    private bool FormsOrigin(BoundType signature)
-        => Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1]], this.PastPositionLimit) ||
-            this.CallableOrigins(signature).Exists(x => x.OwnedType is { } part && !this.NamedOrigins(this.GivenForm(part)).IsEmpty);
+    // Whether a premise gives a part of a handed signature, as its instance states it, a form with a place, `static` or an abstract part among them (SPEC 8.2.3). A
+    // Type past the position limit shows neither its parts nor its places.
+    private bool FormsPlace(BoundType signature)
+        => Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1]], this.PastPositionLimit) || this.CallableOrigins(signature).Exists(x =>
+            x.OwnedType is { } part && this.GivenForm(part) is { } form && (this.PastPositionLimit(form) || this.PlaceOrigins(form).Count > 0));
 
     // The Contract references that the declaration of the family which an unresolved projection is of states of it, read at the projection.
     private HashSet<BoundType> StatedReferences(BoundType projection, BindingScope premises)
@@ -648,16 +648,7 @@ public sealed partial class Binding
 
         return origins;
 
-        void Add(BoundType part)
-        {
-            foreach (ref readonly var place in this.Positions(part))
-            {
-                if (this.PlaceOrigin(place) is { } origin)
-                {
-                    origins.Add(origin);
-                }
-            }
-        }
+        void Add(BoundType part) => origins.AddRange(this.PlaceOrigins(part));
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
@@ -822,6 +813,21 @@ public sealed partial class Binding
     // The form that the premises of the instantiated view give an abstract part of a Type (InView), another Type than it (SPEC 8.2.3); null for none.
     private BoundType? GivenForm(BoundType part) => this.InView(part, this.retentionViews.Instantiated) is var form && !ReferenceEquals(form, part) ? form : null;
 
+    // Where a Type may hold a Loan: the Origin at each place, the owned atom of an abstract part among them (PlaceOrigin).
+    private List<BoundOrigin> PlaceOrigins(BoundType? type)
+    {
+        var origins = new List<BoundOrigin>();
+        foreach (ref readonly var place in this.Positions(type))
+        {
+            if (this.PlaceOrigin(place) is { } origin)
+            {
+                origins.Add(origin);
+            }
+        }
+
+        return origins;
+    }
+
     // AddStoredForms' walk: each part of a Type once, those that a declared Type stores besides, to StorageBound of them in a row.
     private void AddStoredForm(OriginPremiseEnvironment environment, BoundType type, int depth)
     {
@@ -864,13 +870,7 @@ public sealed partial class Binding
             if (form is not null)
             {
                 this.retentionStoredParts.Add(part);
-                foreach (ref readonly var place in this.Positions(form))
-                {
-                    if (this.PlaceOrigin(place) is { } origin)
-                    {
-                        this.PremiseNode(environment, origin);
-                    }
-                }
+                this.PlaceOrigins(form).ForEach(origin => this.PremiseNode(environment, origin));
             }
 
             this.AddStoredForm(environment, form ?? part, depth + 1);

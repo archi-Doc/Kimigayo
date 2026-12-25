@@ -971,7 +971,8 @@ public sealed partial class Binding
             {
                 if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)))
                 {
-                    var (forth, back) = (this.EqualOrigins(environment, projection, earlier), this.EqualOrigins(environment, earlier, projection));
+                    var (one, forth) = (this.NamesChoice(earlier), this.EqualOrigins(environment, projection, earlier));
+                    var back = some || one ? this.EqualOrigins(environment, earlier, projection) : forth; // Only a choice makes a direction of it.
                     if (forth)
                     {
                         AddPremiseEdge(closure, node, other, OriginPremiseRule.Associated, every);
@@ -982,8 +983,7 @@ public sealed partial class Binding
                         AddPremiseEdge(closure, other, node, OriginPremiseRule.Associated, every);
                     }
 
-                    var one = this.NamesChoice(earlier);
-                    if ((some || one) && this.MayChooseOne(environment, projection, earlier))
+                    if ((some || one) && (forth || back || this.MayChooseOne(environment, projection, earlier))) // Two choices may meet in a third Type.
                     {
                         environment.Choices.AddRange(some && one ? [(node, other), (other, node)] : [some ? (node, other) : (other, node)]);
                     }
