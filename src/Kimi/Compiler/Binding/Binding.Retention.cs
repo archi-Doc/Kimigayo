@@ -929,7 +929,7 @@ public sealed partial class Binding
         }
 
         this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
-        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths), OriginPremiseRule.Declaration);
+        this.AddStatedPremises(environment, binder, SubstitutionOf(binder, types), OriginPremiseRule.Declaration);
     }
 
     // The relations of `binder`'s contract under `substitution`, as AddClausePremises states it, or at the bound reference of a conformance

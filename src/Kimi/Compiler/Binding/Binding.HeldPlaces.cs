@@ -85,6 +85,7 @@ public sealed partial class Binding
             return;
         }
 
+        at = at with { Cased = at.Cased || TryPairLayer(type, out _, out _) };
         if (step.Placed && (!at.Shared || at.Raw))
         {
             held.Places.Add(new(HeldPlaceKind.Shown, type, at, null, step.Outer)); // Past a shared layer a part held by value is no Place of this check (O-1059).
@@ -107,7 +108,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, new(HeldBound.Borrow, own, Shared: true, Raw: false, Stored: false), step.Outer, placed: true);
+                    this.Enter(held, part, new(HeldBound.Borrow, own, Shared: true, Raw: false, Stored: false, at.Cased), step.Outer, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own, step.Outer));
@@ -133,7 +134,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, new(at.Bound == HeldBound.Body ? HeldBound.Handle : at.Bound, at.Origin, Shared: true, Raw: false, Stored: false), step.Outer, placed: true);
+                    this.Enter(held, part, new(at.Bound == HeldBound.Body ? HeldBound.Handle : at.Bound, at.Origin, Shared: true, Raw: false, Stored: false, at.Cased), step.Outer, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, step.Outer, placed: true);
@@ -278,13 +279,13 @@ public sealed partial class Binding
 
         var held = this.heldWalks[index];
         held.Begin(input, split);
-        this.Enter(held, type, new(HeldBound.Body, null, Shared: false, Raw: false, stored), -1, placed: false); // A root's own Place is the body's.
+        this.Enter(held, type, new(HeldBound.Body, null, Shared: false, Raw: false, stored, Cased: false), -1, placed: false); // A root's own Place is the body's.
         return held;
     }
 
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: the call may
-    // store a value there (the result; below an exclusive layer).
-    private readonly record struct HeldAt(HeldBound Bound, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored);
+    // store a value there (the result; below an exclusive layer). Cased: below a pair layer that no case splits, so in some of its cases alone.
+    private readonly record struct HeldAt(HeldBound Bound, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased);
 
     // Outer: the outermost exclusive layer of the path, by its number in Places; -1 where there is none.
     private readonly record struct HeldPlace(HeldPlaceKind Kind, BoundType? Type, HeldAt At, BoundOrigin? Own, int Outer);

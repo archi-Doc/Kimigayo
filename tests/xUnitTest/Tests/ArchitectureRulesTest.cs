@@ -399,8 +399,6 @@ public class ArchitectureRulesTest
         "Binding.InlineLayouts.cs:WithComponent=1 unchanged",
         "Binding.Interpolation.cs:BindTryWrite=1 kind",
         "Binding.Interpolation.cs:FormattingWrite=1 kind",
-        "Binding.Lending.Givers.cs:Gifts=1 key",
-        "Binding.Lending.Givers.cs:Given=1 key",
         "Binding.Lending.Givers.cs:HandedBy=1 key",
         "Binding.Lending.cs:PartFit=1 declared", // SPEC 15.5: a part and another without their Origins, both as the judged case's view reads them; the Origins by the premises (SameOrigin).
         "Binding.Lending.cs:PartFit=1 sufficient",

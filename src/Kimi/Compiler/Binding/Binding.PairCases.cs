@@ -936,7 +936,10 @@ public sealed partial class Binding
     // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
     // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
     // case mask's bit i (AcquisitionCaseMask). A conversion's guard reads it too. Its binder list and assignment are nested scratch.
-    private ResolvedCases Cases(Koto node)
+    private ResolvedCases Cases(Koto node) => this.Cases(node, PairBinder.CaseBound);
+
+    // Its first `bound` cases, for a reader that keeps no case mask.
+    private ResolvedCases Cases(Koto node, int bound)
     {
         var binders = this.RentBinders();
         this.PairBinders(node, binders);
@@ -951,7 +954,7 @@ public sealed partial class Binding
             }
         }
 
-        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
+        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, bound));
     }
 
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw

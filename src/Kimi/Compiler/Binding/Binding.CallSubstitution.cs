@@ -69,6 +69,10 @@ public sealed partial class Binding
         ReadOnlySpan<BoundOrigin> inputs = default)
         => new(binder, types, lengths, origins) { Images = inputs, Declaring = declaring };
 
+    // A contract's own, as `types` instantiates it (null: as written): what its clauses state, its Origins kept.
+    private static CallSubstitution SubstitutionOf(Koto binder, Subst? types)
+        => types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths);
+
     // A selected call's substitution, from its plan's columns (a requirement call's conforming Type its Self).
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins) with { Self = call.ConformingType };

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -10,11 +11,11 @@ namespace Kimi.Compiler;
 //   (OriginPremiseRule.Handed); the inputs' places.
 // Output: LendingAnswer. A callable gives each exclusive layer of its result that its own contract states (Gift): any that none of its inputs
 //   lends; one that they lend through no shared layer only where the body has what the call takes, by the same question; none that they lend
-//   past a shared layer alone.
+//   past a shared layer alone. It gives one only at an instance that its own contract admits, proven from the declaration's premises (Admitted).
 // Invariants: a callable's own names (its per-call Origins, a requirement's own Type parameters, a projection of one) take what they meet as
 //   their image, one name one image, and one without an image agrees with anything; a question asked before is a no; a list or a search that
 //   its bound cut, and a length that no rule decides, leave the answer open.
-// Must not: ask whether the body can make the call otherwise (its other arguments, its clauses at the images), or record.
+// Must not: ask whether the body has the call's other arguments, or record.
 public sealed partial class Binding
 {
     // The questions that one asked layer may lead to.
@@ -24,7 +25,7 @@ public sealed partial class Binding
     private readonly List<(BoundType? Type, PairCase[] Cases)> lendingSubjects = new(); // PremiseSignatures' walks' subjects, unread here.
     private readonly List<LendingGift> lendingGifts = new(); // What they give.
     private readonly List<BoundType?> lendingPointees = new(); // The pointees of the raw layers that they show.
-    private readonly List<BoundType> lendingAsked = new(); // The referents that Given has asked.
+    private readonly List<LendingAsk> lendingAsked = new(); // The layers that Given has asked.
     private readonly LendingImages lendingFree = new(); // For a Place of the contract, which names no callable's name: an asked name agrees with it.
     private LendingAnswer? lendingList; // What the list says where nothing on it gives a layer: No, Open (a part of it is unread), or Yes (it rests on a record). Null: not listed yet.
     private bool lendingLengths; // Whether a comparison met two lengths that no rule decides.
@@ -47,14 +48,14 @@ public sealed partial class Binding
         this.lendingList = null;
     }
 
-    // Whether a callable gives an asked layer of `output`: a gift that agrees with it and lasts it, where the body has one of the borrows that
-    // the call takes it from, or each is given in turn.
+    // Whether a callable gives an asked layer of `output`: a gift that agrees with it and lasts it, at an instance that the callable's contract
+    // admits, where the body has one of the borrows that the call takes it from, or each is given in turn.
     private LendingAnswer Given(in LendingCase at, int output, BoundType referent, BoundOrigin own)
     {
         var answer = this.HandedOf(at);
         this.lendingLengths = false;
         this.lendingAsked.Clear();
-        this.lendingAsked.Add(referent);
+        this.lendingAsked.Add(new(referent, own));
         for (var i = 0; i < this.lendingAsked.Count; i++)
         {
             if (i == GiversBound)
@@ -62,7 +63,8 @@ public sealed partial class Binding
                 return LendingAnswer.Open;
             }
 
-            if (i > 0 && this.LentThrough(at, output, this.lendingAsked[i], own))
+            var asked = this.lendingAsked[i];
+            if (i > 0 && this.LentThrough(at, output, asked.Referent, asked.Own))
             {
                 return LendingAnswer.Yes;
             }
@@ -70,22 +72,32 @@ public sealed partial class Binding
             foreach (var gift in this.lendingGifts)
             {
                 var images = new LendingImages();
-                if (this.FitOf(at, gift.Referent, this.lendingAsked[i], images) != LendingFit.Is || !this.Outlasts(at, this.ImageOf(gift.Own, own, images), own))
+                if (this.FitOf(at, gift.Layer.Referent, asked.Referent, images) != LendingFit.Is)
                 {
                     continue;
                 }
 
-                if (gift.From.Length == 0)
+                if (gift.From.Length == 0 && this.Admitted(at, gift, asked.Own, images) is ConstraintProof.Proven or ConstraintProof.Error)
                 {
                     return LendingAnswer.Yes;
                 }
 
                 foreach (var taken in gift.From)
                 {
-                    var asked = this.ImageOf(at, taken, images);
-                    if (!this.lendingAsked.Contains(asked))
+                    foreach (var lasting in this.LendingEnds(at, asked.Own))
                     {
-                        this.lendingAsked.Add(asked);
+                        var each = new LendingImages(images);
+                        var next = new LendingAsk(this.ImageOf(at, taken.Referent, each), this.ImageOf(taken.Own, lasting, each));
+                        var admitted = this.lendingAsked.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift, asked.Own, each);
+                        if (admitted == ConstraintProof.Error)
+                        {
+                            return LendingAnswer.Yes; // It rests on a record, as lendingList's.
+                        }
+
+                        if (admitted == ConstraintProof.Proven)
+                        {
+                            this.lendingAsked.Add(next);
+                        }
                     }
                 }
             }
@@ -93,6 +105,10 @@ public sealed partial class Binding
 
         return answer == LendingAnswer.No && this.lendingLengths ? LendingAnswer.Open : answer;
     }
+
+    // Until when a borrow that a callable takes may be asked to last where the layer does not say: as the asked layer, or as one that an input lends.
+    private BoundOrigin[] LendingEnds(LendingCase at, BoundOrigin own)
+        => [own, .. from held in this.heldWalks[1..(at.Contract.Inputs.Length + 1)] from place in held.Places where place is { Kind: HeldPlaceKind.Layer, At.Shared: false, Own: not null } select place.Own];
 
     // SPEC 15.5 (the owner's O-1121, answer (B)): whether the contract hands its body a callable that shows a raw layer whose pointee is not
     // proven Owned. Safe code gets an exclusive borrow past a shared layer from a call alone, whose own contract is judged, and a body that
@@ -135,22 +151,16 @@ public sealed partial class Binding
                 break;
             }
 
-            var (signature, binder, instance) = (this.lendingHanded[i].Signature, this.lendingHanded[i].Binder, this.lendingHanded[i].Member);
-            if (binder is not null)
-            {
-                this.AddWherePremises(at.Environment, binder, instance, OriginPremiseRule.Handed);
-                this.AddStatedPremises(at.Environment, binder, SubstitutionOf(binder, instance?.Declaring, instance is null ? default : instance.Types, instance is null ? default : instance.Lengths), OriginPremiseRule.Handed);
-            }
-
-            var inputs = TyCtxt.Inputs(signature).ToArray();
+            var giver = this.lendingHanded[i];
+            var inputs = TyCtxt.Inputs(giver.Signature).ToArray();
+            this.AddHandedPremises(at.Environment, giver, Array.ConvertAll(inputs, input => this.InView(input, whole))); // Each with its cases, as the contract's own inputs'.
             for (var input = 0; input < inputs.Length; input++)
             {
-                this.AddTypePremises(at.Environment, this.InView(inputs[input], whole), OriginPremiseRule.Handed); // Each with its cases, as the contract's own inputs'.
                 this.CallableValue(at, walks + input, inputs[input], stored: false);
             }
 
-            this.HandedBy(this.CallableValue(at, walks + inputs.Length, signature.Components[1], stored: true), owner);
-            if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, walks, walks + inputs.Length) && list == LendingAnswer.No)
+            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner);
+            if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
             }
@@ -158,6 +168,130 @@ public sealed partial class Binding
 
         this.lendingList = list;
         return list;
+    }
+
+    // What a callable's own contract states: its Origin clauses, and that the Types its where clause names and `inputs`, its parameters' Types, are
+    // well formed. Its body assumes them (HandedOf), and an instance of it proves them (Admitted).
+    private void AddHandedPremises(OriginPremiseEnvironment environment, in HandedCallable callable, BoundType[] inputs)
+    {
+        if (callable.Binder is { } binder)
+        {
+            this.AddWherePremises(environment, binder, callable.Member, OriginPremiseRule.Handed);
+            this.AddStatedPremises(environment, binder, SubstitutionOf(binder, callable.Member) with { Self = callable.Member?.Self }, OriginPremiseRule.Handed);
+        }
+
+        foreach (var input in inputs)
+        {
+            this.AddTypePremises(environment, input, OriginPremiseRule.Handed);
+        }
+    }
+
+    // SPEC 15.5, 15.6.4: whether the contract of a gift's callable admits a call at the images whose layer lasts `own`, by the judges that a call
+    // asks, proven from the premises of the declaration: its Constraint Clauses, and each relation that it states (AddHandedPremises) or that the
+    // evidence for a clause owes. What a name without an image stands for is the call's to choose, and whether the body has such an argument is
+    // unasked (the owner's O-1204, answer (A)): a clause that names one is, and a relation holds where the ends that the name lies between are related.
+    // Error: a clause failed, and its record stands.
+    private ConstraintProof Admitted(in LendingCase at, in LendingGift gift, BoundOrigin own, LendingImages images)
+    {
+        var (scope, use, owed) = (at.View.Premises!, at.Contract.Binder, new List<OriginRelation>());
+        if (gift.Giver is { Binder: FunctionKoto { TypeConstraints: { } clauses } binder, Member: { } member })
+        {
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (HirTables.Constraint((IsKoto)clauses[i]) is not { } stated)
+                {
+                    return ConstraintProof.Error;
+                }
+
+                images.Chosen = false;
+                var image = this.ContractConstraint(this.ImageOf(at, this.SubstituteConstraint(stated, SubstitutionOf(binder, member) with { Self = member.Self }), images), scope, null);
+                if (images.Chosen)
+                {
+                    continue;
+                }
+
+                if (this.Prove(image, at.Contract.Owner) is not ConstraintProof.Proven and var proof)
+                {
+                    return proof;
+                }
+
+                owed.AddRange(this.EvidenceOf([image], new(scope, use)));
+            }
+        }
+
+        foreach (var (part, image) in images.Parts)
+        {
+            var rewrite = new LendingImage(this, images, null);
+            if (part.Kind == BoundTypeKind.AssociatedProjection && this.InView(this.RebuildEachPart(part, OriginVariance.Invariant, ref rewrite), at.View) is var made &&
+                !this.HandedName(made) && this.FitOf(at, made, image, null) != LendingFit.Is)
+            {
+                return ConstraintProof.Unknown; // A projection and its subject met apart.
+            }
+        }
+
+        var inputs = TyCtxt.Inputs(gift.Giver.Signature).ToArray();
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            inputs[i] = this.ImageOf(at, inputs[i], images);
+        }
+
+        var environment = this.RentRetention(use);
+        try
+        {
+            this.AddHandedPremises(environment, gift.Giver, inputs);
+            this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(owed));
+            this.AddPremise(environment, gift.Layer.Own, own, false, OriginPremiseRule.Handed, RegionCases.Every);
+            return this.Holds(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Handed) }, environment.Closure, images) ? ConstraintProof.Proven : ConstraintProof.Unknown;
+        }
+        finally
+        {
+            this.ReturnPremises(environment);
+        }
+    }
+
+    // Whether each relation of a callable's contract holds between the images of its ends.
+    private bool Holds(in LendingCase at, OriginPremiseClosure stated, LendingImages images)
+    {
+        for (var node = 0; node < stated.NodeCount; node++)
+        {
+            if (this.EndImage(at, stated.Origin(node), images) is not { } shorter)
+            {
+                continue;
+            }
+
+            _ = stated.Close(node, -1, at.Cases);
+            for (var i = 0; i < stated.LastWork.Insertions; i++)
+            {
+                if (this.EndImage(at, stated.Origin(stated.ReachedNode(i)), images) is { } longer && !this.Outlasts(at, longer, shorter))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // The image of an end of a callable's relation, an abstract Type's atom by what its image stores (none: `static`); null: it names one that has none.
+    private BoundOrigin? EndImage(in LendingCase at, BoundOrigin? end, LendingImages images)
+    {
+        if (end is { OwnedType: { } owned })
+        {
+            return this.ImageOf(at, owned, images) is var type && this.HandedName(type) ? null : this.StoredMeet(type, at.Contract.Binder, default) ?? BoundOrigin.Static;
+        }
+
+        var image = end is null || end.Operands.Count > 0 ? null : this.ImageOf(end, null, images);
+        for (var i = 0; i < (end?.Operands.Count ?? 0); i++)
+        {
+            if (this.EndImage(at, end!.Operands[i], images) is not { } operand)
+            {
+                return null;
+            }
+
+            image = image is null ? operand : this.Meet(image, operand);
+        }
+
+        return image is null || this.HandedName(image) ? null : image;
     }
 
     // The callables that a value holds.
@@ -187,7 +321,7 @@ public sealed partial class Binding
     // The gifts of the callable whose parameters are the walks from `first` and whose result is the walk `result`: each exclusive layer that the
     // result shows through no shared layer, with the outermost exclusive layers through which a parameter lends it; none where one lends it
     // past a shared layer alone. Whether each part of them was read, as far as it could decide a layer.
-    private bool Gifts(in LendingCase at, int first, int result)
+    private bool Gifts(in LendingCase at, in HandedCallable giver, int first, int result)
     {
         var read = true;
         foreach (var layer in this.heldWalks[result].Places)
@@ -198,7 +332,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (from, past, open) = (new List<BoundType>(), false, false);
+            var (from, past, open) = (new List<LendingAsk>(), false, false);
             for (var input = first; input < result; input++)
             {
                 var places = this.heldWalks[input].Places;
@@ -211,7 +345,7 @@ public sealed partial class Binding
                     }
 
                     past |= place.At.Shared;
-                    if (!place.At.Shared && (place.Outer < 0 ? place : places[place.Outer]).Type is { } taken && !from.Contains(taken))
+                    if (!place.At.Shared && (place.Outer < 0 ? place : places[place.Outer]) is { Type: { } held } outer && new LendingAsk(held, outer.Own ?? own) is var taken && !from.Contains(taken))
                     {
                         from.Add(taken);
                     }
@@ -220,7 +354,7 @@ public sealed partial class Binding
 
             if (from.Count > 0 || !(past || open))
             {
-                this.lendingGifts.Add(new(referent, own, [.. from]));
+                this.lendingGifts.Add(new(giver, new(referent, own), [.. from]));
             }
 
             read &= from.Count > 0 || !open;
@@ -254,22 +388,40 @@ public sealed partial class Binding
         return this.InView(new LendingImage(this, images, null).Part(type, OriginVariance.Invariant), at.View);
     }
 
-    // An Origin as its names' images make it; a name without one takes `free`.
-    private BoundOrigin ImageOf(BoundOrigin origin, BoundOrigin free, LendingImages images)
+    // A Constraint so.
+    private BoundConstraint ImageOf(in LendingCase at, BoundConstraint constraint, LendingImages images) => constraint switch
+    {
+        { Kind: ConstraintKind.Not, Left: { } operand } => this.NegateConstraint(this.ImageOf(at, operand, images)),
+        { Left: { } left, Right: { } right } => this.InternConstraint(new(constraint.Kind, left: this.ImageOf(at, left, images), right: this.ImageOf(at, right, images))),
+        { Subject: { } subject } => this.InternConstraint(new(
+            constraint.Kind,
+            this.ImageOf(at, subject, images),
+            constraint.RequiredType is { } required ? this.ImageOf(at, required, images) : null,
+            constraint.Contract is { Type: { } reference } ? this.BoundContractReference(this.ImageOf(at, reference, images)) : constraint.Contract,
+            constraint.Mask)),
+        _ => constraint,
+    };
+
+    // An Origin as its names' images make it; a name without one takes `free`, or stays (null).
+    private BoundOrigin ImageOf(BoundOrigin origin, BoundOrigin? free, LendingImages images)
         => new LendingImage(this, images, free).Origin(origin, OriginVariance.Invariant);
 
-    // A callable's exclusive layer: its referent, its Origin, and the referents of the exclusive borrows of which any one lends it to the call
-    // (none: it needs no borrow of the body's).
-    private readonly record struct LendingGift(BoundType Referent, BoundOrigin Own, BoundType[] From);
+    // An exclusive layer: its referent and its Origin.
+    private readonly record struct LendingAsk(BoundType Referent, BoundOrigin Own);
+
+    // A callable's exclusive layer, and the exclusive borrows of which any one lends it to the call (none: it needs no borrow of the body's).
+    private readonly record struct LendingGift(HandedCallable Giver, LendingAsk Layer, LendingAsk[] From);
 
     // What the names of callables stand for in one comparison (Parts, Origins), and the parts that ImageOf has made (Made).
-    private sealed class LendingImages
+    private sealed class LendingImages(LendingImages? from = null)
     {
-        internal Dictionary<BoundType, BoundType> Parts { get; } = new();
+        internal Dictionary<BoundType, BoundType> Parts { get; } = from is null ? new() : new(from.Parts);
 
-        internal Dictionary<BoundOrigin, BoundOrigin> Origins { get; } = new();
+        internal Dictionary<BoundOrigin, BoundOrigin> Origins { get; } = from is null ? new() : new(from.Origins);
 
         internal Dictionary<BoundType, BoundType> Made { get; } = new();
+
+        internal bool Chosen { get; set; } // Whether ImageOf met a name without an image.
     }
 
     // The rewrite of ImageOf.
@@ -282,7 +434,15 @@ public sealed partial class Binding
         }
 
         public BoundOrigin? Of(BoundOrigin atom)
-            => images.Origins.TryGetValue(atom, out var known) ? known : free is not null && binding.HandedName(atom) ? images.Origins[atom] = free : atom;
+        {
+            if (images.Origins.TryGetValue(atom, out var known) || !binding.HandedName(atom))
+            {
+                return known ?? atom;
+            }
+
+            images.Chosen |= free is null;
+            return free is null ? atom : images.Origins[atom] = free;
+        }
 
         public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
         {
@@ -291,8 +451,14 @@ public sealed partial class Binding
                 return known;
             }
 
+            if (part.IsAbstract && part.Components.Count == 0)
+            {
+                images.Chosen |= binding.HandedName(part);
+                return part;
+            }
+
             var image = this;
-            return images.Made[part] = part.Kind == BoundTypeKind.Parameter ? part : binding.RebuildEachPart(part, row, ref image);
+            return images.Made[part] = part.HasAbstractPart || part.CarriesAnyOrigin ? binding.RebuildEachPart(part, row, ref image) : part;
         }
     }
 }

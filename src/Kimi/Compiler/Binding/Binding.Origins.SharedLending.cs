@@ -91,7 +91,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < 2 * fact.Rows.Length; i++)
         {
-            var (_, output, referent, input, limit) = fact.Rows[i % fact.Rows.Length];
+            var (output, referent, input, limit) = fact.Rows[i % fact.Rows.Length];
             if (limit != (i >= fact.Rows.Length) || this.lendingRecorded.Contains((false, output, referent)))
             {
                 continue; // The limits' rows after the others.

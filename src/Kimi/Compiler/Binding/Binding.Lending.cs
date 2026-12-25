@@ -13,12 +13,15 @@ namespace Kimi.Compiler;
 //   asked, and the callables that the contract hands its body (Binding.Lending.Givers.cs).
 // Output: SharedLendingFact: its rows (LendingRow), the sites whose walk took Binding's height limit (Limits), and whether a contract with no
 //   body has more cases than are judged (Beyond).
-// Invariants: every case is judged by itself, in Types that hold no pair layer; nothing past a shared layer is formed for a layer that an
+// Invariants: every case that is judged is judged by itself, in Types that hold no pair layer; nothing past a shared layer is formed for a layer that an
 //   input lends through none; an undecided part rests a layer only where it could decide it (SPEC 23.1.2); it records nothing itself.
 // Must not: prove a referent Owned (the check's), read a body, a pun or a raw layer that states no Origin, or read what a conformance's
 //   evidence owes (15.5 judges the contract alone).
 public sealed partial class Binding
 {
+    // The Semantics cases judged of a contract with no body.
+    private const int LendingCasesBound = 1024;
+
     private readonly List<LendingRow> lendingRows = new(); // The rows, per computation.
     private readonly List<Koto> lendingLimits = new(); // The sites whose walk took the height limit, per computation.
     private readonly List<(Koto Held, Koto Asked)> lendingBinders = new(); // The Function Types that a comparison is inside of, by their Binders.
@@ -128,23 +131,29 @@ public sealed partial class Binding
         }
     }
 
-    // The rows of a contract, case by case; its answer: whether it has more cases than are judged and asks a layer. A declaration with a body
-    // rests on its CaseLimit record then (CheckCaseBound), which one with no body does not have.
+    // The rows of a contract, case by case, where some layer is not lent in every case (LentInEveryCase); its answer: whether it has more cases
+    // than are judged. A declaration with a body rests on its CaseLimit record past the bound of its body's cases (CheckCaseBound), which one with
+    // no body does not have.
     private bool LendingRows(OriginPremiseEnvironment environment, in LendingContract contract, BindingScope scope)
     {
-        if (this.CaseCount(contract.Owner) > PairBinder.CaseBound)
+        var (count, premised) = (this.CaseCount(contract.Owner), false);
+        if ((count > PairBinder.CaseBound && !contract.Bodyless) ||
+            (count > 1 && this.LentInEveryCase(new(environment, contract, new(scope, [], ShownTypes.Own), RegionCases.Every, LendingLeavesOut), ref premised)))
         {
-            return contract.Bodyless && this.Shares(new(environment, contract, new(scope, [], ShownTypes.Own), -1, RegionCases.Every, LendingLeavesOut), split: false) &&
-                this.heldWalks[..(contract.Inputs.Length + 1)].Exists(static held => held.Places.Exists(static x => Asked(x) || x is { Kind: HeldPlaceKind.Left, At.Stored: true }));
+            return false;
         }
 
-        var premised = false;
-        var each = this.Cases(contract.Owner);
+        if (count > LendingCasesBound)
+        {
+            return true;
+        }
+
+        var each = this.Cases(contract.Owner, LendingCasesBound);
         try
         {
-            for (var index = 0; each.MoveNext(); index++)
+            while (each.MoveNext())
             {
-                var at = new LendingCase(environment, contract, new(scope, this.types.InternCases(each.Current), ShownTypes.Own), index, each.Cases, LendingLeavesOut);
+                var at = new LendingCase(environment, contract, new(scope, this.types.InternCases(each.Current), ShownTypes.Own), each.Cases, LendingLeavesOut);
                 if (!this.LendingRowsIn(at, ref premised))
                 {
                     this.lendingRows.Clear(); // A premise read took a Limit, whose record stands.
@@ -158,6 +167,30 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // Whether an input lends each layer that some case asks through no shared layer whatever the case is: at a place below no pair layer, by
+    // relations of every case. No case is judged then, nor where a premise read took a Limit.
+    private bool LentInEveryCase(in LendingCase at, ref bool premised)
+    {
+        var shares = this.Shares(at, split: false);
+        for (var output = CallRetention.ResultOutput; shares && output < at.Contract.Inputs.Length; output++)
+        {
+            foreach (var place in this.heldWalks[output + 1].Places)
+            {
+                if (Asked(place) && !premised && !(premised = this.LendingPremises(at.Environment, at.Contract)))
+                {
+                    return true;
+                }
+
+                if (place is { Kind: HeldPlaceKind.Left, At.Stored: true } || (Asked(place) && !this.LentThrough(at, output, place.Type!, place.Own!)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     // A contract's value in a case, walked through no shared layer.
@@ -242,7 +275,7 @@ public sealed partial class Binding
             {
                 if (input != output && this.heldWalks[input + 1].Places.Exists(static x => x.At.Shared || x.Kind == HeldPlaceKind.Left))
                 {
-                    this.lendingRows.Add(new(at.Index, output, null, output, Limit: true));
+                    this.lendingRows.Add(new(output, null, output, Limit: true));
                 }
             }
         }
@@ -291,7 +324,7 @@ public sealed partial class Binding
         var given = this.Given(at, output, referent, own);
         if (given != LendingAnswer.Yes)
         {
-            this.lendingRows.Add(new(at.Index, output, referent, lender < 0 ? left : lender, limit || lender < 0 || given == LendingAnswer.Open || this.LeftUnshared(at)));
+            this.lendingRows.Add(new(output, referent, lender < 0 ? left : lender, limit || lender < 0 || given == LendingAnswer.Open || this.LeftUnshared(at)));
         }
     }
 
@@ -302,7 +335,7 @@ public sealed partial class Binding
         {
             foreach (var place in this.heldWalks[input + 1].Places)
             {
-                if (!place.At.Shared && (this.Excuses(at, place, referent, own, input == output) || (place.Kind == HeldPlaceKind.Undecided && this.PathLasts(at, place.At, own))))
+                if (!place.At.Shared && !place.At.Cased && (this.Excuses(at, place, referent, own, input == output) || (place.Kind == HeldPlaceKind.Undecided && this.PathLasts(at, place.At, own))))
                 {
                     return true;
                 }
@@ -419,7 +452,7 @@ public sealed partial class Binding
             }
 
             images.Parts.TryAdd(held, asked);
-            return LendingFit.Is;
+            return TryPairLayer(held, out _, out var target) && this.DirectTarget(asked) is { } direct ? this.PartFit(at, target, direct, images) : LendingFit.Is;
         }
 
         if ((ReferenceEquals(held, asked) && images is null) || !this.lendingSame.Add((held, asked)))
@@ -517,10 +550,10 @@ public sealed partial class Binding
     private (Koto? At, bool Refused) RunningLimit()
         => this.runningSite.Node is { } at ? (at, this.RecordedFailure(at) == BindingRequirement.TypeHeightLimit) : (null, false);
 
-    /// <summary>A row of SPEC 15.5's fact: in a Semantics case, an exclusive layer of the result (Output -1) or of storage that input Output
+    /// <summary>A row of SPEC 15.5's fact, of one Semantics case: an exclusive layer of the result (Output -1) or of storage that input Output
     /// may write, by its referent (null: layers that the walk's bound left unmet), and the first input that lends it only past a shared layer.
     /// Limit: the bound left the answer open.</summary>
-    internal readonly record struct LendingRow(int Case, int Output, BoundType? Referent, int Input, bool Limit);
+    internal readonly record struct LendingRow(int Output, BoundType? Referent, int Input, bool Limit);
 
     /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending). Immutable.</summary>
     internal sealed class SharedLendingFact(LendingRow[] rows, Koto[] limits, bool beyond)
@@ -545,7 +578,7 @@ public sealed partial class Binding
     // requirement, a foreign import).
     private readonly record struct LendingContract(Koto Owner, FunctionKoto? Callee, BoundType[] Inputs, BoundType Result, Koto Binder, Koto? Enclosing, BoundType? Held, bool Bodyless);
 
-    // One Semantics case of a contract: the view that its Types are read in, its number, the cases a relation is asked in and what it leaves
+    // One Semantics case of a contract: the view that its Types are read in, the cases a relation is asked in and what it leaves
     // out: a question inside a handed callable reads that callable's relations (Gifts).
-    private readonly record struct LendingCase(OriginPremiseEnvironment Environment, LendingContract Contract, RetentionView View, int Index, RegionCases Cases, OriginPremiseRules LeavesOut);
+    private readonly record struct LendingCase(OriginPremiseEnvironment Environment, LendingContract Contract, RetentionView View, RegionCases Cases, OriginPremiseRules LeavesOut);
 }

@@ -900,25 +900,19 @@ public sealed partial class Binding
     // owned atom at an occurrence (OwnedMeet); -1 where the Type is no abstract Type, its image does not form, or the image stores nothing
     // (an empty owned image forms no row; o757 ruling 39.3).
     private int OwnedAtomNode(OriginPremiseEnvironment environment, BoundType type, Koto from, Subst? types)
+        => type.IsAbstractType && this.Instantiated(type, types) is { } image && this.StoredMeet(image, from, environment.Comparison) is { } meet ? this.PremiseNode(environment, meet) : -1;
+
+    // What a Type stores, met in every case: an abstract Type's own atom, else its slots' meet; null where it stores nothing.
+    private BoundOrigin? StoredMeet(BoundType type, Koto from, in CallableInstance comparison)
     {
-        if (!type.IsAbstractType || this.Instantiated(type, types) is not { } image)
-        {
-            return -1;
-        }
-
-        if (this.OwnedOrigin(image) is { } owned)
-        {
-            return this.PremiseNode(environment, owned);
-        }
-
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeet(image, from, environment.Comparison, ref slots);
+        var meet = this.OwnedOrigin(type) ?? this.StoredMeet(type, from, comparison, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
         }
 
-        return meet is null ? -1 : this.PremiseNode(environment, meet);
+        return meet;
     }
 
     // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
