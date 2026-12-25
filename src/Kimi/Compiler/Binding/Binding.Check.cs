@@ -169,26 +169,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.9.2, 15.2.3 (PLAN G2658, G2794): what the uses of undecidedUses owe, with every bound of the pass recorded, so that which paths are available is known. A row over
-    // a region of the body is owed since the use (AddEvidenceRows); one that is not would bound it now: a limit. A use that the Final check refused owes nothing.
+    // SPEC 8.9.2, 15.2.3, 15.6.1 (PLAN G2658, G2794): what each use of undecidedUses that the Final check accepted owes beyond what it owed at once: the ways that are
+    // available are read as that check read them, every region closed and no body entered, and what they leave bounds none (OwesClosed); where that can be said to
+    // hold no more than to fail, the use is a limit.
     private void JudgeOpenUses()
     {
-        foreach (var (formed, constraint, at, body, owed) in this.undecidedUses)
+        foreach (var (formed, constraint, at, owed) in this.undecidedUses)
         {
-            if (this.VerdictUse(at.Use) is var use && !this.Refused(use))
+            if (this.VerdictUse(at.Use) is var use && !this.Refused(use) &&
+                this.OwingRows(formed, constraint, at).Exists(x => !owed.Exists(y => y == x with { Syntax = y.Syntax, OnOpenPath = y.OnOpenPath }) && !this.OwesClosed(x, at)))
             {
-                var saved = this.EnterBody(body);
-                var rows = this.OwingRows(formed, constraint, at).FindAll(x => !owed.Exists(y => y == x with { Syntax = y.Syntax, OnOpenPath = y.OnOpenPath }));
-                if (rows.Exists(x => this.IsBodyChain(x.Longer, x.Shorter, OutsideInputs(at.Use), new(x.Cases.Fixed))))
-                {
-                    this.RecordPending(use, BindingRequirement.Unsupported, []);
-                }
-                else
-                {
-                    this.FormEvidence(rows, at.Use, at.Stated);
-                }
-
-                this.formingBody = saved;
+                this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
         }
     }
