@@ -77,9 +77,9 @@ public sealed partial class Binding
     private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
         => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
 
-    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot that a position reached, once every way to it is
-    // known: a Phantom one is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
-    private static bool CloseReached(OriginParameter origin)
+    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot once every way to it is known: a Phantom one, one
+    // that nothing reaches included, is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
+    private static bool CloseOrigin(OriginParameter origin)
     {
         var (variance, layers) = (origin.Variance, origin.Layers);
         (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | PositionLayers.Exclusive | PositionLayers.Inline) : (variance, Unshown(layers));
@@ -206,7 +206,7 @@ public sealed partial class Binding
                     {
                         if (item.Schema.Origins[i] is { Variance: not OriginVariance.Unused } origin)
                         {
-                            CloseReached(origin);
+                            CloseOrigin(origin);
                         }
                     }
 
@@ -234,22 +234,18 @@ public sealed partial class Binding
                 // position reaches. It is invariant and, being no pair layer's slot, an occurrence in every case, as
                 // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
                 // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its
-                // binder's cases alone, and none where only an owner instance names it. One that phase 1 reached closes here (CloseReached).
+                // binder's cases alone, and none where only an owner instance names it. One that phase 1 reached closes here too.
                 foreach (var item in this.activeSlotWorks)
                 {
                     var closed = false;
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance == OriginVariance.Unused)
+                        var unreached = origin.Variance == OriginVariance.Unused;
+                        closed |= CloseOrigin(origin);
+                        if (unreached)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
-                            closed = true;
-                        }
-                        else
-                        {
-                            closed |= CloseReached(origin);
                         }
                     }
 
