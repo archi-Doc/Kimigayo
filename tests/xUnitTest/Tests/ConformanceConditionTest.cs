@@ -2049,7 +2049,8 @@ public class ConformanceConditionTest
     }
 
     // SPEC 8.6.1 (PLAN G3402; `rp-g3186/ask/line{o,p}-*`): the same where the premise has one way, by which any use would take the relation: Price publishes `n outlives static`, which title takes by its
-    // own clause or by its result, so a use that calls size alone owes it, as `Im<I>`'s does, and nothing for u, which title does not take.
+    // own clause or by its result, so a use that calls size alone owes it, as `Im<I>`'s does. That a use then owes nothing for u, which title does not take, is the owner's open
+    // question of SPEC 8.6.1 (`rp-g3186/ask-sentence.md`): by its other answer each use owes the premise's whole evidence, and the case `origin a outlives static` alone is refused.
     [Theory]
     [InlineData("static\n        origin n outlives static\n        return self.head")]
     [InlineData("n => self.head")]
