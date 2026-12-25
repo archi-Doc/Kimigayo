@@ -100,13 +100,12 @@ public sealed partial class FunctionCodegenTest
     // SPEC 4.7.4, 22.5.1, 22.5.2: a position of a static's fixed array is checked, after the call that gives it.
     [Fact]
     public void AStaticsElementIsCheckedAgainstItsLength()
-        => ScalarEmissionTest.EmitFixture(
-            "StaticElementBounds",
+    {
+        const string Source =
             "group G\n    public var list: [3 of i32] = [1, 2, 3]\n    public func far() -> isize\n        Console.writeLine(\"index\")\n        return 3\n" +
-                "G.list[G.far()] = 5\nConsole.writeLine(\"no\")\n",
-            "index\n",
-            1,
-            "Hello.kimi:6:1: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
+            "G.list[G.far()] = 5\nConsole.writeLine(\"no\")\n";
+        ScalarEmissionTest.EmitFixture("StaticElementBounds", Source, "index\n", 1, "Hello.kimi:6:1: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
+    }
 
     // SPEC 22.4.3 (DECISIONS R5-M106): a first-access static's slot, zero, and its state, Not started, are globals of its StaticInit item; its
     // ensure function Aborts with KIMI_E_STATIC_CYCLE at the location it receives when the slot has started, else marks it Initializing,
