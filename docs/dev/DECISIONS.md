@@ -42424,6 +42424,14 @@ current plan's prefix (R7-M* during R7).
   - **Effect.** VALID programs accepted now: PLAN G3342's, and by the same rule the forms with the borrow written in the store, a tuple part, an index, a Field, three layers, a hidden Type and a pair. INVALID programs refused now: two elements of one Array literal have one Type, so their inner Origins are equal (`artifacts/units/q1570/rvs/p/{arh,arq,arq3}-i`).
   - **Price:** one VALID program, `gl2` of PLAN G3475; the owner accepted it (O-1240 (A), 2026-12-26).
   - **Rejected.** A flow kind of its own that made all that the target's list leads to equal to the value: a list holds on every path, so seven VALID programs that dev accepts were refused. A slot of the giver's own beside its list: no program needs it, and it made the giver's whole stores relations. The relation for two layers and more alone: leaves the forms of one layer refused.
+- **R7-M692 A static root has no Move Path** (2026-12-26; Q-1647, W-675; PLAN G3454; SPEC 15.1.5, 5.2.3; amends R4-M21)
+  - Rule: `MirMoveData.Root` gives a local its path and a static none (`NoPath`); `Resolve` and `Find` read it, so the steps below a static follow
+    the one rule that a local's follow: a raw pointer's Deref and its `TyCtxt.RawPart` parts are `Raw` (an untracked Take, `(*G.owner.p)@move`),
+    every other step keeps `NoPath`. A1 records a Move of a static Place as `StaticMovePathRequired_Kd`, where it records `a[i]@move`; its message
+    names static storage beside the element. A static's use has no state to check.
+  - Reason: `let x = G.limit@move` was accepted, and for a Type with destruction work only the `StaticStorage` limit kept two destructions of one
+    value out, so this stands before that limit goes (P42, S-4).
+  - Rejected: refusing every MIR Move of a static Place (it refuses a valid raw Take); a second copy of the steps for statics.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
