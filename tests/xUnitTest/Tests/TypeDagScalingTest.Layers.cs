@@ -86,15 +86,17 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // R7-D3 C (PLAN G348, DECISIONS BU-73, BU-135; the capability engine's guard): Owned through n Closure signatures
-    // (ErasureOwnedDiagnosticTest.OwnChain) is judged on the engine's queue, a signature one work read, never a frame, so its evaluations
-    // grow linearly with the links (100, 200, 400).
-    [Fact]
-    public void OwnedThroughClosureSignaturesIsLinearInTheLinks()
+    // R7-D3 C (PLAN G348, DECISIONS BU-73, BU-135; the capability engine's guard): Owned through n captured Closures, an
+    // erasure's (ErasureOwnedDiagnosticTest.OwnChain), and through n Closure signatures, a Type's own (SignedChain), is judged on the
+    // engine's queue, a form one work read, never a frame, so its evaluations grow linearly with the links (100, 200, 400).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnedThroughClosuresIsLinearInTheLinks(bool signed)
     {
-        var work = new[] { 100, 200, 400 }.Select(static links =>
+        var work = new[] { 100, 200, 400 }.Select(links =>
         {
-            var c = CompilationTestHelper.ParseSuccess(ErasureOwnedDiagnosticTest.OwnChain(links, capture: true));
+            var c = CompilationTestHelper.ParseSuccess(signed ? ErasureOwnedDiagnosticTest.SignedChain(links, capture: true) : ErasureOwnedDiagnosticTest.OwnChain(links, capture: true));
             Assert.False(c.Bind().IsComplete);
             return (long)c.Binding.CapabilityEvaluationWork;
         }).ToArray();
