@@ -1970,7 +1970,7 @@ public sealed partial class RetentionTest
             "    Self is In\n    associate Lnd.Lent(o) is Lend during o\n    var a: i32\n    public init()\n        self.a = 7\n" +
             "    public func lend(self: uniq/Self during s) -> Lend during s => Lend.init(self.a@ref)\n    public func change(self: uniq/Self) -> ()\n" +
             $"        self.a = 100\nfunc use<T>(t: uniq/T) -> i32\n    T is In\n{use}public func main() => ()\n");
-        Assert.Equal("ComparisonLoanConflict_Kd t.change()", Records("    let r = t.lend().take()\n    t.change()\n    return r@follow\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd t", Records("    let r = t.lend().take()\n    t.change()\n    return r@follow\n"));
         Assert.Equal(string.Empty, Records("    let r = t.lend().take()\n    return r@follow\n"));
     }
 
