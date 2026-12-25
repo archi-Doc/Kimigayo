@@ -948,19 +948,20 @@ public sealed partial class Binding
         var i = 0;
         for (; i < this.suppliedPremises.Count && into.Nodes + i <= OriginsAsideBudget; i++)
         {
-            into.Read(this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts));
+            var read = this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts);
+            into.Read(read);
             foreach (var supply in this.suppliedConjuncts)
             {
                 var conjunct = supply;
                 if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                 {
-                    into.Premise(this.types.Erase(subject), this.types.Erase(required), Completion.Complete);
+                    into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
                 }
                 else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
                 {
                     if (EarlierOnChain(supplied) is { } earlier)
                     {
-                        into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), Completion.Complete);
+                        into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
                         conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
                     }
 

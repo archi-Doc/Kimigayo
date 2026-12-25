@@ -1984,7 +1984,7 @@ public sealed partial class RetentionTest
             "func h<T>(q: ref/i32 during a, s: ref/T.(Fam).X(a)) -> ()\n    T is Pq\n    T.(Fam).X(a) is H\n    ()\n" +
             "func g<T>(q: ref/i32 during e, s: ref/T.(Fam).X(e)) -> ()\n    T is Pq\n    T.(Fam).X(e) is H\n    h<T>(q, s)\npublic func main() => ()\n"));
 
-    // SPEC 15.6.4, 8.2.3 (PLAN G<n>; class 3): a contract's Type and the caller's may be unlike in a part that a premise gives a form, and only those
+    // SPEC 15.6.4, 8.2.3 (PLAN G3442; class 3): a contract's Type and the caller's may be unlike in a part that a premise gives a form, and only those
     // parts meet everywhere: f's `m: uniq/A` stands at a contract's `uniq/(ref/i32 during c)`, so what x lends may come to A, and what m itself borrows
     // may not. Fail-before: both programs were refused at `var k = w@move`.
     [Theory]

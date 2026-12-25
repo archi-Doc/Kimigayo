@@ -115,12 +115,19 @@ public sealed partial class Binding
             this.identitySeeds.AddRange(stated);
             for (var current = scope; current is not null; current = current.Parent)
             {
-                foreach (var fact in current.Constraints?.DeclaredFacts ?? [])
+                if (current.Constraints is not { } environment)
                 {
-                    if (Identifies(fact) && this.AvailableConstraintFact(current.Constraints!, fact, out _))
-                    {
-                        Say(fact);
-                    }
+                    continue;
+                }
+
+                foreach (var fact in environment.DirectFacts)
+                {
+                    SayDeclared(environment, fact);
+                }
+
+                for (var i = 0; i < environment.Declared; i++)
+                {
+                    SayDeclared(environment, environment.DerivedFacts[i].Fact);
                 }
             }
 
@@ -146,8 +153,7 @@ public sealed partial class Binding
                 }
 
                 work += classes.Nodes;
-                var named = classes.AppliedOrigins.Where(origin => !this.NamesFamilyParameter(origin)).Except(origins).ToList();
-                if (named.Count != 0)
+                if (patterns.Count != 0 && classes.AppliedOrigins.Where(origin => !this.NamesFamilyParameter(origin)).Except(origins).ToList() is { Count: > 0 } named)
                 {
                     origins.AddRange(named);
                     patterns.ForEach(fact => Apply(fact, new BoundOrigin[fact.Subject!.OriginArguments.Count], 0));
@@ -179,7 +185,7 @@ public sealed partial class Binding
                     else if (!ReferenceEquals(partner, subject))
                     {
                         joins.Add(subject);
-                        rows.Add(new(this.InternConstraint(new(ConstraintKind.TypeIdentity, subject, partner)), null, null, null, Completion.Complete));
+                        Row(this.InternConstraint(new(ConstraintKind.TypeIdentity, subject, partner)));
                     }
                 }
 
@@ -231,6 +237,18 @@ public sealed partial class Binding
 
             return null;
 
+            // Every fact said was read whole (Supplied's Completion, above), so a row is final.
+            void Row(BoundConstraint fact) => rows.Add(new(fact, null, null, null, Completion.Complete));
+
+            // A fact that `environment` Declares, where it is available.
+            void SayDeclared(ConstraintEnvironment environment, BoundConstraint fact)
+            {
+                if (Identifies(fact) && this.AvailableConstraintFact(environment, fact, out _))
+                {
+                    Say(fact);
+                }
+            }
+
             // Says a fact of a family's pattern at `origins`, for each of its parameters from `next` on.
             void Apply(BoundConstraint fact, BoundOrigin[] at, int next)
             {
@@ -265,7 +283,7 @@ public sealed partial class Binding
 
                 if (fact.Kind == ConstraintKind.TypeIdentity)
                 {
-                    rows.Add(new(fact, null, null, null, Completion.Complete));
+                    Row(fact);
                 }
                 else if (fact is { Subject: { } subject, Contract: { Type: { } type } contract })
                 {
