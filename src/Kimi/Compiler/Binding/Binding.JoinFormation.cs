@@ -242,6 +242,7 @@ public sealed partial class Binding
             this.Cause = null;
             this.Sources.Clear();
             this.SourceNodes.Clear();
+            this.Fitted.Clear();
             this.FailureReturns?.Clear();
             this.ArrayShape = null;
             this.ArrayElement = this.ArrayDefault = null;
