@@ -13,6 +13,14 @@ namespace XunitTest;
 /// the first line of its subject and its views.</summary>
 public sealed partial class MirEffectsTest(ITestOutputHelper output)
 {
+    // An immutable static, the source's last Property, whose Type stores a layer `s/Box<t/Item during static>` of a Type whose own argument
+    // `X.(K).B` leaves t to no one: its Transferable proof meets that located limit (DECISIONS R7-M642, BU-22), at a valid declaration.
+    internal const string Undecided = "struct Item\n    public var value: i32 = 7\n    public init() => ()\nstruct Box<T>\n    let value: T\n" +
+        "    public init(value: T) => self.value = value@move\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\n" +
+        "struct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t/Item during static>>\n" +
+        "    public init() => self.z = .None\nstruct Hold<X>\n    X is K\n    public var value: i32 = 7\n    let p: Two<arc/Item, X.(K).B>\n" +
+        "    public init() => self.p = Two<arc/Item, X.(K).B>.init()\ngroup G\n    public let item: Hold<Q> = Hold<Q>.init()\n";
+
     // The root range of every source module, every obligation of the program judged; the library's are the library check's (PLAN G951
     // E3), whose bodies a built program need not hold (an owing definition without a body is a broken contract since Z2).
     private const int All = Kimi.Compiler.Parsing.SyntaxTable.LibraryModule;
@@ -135,7 +143,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // one reading a Transferable static does not (fail-before: the first, no problem, the site's undecided use of the static a dependent
     // of the error). A generic Container's static of an unproven Type is Derived until P42 (DECISIONS R7-M642): A3b refuses its
     // declaration. Its direct read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration,
-    // under its own premises (SPEC 15.6.4), and is held by the static's own record until P42. Fail-before: view, hook, the write and the
+    // under its own premises (SPEC 15.6.4), and is held by the static's own record until P42. A closed static whose proof met a limit is
+    // undecided: the located Unsupported_Kd at the obligation (fail-before: no problem, the static's own record for it). Fail-before: view, hook, the write and the
     // exclusive borrow, no problem; nest, the conflict (a growing Type passed the old walk's bound).
     [Theory]
     [InlineData("group G\n    public var count: i32 = 0\n", "        _ = G.count\n", Failed)]
@@ -158,6 +167,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData(Handles, "        _ = Handles.nest.value\n", "")]
     [InlineData(Handles, "        _ = Cache<i32>.Store.slot.value\n", "")]
     [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", "")]
+    [InlineData(Undecided, "        _ = G.item.value\n", "Unsupported_Kd Self is Sink 18446744073709551615")]
+    [InlineData("group G\n    public let loud: Loud = Loud.init()\n", "        _ = G.loud.n\n", "")]
     [InlineData("group G\n    public let pointer: raw/i32 = null\n", "        unsafe => *G.pointer = 1\n", Failed)]
     [InlineData("group H\n    public func set(t: uniq/i32) => t@follow = 1\ngroup G\n    public let pointer: raw/i32 = null\n", "        unsafe => H.set((*G.pointer)@uniq)\n", Failed)]
     public void ConfinedExcludesEnvironmentAuthority(string declarations, string body, string expected)

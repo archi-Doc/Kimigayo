@@ -129,10 +129,10 @@ public class PathCapabilityDiagnosticTest
 
     private const string GroupPairs = "group State\n    public var pair: (i32, i32) = (1, 2)\n    public let lpair: (i32, i32) = (1, 2)\n";
 
-    // The heads of ElementStatics' and GroupNest's statics, each non-scalar, so P42's limit (StaticStorageRecords).
-    private const string StoreStatics = "var pt:|var pair:|var fa:|var values:|let lpair:|let lfa:";
+    // The heads of ElementStatics' and GroupNest's statics whose aggregates have no destruction work, so P42's limit (StaticStorageRecords).
+    private const string StoreStatics = "var pt:|var pair:|var fa:|let lpair:|let lfa:";
 
-    private const string NestStatics = "var nest:|var ta:|let lnest:|let lta:";
+    private const string NestStatics = "var nest:|let lnest:";
 
     private const string PairHead = "func f<s/T>(pair: s/(i32, i32), marker: s/T)\n";
 
@@ -384,10 +384,10 @@ public class PathCapabilityDiagnosticTest
         Assert.Equal(new[] { unsupported, record }.Order(), RowRecords(source).Order());
     }
 
-    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 22 statics whose storage P42 has not brought (one that can
-    // be set or whose Type is not a scalar; `limit` is an immutable scalar) as the collector's StaticStorage record at its declaration,
+    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 8 statics whose storage P42 has not brought (a scalar
+    // that can be set or an aggregate without destruction work; shutdown destroys the others, SPEC 22.4.3) as the collector's StaticStorage record at its declaration,
     // through its accessors, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert
-    // their own records once: 22 records, since the MIR decides acceptance (H5): the old analysis's own Unsupported_Kd at
+    // their own records once, since the MIR decides acceptance (H5): the old analysis's own Unsupported_Kd at
     // the custom setter's static write `State.counter` went with it (1x), and the collector's record at `custom` stands for that static.
     // P42 reverts this test.
     [Theory]
@@ -398,9 +398,7 @@ public class PathCapabilityDiagnosticTest
         var source = Statics + body + "\npublic func main() => ()\n";
         var declarations = new[]
         {
-            "var counter:", "var point:", "let fixed:", "var pair:", "var fa:", "var values:", "var dict:", "var handle:", "var circle:",
-            "let ring:", "var shared:", "var leaf:", "var fn:", "let fixedFn:", "var f1:", "var rec:", "var h:", "var fns:", "var oc:", "var rcf:",
-            "var guarded:", "var custom:",
+            "var counter:", "var point:", "let fixed:", "var pair:", "var fa:", "var leaf:", "var guarded:", "var custom:",
         };
         var expected = StaticStorageRecords(source, declarations).ToList();
 
@@ -479,7 +477,7 @@ public class PathCapabilityDiagnosticTest
     // PLAN G203's valid writes to a mutable static's element (an inline part, a nested element, a Tuple's Array element, the bare static
     // in its group, `storage`'s element in a static's custom setter) rest on the P42 limit since the MIR decides acceptance (H5; 1x): the
     // old analysis's located Unsupported_Kd at the write (and at a static getter's `storage`) went with it, and check rejects the program
-    // with the collector's StaticStorage Unsupported_Kd at each of its non-scalar statics alone (DECISIONS R5-M82, R5-M156; SPEC
+    // with the collector's StaticStorage Unsupported_Kd at each of its statics without destruction work alone (DECISIONS R5-M82, R5-M156; SPEC
     // 7.7.2/0's limit on the owner's (e) list), so generation refuses it. P42 makes these programs accepted.
     [Theory]
     [InlineData(ElementStatics + "func f()\n    Store.pt.x = 3\n", StoreStatics, "Store.pt.x = 3")]

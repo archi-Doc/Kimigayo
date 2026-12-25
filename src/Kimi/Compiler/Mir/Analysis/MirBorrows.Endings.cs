@@ -98,8 +98,8 @@ internal sealed partial class MirBorrows
     }
 
     // The Loans destroying a Move Path in place ends (E8), those whose Places it exactly prefixes: the Loans whose groups lie in its
-    // subtree. A Place through a Deref or an index under the view, or a part of a static, is no Move Path; a whole static is one, its
-    // group's Loans ended (OQ-F5-1 (a), R4-M92).
+    // subtree. A Place through a Deref or an index under the view, or a part of a static, is no Move Path and ends none; a whole static,
+    // no Move Path either (SPEC 15.1.5) but replaced in place, ends its group's Loans (OQ-F5-1 (a), R4-M92).
     private int Ending(MirPlace destroyed)
     {
         if (destroyed.IsStatic && destroyed.Projection > 0)

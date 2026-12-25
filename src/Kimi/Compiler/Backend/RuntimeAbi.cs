@@ -146,6 +146,15 @@ internal static class RuntimeAbi
         "i64",
         [new("i128", "value", AbiParameterKind.Value, 0), new("ptr", "destination", AbiParameterKind.Value, 1)]);
 
+    // SPEC 22.4.3: the static shutdown part's routines (LlvmModuleText.StaticShutdown), a module part on request: a registered slot's first
+    // step at its first access, which Aborts with KIMI_E_STATIC_SHUTDOWN at the access's location once shutdown began; its registration,
+    // once it is Initialized, by its link and its phase (0 a `var` slot, 1 a `let` slot); and shutdown itself.
+    internal static readonly FunctionAbi StaticsOpen = new("__kimi_statics_open", Unit.ComputationType, [Location, LocationLength]);
+
+    internal static readonly FunctionAbi StaticsRegister = new("__kimi_statics_register", Unit.ComputationType, [new("ptr", "link"), new("i64", "phase")]);
+
+    internal static readonly FunctionAbi StaticsShutdown = new("__kimi_statics_shutdown", Unit.ComputationType, []);
+
     internal static readonly FunctionAbi AbortMessage = new("__kimi_abort_message", Unit.ComputationType, OwnedStringParameters) { NoReturn = true };
 
     // The platform layer's write (IMPL 21.4.2): a nonempty checked range to standard output (stream 1) or error (2); -1 when written,

@@ -329,7 +329,7 @@ public sealed class MirInitTest
     // spelling (every one ends in the one MIR operand, as a runtime element's), an accessor's `storage`, a default and dead code
     // included, nor has one of a part or of a value with a destructor, which the local and the slot would both destroy. A raw Place
     // behind a static is a raw Place (SPEC 5.2.3), its parts too, but an Array's element there; and a read of a Copy value and a
-    // replacement take nothing out. The declarations' own limit (StaticStorage) is left out: a Move does not rest on it. Each record
+    // replacement take nothing out. Each record
     // is its subject, its views and how many places spell it.
     [Theory]
     [InlineData(
@@ -357,7 +357,7 @@ public sealed class MirInitTest
         "")]
     public void StaticStorageHasNoMovePath(string source, string expected)
     {
-        var records = Problems(source).Where(static x => !x.StartsWith("Unsupported_Kd public ", StringComparison.Ordinal))
+        var records = Problems(source)
             .GroupBy(static x => x.Replace("StaticMovePathRequired_Kd ", string.Empty)).OrderBy(static x => x.Key, StringComparer.Ordinal);
         Assert.Equal(expected, string.Join('|', records.Select(static x => $"{x.Key} {x.Count()}")));
     }
@@ -1231,8 +1231,8 @@ public sealed class MirInitTest
     [InlineData("var s: Array<Dictionary<i32, i32>> = [[1: y]]\n    return\n    s[0] = if c => [1: y] else => fail()\n    takeAD(s@move)", "")] // gd5
     [InlineData("var s: Array<(i32, Dictionary<i32, i32>)> = [(y, [1: y])]\n    s[0] = (y, [1: fail()])\n    takeTD(s@move)", "UninitializedPlace_Kd s[0] = (y, [1: fail()]) 1")] // gd6
     [InlineData("var s: Array<(i32, Dictionary<i32, i32>)> = [(y, [1: y])]\n    s[0] = (y, [1: y])\n    takeTD(s@move)", "")] // gd6v
-    [InlineData("G.d = [1: y, 2: fail()]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "UninitializedPlace_Kd G.d = [1: y, 2: fail()] 1 | Unsupported_Kd public var d: Dictionary<i32, i32> = [1: 2] 18446744073709551615")] // gs1
-    [InlineData("G.d = [1: y, 2: y]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "Unsupported_Kd public var d: Dictionary<i32, i32> = [1: 2] 18446744073709551615")] // gs1v
+    [InlineData("G.d = [1: y, 2: fail()]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "UninitializedPlace_Kd G.d = [1: y, 2: fail()] 1")] // gs1
+    [InlineData("G.d = [1: y, 2: y]\ngroup G\n    public var d: Dictionary<i32, i32> = [1: 2]", "")] // gs1v
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, fail())\n    let w = v@follow", "UninitializedPlace_Kd v@follow 1 | UninitializedPlace_Kd v@follow = (x, fail()) 2")] // pl1
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, fail())", "UninitializedPlace_Kd v@follow = (x, fail()) 2")] // pl1u
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, x)\n    let w = v@follow", "")] // pl1v

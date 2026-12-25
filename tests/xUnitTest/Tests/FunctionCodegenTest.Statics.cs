@@ -2,12 +2,15 @@
 
 using System.Text.RegularExpressions;
 using Kimi.Compiler;
+using Kimi.Compiler.Backend;
+using Kimi.Testing;
 using Xunit;
 
 namespace XunitTest;
 
 // The statics of MIR code generation (R5 C7b; SPEC 22.4.3, 22.4.4, 22.5.1, 22.5.2; DECISIONS R5-M106): a StaticInit item's slot, state and
-// ensure function, an access's state test, the fold of a constant StaticInit, and statics natively.
+// ensure function, an access's state test, the fold of a constant StaticInit, a slot's registration, finish function and shutdown, and
+// statics natively.
 public sealed partial class FunctionCodegenTest
 {
     // A Library's statics: first-access i32, bool and i128 ones; constant ones, legacy's folded set (a signed literal, a bool, a
@@ -20,6 +23,13 @@ public sealed partial class FunctionCodegenTest
         "func read() -> i32 => Values.count + Values.paren + Values.sum\nfunc pick<T>(value: T) -> i32 => Values.count\n" +
         "func both() -> i32 => pick(1) + pick(true)\n" +
         "func others() -> bool => Values.flag and Values.yes and Values.minus < 0 and Values.single > 0.0 and Values.tenth > 0.0 and Values.wide > 0\n";
+
+    // Statics shutdown destroys (SPEC 22.4.3): a `var`, a `let` and a string, whose value is one MIR constant; and a program that starts one.
+    private const string Destroyed =
+        "struct Res\n    let pad: i64 = 0\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => Console.writeLine(\"res\")\n" +
+        "group Held\n    public var first: Res = Res.init(1)\n    public let second: Res = Res.init(2)\n    public let text: string = \"ab\"\n";
+
+    private const string DestroyedMain = Destroyed + "public func main() => _ = Held.first.id\n";
 
     // SPEC 22.4.3 (DECISIONS R5-M106): first-access statics initialized once, in dependency order, each printing when it runs: char, f32,
     // f64 and bool ones folded or not, one read through a generic function in a loop, and one whose initializer reads another.
@@ -110,6 +120,96 @@ public sealed partial class FunctionCodegenTest
         var ir = GeneratedIr.Parse(Generate(c));
         Assert.Matches($@"^@__kimi_static\d+ = internal unnamed_addr constant {constant}\n$", Assert.Single(ItemTexts(c, name)));
         Assert.Matches(@"define internal i32 @__kimi_f\d+\(", Assert.Single(ItemTexts(c, "sum")));
+        Assert.DoesNotMatch(@"__kimi_statics|@__kimi_static\d+_(link|finish)", Generate(c)); // Shutdown passes over every Scalar.
         Assert.Equal(2, Assert.Single(FunctionsOf(ir, c, "others")).Instructions.Count(static x => x.Shape == "icmp eq i8 %, 2")); // flag, wide.
+    }
+
+    // SPEC 22.4.3, 22.5.1: the ensure function of a slot shutdown concerns, a constant string's too, first asks whether shutdown began, with
+    // the location it received, and registers the slot in its phase's chain (0 a `var`'s, 1 a `let`'s) after it is Initialized; its finish
+    // function, which only its link names, marks it Finished before its Type's glue destroys it, whose failures report the declaration.
+    [Theory]
+    [InlineData("first", "var first", 0)]
+    [InlineData("second", "let second", 1)]
+    [InlineData("text", "let text", 1)]
+    public void ASlotShutdownConcernsIsRegisteredAndFinished(string name, string declaration, int phase)
+    {
+        var c = Analyze(Destroyed, OutputKind.Library);
+        var text = Generate(c);
+        var ir = GeneratedIr.Parse(text);
+        var definition = Assert.Single(ItemTexts(c, name));
+        var slot = Regex.Match(definition, @"(?m)^@(__kimi_static\d+)_state = internal global i8 0, align 1$").Groups[1].Value;
+        Assert.Contains($"\n@{slot}_link = internal global {{ ptr, ptr }} {{ ptr null, ptr @{slot}_finish }}, align 8\n", definition);
+        var ensure = ir.Function(slot + "_ensure");
+        Assert.Equal(
+            ["call void @(ptr %, i64 %)", "load i8, ptr @, align 1", "icmp ne i8 %, 0", "br i1 %, label %, label %",
+                "call void @(i32 16, ptr %, i64 %, i64 -2)", "unreachable", "store i8 1, ptr @, align 1", "call void @(ptr @)",
+                "store i8 2, ptr @, align 1", $"call void @(ptr @, i64 {phase})", "ret void"],
+            ensure.Instructions.Select(static x => x.Shape));
+        Assert.Equal(ensure.Parameters, ensure.Instructions[0].Operands);
+        Assert.Equal(
+            [ir.Function("__kimi_statics_open"), ir.Function("__kimi_statics_register")],
+            [ensure.Instructions[0].Callee, ensure.Instructions[9].Callee]);
+        var finish = ir.Function(slot + "_finish");
+        var location = LocationText(Destroyed, declaration);
+        Assert.Equal(["store i8 3, ptr @, align 1", $"call void @(ptr @, ptr @, i64 {location.Length})", "ret void"], finish.Instructions.Select(static x => x.Shape));
+        Assert.Equal("internal void (ptr, ptr, i64)", finish.Instructions[1].Callee!.Signature);
+        Assert.Contains(Constant(location), text);
+        Assert.Equal(2, Regex.Count(text, $@"@{slot}_finish\b")); // Its definition and its link.
+    }
+
+    // SPEC 22.4.3, IMPL 21.4.2: every entry runs shutdown once, after its root's call and before it ends the process, where the module holds a
+    // slot shutdown concerns (Windows, Linux and its C path, whose main returns 0), and none otherwise; a Library with such a slot
+    // defines the part and calls it nowhere.
+    [Fact]
+    public void AnEntryRunsShutdownAfterItsRoot()
+    {
+        const string Native = "group Native\n    #LibraryImport(\"codec\", \"codec_add\")\n    public unsafe func add(value: i32) -> i32\n";
+        foreach (var (row, native, end) in new[]
+        {
+            (TargetProfile.Windows, string.Empty, "call"), (TargetProfile.Linux, string.Empty, "call"), (TargetProfile.Linux, Native, "ret"),
+        })
+        {
+            var source = native.Length == 0 ? DestroyedMain : Destroyed + Native + "public func main()\n    _ = Held.first.id\n    unsafe => _ = Native.add(1)\n";
+            var c = ForeignEmissionTest.AnalyzeAs(row, source, "static", OutputKind.Application);
+            var ir = GeneratedIr.Parse(CompilationTestHelper.WriteIr(c));
+            var entry = Assert.Single(ir.Functions, x => CallsOf(x).Any(y => y.Callee == ir.Function("__kimi_statics_shutdown")));
+            var calls = CallsOf(entry);
+            var shutdown = Assert.Single(calls, x => x.Callee == ir.Function("__kimi_statics_shutdown"));
+            Assert.Same(Assert.Single(FunctionsOf(ir, c, "main")), calls[Array.IndexOf(calls, shutdown) - 1].Callee);
+            Assert.Equal(end, NextOf(entry, shutdown).Opcode);
+        }
+
+        Assert.DoesNotContain("__kimi_statics", Generate(Statics + "public func main() => _ = read()\n"), StringComparison.Ordinal);
+        var library = Generate(Analyze(Destroyed, OutputKind.Library));
+        Assert.Equal(1, Regex.Count(library, "@__kimi_statics_shutdown\\b"));
+    }
+
+    // IMPL 20.6.1, SPEC 22.4.3: a test case's body is its startup body, so shutdown runs after each case's call, within the case, in the
+    // shutdown phase, saved and restored in the one entry function.
+    [Fact]
+    public void ATestCaseRunsShutdownInItsPhase()
+    {
+        var c = Analyze(Destroyed + "#Test\nfunc one() => Held.first = Res.init(3)\n#Test\nfunc two() => ()\n");
+        var ir = GeneratedIr.Parse(Generate(c));
+        var entry = ir.Function(TargetProfile.Windows.EntrySymbol);
+        var calls = CallsOf(entry);
+        var shutdowns = calls.Where(x => x.Callee == ir.Function("__kimi_statics_shutdown")).ToArray();
+        Assert.Equal(
+            [Assert.Single(FunctionsOf(ir, c, "one")), Assert.Single(FunctionsOf(ir, c, "two"))],
+            shutdowns.Select(x => calls[Array.IndexOf(calls, x) - 1].Callee));
+        Assert.All(shutdowns, x => Assert.Equal((int)TestRuntime.Phase.Shutdown, PhaseOf(entry, x)));
+        Assert.Equal(2, Windows(entry).Count(static x => x.Restore is not null));
+        Assert.All(shutdowns, x => Assert.Equal("store i32 %, ptr @", NextOf(entry, x).Shape));
+    }
+
+    // IMPL 21.1.2: a part of a static's value is read at its offset in the slot, as a part of a local's (fail-before: at the slot's start,
+    // whatever the projection, while every static was a Scalar).
+    [Fact]
+    public void APartOfAStaticIsAtItsOffset()
+    {
+        var c = Analyze(Destroyed + "func read() -> i32 => Held.second.id\n", OutputKind.Library);
+        var read = Assert.Single(FunctionsOf(GeneratedIr.Parse(Generate(c)), c, "read"));
+        var load = Assert.Single(read.Instructions, static x => x.Shape.StartsWith("load i32, ptr %", StringComparison.Ordinal) && x.Operands is [{ Opcode: "getelementptr" }]);
+        Assert.Equal("getelementptr i8, ptr @, i64 8", load.Operands[0].Shape);
     }
 }
