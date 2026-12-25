@@ -117,8 +117,8 @@ public sealed partial class Binding
             }
         }
 
-        // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
-        // (Pattern), the pattern's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
+        // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter's Type as the
+        // callee writes it, that Type's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
         // function of the part, so every run of the candidate writes the same contribution (DECISIONS BU-99). A literal's temporary is a
         // checked argument's fit, as a waiting part's (SPEC 10.8 Solving; PLAN G2789, the owner's O-1038 (B)). A Case construction's row
         // is the same rule (FnSig(BoundEnumCase)).
@@ -127,7 +127,7 @@ public sealed partial class Binding
             for (var i = 0; i < this.Mapping.Length; i++)
             {
                 var part = PartAt(this.Call, i);
-                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
+                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]);
                 var type = pattern is null ? null : this.FrameType(pattern);
                 this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.OwnContribution(part));
             }
@@ -273,7 +273,7 @@ public sealed partial class Binding
 
             if (this.Frame.OpenLayers == met)
             {
-                this.CollectSignaturePremises(binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node));
+                this.CollectSignaturePremises(actual, binding.OpenKnownOrigins(actualSignature, evidence.Binder, evidence.Source, this.Frame.Node), evidence);
             }
 
             return true;
@@ -389,8 +389,9 @@ public sealed partial class Binding
         // SPEC 15.3.7, 15.6.4 step 3, 10.8 (O-854 (I)): a known call signature compared at a parameter or at a Callable bound (InferFrom,
         // InferCallableSignature) is instantiated with the call's evidence variables (OpenKnownOrigins); its own Types are well formed
         // (its definition premise, the use's obligation), so their premises bound those variables as a call's inputs' do (q <= p for
-        // `-> ref/(.. during p) during q`). None where the instantiation changes nothing (Instantiates).
-        internal void CollectSignaturePremises(BoundType instantiated)
+        // `-> ref/(.. during p) during q`), each read as the declaration of the Item `callee` writes it, as at the Item's own call
+        // (WrittenItemPart). None where the instantiation changes nothing (Instantiates).
+        internal void CollectSignaturePremises(BoundType callee, BoundType instantiated, SignatureEvidence? known)
         {
             if (instantiated.Kind != BoundTypeKind.Function || !this.Instantiates(instantiated))
             {
@@ -399,14 +400,12 @@ public sealed partial class Binding
 
             var binding = this.Binding;
             var inference = this.EvidenceInference();
-            for (var i = 0; i < Math.Min(2, instantiated.Components.Count); i++)
+            var pairs = binding.ItemSubstitution(callee);
+            var inputs = instantiated.Components[0].Components;
+            for (var i = 0; i <= inputs.Count; i++)
             {
-                var own = instantiated.Components[i];
-                for (var k = 0; k < (i == 0 ? own.Components.Count : 1); k++)
-                {
-                    var type = i == 0 ? own.Components[k] : own;
-                    binding.CollectInputPremises(type, type, null, inference, this.Frame.Node, default);
-                }
+                var type = i < inputs.Count ? inputs[i] : instantiated.Components[1];
+                binding.CollectInputPremises(binding.WrittenItemPart(known?.Binder, pairs, i) ?? type, type, null, inference, this.Frame.Node, pairs, known);
             }
         }
 
@@ -713,7 +712,7 @@ public sealed partial class Binding
                     // part without a slot (fit by 10.7) included, bounds them at its polarity under the ordinary rules; the slots read them
                     // only as bounds (BecomesSlotVariable). They are the call's first slot variables (OpenSlotVariables), counted here.
                     binding.CollectOriginInference(matched, instantiated, this.EvidenceInference(), this.Frame.Node, known: quantifier);
-                    this.CollectSignaturePremises(instantiated);
+                    this.CollectSignaturePremises(callee, instantiated, known);
                 }
             }
 
