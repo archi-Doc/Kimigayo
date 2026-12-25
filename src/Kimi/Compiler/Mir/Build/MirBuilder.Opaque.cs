@@ -24,6 +24,8 @@ namespace Kimi.Compiler.Mir;
 //     operand, the write kept (SPEC 13.7.2 steps 1, 2 and 4); Update's `derived` stays the one entry to that step, so a typeless stored
 //     Field's update (PLAN G1340) adds its slot fact as a second published fact under this row;
 //   - a static use and a Field initializer's step (Places, Constructors): the declaration fact, not published Body (Z16), Opaque;
+//   - a built-in binary operator over an operand of no Type, whose failure Binding recorded after it judged the operator (Binary; PLAN
+//     G1280), Derived over its operands;
 //   - a jump whose published target row is null (Transfer): lint row 9 or 10 at the jump (BU-101), Opaque, its operand located (none
 //     for a constant);
 //   - a try whose failure path is rejected (Try): its plan's FailureType null (the record of Binding.CheckFailurePath, of the error's

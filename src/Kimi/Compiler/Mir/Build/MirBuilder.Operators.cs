@@ -79,9 +79,25 @@ internal sealed partial class MirBuilder
         return start;
     }
 
-    // SPEC 13.2, 13.3.1: a built-in binary operator on the operands pushed since start, its check Proven where IMPL 21.3.3 omits it.
+    // SPEC 13.2, 13.3.1: a built-in binary operator on the operands pushed since start, its check Proven where IMPL 21.3.3 omits it. Over an
+    // operand of no Type, one Binding failed after it judged the operator, the result rests on that failure (SPEC 23.1.2; PLAN G1280).
     private void Binary(MirPlace destination, BinaryKoto node, MirBinaryOp op, int start, BoundType type)
     {
+        var left = this.arguments[start];
+        var right = this.arguments[start + 1];
+        if (this.TypeOf(left) is null || this.TypeOf(right) is null)
+        {
+            this.arguments.RemoveRange(start, 2);
+            this.SiteUses(left.Kind == MirOperandKind.Const ? null : left.Place);
+            if (right.Kind != MirOperandKind.Const)
+            {
+                this.SiteUse(right.Place);
+            }
+
+            this.Derived(node, destination, Completes(node));
+            return;
+        }
+
         if (this.Witnessed(op, start, node.Left, node.Right) is { } comparison)
         {
             this.Compared(destination, comparison, op, start, node);

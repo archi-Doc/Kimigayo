@@ -145,8 +145,7 @@ public sealed partial class Binding
     private static ConstraintProof ProjectedReceiverProof(BindingSymbol implementation, BoundAccessor? accessor = null)
         // SPEC 12.7.1: a shared receiver grants only read/shared-borrow effects.
         // Exclusive receivers still require the receiver-preservation fixed point.
-        // SPEC 23.1.2: a failed declaration never reaches it: it is not selected, supplies no evidence (SuppliesNoEvidence), and a Property's
-        // use rests on it (BindPropertyCall).
+        // It reads the receiver's shape alone, whether or not the declaration failed: a use rests on that failure at Check (SPEC 23.1.2).
         => (accessor?.Receiver?.Semantics ?? ReceiverShape(implementation)) is SemanticsKind.Ref or SemanticsKind.ObjRef ? ConstraintProof.Proven : ConstraintProof.Unknown;
 
     // SPEC 3.4.3, 13.5.5: an input read through a followed pair top layer publishes that layer's admitted set (ImplicitPairAdmitted, the

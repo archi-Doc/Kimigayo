@@ -106,13 +106,16 @@ public class ProductTestMembershipTest
     [InlineData("group G\n    #Test\n    override func t() => ()", "InvalidVirtualDeclaration_Kd MisplacedSyntax_Kd", "InvalidVirtualDeclaration_Kd")]
     [InlineData("#Bench(missing)\n#Test\nfunc t() => ()", "UnresolvedBinding_Kd UnresolvedBinding_Kd", "UnresolvedBinding_Kd UnresolvedBinding_Kd")] // PLAN G3391: the Attribute's Name and its argument.
     [InlineData("group G\n    func t() => ()\n    #Bench\n    #Test\n    func t() => ()", "DuplicateBinding_Kd UnresolvedBinding_Kd", "DuplicateBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("func t() => ()\n#Test\nfunc t() => ()", "DuplicateBinding_Kd", "DuplicateBinding_Kd")] // SPEC 6.1.1: a root test is its document's.
+    [InlineData("#Test\nfunc t() => ()\nlet t = 1", "DuplicateBinding_Kd", "DuplicateBinding_Kd")]
+    [InlineData("func helper() -> i32 => 1\n#Bench(func () -> i32 => helper())\n#Test\nfunc t() => ()", "UnresolvedBinding_Kd", "UnresolvedBinding_Kd")]
     public void ATestDeclarationIsJudgedInEitherBuildMode(string source, string codes, string twinCodes)
     {
         var twin = source.Replace("    #Test\n", string.Empty).Replace("#Test\n", string.Empty);
-        var product = DeclarationErrors(source, false);
+        var product = DeclarationErrors(false, source);
         Assert.Equal(codes, string.Join(' ', product.Select(static x => x.Code).Order(StringComparer.Ordinal)));
-        Assert.Equal(product.Select(static x => (x.Code, x.Span)), DeclarationErrors(source, true).Select(static x => (x.Code, x.Span)));
-        Assert.Equal(twinCodes, string.Join(' ', DeclarationErrors(twin, false).Select(static x => x.Code).Order(StringComparer.Ordinal)));
+        Assert.Equal(product.Select(static x => (x.Code, x.Span)), DeclarationErrors(true, source).Select(static x => (x.Code, x.Span)));
+        Assert.Equal(twinCodes, string.Join(' ', DeclarationErrors(false, twin).Select(static x => x.Code).Order(StringComparer.Ordinal)));
     }
 
     [Theory]
@@ -121,10 +124,13 @@ public class ProductTestMembershipTest
     [InlineData("struct S\n    var x: i32\n    #Test\n    func t() => ()")]
     [InlineData("open struct B\n    var x: i32\n    #Test\n    public func t() => ()")]
     [InlineData("group Outer\n    func t() -> i32 => 1\n    group Inner\n        #Test\n        func t() => ()\n        func use() -> i32 => t()")] // SPEC 9.5: access filters the test.
-    public void AValidTestDeclarationIsAcceptedInEitherBuildMode(string source)
+    [InlineData("#Test\nfunc t() => ()", "#Test\nfunc t() => ()")] // SPEC 6.1.1: each document has its own root functions.
+    [InlineData("#Test\nfunc t() => ()", "func t() => ()")]
+    [InlineData("group K\n    public func t() -> i32 => 1", "alias K\nfunc use() -> i32 => t()\n#Test\nfunc t() => ()")]
+    public void AValidTestDeclarationIsAcceptedInEitherBuildMode(params string[] documents)
     {
-        Assert.Empty(DeclarationErrors(source, false));
-        Assert.Empty(DeclarationErrors(source, true));
+        Assert.Empty(DeclarationErrors(false, documents));
+        Assert.Empty(DeclarationErrors(true, documents));
     }
 
     [Fact]
@@ -165,7 +171,7 @@ public class ProductTestMembershipTest
     public void TestBuildChecksTheFunctionAcrossInterveningAttributes(string parameters, int markerErrors)
     {
         var source = $"#Test\n#Bench\nfunc t({parameters}) => ()";
-        var records = DeclarationErrors(source, true);
+        var records = DeclarationErrors(true, source);
         Assert.Equal(markerErrors, records.Count(x => x.Code == nameof(DiagnosticCode.InvalidTestDefinition_Kd)));
         Assert.Contains(records, x => x.Code == nameof(DiagnosticCode.UnresolvedBinding_Kd));
     }
@@ -231,9 +237,14 @@ public class ProductTestMembershipTest
         Assert.Equal(0, AllocationMeasurement.Measure(Analyze));
     }
 
-    private static TestDiagnostic[] DeclarationErrors(string source, bool testBuild)
+    private static TestDiagnostic[] DeclarationErrors(bool testBuild, params string[] documents)
     {
-        var c = CompilationTestHelper.Parse(source);
+        var c = CompilationTestHelper.Parse(documents[0], "0.kimi");
+        for (var i = 1; i < documents.Length; i++)
+        {
+            c.Kotonoha.AddSource(new SourceDocument($"{i}.kimi", documents[i]));
+        }
+
         c.IsTestBuild = testBuild;
         c.Bind();
         return CompilationTestHelper.BindingErrors(c);
