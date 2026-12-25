@@ -107,9 +107,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("What a bound gives"), 15.6.5: `bound`, an upper bound in `body` of a slot whose value is the meet `meet`, on the row of each region of the body that the meet is or names
     // in some case, with the meet beside it (LocalRegion.MeetParents). An operand that takes no later bound (TakesNoLaterBound), as each region that its declaration or its call fixed, has none,
-    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone. One whose declaration or call has yet to fix it, a call that
-    // waits for the body's end included (LocalRegion.AtCall), holds the bound with the meet as the relation names it (LocalRegion.Unread), never as read so far, so that it is there once whatever the number of publications: none of a `var`, which gets no value later, nor one that is
-    // `Pending`, whose rows are read again (RecordAfterClose).
+    // nor one of a meet that the relation names itself (`named`, the relation's end), which is bounded where it is that region alone. One that its declaration or its call has yet to
+    // fix, a call that waits for the body's end included (LocalRegion.AtCall), holds the bound with the meet as the relation names it (LocalRegion.Unread), never as read so far, so that the
+    // bound is there once whatever the number of publications: not a `var`'s, which gets no value later, nor one that is `Pending`, whose rows are read again (RecordAfterClose).
     private void RecordOperands(in RegionBound bound, BoundOrigin meet, BoundOrigin named, ExecutableBody body)
     {
         var (ends, start, entries, first) = (this.endCases, this.endCases.Count, this.caseEntries, this.caseEntries.Count);
