@@ -150,6 +150,9 @@ public sealed class PairVarianceTest
 
     private const string VShortenV = "func f(h: objref/(Base<Fam> during static)) -> objref/(Base<Fam> during w) => h";
 
+    // Q stands contravariantly in its Origin, as S's T does (VSignatureT).
+    private const string VContractQ = "contract C<E>\n    associate Item\nstruct Q {s}\n    Self is C<ref/i32 during s>\n    associate C<ref/i32 during s>.Item is i32\n    public let f: Option<(ref/i32 during s) -> i32>\n    public init() => self.f = .None\n";
+
     private const string VSignatureT = "open struct S<T>\n    public let f: Option<(T) -> i32>\n    public init() => self.f = .None\n";
 
     private const string VLengthenS = "func lengthen(h: objref/S<ref/i32 during w>) -> objref/S<ref/i32 during static> => h";
@@ -545,7 +548,8 @@ public sealed class PairVarianceTest
     // an argument with no Origin give none) and `P is Owned`, through a refinement too, its own and its Block's, never the struct's (struct
     // constraint). An identity gives its body the same premises both ways (identity; PLAN G3447), a supplied one too; a projection at the shorter
     // end stands for its subject and its Origin arguments, and at the longer end for the call's Origin that it is applied to (longer); one that
-    // names no Origin a call chooses bounds none (no Origin, its own). A virtual in a conditional Block counts (block); an inherited slot counts through the base, once or twice (inherited);
+    // names no Origin a call chooses bounds none (no Origin, its own). A Type parameter at the shorter end is invariant, for its argument may
+    // stand contravariantly in its Origin (contravariant). A virtual in a conditional Block counts (block); an inherited slot counts through the base, once or twice (inherited);
     // an override adds no occurrence (override). The domain of an associated Type that its signature applies is a relation of it as a clause is
     // (domain; 8.5.4, Q-1606), whatever the application resolves to at an instance (domain, met). A premise that a use in its body supplies to
     // its scope is no Constraint of it (body's use; Q-1606). A virtual slot is no storage for Phantom status (Phantom Origins' last sentence): a Phantom
@@ -577,6 +581,9 @@ public sealed class PairVarianceTest
     [InlineData("constraint, static", VContractC + VStoredT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during static>\n        return 0\n" + VShortenW, "")]
     [InlineData("constraint, longer", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<U>\n        return 0\n" + VLengthenTU, "UnprovenOriginRelation_Kd 18:100")]
     [InlineData("constraint, no Origin", VContractC + VStoredTU + "    public virtual func see(self: objref/Self) -> i32\n        T is C<i32>\n        return 0\n" + VLengthenTU, "")]
+    [InlineData("constraint, contravariant", VContractQ + VSignatureT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during e>\n        return 0\nfunc f(h: objref/S<Q during static>) -> objref/S<Q during w> => h", "UnprovenOriginRelation_Kd 14:65")]
+    [InlineData("constraint, contravariant, lengthened", VContractQ + VSignatureT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during e>\n        return 0\nfunc f(h: objref/S<Q during w>) -> objref/S<Q during static> => h", "UnprovenOriginRelation_Kd 14:65")]
+    [InlineData("constraint, contravariant, static", VContractQ + VSignatureT + "    public virtual func keep(self: objref/Self, x: ref/i32 during e) -> i32\n        T is C<ref/i32 during static>\n        return 0\nfunc f(h: objref/S<Q during static>) -> objref/S<Q during w> => h", "")]
     [InlineData("identity", VNext + "ref/i32 during s" + VNextEnd + VStoredT + VKeepE + "        T.(K).Next is ref/i32 during e\n        return 0\n" + VShortenW, "UnprovenOriginRelation_Kd 15:71")]
     [InlineData("identity, no Origin", VNext + "i32" + VNextEnd + VStoredT + VKeepE + "        T.(K).Next is i32\n        return 0\n" + VShortenW, "")]
     [InlineData("identity, its own", VNext + "ref/i32 during s" + VNextEnd + "open struct Base<T, U>\n    public let t: Option<T>\n    public let u: Option<U>\n    public init()\n        self.t = .None\n        self.u = .None\n    public virtual func see(self: objref/Self) -> i32\n        T is K\n        T.(K).Next is U\n        return 0\nfunc f(h: objref/Base<W during static, ref/i32 during static>) -> objref/Base<W during w, ref/i32 during w> => h", "")]

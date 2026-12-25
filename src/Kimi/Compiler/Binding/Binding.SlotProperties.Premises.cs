@@ -131,8 +131,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5, Virtual slots; 15.2.3, 8.2.3 (PLAN G2278, G3447): what the premises that the facts of `environment` give a body
-    // (ConstraintPremises) join. Only a premise by which an Origin that a call chooses outlives something counts, and only its shorter end does,
-    // at -1: an object seen through a view was certified Owned when it was upcast (SPEC 15.8.1), so there every Origin of the slot's own
+    // (ConstraintPremises) join. Only a premise by which an Origin that a call chooses outlives something counts, and only its shorter end does
+    // (JoinShorter): an object seen through a view was certified Owned when it was upcast (SPEC 15.8.1), so there every Origin of the slot's own
     // declaration, and of an argument of its Type parameters, is `static`, and a premise about those alone holds however short the view states
     // them; a call proves the others at the view's. An Origin that outlives an operand of a Contract premise's shorter end by the solver rules
     // alone (HoldsAbove) bounds nothing; an identity relates its sides place by place (SPEC 8.2.3), so no operand of it holds by itself.
@@ -194,13 +194,14 @@ public sealed partial class Binding
         return false;
     }
 
-    // An item of a premise's shorter end, joined at -1: an Origin or a Type slot itself, an unresolved projection's atom as each part whose
-    // Origins it outlives the meet of (AtomParts; SPEC 15.2.3), so a view that shortens a part shortens the atom.
+    // An item of a premise's shorter end: an Origin at -1; a Type slot at 0, since OwnedOrigins reads the Origins of its argument whatever their
+    // variance there, so that neither variance of the slot keeps a view from shortening one; an unresolved projection's atom as each part
+    // whose Origins it outlives the meet of (AtomParts; SPEC 15.2.3), so a view that shortens a part shortens the atom.
     private void JoinShorter(in StoredOrigin item, ref SchemaPremises join, ref UseScope at)
     {
         if (item.Origin is not { } origin)
         {
-            join.Slot(item.Type.Symbol!.Root, -1);
+            join.Slot(item.Type.Symbol!.Root, 0);
         }
         else if (origin.Projection is not { } projection)
         {
