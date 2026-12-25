@@ -193,6 +193,43 @@ public class ConditionalConformanceBindingTest
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Base\n    associate A\ncontract L: Base\n    func make(self: ref/Self) -> Self.A\n" +
             $"struct P<E, D>\n    E is {constraint}\n    public init() => ()\n    Self is L when E is {condition}\n        associate Base.A is i32\n        public func make(self: ref/Self) -> i32 => 7\n"));
 
+    // SPEC 8.9.2, 8.2.3 (Projections; PLAN G3452): at a position of a Function Type `M.(Q).B` and `M2.(Q).B` may be one Type though M and M2
+    // differ (both are i32), so both paths can hold and must map Port.Item to one Type. Only values that differ (M3's borrow) take them apart.
+    [Theory]
+    [InlineData("string or (i32) -> M.(Q).B", "X is Owned", "(i32) -> M2.(Q).B", "ref/i32 during static", "2*IncompatibleContractImplementation_Kd")]
+    [InlineData("string or (M.(Q).B, ref/i32) -> i32", "X is Owned", "(M2.(Q).B, ref/i32) -> i32", "ref/i32 during static", "2*IncompatibleContractImplementation_Kd")]
+    [InlineData("string or (i32) -> M.(Q).B", "X is Owned", "(i32) -> M2.(Q).B", "i64", "clean")]
+    [InlineData("(i32) -> M.(Q).B or (i32) -> M3.(Q).B", "F is (i32) -> M.(Q).B", "(i32) -> M3.(Q).B", "ref/i32 during static", "clean")]
+    public void PathsOverProjectionsOfTwoSubjectsMustAgree(string own, string takes, string gives, string taken, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile($$"""
+            contract Q
+                associate B
+            struct M
+                Self is Q
+                associate Q.B is i32
+            struct M2
+                Self is Q
+                associate Q.B is i32
+            struct M3
+                Self is Q
+                associate Q.B is ref/i32 during static
+            contract Port
+                associate Item
+            contract Gives: Port
+                func give(self: ref/Self) -> Self.Item
+            contract Takes: Port
+                func take(self: ref/Self, item: Self.Item) -> i32
+            struct Hook<F, X>
+                F is {{own}}
+                Self is Takes when {{takes}}
+                    associate Port.Item is ({{taken}},)
+                    public func take(self: ref/Self, item: ({{taken}},)) -> i32 => 1
+                Self is Gives when F is {{gives}}
+                    associate Port.Item is (i64,)
+                    public func give(self: ref/Self) -> (i64,) => (4096,)
+
+            """));
+
     // SPEC 8.9.2: two pairs of one Type ask one question, each in its own view: `T is Copy` where T is V and V is Option<W>, W string or i32; `T.E is
     // i32` where T is V and V is Es or Ei. A pair's scopes are lent (Binding.LendScope), and two stores answer by the scope alone: a capability
     // work (`Option<W> is Copy`) and a closed root (T's identities). So a pair that asked one keeps its scopes for the pass: lent again, they gave

@@ -1782,12 +1782,13 @@ public sealed partial class Binding
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract
         // positions are its parts, where a quantified Origin would be carried out of its Function Type (Refuted); a pair application
-        // against a constructor carrying one is walked as a layer (CorrespondPair).
+        // against a constructor carrying one is walked as a layer (CorrespondPair). Two projections are such a part, never walked: identical
+        // ones identify neither subjects nor arguments (SPEC 8.2.3). A pair that carries a quantified Origin is Structure; no spelling forms it.
         private byte Correspond(BoundType x, BoundType y)
         {
             var paired = x.IsPairLayer || y.IsPairLayer;
             var structural = !x.IsAbstractType && !y.IsAbstractType && !paired;
-            if (!structural && !(x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Kind != BoundTypeKind.Parameter))
+            if (!structural && !(x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && !x.IsProofDecided))
             {
                 if (!this.Carries(x) && !this.Carries(y))
                 {
