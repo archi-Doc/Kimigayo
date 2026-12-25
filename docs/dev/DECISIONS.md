@@ -42390,3 +42390,49 @@ current plan's prefix (R7-M* during R7).
   - **"May write" is storage of the caller.** What a callable gets by value ends with the call, so its slots that only a stored signature or an `obj/` makes invariant are not given by it. A Type has one verdict by value and under `obj/`.
   - **Rejected.** The raw way as written also beside a shared one: it refuses 12 everyday VALID programs (`ArrayIterator`, SPEC 5.6's `BufferView`), which no declaration tells from the faulty ones. `Exclusive` for what stands behind a raw layer: retention and exits would move. The lent edges left out of the graph: a Loan at the slot would not reach the part. A second graph for the proofs, and two positions for the two ways of a slot.
   - **Open.** Whether "`F.Pl(e)` outlives `q`" passes the Loans of `e` to `q` SPEC does not say in so many words; the edges of `AddOwnedPart` stay premises.
+- **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
+  verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
+  「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
+  - **Item 1, met.** *The moves:* the toolchain is `Kimi.Build` (R9-M6, W-150) and Documentation is `Kimi.Documentation` (R9-M7, W-152, W-164,
+    W-195), each behavior-preserving. *The dependency rows:* who reads the two folders is a test
+    (`ArchitectureRulesTest.ComponentIsReadOnlyByItsReaders`, eight readers and four); what they read is review's (CR-R1), read again at the exit:
+    of Binding, Build names nothing and Documentation `HirTables.Symbol` alone. *No exemption from a structure limit:* the attribute
+    `CodeRuleException` has no user (row "Structure-limit exemptions", 0), and the two folders and Mir keep the code rules
+    (`FolderKeepsTheCodeRules`; R9-M40). `Koto.ReportIn`'s 13 parameters are the owner's O-425 (a), older than this gate. *The marks:* six
+    `[Transitional]` stand, none of R0 to R9, each at the PLAN row that removes it (G262, G1589, G2705, G2962, G3360, P42; R9-M41, Q41). *No IR
+    is parsed again:* the link facts are the generation's, written to the link manifest and read from its JSON (R9-M11, W-256). The plan names
+    IMPL 20.8.3; IMPL has had no such section since the rewrite of 2026-10-15.
+  - **Item 2, met but for `ParseBenchmark`, which the owner excepts (12-25, 23:48).** *One item loop:* `Parser.ParseItems` over `IItemList`, with three lists (executable, member, root). *One Type grammar entry:*
+    `Parser.ParseType` with its `TypeContext` (R9-M2). *No implicit attribute context:* the pending prefix is the reader's
+    (`TokenReader.AttributeKoto`); the declaration parser takes it with `TakeContext` and attaches it, no Koto reads the reader's, and what no
+    declaration takes is reported (R9-M3, R9-M4). *One keyword table:* `TokenHelper.TokenTexts` (R9-M5). Each has its row in
+    `ArchitectureRulesTest`, but the attributes, which review reads. *Corpus and snapshot:* unchanged at the exit. R9 changed two
+    corpus rows, `attribute-on-constructor` by the owner's O-93 (a) (R9-M4) and `conversion-type-arguments`, now `-excluded`, to follow SPEC
+    (R9-M39), and added two (G892); R9-M4 also refuses five invalid programs that were accepted. *`ParseBenchmark`, not met; an exception is
+    asked:* pinned, in a quiet slot, without the JIT's tiers, the median of three turns: before R9 (b9fd0d8b42) 15.93 us and 26.03 KB; with R9's plan
+    units F1 to F6-12 (1dcdedf8a2) 15.88 us (-0.3 %) and 26.08 KB; at 3328063d2 (W-669) 17.35 us (+8.9 %) and 28.53 KB, which holds for the exit
+    head, since no file of Lexing, Parsing, Core or Helper changed between the two. The turns lie at 15.68 to 17.20, 15.26 to 16.60 and 17.32 to 17.43.
+    So R9's plan units are within variance and the whole since R9's start is not: that part came after 2026-11-19, with 2.5 KB a parse, of which
+    other units' causes explain 2.2 (`Koto.selectionPart` 1.27, a container's written items 0.63, an alias target as a Type 0.27); that the bytes cost
+    the time is likely, not shown. R9's later parser commits (F6-13, G892, G1028, G1733, X1b) were not measured apart. The compiler's own time may
+    fall back when it is recorded (PLAN10-P3). PLAN G3427.
+  - **Item 3.** *Documents:* the owed texts land with this entry. *Ratchets:* every row of `SourcePatternDoesNotGrow` that reached 0 stays at limit 0,
+    R9's own deletions with them (rows "R9's deleted components", sources and tests). Limits above 0 that touch R9's areas: node-keyed tables
+    in `CodeContext` and `HoverBuilder` (PLAN G1069), one trial copy (PLAN G988), "Operator Koto subclasses" (9). *Area record:* `artifacts/benchmarks/r9-exit-areas.md`;
+    its two duplications are PLAN G3431.
+    *Compile time against the pre-R5 baseline* (49cb2b5df to 50ab36d3f; 12 inputs, four and three runs, 2026-12-25, one PC, one core): the total
+    is 0.02 to 0.32 of it for scalar functions, 0.04 to 1.00 for branches, 0.71 to 1.35 for generic functions; the median of the twelve is 0.46,
+    allocated bytes 0.04 to 0.44. Parse 0.66 to 7.21 (median 1.31), Bind 0.01 to 3.64 (median 0.35). Generic code at 32 and 64 functions is
+    slower (1.35, 1.30): PLAN G3366. Only parse, Bind and the total compare; Bind and the total hold, on the old side alone, the
+    building of the library in every compilation. The plan sets no bound (PLAN10-P3). *Closing:* INTEGRATED, 2026-12-26: this plan and the
+    reduction plan of 2026-10-10.
+  - **X1's runs** (W-671's Session, dev db0c78af3): 66,151 tests, 0 failed; natives 6,377 of 6,377; 40 milestones; 7 CLI harnesses;
+    0 snapshot differences. 44 test rows stay suspended, each with its home (Q-1607: 42 a row of PLAN §7, `r1e-mut` PLAN section 3 item 9, `tdec` PLAN
+    G3430). O2 corpus: 13 kernels, the code differs in none, in each window from W-666 to W-671.
+  - **Policy lines** of AGENTS and COMPILER_ARCHITECTURE that named stages name PLAN rows, milestones and the end of the phase of repairs; the owner's
+    approval of new vocabulary, exceptions and temporary structures that outlive their row is as before (O-1235 (A)).
+  - **Exceptions, each with its row:** `ParseBenchmark` (PLAN G3427); a parameter's attribute (PLAN G557); members of `Parser*.cs` over a limit (PLAN
+    G594, G618); F.5's `PathQualifier` parsed in part, with a second copy of the Type suffix loop (PLAN G489); valid calls of a constructor with a Callable
+    Constraint, refused (PLAN G988); the hover's node-keyed tables (PLAN G1069); the interim intrinsic `formatInteger128` (RQ16 (a); PLAN G3290);
+    generic code's compile time (PLAN G3366). RQ14's proposal, the inherited conformance's exclusive witness (a SPEC revision), was due at this
+    exit; the Coordinator postponed it to the phase of repairs on 2026-12-24 (PLAN G3289).
