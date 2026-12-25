@@ -216,9 +216,11 @@ public sealed partial class Binding
     // SPEC 15.4.4, 10.7: the bounds that a selected call's fits give the Origins omitted in open initializers at the Function Type
     // positions that a call's fit (FormCallFitRows) leaves to applicability. Applicability compares such a position as a whole contract and
     // finds the Origin satisfiable (FitsOriginOutlives); the same fit of each selected input, collected at its source as the call's
-    // judgment is, records the value as the Origin's bound.
+    // judgment is, records the value as the Origin's bound. A comparison that holds by relations over regions, the call's own among them (OpenOccurrence), leaves
+    // them as rows of the body, formed before the call fixes its regions (FormComparisonRows).
     private void CollectFitBounds(ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount)
     {
+        var rows = this.comparisonRows.Count;
         this.collectingFits = true;
         try
         {
@@ -229,7 +231,7 @@ public sealed partial class Binding
                     // SPEC 10.1, 10.3, 15.6.1: applicability fitted the structural part alone (FitsStructuralPartAt); a Function Type
                     // position's whole contract and its implementation's own well-formedness are judged here, after selection, at the
                     // argument (DECISIONS R4-M155, landing review B1).
-                    var walk = new RelationWalk(this, this, at, OriginPart.Structural);
+                    var walk = new RelationWalk(this, this, at, OriginPart.Structural) { Rows = this.comparisonRows };
                     if (!walk.Fits(adapted, parameter))
                     {
                         _ = this.FailMismatch(at, at, adapted, parameter, walk.Failure);
@@ -241,6 +243,8 @@ public sealed partial class Binding
         {
             this.collectingFits = false;
         }
+
+        this.FormComparisonRows(rows);
     }
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
