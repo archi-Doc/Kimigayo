@@ -490,17 +490,13 @@ public sealed partial class Binding
         private readonly bool OnlyVarRegions(BoundOrigin origin)
         {
             origin = IsLocalRegion(origin) ? binding.ReadTarget(origin, binding.RegionBody(origin), BorrowPattern.None) : origin;
-            foreach (var operand in origin.Operands)
+            var (operands, only) = (origin.Operands, true);
+            for (var i = 0; only && (i == 0 || i < operands.Count); i++)
             {
-                if (!Var(operand))
-                {
-                    return false;
-                }
+                only = (operands.Count == 0 ? origin : operands[i]) is var atom && IsLocalRegion(atom) && IsMutableDeclaration(atom.Binder);
             }
 
-            return origin.Operands.Count != 0 || Var(origin);
-
-            static bool Var(BoundOrigin atom) => IsLocalRegion(atom) && IsMutableDeclaration(atom.Binder);
+            return only;
         }
 
         // SPEC 15.3.6: what one entry gives its row: its value (BoundValue), an upper bound's meet each operand's.
