@@ -341,7 +341,21 @@ public partial class ClosureResultOriginTest
         => ScalarEmissionTest.EmitFixture(
             "ClosureResultOriginProjectionSupplied", StoringCall(string.Empty, string.Empty, string.Empty, "fill(pair@uniq, kept@uniq)", "pair.0 + pair.1", "Console.writeLine(\"\\(use<i32, Plain>())\")"), "7\n");
 
-    // The program of the theory and the fact above.
+    // The same beside a bound of the Origin that an open initializer infers (Binding.RecordInitializerBound): the second projection of V gives the bound alone, as the first one's rows
+    // stand already, and the third one is asked. `held` is the invalid twin: `o` holds the borrow of `n`.
+    [Theory]
+    [InlineData("whole", "", "")]
+    [InlineData("held", "\n    n = 2\n    let seen = o", "ComparisonLoanConflict_Kd: n = 2")]
+    public void APremiseBesideABoundOfAnOpenInitializerIsAskedOfThePremisesAsTheyStand(string form, string after, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, InitializerBoundProgram(after), records);
+
+    private static string InitializerBoundProgram(string after)
+        => "contract Parts\n    associate A\n    associate B\n    associate C\ncontract Source\n    associate X(a) is Parts\n    func x(self: ref/Self, v: ref/i32 during q) -> Self.X(q)\n" +
+            "func same<E>(x: E) -> E => x@move\nfunc f<V>(p: ref/V, y: uniq/Option<ref/i32 during w>, x: Option<ref/(V.(Parts).A, V.(Parts).B, V.(Parts).C) during w>) -> i32\n    V is Parts\n    return 1\n" +
+            "func use<P>(p: ref/P)\n    P is Source\n    var n: i32 = 1\n    let m: i32 = 1\n    var o: Option<ref/i32> = .Some(n@ref)\n    var xv = p.x(m@ref)\n" +
+            $"    let k = f(xv@ref, same<uniq/Option<ref/i32>>(o@uniq), .None){after}\npublic func main() => ()\n";
+
+    // The program of the first theory and the fact above.
     private static string StoringCall(string parameters, string variables, string clauses, string call, string result, string main)
         => "contract Source\n    associate Item\nstruct Plain\n    Self is Source\n    associate Item is i32\n" +
             "contract Fill<E>\n    func put(self: ref/Self, from: uniq/(i32, i32) during q, to: uniq/Option<ref/E during q>) -> ()\n" +
