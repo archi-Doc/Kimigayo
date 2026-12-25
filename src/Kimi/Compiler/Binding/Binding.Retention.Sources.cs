@@ -666,7 +666,7 @@ public sealed partial class Binding
     // holds (RawStorage; SPEC 5.7,
     // 5.2, DECISIONS BU-91) hold any (a referent an abstract part is may hold any part, as an implementation of its Contract may), so a
     // borrow formed within raw storage, punned or not, is one formed through its holder; an object that its view does not show whole holds
-    // any for a borrow alone (OwnLender).
+    // any for a borrow alone (OwnLender). An ask of a library Loan's argument (Step Loan: LendsOwned) is answered by one alone.
     private bool Holds(BoundType? storage, in Hold asked, RetentionView view)
     {
         if (storage is null)
@@ -693,7 +693,7 @@ public sealed partial class Binding
             var byValue = asked is { Step: HoldStep.Exclusive, Part: not null } ? this.ByValue(storage, part) : this.HeldByValue(storage, part);
             var leads = byValue || (asked.Part is null && Dereference(part) && !(part.Part is { } behind && Abstract(behind)));
             holds = (asked.Part is null && LoanArgument(part)) || (leads && this.PartHolds(part, asked, view)) ||
-                (OwnLender(part) && (part.Holds != HoldContent.Owned || (leads && asked.Step != HoldStep.Inline)));
+                (OwnLender(part) && asked.Step != HoldStep.Loan && (part.Holds != HoldContent.Owned || (leads && asked.Step != HoldStep.Inline)));
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);

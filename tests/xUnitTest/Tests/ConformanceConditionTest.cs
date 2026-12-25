@@ -1251,7 +1251,8 @@ public class ConformanceConditionTest
     [InlineData(Fw, "", null)]
     [InlineData(Fw, Both + Wpq + "    return f(w@move, x, y)\n", "")]
     [InlineData(Fw, "    origin q outlives p\n" + Wpq + "    return f(w@move, x, y)\n", "f(w@move, x, y)")]
-    [InlineData(Fw, "    origin q outlives p\n" + Wpq + "    let g = f\n    return g(w@move, x, y)\n", "w@move")]
+    [InlineData(Fw, "    origin q outlives p\n" + Wpq + "    let g = f\n    return g(w@move, x, y)\n", "g(w@move, x, y)")] // as its direct call: f's conditions bound u and v to (p and q)
+    [InlineData(Fw, "    origin p outlives q\n" + Wpq + "    let g = f\n    return g(w@move, x, y)\n", "")]
     [InlineData(Kw + "struct Im\n    Self is Kw\n    public let n: i32\n    public " + Mw + "        return x\n", "", null)]
     [InlineData(Kw + "func g<T>(s: ref/T, " + Ww + ", x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    T is Kw\n    origin t.a == u\n    origin t.b == v\n    return s.m(w@move, x, y)\n", "", null)]
     [InlineData(Kw + "func g<T>(s: ref/T, x: ref/i32 during p, y: ref/i32 during q) -> ref/i32 during q\n    T is Kw\n    origin q outlives p\n" + Wpq + "    return s.m(w@move, x, y)\n", "", "s.m(w@move, x, y)")]
