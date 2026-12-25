@@ -114,7 +114,8 @@ public sealed partial class Binding
         }
 
         var (owner, walks, whole) = (at.Contract.Owner, at.Contract.Inputs.Length + 1, new RetentionView(at.View.Premises, [], ShownTypes.Own));
-        var list = this.PremiseSignatures(owner, at.View.Premises!, [.. at.Contract.Inputs, at.Contract.Result], this.lendingHanded, this.lendingSubjects, at.View.Cases) ? LendingAnswer.No : LendingAnswer.Open;
+        var listed = this.PremiseSignatures(owner, at.View.Premises!, [.. at.Contract.Inputs, at.Contract.Result], this.lendingHanded, this.lendingSubjects, at.View.Cases, static (types, requirement, self, reference) => types.HandedRequirement(requirement, self, reference));
+        var list = listed ? LendingAnswer.No : LendingAnswer.Open;
         if (list == LendingAnswer.Open && this.retentionContracts.Any(x => x.Contract.Contract!.Requirements.Any(y => y.Symbol.Property is null && !this.types.SignatureFormed(y.Symbol))))
         {
             list = LendingAnswer.Yes; // A requirement whose signature did not form has its record.
@@ -135,7 +136,12 @@ public sealed partial class Binding
             }
 
             var (signature, binder, instance) = (this.lendingHanded[i].Signature, this.lendingHanded[i].Binder, this.lendingHanded[i].Member);
-            this.AddClausePremises(at.Environment, binder, instance, OriginPremiseRule.Handed);
+            if (binder is not null)
+            {
+                this.AddWherePremises(at.Environment, binder, instance, OriginPremiseRule.Handed);
+                this.AddStatedPremises(at.Environment, binder, SubstitutionOf(binder, instance?.Declaring, instance is null ? default : instance.Types, instance is null ? default : instance.Lengths), OriginPremiseRule.Handed);
+            }
+
             var inputs = TyCtxt.Inputs(signature).ToArray();
             for (var input = 0; input < inputs.Length; input++)
             {

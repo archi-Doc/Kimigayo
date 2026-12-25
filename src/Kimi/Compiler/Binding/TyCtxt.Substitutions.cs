@@ -261,8 +261,9 @@ internal sealed partial class TyCtxt
     internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
         => this.Intern(requirement, self, reference, [], [], [], []);
 
-    // SPEC 8.4, 15.6.4: a requirement as a premise hands it, at any arguments of its own slots: Synthesized's substitution, each own slot its own
-    // image, so its signature and its record keep those slots as abstract parts of the code it is handed to.
+    // SPEC 8.4, 15.5: a requirement as a premise hands it, at any arguments of its own slots: Synthesized's substitution, each own slot its own
+    // image, so its signature keeps those slots as abstract parts. For 15.5 alone (Binding.HandedOf): a call reads none before PLAN
+    // G664 gives the relations that its clauses state to what runs.
     internal Subst HandedRequirement(BindingSymbol requirement, BoundType self, BoundType? reference)
     {
         if (requirement.Declaration is not FunctionKoto { GenericArguments: { Count: > 0 } slots })

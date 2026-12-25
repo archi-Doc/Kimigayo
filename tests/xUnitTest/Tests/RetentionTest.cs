@@ -1751,19 +1751,6 @@ public sealed partial class RetentionTest
         Assert.Equal((expected, call), (Declared(c, "f"), string.Join(" | ", Calls(c, "mk"))));
     }
 
-    // SPEC 8.4, 15.6.4: a handed requirement with slots of its own, a length's beside a Type's too, is read as one without: the slots stay abstract in its
-    // signature, which its caller may give any argument. Each row is refused where the write stands before the last read and accepted after it.
-    // Fail-before on 0865892e42: each was the limit (OwnershipDepthLimit_Kd at the call of `p`), in both orders.
-    [Theory]
-    [InlineData("contract Down\n    func down<T>(self: ref/Self, x: uniq/Wrap<T> during o) -> uniq/T during o\nfunc p<D>(x: uniq/Wrap<i32> during u, d: ref/D) -> uniq/i32 during u\n    D is Down\n    return d.down(x)\nfunc use<E>(w: uniq/Wrap<i32> during v, d: ref/E)\n    E is Down\n    let r = p(w@follow@uniq, d)\n", "w@follow.at = 2")] // once-v
-    [InlineData("contract Down\n    func down<length N, T>(self: ref/Self, x: uniq/[N of T] during o) -> uniq/T during o\nfunc p<D>(x: uniq/[2 of i32] during u, d: ref/D) -> uniq/i32 during u\n    D is Down\n    return d.down(x)\nfunc use<E>(w: uniq/[2 of i32] during v, d: ref/E)\n    E is Down\n    let r = p(w@follow@uniq, d)\n", "w@follow[0] = 2")]
-    public void AHandedRequirementKeepsItsOwnSlots(string source, string write)
-    {
-        const string Prelude = "struct Wrap<T>\n    public var at: T\nfunc see<Q>(x: ref/Q) => ()\n";
-        Assert.Equal($"ComparisonLoanConflict_Kd {write}", MirBorrowsTest.Records($"{Prelude}{source}    {write}\n    see(r)\npublic func main() => ()\n"));
-        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Prelude}{source}    see(r)\n    {write}\npublic func main() => ()\n"));
-    }
-
     // SPEC 15.6.4 ("through its result or its writes"; PLAN G935, R1.3; the owner's O-359 (a)): storage of the callee's own T keeps an input
     // the premise closure does not decide, an Origin-free one as a raw one, where a callable the contract hands the body takes it: by
     // `mk`'s result in dst's own storage only; by `setN`, a writer through a `uniq/Self` receiver, also where a value of T reaches past

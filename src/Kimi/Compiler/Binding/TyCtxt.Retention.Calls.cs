@@ -138,8 +138,8 @@ internal sealed partial class TyCtxt
     // `(inputs) -> result` with Self and the Contract reference's bindings substituted, in the terms of the code at `scope` (Binding.CallerType;
     // PLAN G2883): a function requirement's parameters and result, a Property requirement's present accessors' receiver, input and result, and
     // the declaration binding its per-call Origins (the requirement, or the accessor, else its Property), into `signatures`; whether every one
-    // substitutes (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
-    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
+    // substitutes in its `instance`, its caller's (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
+    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures, Func<TyCtxt, BindingSymbol, BoundType, BoundType?, Subst> instance)
     {
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
@@ -149,7 +149,7 @@ internal sealed partial class TyCtxt
                 continue; // An inherited requirement is its ancestor's row's, whose reference is at `self` (DECISIONS R7-M30).
             }
 
-            var subst = this.HandedRequirement(requirement.Symbol, self, contract.Type);
+            var subst = instance(this, requirement.Symbol, self, contract.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -471,7 +471,7 @@ internal sealed partial class TyCtxt
         {
             // At a Self with evidence, through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
             var reference = recorded.Row == Binding.HandedRow.Conformance ? binding.ConformanceReference(member.Self!, member.Declaring!) : null;
-            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.HandedRequirement(member.Target, member.Self!, reference), scope, cases, definition, view.Solved) };
+            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.Synthesized(member.Target, member.Self!, reference), scope, cases, definition, view.Solved) };
         }
 
         return recorded with { Record = Numbered(this.ErasedRetention(view, Inputs(signature), signature.Components[1], new(binder, entry.Member, Relates: true, Host(definition)))) };
@@ -952,7 +952,7 @@ internal sealed partial class TyCtxt
         {
             Signature = signature,
             Instance = value,
-            Member = entry.Member is { } member ? this.HandedRequirement(member.Target, self!, declaring) : null,
+            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;

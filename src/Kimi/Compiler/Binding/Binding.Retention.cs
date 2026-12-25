@@ -327,14 +327,15 @@ public sealed partial class Binding
     // that refuses. It returns its callables in `handed`, each in the callee's terms (Signature), and the subjects of its walks in
     // `subjects`, both begun empty. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in
     // which each such subject is read (DECISIONS R7-M208, class i-s). `scope`: whose premises, those at `use`, or a conformance path's
-    // scope, which adds its conditions to its Type's.
+    // scope, which adds its conditions to its Type's. `instance`: the instance in which its caller reads a requirement.
     internal bool PremiseSignatures(
         Koto use,
         BindingScope scope,
         ReadOnlySpan<BoundType> signature,
         List<HandedCallable> handed,
         List<(BoundType? Type, PairCase[] Cases)> subjects,
-        PairCase[] cases)
+        PairCase[] cases,
+        Func<TyCtxt, BindingSymbol, BoundType, BoundType?, Subst> instance)
     {
         handed.Clear();
         subjects.Clear();
@@ -362,7 +363,7 @@ public sealed partial class Binding
                     this.Hand(fact.Subject!, fact, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
-                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed))
+                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed, instance))
                 {
                     return false;
                 }
@@ -393,7 +394,7 @@ public sealed partial class Binding
                 for (var r = start; r < end; r++)
                 {
                     var row = this.premiseRows[r];
-                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
+                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed, instance))
                     {
                         return false;
                     }
@@ -416,8 +417,9 @@ public sealed partial class Binding
     // SPEC 15.6.4: the callables that a contract hands its body: those of its premises (PremiseSignatures), then the callee's declared Types
     // (`signature`, its declared inputs and result) and the callables found are viewed (DeclaredParts) and their Function parts listed; a
     // Closure's environment is listed as its instance shows it (TyCtxt.InstanceParts). Each entry is in the callee's terms (Declared in its
-    // view: TyCtxt instantiates the Signature, HandedInstances); Retains takes the subjects first (retentionPast), so a walk no computation
-    // followed (its `false`, or an instance that does not substitute) leaves none to the next.
+    // view: TyCtxt instantiates the Signature, HandedInstances); false where a requirement does not substitute, one that names a Type
+    // parameter of its own too (Synthesized; the limit goes with PLAN G664). Retains takes the subjects first (retentionPast), so a walk no
+    // computation followed (its `false`, or an instance that does not substitute) leaves none to the next.
     internal bool HandedSignatures(
         Koto use,
         ReadOnlySpan<BoundType> signature,
@@ -435,7 +437,7 @@ public sealed partial class Binding
         List<(BoundType? Type, PairCase[] Cases)> subjects,
         PairCase[] cases)
     {
-        if (!this.PremiseSignatures(use, scope, signature, handed, subjects, cases))
+        if (!this.PremiseSignatures(use, scope, signature, handed, subjects, cases, static (types, requirement, self, reference) => types.Synthesized(requirement, self, reference)))
         {
             return false;
         }
@@ -626,7 +628,7 @@ public sealed partial class Binding
 
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
-    private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
+    private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed, Func<TyCtxt, BindingSymbol, BoundType, BoundType?, Subst> instance)
     {
         if (contract.Contract is null || !this.retentionContracts.Add((subject, contract)))
         {
@@ -634,7 +636,7 @@ public sealed partial class Binding
         }
 
         var start = handed.Count;
-        if (!this.types.RequirementSignatures(subject, contract, scope, handed))
+        if (!this.types.RequirementSignatures(subject, contract, scope, handed, instance))
         {
             return false;
         }
@@ -916,25 +918,24 @@ public sealed partial class Binding
     // assumes and its call proves, visible or erased: those of `binder` (OriginBinder; a Function Type states none) with the slots of the
     // declaring Type of `types`, the call's Subst, substituted, the callee's own Origins kept as the call's fresh regions, and the
     // well-formedness of the Types its where clause names, instantiated by `types` (AddWherePremises). The retention's key holds both, as
-    // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are SPEC 15.5's alone (`handed`: the rule both stand
-    // under then, HandedOf), and are not read here (AddErasedSignature): the
+    // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
     // body's call of it proves them from the body's own premises, which the graph holds; but the evidence for one is there no relation, so a
     // requirement's record at a known Self reads it (AddEvidence).
-    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types, OriginPremiseRule? handed = null)
+    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
         if (binder is null)
         {
             return;
         }
 
-        this.AddWherePremises(environment, binder, types, handed ?? OriginPremiseRule.Associated);
-        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths), handed ?? OriginPremiseRule.Declaration);
+        this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
+        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths), OriginPremiseRule.Declaration);
     }
 
     // The relations of `binder`'s contract under `substitution`, as AddClausePremises states it, or at the bound reference of a conformance
     // whose comparison assumes a requirement's (AddRequirementPremises): its clauses, the domains of the associated Types that its signature
     // applies (StateDomains, PLAN G2498) and what it chose of its Types' evidence (StateEvidence), each under PremiseRule: `rule` is
-    // Declaration, as an enclosing declaration's (AddDeclarationPremises), or Handed (AddClausePremises).
+    // Declaration, as an enclosing declaration's (AddDeclarationPremises), or Handed (HandedOf).
     private void AddStatedPremises(OriginPremiseEnvironment environment, Koto binder, in CallSubstitution substitution, OriginPremiseRule rule)
     {
         if (this.StatedClauses(binder) is not { Completed: true } declaration)
