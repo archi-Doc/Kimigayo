@@ -123,27 +123,44 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 8.5.3: `fact`, whose subject is a family's pattern, at the application of that pattern to `arguments`.
+    private BoundConstraint FactAt(BoundConstraint fact, ReadOnlySpan<BoundOrigin> arguments)
+    {
+        var pattern = fact.Subject!;
+        var subject = this.types.Rebuild(pattern, (BoundType[])pattern.Components, pattern.Origin, arguments);
+        _ = this.FactStates(fact, subject, out var required);
+        return this.InternConstraint(new(fact.Kind, subject, required, fact.Contract is null ? null : this.AppliedAssociatedContract(fact, subject), fact.Mask));
+    }
+
+    // Whether `origin` is an Origin parameter of a family or a meet with one: it stands for every Origin and is none itself (SPEC 8.5.4).
+    private bool NamesFamilyParameter(BoundOrigin origin)
+        => origin.Kind == OriginKind.Intersection ? origin.Operands.Any(this.NamesFamilyParameter)
+            : origin is { Kind: OriginKind.Parameter, Binder: { } binder } && this.AssociatedParameters(binder).Length != 0;
+
     // A universal family capability is applied at the same Origins as its subject projection.
     private BindingSymbol AppliedAssociatedContract(BoundConstraint fact, BoundType subject)
-    {
-        var contract = fact.Contract!;
-        return IsBoundContractReference(contract) &&
-            fact.Subject is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } pattern &&
+        => fact.Subject is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } pattern &&
             subject.Kind == BoundTypeKind.AssociatedProjection && subject.OriginArguments.Count != 0
-            ? this.BoundContractReference(this.SubstituteStoredOrigins(contract.Type!, pattern.Symbol!.Declaration, (BoundOrigin[])subject.OriginArguments))
-            : contract;
-    }
+            ? this.ContractAt(fact.Contract!, pattern.Symbol!.Declaration, (BoundOrigin[])subject.OriginArguments) : fact.Contract!;
+
+    // A bound Contract reference with `origins` for the Origins that `binder` declares.
+    private BindingSymbol ContractAt(BindingSymbol contract, Koto binder, ReadOnlySpan<BoundOrigin> origins)
+        => IsBoundContractReference(contract) ? this.BoundContractReference(this.SubstituteStoredOrigins(contract.Type!, binder, origins)) : contract;
 
     private ReadOnlySpan<BoundOrigin> AssociatedParameters(Koto declaration)
         => this.associatedOrigins.TryGetValue(declaration, out var origins) && AssociatedHead(declaration) is OriginApplicationKoto ? origins : [];
 
+    // SPEC 8.5.3: what a clause of a family says in the family's own Origin parameters, for those that the clause binds (`associate Fam.X(o) is
+    // S<Self.(Fam).Z(o)>`): in its Type, in its Contract's arguments and in each operand.
     private BoundConstraint CanonicalAssociatedOrigins(BoundConstraint constraint, Koto binder, ReadOnlySpan<BoundOrigin> parameters)
     {
         var required = constraint.RequiredType is { } type ? this.SubstituteStoredOrigins(type, binder, parameters) : null;
+        var contract = constraint.Contract is { } bound ? this.ContractAt(bound, binder, parameters) : null;
         var left = constraint.Left is { } a ? this.CanonicalAssociatedOrigins(a, binder, parameters) : null;
         var right = constraint.Right is { } b ? this.CanonicalAssociatedOrigins(b, binder, parameters) : null;
-        return ReferenceEquals(required, constraint.RequiredType) && ReferenceEquals(left, constraint.Left) && ReferenceEquals(right, constraint.Right)
-            ? constraint : this.InternConstraint(new(constraint.Kind, constraint.Subject, required, constraint.Contract, constraint.Mask, left, right));
+        return ReferenceEquals(required, constraint.RequiredType) && ReferenceEquals(contract, constraint.Contract) &&
+            ReferenceEquals(left, constraint.Left) && ReferenceEquals(right, constraint.Right)
+            ? constraint : this.InternConstraint(new(constraint.Kind, constraint.Subject, required, contract, constraint.Mask, left, right));
     }
 
     private void PrepareAssociatedOrigins()
