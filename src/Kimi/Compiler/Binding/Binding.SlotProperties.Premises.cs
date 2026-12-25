@@ -188,7 +188,7 @@ public sealed partial class Binding
             }
             else
             {
-                join.Slot(slot.Symbol!, polarity);
+                join.Slot(slot.Symbol!.Root, polarity);
             }
         }
     }
@@ -206,7 +206,7 @@ public sealed partial class Binding
         {
             foreach (var item in new StoredOrigins(this, shorter, ref at, default))
             {
-                if (origin is null ? item.Origin is null && ReferenceEquals(item.Type.Symbol, slot.Symbol) : item.Origin is { } operand && OriginOutlives(origin, operand))
+                if (origin is null ? item.Origin is null && ReferenceEquals(item.Type.Symbol?.Root, slot.Symbol?.Root) : item.Origin is { } operand && OriginOutlives(origin, operand))
                 {
                     return true;
                 }
@@ -293,7 +293,7 @@ public sealed partial class Binding
                 {
                     if (!this.OwnLayer(slot, premise.Shorter))
                     {
-                        join.Slot(slot.Symbol!, polarity);
+                        join.Slot(slot.Symbol!.Root, polarity);
                         join.Origin(premise.Shorter, premise.Shorter, -polarity);
                     }
 

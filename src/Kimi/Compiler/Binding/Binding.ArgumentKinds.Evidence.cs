@@ -608,7 +608,7 @@ public sealed partial class Binding
         // binder (no exact source, IsExactSource, which fixes it itself). A part adapts at the formed layer alone, which may lend what no
         // layer would acquire, so until then it keeps its own Type and gives no evidence (Infer), and its source is read again.
         private readonly bool AwaitsLayer(BoundType pattern)
-            => pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair } && FrameSlot(this.SlotOwner, pair) is >= 0 and var slot &&
+            => pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair } && FrameSlot(this.SlotOwner, pair.Root) is >= 0 and var slot &&
                 Selector(this.Frame, slot) is null && !IsExactSource(pattern, this.SlotOwner, this.Frame);
 
         // SPEC 10.2, 10.8, 6.5.2 step 2: the pattern a part adapts at: under the bindings fixed before any evidence (FixedPattern), with each
@@ -846,7 +846,7 @@ public sealed partial class Binding
             }
 
             if (layer is { Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
-                FrameSlot(this.SlotOwner, selector) is >= 0 and var slot && Selector(this.Frame, slot) is null)
+                FrameSlot(this.SlotOwner, selector.Root) is >= 0 and var slot && Selector(this.Frame, slot) is null)
             {
                 _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]); // No source to compare with: it fixes the binder.
             }
