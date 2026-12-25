@@ -107,9 +107,9 @@ public sealed class LspProtocolTest
         stream.Dispose();
         var sender = new LspSender(stream);
         sender.Error(null, -32600, "test");
-        await sender.FlushAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await sender.FlushAsync().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
         await sender.DrainAsync();
-        await sender.FlushAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await sender.FlushAsync().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class LspProtocolTest
         }
 
         stream.Open();
-        await sender.FlushAsync().WaitAsync(TimeSpan.FromSeconds(5), token);
+        await sender.FlushAsync().WaitAsync(LspTestClient.Patience, token);
         Assert.Equal(100, stream.Writes);
         Assert.Equal(1, stream.Flushes);
 
@@ -181,11 +181,11 @@ public sealed class LspProtocolTest
         });
         await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
         await client.OpenAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "Cancel.kimi"), "let x = 1");
-        var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var token = await entered.Task.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
         client.Cancel();
-        Assert.Equal(1, await client.Server.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal(1, await client.Server.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
         Assert.True(token.IsCancellationRequested);
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await finished.Task.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -334,7 +334,7 @@ public sealed class LspProtocolTest
     {
         using var output = new MemoryStream();
         var token = TestContext.Current.CancellationToken;
-        Assert.Equal(1, await LspServer.Run(new FailingStream(), output, static () => Environment.TickCount64, null, token).WaitAsync(TimeSpan.FromSeconds(5), token));
+        Assert.Equal(1, await LspServer.Run(new FailingStream(), output, static () => Environment.TickCount64, null, token).WaitAsync(LspTestClient.Patience, token));
     }
 
     [Fact]

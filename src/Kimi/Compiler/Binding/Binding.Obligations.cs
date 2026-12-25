@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -24,6 +25,11 @@ public sealed partial class Binding
 {
     // The rows over an atom that names a slot which the local being bound has not fixed yet, until its declaration does (AddOwnAtomRows).
     private readonly List<BindingObligation> ownAtomRows = new();
+
+    // SPEC 15.3.4, 15.6.5 (PLAN G2918): per body being bound, the rows of its nested signatures over an inferred region of it (WaitsForValue), none among the
+    // obligations before the body's end decides whose relation each is (SettleSignatureRows). Temporary: removed when a call of a function value proves the
+    // well-formedness of its result Type itself (15.6.4 step 3; the owner's O-397 (A) has no call prove it again).
+    private readonly Dictionary<ExecutableBody, List<BindingObligation>> signatureRows = new();
 
     // Whether a selection query is open (BeginSelectionQuery). A query relates nothing that is a row or becomes one: its trials record no
     // facts (RecordsFacts), and a header it demands is a declaration of its own, bound with no query open (BindHeader), whose rows stay (SPEC
@@ -253,7 +259,7 @@ public sealed partial class Binding
     }
 
     // The one door of the rows: a projection's atom is read and split before it (AddAtomRow), and what a nested signature proves by itself is
-    // no row (ProvenInSignature).
+    // no row (ProvenInSignature), nor yet what it may prove once the body's relations are complete (WaitsForValue).
     private void AddRow(BindingObligation obligation)
     {
         if (this.ProvenInSignature(obligation))
@@ -262,6 +268,18 @@ public sealed partial class Binding
         }
 
         obligation = this.Stamped(obligation);
+        if (this.WaitsForValue(obligation))
+        {
+            (CollectionsMarshal.GetValueRefOrAddDefault(this.signatureRows, obligation.Body, out _) ??= new()).Add(obligation);
+            return;
+        }
+
+        this.KeepRow(obligation);
+    }
+
+    // `obligation`, stamped, becomes a row with the bound that it gives a region, unless it is one already.
+    private void KeepRow(in BindingObligation obligation)
+    {
         if (this.obligationSet.Add(new(obligation)))
         {
             this.obligations.Add(obligation);

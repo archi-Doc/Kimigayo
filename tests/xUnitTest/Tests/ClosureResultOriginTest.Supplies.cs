@@ -199,16 +199,18 @@ public partial class ClosureResultOriginTest
     // every t{i} is none as well, which `part`, stated where t0 is a borrow, leaves out. Where s and a t{i} are borrows m.s is o, as h.s gives nothing (15.3.6), so
     // c.s has the lower bounds b and o, in no order, and no candidate: w's own `b outlives m.s` fails there too, a failure of its own (23.1.2), which `part` mends
     // where t0 is the one other binder. A definition beyond the case bound has its one record.
+    // `stated`: `U{i} outlives o` at the return, one for each t{i}, which SPEC does not give: `Option<t{i}/U{i} during m.s>` only states U{i} outlives m.s, and the result takes that bound as a
+    // source (PLAN G2769, which takes these records back). With the premise the program is VALID (blind .80, .75) and has these records alone: the owner's O-1210 (A).
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
     [InlineData(15)]
     public void WhatIsSuppliedAtASlotWithAValueInSomeCasesIsReadInEach(int others)
     {
-        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result];
-        Assert.Equal(others > 5 ? limit : both, Records(string.Empty, string.Empty));
-        Assert.Equal(others > 5 ? limit : others > 1 ? both : result, Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
-        Assert.Equal(others > 5 ? limit : [], Records(string.Empty, "    origin b outlives o\n"));
+        string[] limit = ["OwnershipCaseLimit_Kd"], result = ["UnprovenOriginRelation_Kd"], both = [.. result, .. result], stated = [.. Enumerable.Repeat(result[0], others)];
+        Assert.Equal(others > 5 ? limit : [.. both, .. stated], Records(string.Empty, string.Empty));
+        Assert.Equal(others > 5 ? limit : [.. others > 1 ? both : result, .. stated], Records(", part: Option<t0/(s/i32 during b) during o>", string.Empty));
+        Assert.Equal(others > 5 ? limit : stated, Records(string.Empty, "    origin b outlives o\n"));
 
         string Each(Func<int, string> text) => string.Concat(Enumerable.Range(0, others).Select(text));
         IEnumerable<string> Records(string part, string premise)
