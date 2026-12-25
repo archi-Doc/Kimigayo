@@ -135,7 +135,7 @@ public sealed partial class Binding
                 if (!classes.Final || classes.Worst != IdentityClasses.One)
                 {
                     // No instance meets premises known to differ, and an error of the premises that has its record needs no other (SPEC 23.1.2).
-                    return classes.Final && (classes.Worst >= IdentityClasses.Structure || Recorded()) ? classes : null;
+                    return classes.Final && (classes.Worst >= IdentityClasses.Structure || this.IdentityRecorded(scope)) ? classes : null;
                 }
 
                 // One that is by class a premise read needs no join.
@@ -187,17 +187,6 @@ public sealed partial class Binding
                 }
             }
 
-            bool Recorded()
-            {
-                var current = scope;
-                while (current is not null && !this.identityRecorded.ContainsKey(current))
-                {
-                    current = current.Parent;
-                }
-
-                return current is not null;
-            }
-
             void Join(BoundType a, BoundType b) => rows.Add(new(this.InternConstraint(new(ConstraintKind.TypeIdentity, a, b)), null, null, null, Completion.Complete));
 
             static (int Subject, int Contract) Key(IdentityClasses table, BoundConstraint premise) => (table.ClassOf(premise.Subject!), table.ClassOf(premise.Contract!.Type!));
@@ -208,5 +197,17 @@ public sealed partial class Binding
             this.identitySeeds.RemoveRange(seeds, this.identitySeeds.Count - seeds);
             this.identityBuilding.Remove(scope);
         }
+    }
+
+    // Whether an identity error of a scope, or of one around it, has its record.
+    private bool IdentityRecorded(BindingScope scope)
+    {
+        var current = scope;
+        while (current is not null && !this.identityRecorded.ContainsKey(current))
+        {
+            current = current.Parent;
+        }
+
+        return current is not null;
     }
 }

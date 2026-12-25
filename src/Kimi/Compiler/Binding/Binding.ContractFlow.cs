@@ -650,9 +650,9 @@ public sealed partial class Binding
             }
 
             classes = read > OriginsAsideBudget || past.Exists(x => OwnParameters.Names(own, x)) ? null : this.StatedClasses(view.Premises!, [.. stated.Types.Select(static x => x.Type).Where(static x => x.IsAbstractType)], premises);
-            if (classes is not { Worst: IdentityClasses.One })
+            if (classes is null || (classes.Worst != IdentityClasses.One && !this.IdentityRecorded(view.Premises!)))
             {
-                return null;
+                return null; // Premises that only the instance makes contradict each other name nothing. An error of the scope has its record and needs no limit.
             }
 
             for (var i = 0; i < read; i++)
