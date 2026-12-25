@@ -120,7 +120,7 @@ public sealed partial class FunctionCodegenTest
     // SPEC 22.4.3 (DECISIONS R5-M106): a first-access static's slot, zero, and its state, Not started, are globals of its StaticInit item; its
     // ensure function Aborts with KIMI_E_STATIC_CYCLE at the location it receives when the slot has started, else marks it Initializing,
     // calls the StaticInit into the slot (a bool widened; an aggregate's result slot) and marks it Initialized. A constant of a Type that is
-    // no Scalar (Unit, null) does not fold, and a slot of size 0 is an empty array.
+    // no Scalar (Unit) does not fold, and a slot of size 0 is an empty array.
     [Theory]
     [InlineData("count", "i32", 4, "call i32 @()", "store i32 %, ptr @, align 4")]
     [InlineData("flag", "i8", 1, "call i1 @()", "zext i1 % to i8", "store i8 %, ptr @, align 1")]
@@ -128,7 +128,6 @@ public sealed partial class FunctionCodegenTest
     [InlineData("pair", "{ [0 x i32], [8 x i8] }", 4, "call void @(ptr @)")]
     [InlineData("unit", "[0 x i8]", 1, "call void @()")]
     [InlineData("none", "[0 x i8]", 8, "call void @()")]
-    [InlineData("pointer", "ptr", 8, "call ptr @()", "store ptr %, ptr @, align 8")]
     public void AStaticIsInitializedOnceByItsEnsureFunction(string name, string storage, int alignment, params string[] initialize)
     {
         var c = Analyze(Statics, OutputKind.Library);
@@ -187,7 +186,7 @@ public sealed partial class FunctionCodegenTest
         var ir = GeneratedIr.Parse(Generate(c));
         Assert.Matches($@"^@__kimi_static\d+ = internal unnamed_addr constant {constant}\n$", Assert.Single(ItemTexts(c, name)));
         Assert.Matches(@"define internal i32 @__kimi_f\d+\(", Assert.Single(ItemTexts(c, "sum")));
-        Assert.DoesNotMatch(@"__kimi_statics|@__kimi_static\d+_(link|finish)", Generate(c)); // Shutdown passes over every Scalar.
+        Assert.DoesNotMatch(@"_link|_finish", Assert.Single(ItemTexts(c, name))); // Shutdown passes over every Scalar.
         Assert.Equal(2, Assert.Single(FunctionsOf(ir, c, "others")).Instructions.Count(static x => x.Shape == "icmp eq i8 %, 2")); // flag, wide.
     }
 
@@ -222,6 +221,18 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal("internal void (ptr, ptr, i64)", finish.Instructions[1].Callee!.Signature);
         Assert.Contains(Constant(location), text);
         Assert.Equal(2, Regex.Count(text, $@"@{slot}_finish\b")); // Its definition and its link.
+    }
+
+    // SPEC 22.4.3: shutdown does not pass over a raw pointer or a stored borrow, whose destruction has no work: the slot is registered, and its
+    // finish function marks it Finished alone. A constant of a Type that is no Scalar (null) does not fold.
+    [Fact]
+    public void ASlotWithoutDestructionWorkIsFinishedAllTheSame()
+    {
+        var c = Analyze(Statics, OutputKind.Library);
+        var ir = GeneratedIr.Parse(Generate(c));
+        var slot = Regex.Match(Assert.Single(ItemTexts(c, "pointer")), @"(?m)^@(__kimi_static\d+)_state = internal global i8 0, align 1$").Groups[1].Value;
+        Assert.Same(ir.Function("__kimi_statics_open"), ir.Function(slot + "_ensure").Instructions[0].Callee);
+        Assert.Equal(["store i8 3, ptr @, align 1", "ret void"], ir.Function(slot + "_finish").Instructions.Select(static x => x.Shape));
     }
 
     // SPEC 22.4.3, IMPL 21.4.2: every entry runs shutdown once, after its root's call and before it ends the process, where the module holds a

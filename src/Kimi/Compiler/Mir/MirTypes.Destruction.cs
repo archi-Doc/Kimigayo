@@ -75,32 +75,32 @@ internal static partial class MirTypes
     /// <returns>Whether shutdown passes over the slot.</returns>
     internal static bool PassesOver(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
     {
-        if (type is null || type.IsScalar || ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.Never) || !entered.TryAdd(type, 0))
+        if (type is null || type.IsScalar || !entered.TryAdd(type, 0))
         {
             return true;
         }
 
-        if (type.Origin is not null || type.OriginArguments.Count > 0)
+        if (type.Origin is not null || type.OriginArguments.Count > 0 || AdtDef.IsInlineStorage(type) || AdtDef.Destructor(type) is not null)
         {
             return false;
         }
 
-        if (type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
+        var parts = type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
+            ? (IReadOnlyList<BoundType?>)type.Components : AdtDef.CaseTypes(types, type);
+        if (parts is null && !AdtDef.IsStruct(type))
         {
-            return type.Kind == BoundTypeKind.FunctionItem || All(type.Components);
+            return type.Kind == BoundTypeKind.FunctionItem || ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.Never);
         }
 
-        if (AdtDef.CaseTypes(types, type) is { } cases)
+        for (var i = 0; i < parts?.Count; i++)
         {
-            return All(cases);
+            if (!PassesOver(types, parts[i], entered))
+            {
+                return false;
+            }
         }
 
-        if (!AdtDef.IsStruct(type) || AdtDef.IsInlineStorage(type) || AdtDef.Destructor(type) is not null)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < AdtDef.Count(type); i++)
+        for (var i = 0; AdtDef.IsStruct(type) && i < AdtDef.Count(type); i++)
         {
             if (!PassesOver(types, AdtDef.FieldType(types, type, i), entered))
             {
@@ -109,19 +109,6 @@ internal static partial class MirTypes
         }
 
         return PassesOver(types, AdtDef.Base(types, type), entered);
-
-        bool All(IReadOnlyList<BoundType?> parts)
-        {
-            foreach (var part in parts)
-            {
-                if (!PassesOver(types, part, entered))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
     }
 
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'

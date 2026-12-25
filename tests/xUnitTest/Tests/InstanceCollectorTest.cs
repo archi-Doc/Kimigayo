@@ -540,14 +540,14 @@ public sealed partial class InstanceCollectorTest
     }
 
     // SPEC 23.1.2, DECISIONS R5-M183 (the owner's (a)): what rests on a body with a finding has no record: f's own uses and the instance
-    // of h that f alone requests (OversizedLayout_Kd at its T); every other record stays: static k's InvalidCLayout_Kd use and its
-    // static-storage gap (A3b's declaration row; an i128 division is Binding's Opaque until H7), and broken j's own gap, whose declaration
+    // of h that f alone requests (OversizedLayout_Kd at its T); every other record stays: static k's InvalidCLayout_Kd use,
+    // and broken j's own static-storage gap (A3b's declaration row; an i128 division is Binding's Opaque until H7), whose declaration
     // row reads no body (R5-M183's G157 (1) amendment). Fail-before: the findings emptied the set; then j's gap was dropped.
     [Fact]
     public void ABodyWithAFindingDropsOnlyWhatRestsOnIt()
     {
         var c = MirBuildTest.Compile(CLayoutP + "func h<T>(value: T) => ()\nfunc f(value: " + Huge + ") => h(value@move)\n" +
-            "group J\n    public var j: (i32, string) = (0, \"\")\ngroup K\n    public var k: (i32, string) = (P.init(1, ()).n, \"\")\n");
+            "struct C<T>\n    public group J\n        public var j: i32 = 0\ngroup K\n    public var k: (i32, string) = (P.init(1, ()).n, \"\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
@@ -556,7 +556,7 @@ public sealed partial class InstanceCollectorTest
         Break(program, "j", MirBodyKind.StaticInit);
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(
-            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, string) = (0, \"\")|Unsupported_Kd public var k: (i32, string) = (P.init(1, ()).n, \"\")",
+            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: i32 = 0",
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 

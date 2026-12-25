@@ -28,7 +28,7 @@ public partial class PropertyBindingTest
     // there captures nothing (SPEC 7.7.2) and a Function Item has no environment, so neither asks anything of a struct's parameters: a plain and
     // an explicit empty list, a generic struct with or without `T is Owned`, a signature naming its T (f14gen, f15genT, f23use and their
     // twins), a nested Closure, per-call or static Origins, the Field read and called, a local's twin (q3l), an Item with a bound Type
-    // argument (q4t). A group's static `let` keeps only its Closure storage limit at the `let` (f9group). An invalid initializer gets its
+    // argument (q4t). A group's static `let` (f9group). An invalid initializer gets its
     // local twin's Language or A5 record (k1fitbad, k2a5bad).
     [Theory]
     [InlineData("q3t", "struct S\n    public let p: P = P.init(func (x: i32) -> i32 => x)\n", null)]
@@ -48,7 +48,7 @@ public partial class PropertyBindingTest
     [InlineData("f19static", "struct P4\n    public let f: (ref/u8 during static) -> i32\n    public init(f: (ref/u8 during static) -> i32) => self.f = f@move\nstruct S\n    public let p: P4 = P4.init(func (x: ref/u8 during static) -> i32 => 0)\n", null)]
     [InlineData("f23use", "struct S<T>\n    var v: T\n    public let p: P = P.init(func (x: i32) -> i32 => x)\nfunc use(s: ref/S<i32>) -> i32 => s.p.f(1)\n", null)]
     [InlineData("f23useOwned", "struct S<T>\n    T is Owned\n    var v: T\n    public let p: P = P.init(func (x: i32) -> i32 => x)\nfunc use(s: ref/S<i32>) -> i32 => s.p.f(1)\n", null)]
-    [InlineData("f9group", "group G\n    public let p: P = P.init(func (x: i32) -> i32 => x)\n", "Unsupported_Kd: let p: P = P.init(func (x: i32) -> i32 => x)")]
+    [InlineData("f9group", "group G\n    public let p: P = P.init(func (x: i32) -> i32 => x)\n", null)]
     [InlineData("k1fitbad", P7 + "struct S\n    public let p: P7 = P7.init(func (x: ref/i32) -> ref/i32 => x)\n", "UnprovenOriginContract_Kd: func (x: ref/i32) -> ref/i32 => x")]
     [InlineData("k1fitlocal", P7 + "func h() -> i32\n    let p = P7.init(func (x: ref/i32) -> ref/i32 => x)\n    return 0\n", "UnprovenOriginContract_Kd: func (x: ref/i32) -> ref/i32 => x")]
     [InlineData("k2a5bad", P6 + "struct S\n    public let p: P6 = P6.init(func (x: uniq/i32) -> i32 => Hs.both(x@follow@uniq, x@follow@ref))\n", "CallActivationConflict_Kd: Hs.both(x@follow@uniq, x@follow@ref)")]
