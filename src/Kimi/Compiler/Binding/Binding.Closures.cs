@@ -777,7 +777,7 @@ public sealed partial class Binding
         var inferredResult = symbol.Type;
         if (publishes)
         {
-            symbol.Type = this.PublishedResult(function, closureBody, this.ResolveLocalResultOrigins(inferredResult!, closureBody, inferredResult));
+            symbol.Type = this.PublishedResult(function, closureBody, inferredResult!);
         }
 
         // SPEC 23.1.2 (PLAN G1110, DECISIONS R5-M63 (1) as amended): a parameter or result slot that failed (the failed-slot fact) leaves the

@@ -40,12 +40,15 @@ public sealed partial class Binding
     // Whether `origin` is the fixed Origin of a literal's result that each call of the Closure solves (SolvedResultOrigins).
     private static bool SolvedAtCalls(BoundOrigin origin) => FixedByResult(origin) && ((FunctionKoto)origin.Binder!).Origins.Count != 0;
 
-    // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin, at every position, a Function
+    // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes for `inferred`, with the regions of its body resolved
+    // (ResolveLocalResultOrigins) and read with what a Closure that carries them needs (BindCarried), each Origin by PublishedOrigin, at every position, a Function
     // Type part's too, whose own per-call inputs stay (no source and no region of the body). A part's result depends on the part alone, so
     // each distinct part is rewritten once per call (rewrittenParts; DECISIONS BU-19, PLAN G309).
-    private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType type)
+    private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType inferred)
     {
-        var (resolved, query) = (type, this.rewrittenParts.Begin(this.storageVersion));
+        using var carried = this.BindCarried(function, body);
+        var resolved = this.ResolveLocalResultOrigins(inferred, body, inferred);
+        var (type, query) = (resolved, this.rewrittenParts.Begin(this.storageVersion));
         try
         {
             type = this.PublishedParts(function, body, type, query);
@@ -323,11 +326,14 @@ public sealed partial class Binding
                     BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value)) { Cases = new(supply.Cases.Fixed) });
             }
 
-            for (var i = 0; i < context.Sources.Count; i++)
+            using (this.BindCarried(function, body))
             {
-                if (context.Sources[i] is { CarriesAnyOrigin: true } source)
+                for (var i = 0; i < context.Sources.Count; i++)
                 {
-                    actuals[i] = this.FittedSource(source, body, inferred);
+                    if (context.Sources[i] is { CarriesAnyOrigin: true } source)
+                    {
+                        actuals[i] = this.FittedSource(source, body, inferred);
+                    }
                 }
             }
 

@@ -455,19 +455,12 @@ public sealed partial class Binding
         this.unnamedSupplies.Clear();
         Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
         this.publishedType = result;
-        var carried = this.carriedBounds.Count;
         try
         {
-            if (result is not null)
-            {
-                this.BindCarried(body);
-            }
-
             return this.ResolveLocalResultOrigins(type, type, body, query);
         }
         finally
         {
-            this.UnbindCarried(carried);
             this.rewrittenParts.End(query);
         }
     }

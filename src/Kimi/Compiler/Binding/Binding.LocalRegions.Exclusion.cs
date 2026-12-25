@@ -78,56 +78,75 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 ("A region outlives its candidate .. in its own body where a Closure captures a value whose Type carries the region, whatever its body does with
-    // the value", and each region that this names in turn; the owner's O-1215 (A)), 15.8.2: gives each region of `body` that a Closure formed in it carries and
-    // that is read by its upper bounds its value as a lower bound, so that what the inferred result publishes at an input is read with every end that the region
-    // leads to. The body's own relations never read it: a value that A5 judges with it (Taken) keeps its candidate, one that a finite end of the body left without
-    // one included. So it stands while a root of the result is resolved alone (ResolveLocalResultOrigins), and UnbindCarried takes it back.
-    private void BindCarried(ExecutableBody body)
+    // the value", and each region that this names in turn; the owner's O-1215 (A)), 15.8.2: gives each region of `body`, the body of `function`, that a Closure
+    // formed in it carries and that is read by its upper bounds its value as a lower bound, in exactly the cases where it is carried with that value, so that what
+    // the inferred result publishes at an input is read with every end that the region leads to. The body's own relations never read it: a value that A5 judges with
+    // it (Taken) keeps its candidate, one that a finite end of the body left without one included. So it stands while the result is published or the returned
+    // values are read with it (PublishedResult, FitResultSources), and the scope takes it back. Every value is read before the first is written, so none is formed
+    // of another's lower bound.
+    private CarriedScope BindCarried(FunctionKoto function, ExecutableBody body)
     {
-        var start = this.carriedBounds.Count;
+        var (carried, values, entries, first) = (this.carriedCases, this.carriedValues, this.caseEntries, this.caseEntries.Count);
+        carried.Clear();
+        values.Clear();
         foreach (var literal in this.carriers.TryGetValue(body, out var literals) ? literals : [])
         {
-            var varying = this.VaryingBinders(literal) ?? BorrowPattern.None;
-            foreach (var (region, patterns) in this.CarriedRegions(ClosurePlan(literal)!, literal))
+            foreach (var (region, cases) in this.CarriedRegions(ClosurePlan(literal)!, literal))
             {
-                if (region.Body != body || this.Region(region) is not { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending } row)
-                {
-                    continue;
-                }
-
-                var (borrows, binders) = (BorrowPattern.None, this.Table.Binders(region)); // the cases that its value reads
-                do
-                {
-                    var cases = RegionCases.Exact(borrows, binders);
-                    if ((patterns & PatternsIn(varying, cases)) != 0 && this.Table.Request(region, cases) is ({ } value, _, false))
-                    {
-                        this.carriedBounds.Add((region, row, new(value, cases), []));
-                    }
-                }
-                while (!(borrows = borrows.Next(binders)).IsNone);
+                carried[region] = carried.GetValueOrDefault(region) | cases;
             }
         }
 
-        // Every value is read before the first is written: none is formed of another's lower bound.
-        for (var i = start; i < this.carriedBounds.Count; i++)
+        var varying = carried.Count == 0 ? BorrowPattern.None : this.VaryingBinders(function) ?? BorrowPattern.None;
+        foreach (var (region, cases) in carried)
         {
-            var (region, row, value, _) = this.carriedBounds[i];
-            this.carriedBounds[i] = (region, row, value, [.. row.Targets]);
-            this.RecordTarget(region, row, value);
-        }
-    }
+            if (region.Body != body || this.Region(region) is not { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
+            {
+                continue;
+            }
 
-    // Takes back what BindCarried wrote behind the first `count`, the last first.
-    private void UnbindCarried(int count)
-    {
-        for (var i = this.carriedBounds.Count - 1; i >= count; i--)
-        {
-            var (_, row, _, own) = this.carriedBounds[i];
-            row.Targets.Clear();
-            row.Targets.AddRange(own);
-            this.regionVersion++;
-            this.carriedBounds.RemoveAt(i);
+            var (start, borrows, bit) = (values.Count, BorrowPattern.None, 1UL);
+            do
+            {
+                if ((cases & bit) != 0 && this.Table.Request(region, RegionCases.Exact(borrows, varying)) is ({ } value, _, false))
+                {
+                    var at = start;
+                    while (at < values.Count && !ReferenceEquals(values[at].Value, value))
+                    {
+                        at++;
+                    }
+
+                    if (at == values.Count)
+                    {
+                        values.Add((region, value, 0));
+                    }
+
+                    values[at] = (region, value, values[at].Cases | bit);
+                }
+
+                bit <<= 1;
+            }
+            while (!(borrows = borrows.Next(varying)).IsNone);
         }
+
+        foreach (var (region, value, cases) in values)
+        {
+            var row = this.Region(region)!;
+            if (this.unboundTargets.Count == 0 || !ReferenceEquals(this.unboundTargets[^1].Row, row))
+            {
+                this.unboundTargets.Add((row, [.. row.Targets]));
+            }
+
+            CaseEntries(cases, varying, entries);
+            for (var k = first; k < entries.Count; k++)
+            {
+                this.RecordTarget(region, row, new(value, entries[k]));
+            }
+
+            entries.RemoveRange(first, entries.Count - first);
+        }
+
+        return new(this);
     }
 
     // SPEC 15.6.5: marks every region that Final's bodies take as its value (LocalRegion.Taken), after the last proof has named its own (Take): those that a
@@ -977,6 +996,22 @@ public sealed partial class Binding
     }
 
     // KeepGiving's question: whether an operand that gives a variable of `body` nothing in one case gives it something in a larger one (Gives).
+    // BindCarried's scope: its end takes back what the regions were given.
+    private readonly struct CarriedScope(Binding binding) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var (row, targets) in binding.unboundTargets)
+            {
+                row.Targets.Clear();
+                row.Targets.AddRange(targets);
+                binding.regionVersion++;
+            }
+
+            binding.unboundTargets.Clear();
+        }
+    }
+
     private readonly struct GivesIn(BoundOrigin atom, ExecutableBody body) : ICaseAnswer
     {
         public bool Has(Binding binding, BorrowPattern borrows) => binding.Gives(atom, body, borrows);
