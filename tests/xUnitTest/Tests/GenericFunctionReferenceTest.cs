@@ -948,6 +948,7 @@ public class GenericFunctionReferenceTest
     [InlineData("func tag<T, M>(a: T) -> T => a@move\nlet f: (ref/i32) -> ref/i32 = tag<ref/i32, i64>", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
     [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (ref/i32, ref/i32) -> ref/i32 = firstOf", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
     [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nfunc host(p: ref/i32) -> i32\n    let h: (ref/i32 during p) -> ref/i32 during p = keep\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nfunc host(p: ref/i32) -> i32\n    var v = p\n    let k = keep(v)\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.UnprovenConstraint_Kd))] // A clause at an open region.
     [InlineData("func id(x: ref/i32) -> ref/i32 => x\nlet h: (ref/i32) -> ref/i32 during static = id", nameof(DiagnosticCode.UnprovenOriginContract_Kd))] // No slot: the contract's record names its member by position (ContractMember).
     public void WarmPerCallSlotFailureAllocatesNothing(string source, string code)
     {

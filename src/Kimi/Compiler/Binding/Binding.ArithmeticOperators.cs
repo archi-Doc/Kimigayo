@@ -173,7 +173,7 @@ public sealed partial class Binding
     // `self` and `expected` are both built-in numeric, a pair the built-in route takes even with a premise stated (a waiting operand's
     // only settled case; another counterpart beside it fixes this route: O-654 (a)). The route (ApplicablePremises) and selection share it.
     private bool FitsArithmeticCounterpart(BoundType self, BoundType expected, Koto other, BoundType? counterpart, BindingScope scope, QuerySite site)
-        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope)
+        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope.SelectionView)
             : counterpart is null ? this.FitsWaiting(other, expected, scope.SelectionView) : this.FitsStructuralPartAt(counterpart, expected, other, scope.SelectionView)) &&
             !(this.BuiltinNumeric(self, scope, site) && this.BuiltinNumeric(expected, scope, site));
 

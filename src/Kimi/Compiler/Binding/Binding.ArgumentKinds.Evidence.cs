@@ -599,7 +599,7 @@ public sealed partial class Binding
             }
 
             return this.AdaptationPattern(pattern, source) is { } fit && this.Binding.AdaptInput(
-                source, fit, actual, this.Scope, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
+                source, fit, actual, this.View, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
                 ? adapted : null;
         }
 

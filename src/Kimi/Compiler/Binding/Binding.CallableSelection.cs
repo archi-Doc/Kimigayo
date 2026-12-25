@@ -91,7 +91,7 @@ public sealed partial class Binding
 
                 if (index == count)
                 {
-                    evaluated[count] = this.ValueCallRow(call, signature);
+                    evaluated[count] = this.ValueCallRow(call, signature) with { Scope = scope.SelectionView };
                     candidates[count++] = new(receiver, row);
                 }
                 else if (receiver != candidates[index].Receiver && WeakestReceiver(candidates[index].Receiver, receiver) == receiver)
@@ -145,7 +145,7 @@ public sealed partial class Binding
                 var applicable = 0;
                 for (var i = 0; i < count; i++)
                 {
-                    var state = evaluated[i].ArgumentMap.Valid ? this.ProbeValueCall(call, scope, evaluated[i].Signature.FunctionType!, expected, operations.AsSpan(i * stride, stride)) : CandidateApplicability.Inapplicable;
+                    var state = evaluated[i].ArgumentMap.Valid ? this.ProbeValueCall(call, evaluated[i].Scope!, evaluated[i].Signature.FunctionType!, expected, operations.AsSpan(i * stride, stride)) : CandidateApplicability.Inapplicable;
                     evaluated[i].CheckedFailure = this.TakeTrialChecked(call); // SPEC 10.5.1: the row's reason (R2.4).
                     evaluated[i].State = state;
                     if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
@@ -515,6 +515,8 @@ public sealed partial class Binding
         return new(null, CandidateApplicability.Inapplicable, null, 0, ArgumentMap: MapValueCallArguments(call, signature)) { Signature = new(signature) };
     }
 
+    // One premise candidate's trial in its row's scope, the view of the call's (SPEC 10.1 "Selection reads no Origin"); the selected signature is
+    // bound in the call's own (BindValueCall).
     private CandidateApplicability ProbeValueCall(InvocationKoto call, BindingScope scope, BoundType signature, BoundType? expected, Span<BoundArgumentOperation> operations)
     {
         if (this.MeasureCallInference)

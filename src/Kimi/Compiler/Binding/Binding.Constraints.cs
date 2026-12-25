@@ -304,9 +304,9 @@ public sealed partial class Binding
             var signature = this.ClosureSignature(subject) ?? this.FunctionItemSignature(subject) ?? (subject.Kind == BoundTypeKind.Function ? subject : null);
             if (signature is null)
             {
-                if (!this.DependentType(subject))
+                if (!this.DependentType(this.types.Erase(subject)))
                 {
-                    return ConstraintProof.Refuted;
+                    return ConstraintProof.Refuted; // No function, whatever its Origins are.
                 }
 
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
