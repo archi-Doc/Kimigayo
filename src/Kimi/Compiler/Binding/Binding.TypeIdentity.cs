@@ -105,6 +105,7 @@ public sealed partial class Binding
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
     private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met (call scratch emptied before it returns: PLAN G949 S1-e)
     private readonly HashSet<BoundConstraint> suppliedMet = new(ReferenceEqualityComparer.Instance); // the same, each once
+    private readonly List<BoundConstraint> suppliedConjuncts = new(); // what one of them supplies (Supplied), emptied after each
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
@@ -925,9 +926,7 @@ public sealed partial class Binding
     // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
     // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
     // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the
-    // premise forming the growing set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's. False past
-    // OriginsAsideBudget. Each supply's Completion is the table's.
+    // join the levels past the first, the price). False past OriginsAsideBudget. Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -949,56 +948,30 @@ public sealed partial class Binding
         var i = 0;
         for (; i < this.suppliedPremises.Count && into.Nodes + i <= OriginsAsideBudget; i++)
         {
-            if (this.suppliedPremises[i] is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
+            into.Read(this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts));
+            foreach (var supply in this.suppliedConjuncts)
             {
-                continue;
-            }
-
-            var available = this.AvailableContractPremise(contract, out var read);
-            into.Read(read);
-            var supply = new ContractSupply(this, shape, holder, scope);
-            while (supply.MoveNext())
-            {
-                var (_, _, premise, clause) = supply.Current;
-                if (!available || premise is not { } item)
+                var conjunct = supply;
+                if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                 {
-                    continue;
+                    into.Premise(this.types.Erase(subject), this.types.Erase(required), Completion.Complete);
                 }
-
-                if (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is { } refused)
+                else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
                 {
-                    this.ScopeReads.Limit ??= refused; // A clause refused in its Contract's view supplies nothing: an Unknown over it rests on the Contract's record.
-                    continue;
-                }
-
-                var first = this.conjuncts.Count;
-                AddConjuncts(this.conjuncts, item);
-                for (var c = first; c < this.conjuncts.Count; c++)
-                {
-                    var conjunct = this.conjuncts[c];
-                    if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+                    if (EarlierOnChain(supplied) is { } earlier)
                     {
-                        into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
+                        into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), Completion.Complete);
+                        conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
                     }
-                    else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
-                    {
-                        if (EarlierOnChain(supplied) is { } earlier)
-                        {
-                            into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
-                            conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
-                        }
 
-                        if (this.suppliedMet.Add(conjunct))
-                        {
-                            this.suppliedPremises.Add(conjunct);
-                        }
+                    if (this.suppliedMet.Add(conjunct))
+                    {
+                        this.suppliedPremises.Add(conjunct);
                     }
                 }
-
-                this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
             }
 
-            into.Read(supply.Completion);
+            this.suppliedConjuncts.Clear();
         }
 
         var whole = i == this.suppliedPremises.Count;

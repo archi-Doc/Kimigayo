@@ -106,9 +106,9 @@ public sealed partial class Binding
     // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
     // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
     // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
-    // Identities: each Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
-    // (CallableContractType), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it. A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
+    // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
+    // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
+    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
     // one of them stores (to StorageBound, and none of a Type past its storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application than the instance's
     // `W.(Fam).View(o1)`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
@@ -129,9 +129,9 @@ public sealed partial class Binding
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
-            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.DeclaredIdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                var (subject, required) = (constraints.DeclaredIdentityFacts[i].Subject!, constraints.DeclaredIdentityFacts[i].RequiredType!);
                 forms.Identities.Add((subject, required));
                 State(subject, 0);
                 State(required, 0);
@@ -143,16 +143,41 @@ public sealed partial class Binding
             State(type, 0);
         }
 
-        for (var i = 0; i < walk.Count; i++)
+        var (shown, asked) = (0, 0);
+        IdentityClasses? classes;
+        do
         {
-            var (type, depth) = walk[i];
-            if (type.IsAbstractType && this.CallableContractType(type, own) is var form && !ReferenceEquals(form, type))
+            for (; shown < walk.Count; shown++)
+            {
+                Parts(walk[shown].Type, walk[shown].Depth);
+            }
+
+            asked = walk.Count;
+            classes = this.StatedClasses(own, seen);
+            for (var i = 0; classes is not null && i < asked; i++)
+            {
+                State(Form(walk[i].Type), walk[i].Depth);
+            }
+        }
+        while (walk.Count != asked); // What a form shows is stated too, and is asked for with the others.
+
+        forms.Cut = classes is null;
+        for (var i = 0; classes is not null && i < asked; i++)
+        {
+            var type = walk[i].Type;
+            if (type.IsAbstractType && Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
                 Bind(Image(type), Image(form));
-                State(form, depth);
             }
+        }
 
+        return forms;
+
+        BoundType Form(BoundType type) => this.ClassForm(this.ContractType(type, own), classes!);
+
+        void Parts(BoundType type, int depth)
+        {
             for (var k = 0; k < type.Components.Count; k++)
             {
                 State(type.Components[k], depth);
@@ -160,13 +185,13 @@ public sealed partial class Binding
 
             if (!AdtDef.IsStruct(type) && !AdtDef.IsEnum(type))
             {
-                continue;
+                return;
             }
 
             if (depth == StorageBound || !this.Readable(type, this.PrepareTypeStorage(type)))
             {
                 forms.Past.Add(type); // As HeldRun reads a struct's or enum's storage: none past its Limit.
-                continue;
+                return;
             }
 
             var start = this.retentionHeld.Count;
@@ -178,8 +203,6 @@ public sealed partial class Binding
 
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }
-
-        return forms;
 
         void State(BoundType? type, int depth)
         {

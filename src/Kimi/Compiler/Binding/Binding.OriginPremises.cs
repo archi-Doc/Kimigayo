@@ -824,6 +824,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.retentionUnsupported |= callee.Cut;
         foreach (var (type, form) in callee.Identities)
         {
             this.IdentityPremises(environment, type, form, from, callee.Types);
