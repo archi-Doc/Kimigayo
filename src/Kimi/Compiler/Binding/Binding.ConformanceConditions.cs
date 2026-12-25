@@ -109,7 +109,8 @@ public sealed partial class Binding
     // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
     private HashSet<EvidenceRest> evidenceHeld = [];
 
-    // SPEC 8.3.3: how many rows each column of that circle has before it is held or grows by itself (PublishColumns): those alone does a Type of it give (Standing). None before.
+    // SPEC 8.3.3: how many rows each column of that circle has before it is held or grows by itself (PublishColumns): those alone does a Type of it give (Standing).
+    // Empty before: then the circle grows by what is owed in every case, so ways that wait give what each gives (AddEvidenceRows), inputs that wait leave nothing (PartRows), and no implementation is read (Read).
     private Dictionary<EvidenceRest, int> evidenceStood = [];
 
     // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
@@ -601,7 +602,7 @@ public sealed partial class Binding
 
     // SPEC 8.3.3, 8.6.1, 15.3.5 (PLAN G3021): a column (EvidenceRest) stands when all on which its parts rest stand; until then a path that rests on it
     // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other is a circle: it grows by what each column owes whatever
-    // the circle publishes in the end, and its paths stand, each as read with its own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from no row until nothing changes. No order
+    // the circle publishes in the end, and its paths stand, each as read with its own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from the rows that it has until nothing changes. No order
     // of the declarations decides.
     private void PublishColumns(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> evidence)
     {
@@ -637,16 +638,22 @@ public sealed partial class Binding
             }
 
             this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
-            foreach (var (path, own, placed) in paths.Select(x => ReadHeld(x, circle)).ToList())
+            var read = paths.Select(x => ReadHeld(x, circle)).ToList();
+            var stand = paths.Count != 0 ? paths : Grow(circle);
+            this.evidenceStood = [];
+            if (circle.Any(x => !awaits[x].IsSubsetOf(circle)))
+            {
+                continue; // It is no circle yet: a column outside it, asked only by what the circle gave or held, stands first, or with it.
+            }
+
+            foreach (var (path, own, placed) in read)
             {
                 path.OriginConditions.AddRange(own);
                 path.PlacedConditions = placed;
             }
 
-            circle = paths.Count != 0 ? paths : Grow(circle);
-            this.evidenceStood = [];
-            this.evidenceForming.ExceptWith(circle);
-            Settle(circle);
+            this.evidenceForming.ExceptWith(stand);
+            Settle(stand);
         }
 
         if (this.RefusesWay())
@@ -657,15 +664,21 @@ public sealed partial class Binding
 
         // SPEC 8.3.3, 8.9.2: what `held` of `circle` owes where its verification is held pending: another column that has no way left is held too
         // (evidenceHeld), one that waits for nothing stands, and frees where it owes nothing. The rest grow together: a circle of its own frees nothing, and
-        // takes nothing away that rests on what is held (AddEvidenceRows). Every column is left as it was.
+        // takes nothing away that rests on what is held (AddEvidenceRows). Every column is left as it was; what one waited for
+        // outside the circle, which is never read as if it stood, is kept.
         (BoundConformancePath Path, List<OriginRelation> Own, List<(Koto At, OriginRelation Row)>? Placed) ReadHeld(EvidenceRest held, HashSet<EvidenceRest> circle)
         {
             var (forming, first) = (this.evidenceForming, awaits);
-            (this.evidenceForming, this.evidenceHeld, awaits) = ([.. circle], [held], new(first));
+            (this.evidenceForming, this.evidenceHeld, awaits) = ([.. forming], [held], new(first));
             Settle([held]);
-            Grow([.. this.evidenceForming]);
+            Grow(circle.Where(this.evidenceForming.Contains).ToHashSet());
             List<OriginRelation> own = [.. Column(held).Skip(this.evidenceStood[held])];
             Restore(this.evidenceStood);
+            foreach (var column in circle)
+            {
+                first[column].UnionWith(awaits[column].Except(circle));
+            }
+
             (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
             return (held.Path!, own, held.Path!.PlacedConditions);
         }
@@ -691,7 +704,7 @@ public sealed partial class Binding
         {
             while (settled.Count != 0)
             {
-                settled = this.evidenceForming.Where(x => (grown.Count == 0 ? !this.evidenceHeld.Contains(x) : grown.Contains(x)) && settled.Overlaps(awaits[x]) && Read(x)).ToHashSet();
+                settled = this.evidenceForming.Where(x => (grown.Count == 0 ? !this.evidenceHeld.Contains(x) && (this.evidenceStood.Count == 0 || this.evidenceStood.ContainsKey(x)) : grown.Contains(x)) && settled.Overlaps(awaits[x]) && Read(x)).ToHashSet();
             }
         }
 
