@@ -86,7 +86,7 @@ internal sealed partial class MirBorrows
             }
 
             this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
-            this.graphBits.Add((places[p].Written, places[p].Many));
+            this.graphBits.Add((places[p].Takes, places[p].Many));
             this.AddStanding(origin, whole);
         }
 

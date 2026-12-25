@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 
 // Owns what a call's contract is asked in (SPEC 15.6.4, 15.2.3; PLAN G3008): the numbering of a Type's positions by placeholders, so that an
 // answer is one per place, not one per Origin that stands there; the doors to what the declarations say of a contract so numbered (Premises,
-// formed by Binding.FormContract) with their memo; what a contract hands its body (Handed), each callable with its own graph; and the one
-// question whether a Loan can stand at a hidden position.
+// formed by Binding.FormContract) with their memo; what a contract hands its body (Handed), each callable with its own graph, and the atoms of
+// what such a callable chooses (Choice); and the one question whether a Loan can stand at a hidden position.
 // Input: an interned Type and its positions (TyCtxt.Positions); a call's Subst or a callee's Type, the definition that asks and its Semantics
 // case. Output: the same Type with a placeholder at each position; the graph, one per callee, numbered Subst, premise scope, case and retention
 // state (RetentionKey), so a Loan's Origin is in no key; a proof's answer.
@@ -27,6 +27,7 @@ internal sealed partial class TyCtxt
 
     private readonly Dictionary<(BoundType Type, int First), BoundType> numbered = new();
     private readonly List<BoundOrigin> placeholders = new();
+    private readonly List<BoundOrigin> choices = [BoundOrigin.Static]; // By number, from 1: `static` itself is none.
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
@@ -109,15 +110,8 @@ internal sealed partial class TyCtxt
             {
                 foreach (var origin in places.Chosen)
                 {
-                    var (known, above, into) = this.ChosenAt(flow, callable, origin, view);
-                    if (known)
-                    {
-                        flow.AddUnseen(places.Nodes, above, into);
-                    }
-                    else
-                    {
-                        flow.AddUnseen(places.Nodes);
-                    }
+                    var (above, into) = this.ChosenAt(flow, callable, origin, view);
+                    flow.AddUnseen(places.Nodes, above, into);
                 }
             }
         }
@@ -257,6 +251,22 @@ internal sealed partial class TyCtxt
         throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
     }
 
+    /// <summary>Gets what stands in a part of a callable's signature for an Origin that each call of it chooses (<see cref="BoundOrigin.IsChoice"/>).</summary>
+    /// <param name="number">The number of that Origin in the part, from 1.</param>
+    /// <returns>Its atom.</returns>
+    internal BoundOrigin Choice(int number) => Atom(this.choices, OriginKind.Static, "some", number);
+
+    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
+    private static BoundOrigin Atom(List<BoundOrigin> atoms, OriginKind kind, string name, int number)
+    {
+        while (atoms.Count <= number)
+        {
+            atoms.Add(new(kind, slot: atoms.Count, name: $"{name}{atoms.Count}"));
+        }
+
+        return atoms[number];
+    }
+
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
     {
         var own = callable is { Row: Binding.HandedRow.Conformance, Function: { } member }
@@ -285,7 +295,7 @@ internal sealed partial class TyCtxt
         {
             if (!Binding.NamesPerCall(origin, callable.Binder))
             {
-                return (short)flow.Node(origin);
+                return this.NodeOf(flow, callable, origin);
             }
 
             chosen.Add(origin);
@@ -314,39 +324,42 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.6.4, 15.3.7: what a callable leaves at an Origin that its signature chooses per call. Its contract was compared with the signature for every
-    // choice, so a Loan comes there only from what outlives the meet of all that the signature has above it (Above, the contract's nodes; with none, nothing
-    // does), and goes on to each node that the body may choose there, one that all of these outlive (Into: the first ones, which stand for all, since the rows
-    // are closed). A requirement's signature has its own clauses, whose relations the contract has too; what its evidence owes the contract has not, so that
-    // is not asked here. The contract that the callable is itself has a node for the Origin. What is above is not Known where a hidden part stands there that
-    // names an Origin which the signature chooses, for the contract has no node for it, and what it stores may be what the contract relates (PLAN G3332 ends
-    // this): a callable that no one sees then takes at each node of its group what leads there, and a known one leaves at Into, by those above that have a
-    // node. A signature that chooses more Origins than a graph has nodes (FlowBound) has none, while the contract is whole without them: with none given
-    // above, every node may be chosen and has every Loan.
-    private (bool Known, short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
+    // choice, so a Loan comes there only from what outlives the meet of all that the signature has above it (Above, the contract's nodes; with none,
+    // nothing does), and goes on to each node that the body may choose there, one that all of these outlive (Into: the first ones, which stand for all,
+    // since the rows are closed); a hidden part is none, for a place of it holds a value of its own Type alone. A hidden part that names an Origin which
+    // the signature chooses stands above at some choice (NodeOf). A Type parameter of the requirement itself is chosen like its Origins, so it is none of
+    // those above. A requirement's signature has its own clauses, whose relations the contract has too; what its evidence owes the contract has not, so
+    // that is not asked here. The contract that the callable is itself has a node for the Origin. A signature that chooses more Origins than a graph has
+    // nodes (FlowBound) has none, while the contract is whole without them: with none given above, every node may be chosen and has every Loan.
+    private (short[] Above, short[] Into) ChosenAt(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin, Binding.RetentionView view)
     {
         var signature = callable.Signature;
-        var itself = flow.Node(origin) >= 0 && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
+        var itself = flow.Shows(origin) && (callable.Member is null || ReferenceEquals(callable.Member, flow.Instance));
         var asked = itself ? flow : this.ValueContract(signature, signature, view.Premises!, view.Cases, callable.Function);
         var (at, above) = (asked.Node(origin), new List<short>());
         var whole = at >= 0 && asked.State == FlowState.Whole;
-        for (var x = 0; whole && x < asked.Origins.Length; x++)
+        for (var x = 0; whole && x < asked.Shown; x++)
         {
-            var own = Binding.NamesPerCall(asked.Origins[x], callable.Binder) || Binding.NamesPerCall(asked.Origins[x], signature.Binder);
-            if (!own && asked.Proven(x, at))
+            var from = asked.Origins[x];
+            var own = Binding.NamesPerCall(from, callable.Binder) || Binding.NamesPerCall(from, signature.Binder);
+            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && (node >= 0 || !binding.Quantifies(callable.Member, from)))
             {
-                above.Add((short)flow.Node(asked.Origins[x]));
+                above.Add(node >= 0 ? node : throw new InvalidOperationException($"`{from.Name}` of a handed signature has no node in its contract (InternalInvariant)."));
             }
         }
 
-        var known = above.RemoveAll(static x => x < 0) == 0;
-        if (whole && known && (itself || above.Count == 0))
+        if (whole && (itself || above.Count == 0))
         {
-            return (known, [.. above], above.Count == 0 ? [] : [(short)at]);
+            return ([.. above], above.Count == 0 ? [] : [(short)at]);
         }
 
-        var open = Enumerable.Range(0, flow.Origins.Length).Where(x => above.TrueForAll(y => flow.Proven(y, x))).ToArray();
-        return (known, [.. above], [.. open.Where(x => !Array.Exists(open, y => y != x && flow.Proven(y, x) && (y < x || !flow.Proven(x, y)))).Select(static x => (short)x)]);
+        var open = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x].OwnedType is null && above.TrueForAll(y => flow.Proven(y, x))).ToArray();
+        return ([.. above], [.. open.Where(x => !Array.Exists(open, y => y != x && flow.Proven(y, x) && (y < x || !flow.Proven(x, y)))).Select(static x => (short)x)]);
     }
+
+    // The node by which a contract shows an Origin of a callable's signature, one that no call of it chooses (Binding.ChoiceOf); -1 for none.
+    private short NodeOf(ContractFlow flow, in Binding.HandedCallable callable, BoundOrigin origin)
+        => (short)flow.Node(flow.Shows(origin) ? origin : binding.ChoiceOf(origin, callable.Binder, callable.Signature.Binder));
 
     // The graph of a callable value under the premises its Types are read in (Premises, RecordOf's rule for one that is handed over); `member`: the
     // requirement that a signature is of, whose clauses it has, null for a value's.
@@ -729,14 +742,5 @@ internal sealed partial class TyCtxt
 
     private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number);
 
-    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
-    private BoundOrigin Placeholder(int number)
-    {
-        while (this.placeholders.Count <= number)
-        {
-            this.placeholders.Add(new(OriginKind.Input, slot: this.placeholders.Count, name: $"#{this.placeholders.Count}"));
-        }
-
-        return this.placeholders[number];
-    }
+    private BoundOrigin Placeholder(int number) => Atom(this.placeholders, OriginKind.Input, "#", number);
 }

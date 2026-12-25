@@ -1,6 +1,6 @@
 # Post-Reduction Work Items
 
-Date: 2026-10-12. Status: adopted by the owner on 2026-10-12 (C4h decided; the rest as recommended). Work list; every item can wait until the [compiler reduction plan](<2026-10-10 Compiler Size Reduction and Single MIR Plan.md>) completes (R9), and none is assigned to a stage. No SPEC change: each item applies an existing rule. Items needed before R5 are in [Pre-R5 Work Items](<2026-10-12 Pre-R5 Work Items.md>).
+Date: 2026-10-12. Status: adopted by the owner on 2026-10-12 (C4h decided; the rest as recommended). Work list; every item can wait until the [compiler reduction plan](<../archive/Changes/2026-10-10 Compiler Size Reduction and Single MIR Plan.md>) completes (R9), and none is assigned to a stage. No SPEC change: each item applies an existing rule. Items needed before R5 are in [Pre-R5 Work Items](<../proposals/2026-10-12 Pre-R5 Work Items.md>).
 
 Base: `fcb190f4` (`dev`). Observations come from the R1 inventory (`fb7a7ba5`) and R1g-C (`61482071`, 2026-10-10); rows marked "checked" were re-read at the base.
 

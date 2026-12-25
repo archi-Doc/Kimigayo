@@ -156,6 +156,22 @@ public partial class TypeIdentityTest
     public void AProjectionsPremiseErrorIsOneRecordAtItsDeclaration(string source, string records)
         => Assert.Equal(records, PremiseRecords(source));
 
+    // SPEC 6.3.2, 8.2.3, 8.3.3, 23.1.2 (PLAN G3389): a construction whose qualifier the premises make no structure has no constructor only where
+    // they are read whole: over contradictory ones it rests on their record, and over a cut reading on the limit's refusal. One that they make a
+    // structure without an `init` member has that structure's own answer: nothing beside its base's failed constructor, or its unproven premise.
+    [Theory]
+    [InlineData("struct R\n    public let n: i32 = 1\nfunc f<T>(v: ref/T) -> i32\n    T is R\n    return T.init().n\n", "")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    let x = T.init()\n    return 1\n", "UnresolvedBinding_Kd@3")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is i32\n    T is string\n    let x = T.init()\n    return 1\n", "InvalidConstraint_Kd@3")]
+    [InlineData(CE + "func f<T>(v: ref/T) -> i32\n    T is C\n    T.(C).E is i32\n    T.(C).E is string\n    let x = T.(C).E.init()\n    return 1\n", "InvalidConstraint_Kd@6")]
+    [InlineData(LimChain + "func f<T>(v: ref/T) -> i32\n    T is " + PastLimit + "\n    let x = T.init()\n    return 1\n", "AnalysisLimit_Kd@12")]
+    [InlineData("open struct B\n    public init(y: Missing = 1) => ()\nstruct D : B\n    public let n: i32 = 1\nfunc f() -> i32\n    let e = D.init()\n    return 1\n", "UnresolvedBinding_Kd@2")]
+    [InlineData("open struct B\n    public init(y: Missing = 1) => ()\nstruct D : B\n    public let n: i32 = 1\nfunc f<T>() -> i32\n    T is D\n    let e = T.init()\n    return 1\n", "UnresolvedBinding_Kd@2")]
+    [InlineData("open struct B<Z>\n    public let x: i32\n    public init()\n        Z is Copy\n        self.x = 1\nstruct D<Z> : B<Z>\n    public let n: i32 = 1\nstruct R\n    public let n: i32 = 1\nfunc f() -> i32\n    let e = D<R>.init()\n    return 1\n", "UnprovenConstraint_Kd@11")]
+    [InlineData("open struct B<Z>\n    public let x: i32\n    public init()\n        Z is Copy\n        self.x = 1\nstruct D<Z> : B<Z>\n    public let n: i32 = 1\nstruct R\n    public let n: i32 = 1\nfunc f<T>() -> i32\n    T is D<R>\n    let e = T.init()\n    return 1\n", "UnprovenConstraint_Kd@12")]
+    public void AConstructionReadsItsQualifiersClassWhole(string source, string records)
+        => Assert.Equal(records, PremiseRecords(source));
+
     // SPEC 8.2.3 (Function row, Refuted), 15.3.4: a per-call Origin belongs to the Function Type that quantifies it. One of a nested Function
     // Type is no difference from an unbound input in its place; the outer signature's own there is (`(U) -> i32`, `(ref/i32) -> i32`). A
     // Function Type nested in one of its own declaration (Fn's) pairs each level's Origins by itself.
@@ -176,6 +192,49 @@ public partial class TypeIdentityTest
     public void ANestedFunctionTypeKeepsItsPerCallOrigins(string first, string second, string records)
         => Assert.Equal(records, PremiseRecords("contract K\n    associate A\nstruct Fn<E>\n    Self is K\n    associate K.A is (ref/E) -> i32\n" +
             $"func f<T, U>(x: ref/T)\n    T is {first}\n    T is {second}\n    ()\n"));
+
+    // SPEC 8.2.3 (Projections; PLAN G3452): two premises of one Function Type make the projections at its positions one Type and identify
+    // neither their subjects nor their Contract arguments. T read as U returned an i64 as a reference, an access violation in safe code;
+    // T.(Q).B is U.(Q).B, and premises whose subjects or arguments differ do not contradict.
+    [Theory]
+    [InlineData("func f<F, T, U>(f: ref/F, x: T) -> U\n    T is Q\n    U is Q\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    return x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("func f<F, T, U>(f: ref/F, x: T) -> U\n    T is Q\n    U is Q\n    F is (T.(Q).B) -> i32\n    F is (U.(Q).B) -> i32\n    return x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("func f<F, T, U>(f: ref/F, x: T.(Q).B) -> U.(Q).B\n    T is Q\n    U is Q\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    return x@move\n", "")]
+    [InlineData("func f<F, K, T, U>(f: ref/F, x: T) -> U\n    K is C2<T>\n    K is C2<U>\n    F is (i32) -> K.(C2<T>).B\n    F is (i32) -> K.(C2<U>).B\n    return x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("struct Pack<F, T, U>\n    T is Q\n    U is Q\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    public func conv(self: ref/Self, x: T) -> U => x@move\n", "TypeMismatch_Kd@16")]
+    [InlineData("func f<F, T, U, X>(f: ref/F, x: X) -> i32\n    T is Q\n    U is Q\n    T is Opt<X>\n    U is Arr<X>\n    F is (i32) -> T.(Q).B\n    F is (i32) -> U.(Q).B\n    return 1\n", "")]
+    [InlineData("func f<F, T>(f: ref/F) -> i32\n    T is C2<i32>\n    T is C2<string>\n    F is (i32) -> T.(C2<i32>).B\n    F is (i32) -> T.(C2<string>).B\n    return 1\n", "")]
+    public void ProjectionsOfAFunctionTypeIdentifyNoSubject(string declaration, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "contract Q\n    associate B\ncontract C2<X>\n    associate B\nstruct Opt<A>\n    Self is Q\n    associate Q.B is i32\nstruct Arr<A>\n    Self is Q\n    associate Q.B is i32\n" + declaration));
+
+    // The same everyday form as a program: two event sources of one handler give one event Type, so either's event passes for the other's.
+    [Fact]
+    public void ProjectionsOfAFunctionTypeAreOneTypeAndExecute()
+    {
+        const string Source =
+            """
+            contract Source
+                associate Event
+            struct Clicks
+                Self is Source
+                associate Source.Event is i32
+            struct Names
+                Self is Source
+                associate Source.Event is i32
+            func pass<H, A, B>(handler: ref/H, event: A.(Source).Event) -> B.(Source).Event
+                A is Source
+                B is Source
+                H is (A.(Source).Event) -> ()
+                H is (B.(Source).Event) -> ()
+                return event@move
+            func on(event: i32) -> () => ()
+            let handler: (i32) -> () = on
+            Console.writeLine("\(pass<(i32) -> (), Clicks, Names>(handler, 4096))")
+            ()
+            """;
+        ScalarEmissionTest.EmitFixture("ProjectionsOfOneFunctionType", Source, "4096\n");
+    }
 
     // SPEC 8.3.2: an open input that may make the conformance's reference the excluded one leaves `is not` unproven, whatever Origins the
     // nested Function Type quantifies.
