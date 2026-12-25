@@ -547,7 +547,7 @@ public sealed partial class InstanceCollectorTest
     public void ABodyWithAFindingDropsOnlyWhatRestsOnIt()
     {
         var c = MirBuildTest.Compile(CLayoutP + "func h<T>(value: T) => ()\nfunc f(value: " + Huge + ") => h(value@move)\n" +
-            "group J\n    public var j: (i32, i32) = (0, 0)\ngroup K\n    public var k: (i32, i32) = (P.init(1, ()).n, 0)\n");
+            "group J\n    public var j: (i32, string) = (0, \"\")\ngroup K\n    public var k: (i32, string) = (P.init(1, ()).n, \"\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
@@ -556,7 +556,7 @@ public sealed partial class InstanceCollectorTest
         Break(program, "j", MirBodyKind.StaticInit);
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(
-            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, i32) = (0, 0)|Unsupported_Kd public var k: (i32, i32) = (P.init(1, ()).n, 0)",
+            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, string) = (0, \"\")|Unsupported_Kd public var k: (i32, string) = (P.init(1, ()).n, \"\")",
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
@@ -2460,7 +2460,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData("group State\n    public var pointer: Option<raw/i32> = .None\nlet x = 1\n", null)]
     [InlineData("group State\n    public var pair: (string, i32) = (\"a\", 2)\nlet x = 1\n", "public var pair: (string, i32) = (\"a\", 2)")]
     [InlineData("group State\n    public let text: Option<string> = .None\nlet x = 1\n", "public let text: Option<string> = .None")]
-    [InlineData("group State\n    public let act: () -> () = func [] () => ()\nlet x = 1\n", "public let act: () -> () = func [] () => ()")]
+    [InlineData("group State\n    public let act: () -> () = func [] () => ()\nlet x = 1\n", "public let act: () -> () = func []() => ()")]
     [InlineData("open struct D\n    public init() => ()\n    drop => ()\nstruct E: D\n    public init() => ()\ngroup State\n    public let e: E = E.init()\nlet x = 1\n", "public let e: E = E.init()")]
     [InlineData("struct Cache<T>\n    public group Statistics\n        public let pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public let pair: (i32, i32) = (1, 2)")]
     [InlineData("group State\n    public let counter: i32 = 0\nlet x = State.counter\n", null)]

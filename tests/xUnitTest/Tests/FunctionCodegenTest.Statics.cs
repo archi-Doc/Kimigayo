@@ -200,7 +200,7 @@ public sealed partial class FunctionCodegenTest
     }
 
     // SPEC 3.4.1, 4.7.4, 22.4.3: a part of a static is its slot's address, then each step, a Field's offset or a checked position's, after the
-    // slot's ensure, for a store as for a load (fail-before: the slot's own address, with no step and no check).
+    // slot's ensure, for a store, whose value is secured first, as for a load (fail-before: the slot's own address, no step and no check).
     [Fact]
     public void APartOfAStaticIsAStepFromItsSlot()
     {
@@ -209,12 +209,10 @@ public sealed partial class FunctionCodegenTest
             "func put() => Values.pair.1 = 3\nfunc at(i: isize) -> i32 => Values.list[i]\n",
             OutputKind.Library);
         var ir = GeneratedIr.Parse(Generate(c));
-        var put = Assert.Single(FunctionsOf(ir, c, "put")).Instructions.Select(static x => x.Shape).ToList();
-        Assert.Equal(
-            ["load i8, ptr @, align 1", "icmp eq i8 %, 2", "getelementptr i8, ptr @, i64 4", "store i32 3, ptr %, align 4"],
-            put.Where(static x => x.StartsWith("load", StringComparison.Ordinal) || x.StartsWith("icmp", StringComparison.Ordinal) || x.Contains("i8, ptr @, i64", StringComparison.Ordinal) || x.StartsWith("store", StringComparison.Ordinal)));
-        var at = Assert.Single(FunctionsOf(ir, c, "at")).Instructions.Select(static x => x.Shape).ToList();
-        Assert.Equal(1, at.Count(static x => x == "icmp uge i64 %, 3"));
-        Assert.Equal(1, at.Count(static x => x == "getelementptr i8, ptr @, i64 %"));
+        AssertSteps("put", ["store i32 3, ptr %, align 4", "icmp eq i8 %, 2", "getelementptr i8, ptr @, i64 4", "store i32 %, ptr %, align 4"]);
+        AssertSteps("at", ["icmp eq i8 %, 2", "icmp uge i64 %, 3", "getelementptr i8, ptr @, i64 %"]);
+
+        void AssertSteps(string function, string[] steps)
+            => Assert.Equal(steps, Assert.Single(FunctionsOf(ir, c, function)).Instructions.Select(static x => x.Shape).Where(x => Array.IndexOf(steps, x) >= 0));
     }
 }

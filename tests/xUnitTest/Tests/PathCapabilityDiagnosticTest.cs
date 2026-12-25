@@ -476,7 +476,7 @@ public class PathCapabilityDiagnosticTest
     // PLAN G203's valid writes to a mutable static's element (an inline part, a nested element, a Tuple's Array element, the bare static
     // in its group, `storage`'s element in a static's custom setter) rest on the P42 limit since the MIR decides acceptance (H5; 1x): the
     // old analysis's located Unsupported_Kd at the write (and at a static getter's `storage`) went with it, and check rejects the program
-    // with the collector's StaticStorage Unsupported_Kd at each of its non-scalar statics alone (DECISIONS R5-M82, R5-M156; SPEC
+    // with the collector's StaticStorage Unsupported_Kd at each of its statics that need a drop alone (DECISIONS R5-M82, R5-M156; SPEC
     // 7.7.2/0's limit on the owner's (e) list), so generation refuses it. P42 makes these programs accepted.
     [Theory]
     [InlineData(ElementStatics + "func f()\n    Store.pt.x = 3\n", StoreStatics, "Store.pt.x = 3")]

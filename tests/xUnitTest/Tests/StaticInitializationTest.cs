@@ -9,6 +9,66 @@ public class StaticInitializationTest
 {
     private const string DynamicScalar = "group Values\n    public let value: i64 = initialize()\n    func initialize() -> i64 => 42\nrequire Values.value == 42 else => $abort(\"Value\")";
 
+    // Aggregate statics without destruction, and what may write each.
+    private const string Aggregates = """
+        struct Point
+            public var x: i32 = 0
+            public init() => ()
+        struct Cell
+            Self is Copy
+            public var x: i32 = 0
+            public init() => ()
+        group G
+            public var e: Option<i32> = .Some(1)
+            public var other: Option<i32> = .None
+            public let l: Option<i32> = .Some(1)
+            public var list: [2 of i32] = [1, 2]
+            public let first: (i32, i32) = start()
+            public let point: Point = Point.init()
+            public let pair: (Point, i32) = (Point.init(), 0)
+            public let points: [1 of Point] = [Point.init()]
+            public let cell: (Cell, i32) = (Cell.init(), 0)
+            func start() -> (i32, i32)
+                e = .None
+                return (1, 2)
+            public func clear() => e = .None
+            public func clearOther() => other = .None
+        func use<T>(value: ref/T) => ()
+        func take<T>(value: T) => ()
+
+        """;
+
+    // SPEC 15.1.6, 15.6.2, 15.6.4: a match or a for of a static lends its storage, so what may write it while the binding lives is a conflict:
+    // a write, a call, the initializer that a first access may run, an unknown function value; not after the last use, nor of another static
+    // or an immutable one. A Borrow of a `var` static's storage does not leave the body (15.6.5), and a bare Non-Copy value of a static, its
+    // part or element is no Move (3.5, 15.1.5). Each record stands alone: the declarations are supported (22.4.3).
+    [Theory]
+    [InlineData("func f()\n    match G.e\n        .Some(let r)\n            G.e = .None\n            use(r)\n        .None => ()\n", "ComparisonLoanConflict_Kd G.e = .None")]
+    [InlineData("func f()\n    match G.e\n        .Some(let r)\n            use(r)\n            G.e = .None\n        .None => ()\n", "")]
+    [InlineData("func f()\n    match G.e\n        .Some(let r)\n            G.clear()\n            use(r)\n        .None => ()\n", "ComparisonLoanConflict_Kd G.clear()")]
+    [InlineData("func f()\n    match G.e\n        .Some(let r)\n            G.clearOther()\n            use(r)\n        .None => ()\n", "")]
+    [InlineData("func f()\n    match G.e\n        .Some(let r)\n            let x = G.first.0\n            use(r)\n        .None => ()\n", "ComparisonLoanConflict_Kd G.first")]
+    [InlineData("func f()\n    match G.other\n        .Some(let r)\n            let x = G.first.0\n            use(r)\n        .None => ()\n", "")]
+    [InlineData("func f()\n    for v in G.list\n        G.list = [3, 4]\n        use(v)\n", "ComparisonLoanConflict_Kd G.list = [3, 4]")]
+    [InlineData("func f()\n    for v in G.list\n        use(v)\n    G.list = [3, 4]\n", "")]
+    [InlineData("func f(g: () -> ())\n    match G.e\n        .Some(let r)\n            g()\n            use(r)\n        .None => ()\n", "ComparisonLoanConflict_Kd g()")]
+    [InlineData("func f(g: () -> ())\n    match G.l\n        .Some(let r)\n            g()\n            use(r)\n        .None => ()\n", "")]
+    [InlineData("func f(d: ref/i32 during static) -> ref/i32 during static\n    match G.e\n        .Some(let r) => return r\n        .None => return d\n", "UnsatisfiedOriginRelation_Kd r")]
+    [InlineData("func f(d: ref/i32) -> ref/i32 during d\n    match G.e\n        .Some(let r) => return r\n        .None => return d\n", "UnsatisfiedOriginRelation_Kd r")]
+    [InlineData("func f(d: i32) -> i32\n    match G.e\n        .Some(let r) => return r@follow\n        .None => return d\n", "")]
+    [InlineData("func f()\n    let p = G.point\n", "TransferRequired_Kd G.point")]
+    [InlineData("func f()\n    let p = G.pair.0\n", "TransferRequired_Kd G.pair.0")]
+    [InlineData("func f()\n    let p = G.points[0]\n", "TransferRequired_Kd G.points[0]")]
+    [InlineData("func f() => take(G.point)\n", "TransferRequired_Kd G.point")]
+    [InlineData("func f() -> Point => G.point\n", "TransferRequired_Kd G.point")]
+    [InlineData("func f() -> Cell\n    let p = G.cell\n    let q = G.cell.0\n    take(G.cell)\n    return G.cell.0\n", "")]
+    public void AnAggregateStaticKeepsItsLoansAndItsValue(string use, string records)
+    {
+        var source = Aggregates + use + "public func main() => ()\n";
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}");
+        Assert.Equal(records, string.Join(" | ", found));
+    }
+
     [Fact]
     public void GenericCallersShareOneNongenericStaticSlot()
     {
