@@ -17,18 +17,6 @@ public sealed partial class Binding
         return AssociatedFormationType(projection.Symbol!.Declaration) is { } formation ? this.AtApplication(formation, projection, scope) : null;
     }
 
-    // A Type that the declaration of `projection`'s family names, for the application's Origins and its subject's Type.
-    private BoundType AtApplication(BoundType formation, BoundType projection, BindingScope scope)
-    {
-        formation = this.SubstituteStoredOrigins(formation, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments);
-        formation = this.StoredType(formation, projection.Components[1]) ?? formation;
-
-        // A reference taken from the subject declaration's conformance names that declaration's slots; a subject without a
-        // declaration (a fixed array, Tuple, primitive or Callable Core, SPEC 8.5.2) has no slots to map (PLAN G578).
-        formation = (projection.Components[0].Symbol is null ? null : this.StoredType(formation, projection.Components[0])) ?? formation;
-        return this.ContractType(formation, scope, projection.Components[0]);
-    }
-
     // SPEC 8.5.1, 8.5.4: a Contract's associated Type declaration with Origin parameters, read from where the parser placed it
     // (Parser.ParseAssociatedTypeItem): one without a requirement is a member form, one with a requirement is among the Contract's
     // Constraints; a specification, a member, is none, whatever its head.
@@ -69,6 +57,18 @@ public sealed partial class Binding
         }
 
         return true;
+    }
+
+    // A Type that the declaration of `projection`'s family names, for the application's Origins and its subject's Type.
+    private BoundType AtApplication(BoundType formation, BoundType projection, BindingScope scope)
+    {
+        formation = this.SubstituteStoredOrigins(formation, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments);
+        formation = this.StoredType(formation, projection.Components[1]) ?? formation;
+
+        // A reference taken from the subject declaration's conformance names that declaration's slots; a subject without a
+        // declaration (a fixed array, Tuple, primitive or Callable Core, SPEC 8.5.2) has no slots to map (PLAN G578).
+        formation = (projection.Components[0].Symbol is null ? null : this.StoredType(formation, projection.Components[0])) ?? formation;
+        return this.ContractType(formation, scope, projection.Components[0]);
     }
 
     private bool HasUnsupportedAssociatedIdentity(BoundConstraint constraint)

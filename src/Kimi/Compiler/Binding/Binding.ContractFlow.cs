@@ -437,7 +437,8 @@ public sealed partial class Binding
         // SPEC 15.6.4, 8.5.4: the Origins that the unresolved projection which a requirement's Self is shows (ShownOrigins) and for each choice of which the
         // requirement holds. From that projection inward to the one whose argument the Origin is, the family's own declaration states the Contract reference,
         // which names it nowhere, so every implementation proves the reference for every choice; neither the subject nor the reference of that one names it. No
-        // identity in scope may speak of that family at an Origin of its own: it may give what the requirement returns a form that no longer names the Origin.
+        // premise in scope that can ground an identity may speak of that family at an Origin of its own: it may give what the requirement states, its where
+        // clause too, a form that names another Origin in its place.
         HashSet<BoundOrigin> HeldForEach(Subst member)
         {
             var (held, named) = (new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance));
@@ -482,7 +483,9 @@ public sealed partial class Binding
         return references;
     }
 
-    // The families of which an identity in the scope of the callee or of its call names a projection at an Origin that is not the family's own.
+    // The families of which a premise in the scope of the callee or of its call names a projection at an Origin that is not the family's own, where that
+    // premise can ground an identity, however deep (BoundConstraint.HoldsIdentity), whose form names an Origin besides (StatesOrigin). By the family alone: the instance names placeholders (TyCtxt.NumberedInstance),
+    // so its projection is another application than the premise's, and no form of the scope says whether the two are one (CalleeFormsOf).
     private HashSet<BindingSymbol> IdentifiedFamilies(FunctionKoto? callee, BindingScope premises)
     {
         this.OriginProofMetrics?.FamilyReading();
@@ -491,16 +494,27 @@ public sealed partial class Binding
         {
             for (var scope = from; scope is not null; scope = scope.Parent)
             {
-                scope.Constraints?.IdentityFacts.ForEach(fact => Add(fact.Subject!, fact.RequiredType!));
+                foreach (var fact in scope.Constraints?.Facts ?? [])
+                {
+                    if (fact.HoldsIdentity && this.StatesOrigin(fact))
+                    {
+                        Add(fact.Subject, fact.RequiredType, fact.Contract?.Type);
+                    }
+                }
             }
         }
 
         return families;
 
-        void Add(params ReadOnlySpan<BoundType> types)
+        void Add(params ReadOnlySpan<BoundType?> types)
         {
             foreach (var type in types)
             {
+                if (type is null)
+                {
+                    continue;
+                }
+
                 if (type.Symbol is { } family && type.OriginArguments.Any(x => !ReferenceEquals(x.Binder, family.Declaration)))
                 {
                     families.Add(family);
@@ -510,6 +524,51 @@ public sealed partial class Binding
                 {
                     Add([.. type.Components]);
                 }
+            }
+        }
+    }
+
+    // Whether a form that a premise gives may name an Origin that its subject does not show: what it states beside the subject stores one, or a clause of its
+    // Contract that holds an identity names `static`, however deep; no such clause can name another.
+    private bool StatesOrigin(BoundConstraint fact)
+    {
+        var (found, contracts) = ((fact.RequiredType ?? fact.Contract?.Type) is { StoresOrigin: true }, new List<BindingSymbol>());
+        Take(fact);
+        for (var i = 0; !found && i < contracts.Count; i++)
+        {
+            var shape = HirTables.Symbol(contracts[i].Declaration)!.Contract!;
+            shape.AncestorStorage.ForEach(ancestor => Reach(ancestor, ancestor.Type));
+            shape.ClauseStorage.ForEach(clause => Take(HirTables.Constraint(clause)));
+        }
+
+        return found;
+
+        void Take(BoundConstraint? clause)
+        {
+            if (clause is { Kind: ConstraintKind.And })
+            {
+                Take(clause.Left);
+                Take(clause.Right);
+            }
+            else if (clause is { HoldsIdentity: true })
+            {
+                Reach(clause.Contract, clause.Subject, clause.RequiredType, clause.Contract?.Type);
+            }
+        }
+
+        void Reach(BindingSymbol? contract, params ReadOnlySpan<BoundType?> named)
+        {
+            foreach (var type in named)
+            {
+                foreach (var origin in this.NamedOrigins(type))
+                {
+                    found |= origin.Kind == OriginKind.Static;
+                }
+            }
+
+            if (contract is not null && !contracts.Exists(x => ReferenceEquals(x.Declaration, contract.Declaration)))
+            {
+                contracts.Add(contract);
             }
         }
     }

@@ -950,7 +950,7 @@ public sealed partial class Binding
     // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
     // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
     // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
-    // both. Each one that it may be besides (MayBeOne) goes to Choices: what is given there is given at the choice, which is no relation of the two.
+    // both. Each one that it may be besides (MayChooseOne) goes to Choices: what is given there is given at the choice, which is no relation of the two.
     // It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own projection is
     // read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a contract's graph
     // (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
@@ -983,7 +983,7 @@ public sealed partial class Binding
                     }
 
                     var one = this.NamesChoice(earlier);
-                    if ((some || one) && (forth || back || this.MayBeOne(environment, projection, earlier)))
+                    if ((some || one) && this.MayChooseOne(environment, projection, earlier))
                     {
                         environment.Choices.AddRange(some && one ? [(node, other), (other, node)] : [some ? (node, other) : (other, node)]);
                     }
@@ -1020,7 +1020,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4: whether one choice for each of the two callables that name `a` and `b` (BoundOrigin.IsChoice), whose numbers are apart, makes them one Type, so
     // that what stands in the one may be given at the other. The part of the body itself names none: it is as it stands.
-    private bool MayBeOne(OriginPremiseEnvironment environment, BoundType a, BoundType b)
+    private bool MayChooseOne(OriginPremiseEnvironment environment, BoundType a, BoundType b)
     {
         var chosen = new Dictionary<(BoundOrigin Origin, bool Other), (BoundOrigin Origin, bool Other)>(); // To what a choice is made equal.
         return this.AtEachPlace(a, b, (p, q) =>

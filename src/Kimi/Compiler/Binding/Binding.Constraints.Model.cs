@@ -103,6 +103,11 @@ public sealed class BoundConstraint
 
     internal bool HasAssociatedProjection { get; }
 
+    // SPEC 8.2.3, 8.3.2: whether a premise of it can ground an identity: a Type identity, or a Contract's that holds an identity clause, however deep
+    // (BoundContract.HoldsIdentity), which a closure supplies.
+    internal bool HoldsIdentity => this is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
+        (this is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
+
     // SPEC 10.8: whether a part needs a slot that the use leaves unbound: an Unresolved one, or a Callable atom without its required Type, since
     // S holds such a slot. SubstituteConstraint alone forms that atom, for a clause judged at a trial: its receiver mode is judged, S is not
     // (JudgeConstraintAtom). It is no premise (AddConstraintFact) and states none (SameProofPremise).
@@ -289,8 +294,7 @@ internal sealed class ConstraintEnvironment
         if (added)
         {
             this.HasAssociatedProjection |= fact.HasAssociatedProjection;
-            this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
-                (fact is { Kind: ConstraintKind.Contract, Contract.Declaration: { } declaration } && HirTables.Symbol(declaration) is { Contract.HoldsIdentity: true });
+            this.HasTypeIdentity |= fact.HoldsIdentity;
             if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
             {
                 this.IdentityFacts.Add(fact);
@@ -432,9 +436,8 @@ internal sealed class ConstraintEnvironment
     }
 
     /// <summary>Gets or sets a value indicating whether the grounds can hold an identity (SPEC 8.2.3; G1406-17, e2-7 R3.5 form (ii)): a
-    /// fact is a Type-identity premise `X is U` of any subject, a ground of the identity relation and the identity classes' input
-    /// (Binding.TypeIdentity), or a Contract premise whose Contract holds an identity clause (BoundContract.HoldsIdentity), which a
-    /// closure supplies; G721's interim reads it until G170's identity query answers which Types it makes identical.</summary>
+    /// fact does (BoundConstraint.HoldsIdentity), a ground of the identity relation and the identity classes' input
+    /// (Binding.TypeIdentity); G721's interim reads it until G170's identity query answers which Types it makes identical.</summary>
     internal bool HasTypeIdentity { get; set; }
 
     internal void Reset()
