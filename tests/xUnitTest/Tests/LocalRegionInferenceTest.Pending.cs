@@ -203,6 +203,34 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", slot + line + Escape + "\n" + after + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + Escape);
     }
 
+    // SPEC 10.5.4, 23.1.2 (O-799 (P); PLAN G2918): no binding enters the body of a Closure whose expression fails first, yet the header of h, bound before every body, has
+    // formed the Type of c, whose nested signature's row, call or `let` close waits for that body's end: it ends with the pass, and the expression's record stands alone.
+    // -named: c is a local of a function in such a body. ub-in: one such body in another.
+    [Theory]
+    [InlineData("unresolved", "", "let q = nowhere(", "UnresolvedBinding_Kd")]
+    [InlineData("arity", "func ap(f: (i32) -> i32) -> i32 => 0\n", "return ap(", "NoApplicableOverload_Kd")]
+    [InlineData("mismatch", "", "let q: i32 = (", "TypeMismatch_Kd")]
+    public void ABodyThatNoBindingEntersEndsWithThePass(string form, string callee, string before, string code)
+    {
+        const string Row = "let c: Option<P<(ref/T during z) -> Option<ref/T during r>>{x}> = .None", Var = "var e: Option<C{y}> = .None\n";
+        foreach (var (kind, waits) in new[] { ("row", Row), ("close", Var + "let c: Option<C{x}> = e@move"), ("call", Var + "let c: Option<C{x}> = again(e@ref)") })
+        {
+            var body = "var r = z\n" + waits + "\nfunc h(q: ref/i32 during x.s) -> i32 => 0\nreturn 0\n";
+            Check(kind, body);
+            Check(kind + "-named", "func n(z: ref/i32) -> i32\n" + Indented(body) + "return 0\n");
+            Check(kind + "-in", "let k = func [z] () -> i32\n" + Indented(body) + "return 0\n");
+        }
+
+        void Check(string kind, string body)
+        {
+            var declared = Callback + "struct P<F> {s}\n    public let f: Option<F>\n    public let v: Option<ref/i32 during s>\nfunc again(x: ref/Option<C during q0>) -> Option<C during q0> => .None\n" + callee;
+            var t = "func t<T>(z: ref/i32) -> i32\n    " + before + "func [z] () -> i32\n" + Indented(Indented(body)) + "    )\n    return 0\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{kind}", declared + t, $"{code}: {before}func [z] () -> i32");
+        }
+
+        static string Indented(string lines) => string.Concat(lines.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    {x}\n"));
+    }
+
     // SPEC 15.3.6, 15.4.4, 8.15.2 (O-799 (P)): y.s waits for the body's end, where it is the `var` b in the case that s is no borrow, so t's value waits there too: t leaves for e where m and
     // p outlive it, and not where p does not. The refusal stands at the return, where the value leaves, and the call itself relates nothing.
     [Theory]

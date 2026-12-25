@@ -167,6 +167,7 @@ public sealed partial class Binding
         }
 
         this.FailNeededSites(); // The sites the loop's checks needed (BU-76).
+        this.CheckPendingCloses(); // Nor did a row that the pass owes at its end begin to wait.
         if (judged >= 0 && this.regionVersion != judged)
         {
             throw new InvalidOperationException("A region bound was recorded at Final after the erasures' Owned obligations were judged (InternalInvariant; R7-O2 A1+A2).");

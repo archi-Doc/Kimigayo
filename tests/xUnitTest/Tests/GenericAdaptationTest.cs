@@ -226,7 +226,8 @@ public class GenericAdaptationTest
     // lend (15.1.5) keeps the fit's Origin record beside its own, plainly and in a case (nonCopyOriginBad, caseNonCopyOriginBad,
     // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
     // bare target V, so its slot is covariant (SPEC 15.3.5; PLAN G1466): the local's region takes the init's Origin (15.3.6), the init
-    // fits, and identOriginBad and uniqOriginBad fail at the adaptation alone. A safe case borrow's written target lives within the
+    // fits, and identOriginBad and uniqOriginBad fail at the adaptation and at the written layer, which asks T to outlive w (15.6.1; PLAN
+    // G2904), as `uniq/T during w` does. A safe case borrow's written target lives within the
     // Origin the Borrow takes (SPEC 13.5.1, 13.5.6, 15.6.5; R7-M199): its escape is the relation at the return (caseBorrowEscapeBad,
     // caseReborrowEscapeBad), and within that Origin it holds in every case (caseBorrowLocalOk, caseBorrowCasesOk).
     public static TheoryData<string, string, string> IdentityRows => new()
@@ -238,8 +239,8 @@ public class GenericAdaptationTest
         { "explicitAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), string.Empty },
         { "paramAdaptOk", IdentityCaller(", p: Cp<s/T>", "owner or uniq", "var c = p", "s/Cp<s/T>"), string.Empty },
         { "explicitAdaptBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>\n    c.b = z"), "ComparisonLoanConflict_Kd c.b = z" },
-        { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T during w>"), "UnprovenOriginRelation_Kd c" },
-        { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T during w>"), "UnprovenOriginRelation_Kd c" },
+        { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T during w>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd s/T during w" },
+        { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T during w>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd s/T during w" },
         { "identShapeBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/i32>"), "TypeMismatch_Kd c@Cp<s/i32>" },
         { "rhCaseUniqBad", IdentityHolder("<s/T>(z: T, ", "s is uniq\n    ", "s/Rh<ref/i32 during w>", "a@follow.r = w\n    return c.r"), "UnprovenOriginRelation_Kd c" },
         { "rhCaseRefBad", IdentityHolder("<s/T>(z: T, ", "s is ref\n    ", "s/Rh<ref/i32 during w>", "_ = a\n    return c.r"), "UnprovenOriginRelation_Kd c" },
