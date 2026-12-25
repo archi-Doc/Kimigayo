@@ -1012,20 +1012,29 @@ public sealed partial class Binding
         foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
         {
             List<BoundConstraint> clauses = [];
-            List<BoundConstraint> atoms = [];
             this.AddFormationAtoms(clauses, part);
-            clauses.ForEach(x => AddConjuncts(atoms, this.ContractConstraint(x, scope, self: null)));
-            foreach (var atom in atoms)
+            foreach (var clause in clauses)
             {
-                if (atom.Kind == ConstraintKind.TypeIdentity)
-                {
-                    this.BoundIdentity(atom, scope, call);
-                }
-                else
-                {
-                    this.OweCallable(atom, new(scope, OutsideInputs(call)));
-                }
+                this.BoundClause(this.ContractConstraint(clause, scope, self: null), scope, call);
             }
+        }
+    }
+
+    // Each conjunct of such a clause.
+    private void BoundClause(BoundConstraint clause, BindingScope scope, Koto call)
+    {
+        if (clause is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            this.BoundClause(left, scope, call);
+            this.BoundClause(right, scope, call);
+        }
+        else if (clause.Kind == ConstraintKind.TypeIdentity)
+        {
+            this.BoundIdentity(clause, scope, call);
+        }
+        else
+        {
+            this.OweCallable(clause, new(scope, OutsideInputs(call)));
         }
     }
 
@@ -1419,7 +1428,7 @@ public sealed partial class Binding
     private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
         => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
             this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
-            (this.NamesFollowed(subject) || this.NamesFollowed(required) || this.Supplies(required, this.comparisonRows, subject)) &&
+            (Array.Exists(this.SummaryOf(subject).Nodes, FollowedKind) || Array.Exists(this.SummaryOf(required).Nodes, FollowedKind) || this.Supplies(required, this.comparisonRows, subject)) &&
             (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 

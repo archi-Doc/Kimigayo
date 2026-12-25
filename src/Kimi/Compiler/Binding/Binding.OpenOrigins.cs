@@ -334,8 +334,9 @@ public sealed partial class Binding
     }
 
     // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
-    // declaring Type, or the callee states a relation, which may bound one slot by another. The receiver alone bounds any other occurrence, so each region of it
-    // would have the receiver's Origin as its value.
+    // declaring Type, or the callee states a relation, which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
+    // Its limit: a slot that the receiver's own borrow names (`self: ref/Self during s`), or that a fixed expected result bounds at an invariant position (15.3.6), could be
+    // shorter than the receiver's Origin, and such a call is refused though the function that writes the receiver's Type out is accepted (PLAN G3250).
     private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)
     {
         if (this.originDeclarations.TryGetValue(callee, out var stated) && stated.Relations.Length != 0)
