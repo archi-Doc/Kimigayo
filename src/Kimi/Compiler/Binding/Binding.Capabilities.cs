@@ -997,8 +997,13 @@ public sealed partial class Binding
             negative |= cases == ConstraintProof.Refuted;
         }
 
-        // SPEC 10.1: in a selection's view the two may speak of Types that differ in an Origin.
-        return positive && negative ? (work.Scope.ReadsNoOrigin ? ConstraintProof.Unknown : ConstraintProof.Error)
-            : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        if (positive && negative && work.Scope.ReadsNoOrigin)
+        {
+            // SPEC 10.1: in a selection's view the two contradict only where they do in the view's own scope (ProveProposition).
+            var own = this.RequestCapability(subject, work.Intrinsic, work.Scope.Parent!, QuerySite.Nested, slot: work.Slot, signature: work.Signature);
+            return own == ConstraintProof.Error ? own : ConstraintProof.Unknown;
+        }
+
+        return positive && negative ? ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 }

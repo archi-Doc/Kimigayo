@@ -1096,7 +1096,8 @@ public sealed partial class Binding
         {
             if (scope.ReadsNoOrigin)
             {
-                return ConstraintProof.Unknown; // SPEC 10.1: the two may speak of Types that differ in an Origin.
+                // SPEC 10.1: Types that differ in an Origin contradict nothing; one Type's premises do in the view's own scope too (Parent).
+                return this.ProveProposition(proposition, scope.Parent!) == ConstraintProof.Error ? ConstraintProof.Error : ConstraintProof.Unknown;
             }
 
             // SPEC 8.2.3, 8.3.2, 23.1.2: contradictory evidence is a failure of its own: valid facts give both answers, so it rests on no
