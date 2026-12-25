@@ -2448,7 +2448,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("rcLent", "")] // V (S2-h2, h3): res holds a raw/u8 only as a shared referent's content, and get writes nothing through r.
     [InlineData("rcLentI", "")] // I at 10:5 until A3a (the address of w, S2-h2's own-value sentence: get stores h.0 through r into cell); V from A3a (S1-h18, S2-h5: `w@raw@raw/u8` carries nothing), FIRST A3a.
     [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32>'s owning layer's pointee is stored content, so put may keep v in o.
-    [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem(step), not by a raw layer (B1d S3; PLAN open row).
+    [InlineData("x10", "")] // V (S2's X10; 15.6.4): LentItem(step) relates `step` to nothing of the iterator, at its destruction neither (PLAN G1683). Before: 4:5, 4:5.
     [InlineData("b1b1", "")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied; O-60's reach (R4-M183) sent `*m = w` to E until A3a, which removes the exposed holders (S1-h18, S2-h31: a write through m retains nothing). FIRST A3a.
     [InlineData("b1b2", "")] // As b1b1, through mk's raw result. FIRST A3a.
     [InlineData("i15View", "59:5 CallActivationConflict_Kd")] // I at 59:5 (15.6.7): v's Loan Field keeps b's Loan while r lives; 55:5 went at A2 (S2-h3) and must not return.
