@@ -87,6 +87,13 @@ public sealed partial class Binding
             this.SameConformanceType(instance, required, scope, site);
     }
 
+    // SPEC 8.2.3, 8.3.2: whether `formal` is not known to differ from `required` for `receiver` in `scope` (IdentityRefuted): for some Types it may name it.
+    private bool MayNameReference(BoundType formal, BoundType receiver, BoundType required, BindingScope scope, out IdentityClasses? read)
+    {
+        read = null;
+        return this.ConformanceInstance(formal, receiver) is { } instance && !this.IdentityRefuted(instance, required, scope, out read);
+    }
+
     // SPEC 8.8.1: the premises of each conditional conformance, in its own scope, after its head was registered or recorded
     // (RegisterConditionalConformances); a condition is a positive requirement on a parameter of the Type.
     private void BindConditionalPremises()
@@ -180,8 +187,11 @@ public sealed partial class Binding
         }
 
         // SPEC 8.6.1, 8.9, 9.7.1: whether a conformance names the Contract's reference, the own reference of the Contract that a member of its
-        // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here.
-        var selected = this.SelectConformance(type, contract.Type!, scope, site, out var candidates);
+        // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here. At a key a reference that
+        // holds an Origin is one for Types that a Function Type's quantification alone tells apart, so none is known to name it (KeyScope).
+        var candidates = 0;
+        var joined = this.IsKeyView(scope) && contract.Type is { CarriesOrigin: true };
+        var selected = joined ? null : this.SelectConformance(type, contract.Type!, scope, site, out candidates);
         if (selected is null && (candidates != 0 || this.capabilityMode != BindingMode.Final || !HasArguments(contract)))
         {
             return candidates == 0 && this.capabilityMode == BindingMode.Final ? ConstraintProof.Refuted : ConstraintProof.Unknown;
@@ -206,7 +216,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (result == ConstraintProof.Refuted && this.PathNotRuledOut(type, contract, scope))
+            if (result == ConstraintProof.Refuted && this.PathNotRuledOut(type, contract, selected, scope))
             {
                 result = ConstraintProof.Unknown;
             }
@@ -405,9 +415,10 @@ public sealed partial class Binding
     // rule: a Constraint whose obligation is open supplies none. An argument's own formation is its written site's, judged there. SPEC
     // 15.3.3, 15.6.1 (owner O-866 (A)): the declaration's Origin clauses and formation rows are each use's obligations, proven where the
     // Type is used, and decide no evidence, so the step's Origin part (BeginTypeFormation, PLAN G1459's temporary judge) is not run.
+    // At a key the instance is formed (KeyScope), so it is no question there.
     private ConstraintProof InstanceFormation(BoundType type, BindingScope scope, QuerySite site)
     {
-        if (type.Symbol is not { Declaration: DeclarationContainerKoto declaration, Schema.GenericSlots.Count: > 0 } symbol)
+        if (type.Symbol is not { Declaration: DeclarationContainerKoto declaration, Schema.GenericSlots.Count: > 0 } symbol || this.IsKeyView(scope))
         {
             return ConstraintProof.Proven;
         }
@@ -427,10 +438,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2's closed world before ResolveConformance refutes, inside its obligation and proof scope: a conformance to the required reference's
-    // Contract declaration that does not name the reference (one that does has answered: PathsProof) is a path not ruled out unless its
-    // instance (ConformanceInstance) is known to differ from the required one, both in the scope's terms (IdentityRefuted), or each of its
-    // paths' own conditions is Refuted (PLAN G866).
-    private bool PathNotRuledOut(BoundType type, BindingSymbol contract, BindingScope scope)
+    // Contract declaration is a path not ruled out unless it names the reference and so has answered (PathsProof; `selected`, which stands for those that do), its
+    // reference is known to differ (MayNameReference), or each of its paths' own conditions is Refuted (PLAN G866).
+    private bool PathNotRuledOut(BoundType type, BindingSymbol contract, BoundConformance? selected, BindingScope scope)
     {
         if (!HasArguments(contract))
         {
@@ -439,8 +449,8 @@ public sealed partial class Binding
 
         foreach (var identity in new ConformancesTo(this, type, contract.Declaration))
         {
-            if (this.ConformanceInstance(identity.Contract.Type!, type) is not { } instance || this.IdentityRefuted(instance, contract.Type!, scope, out var read) ||
-                this.NamesReference(identity.Contract.Type!, type, contract.Type!, scope, QuerySite.Nested))
+            if (!this.MayNameReference(identity.Contract.Type!, type, contract.Type!, scope, out var read) ||
+                (selected is not null && this.NamesReference(identity.Contract.Type!, type, contract.Type!, scope, QuerySite.Nested)))
             {
                 continue;
             }
@@ -479,6 +489,27 @@ public sealed partial class Binding
         var proof = this.ProveConformanceConditions(path, type, scope, QuerySite.Nested);
         (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
         return proof == ConstraintProof.Refuted;
+    }
+
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127): whether a use can rest on the path at all, by the question of the use's own proof (ResolveConformance): an inherited one that
+    // the heir cannot have gives it no evidence, so it frees none. A definition still counts it (Unavailable) and assumes less. It leaves what is read as it is, too.
+    // A column is read before any verification can know it, so its answer is that of the one that knew the columns as last read (RefusesWay): what waits for them is a way.
+    private bool StandsAtItsType(BoundConformancePath path)
+    {
+        if (this.publishesConditions is null)
+        {
+            return !this.refusedWays.Contains(path);
+        }
+
+        if (path.InheritedFrom is null || path.IsVerified)
+        {
+            return true;
+        }
+
+        var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+        var proof = this.VerifyConformance(path);
+        (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
+        return proof == ConstraintProof.Proven;
     }
 
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)
