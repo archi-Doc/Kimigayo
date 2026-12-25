@@ -858,6 +858,7 @@ public sealed partial class Binding
     {
         read = null;
         (a, b) = (this.RegionValuesAt(a, JudgedAt(scope)), this.RegionValuesAt(b, JudgedAt(scope)));
+        (a, b) = this.InOneForm(a, b, scope); // 8.2.3 Structure, as IdentityRefuted reads the two.
         return this.SameCompleteType(a, b) ||
             (HasTypeIdentity(scope) is var premised && (premised || ReferenceEquals(this.types.Erase(a), this.types.Erase(b))) &&
             this.ClassesOf(scope, premised ? [a, b] : [], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
@@ -1000,6 +1001,7 @@ public sealed partial class Binding
     private bool HeadIdentityProven(BoundType a, BoundType b, BindingScope head, out IdentityClasses? read)
     {
         read = null;
+        (a, b) = this.InOneForm(a, b, head);
         return this.SameCompleteType(a, b) || this.ClassesProven(a, b, head, this.HeadClasses(head, [a, b]), out read);
     }
 
@@ -1034,6 +1036,7 @@ public sealed partial class Binding
     // such atoms.
     private ConstraintProof HeadIdentityReading(BoundType x, BoundType u, BindingScope head)
     {
+        (x, u) = this.InOneForm(x, u, head);
         if (this.SameCompleteType(x, u))
         {
             return ConstraintProof.Proven;
@@ -1054,7 +1057,7 @@ public sealed partial class Binding
     // (IdentityRead, ReadIdentityLimit; G1406-62: none under a premise error too, which the verdict does not read).
     private bool IdentityRefuted(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
-        var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
+        var (left, right) = this.InOneForm(this.ContractType(a, scope), this.ContractType(b, scope), scope);
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
         return classes is not null && this.ClassesRefuted(classes, left, right);

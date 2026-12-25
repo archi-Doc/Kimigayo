@@ -47,7 +47,7 @@ public sealed partial class Binding
     // member is a capture of a Closure.
     private bool FailOwnedConversion(BoundType implementation, BoundType required, Koto at, Koto use)
     {
-        if (this.ErasureOf(implementation, required) is not { } erasure)
+        if (this.ErasureOf(implementation, required, use) is not { } erasure)
         {
             this.Record(use, BindingRequirement.Internal, []);
             return true;
@@ -125,7 +125,7 @@ public sealed partial class Binding
             return false;
         }
 
-        (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
+        this.PublishErasure(actual, expected, node, new(ErasurePart.Owned, owned));
         this.FailOwnedConversion(actual, expected, node, node);
         return true;
     }
@@ -190,7 +190,7 @@ public sealed partial class Binding
         if (erased is { } expected && ReferenceEquals(subject, actual) &&
             this.ProveErasedOwned(actual, node, body, out var owned) != ConstraintProof.Proven)
         {
-            (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
+            this.PublishErasure(actual, expected, node, new(ErasurePart.Owned, owned));
             this.FailOwnedConversion(actual, expected, node, node);
         }
     }

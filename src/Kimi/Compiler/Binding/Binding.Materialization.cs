@@ -49,14 +49,14 @@ public sealed partial class Binding
     private BoundType? Materialization(Koto part, BoundType? type, BindingScope scope)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        if (this.TemporaryAt(type) is not { } referent || DeliveredOperand(core) is not null)
+        if (this.TemporaryAt(type is null ? null : this.BelowOwnerLayers(type, scope)) is not { } referent || DeliveredOperand(core) is not null)
         {
             return null;
         }
 
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsNumericOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
             (this.KindOf(core) == PartKind.Join ? !this.HoldsErasedSource(join, referent) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
-            ? referent : null;
+            ? this.BelowOwnerLayers(referent, scope) : null;
     }
 
     // SPEC 14.9.2 step 3, 3.4.1: whether a bound part is or, for a join, holds among its sources other than Never at any depth an owner

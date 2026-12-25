@@ -187,7 +187,7 @@ public sealed partial class Binding
             return false;
         }
 
-        _ = this.ReborrowedType(this.ContractType(read, this.ConstraintScope(place)), place, null, [], out var limit);
+        _ = this.ReborrowedType(this.ComparedType(read, this.ConstraintScope(place)), place, null, [], out var limit);
         return limit == ReborrowLimit.Shortened;
     }
 
@@ -222,7 +222,7 @@ public sealed partial class Binding
     {
         var place = PartCore(source);
         if (HirTables.TypeOf(place) is not { } stored || !this.ReborrowsBare(place, stored) || this.adaptations.ContainsKey(place) ||
-            !this.SameStructuralPart(stored, type) || this.ExpectedAdaptation(place, stored, stored) is not null)
+            !this.SameStructuralPart(stored, type, this.ConstraintScope(place)) || this.ExpectedAdaptation(place, stored, stored) is not null)
         {
             return false;
         }

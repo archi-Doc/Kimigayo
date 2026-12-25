@@ -310,13 +310,11 @@ public sealed partial class Binding
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
                 this.pairs.Slot(pattern!.Symbol?.Root, out var column) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
-                if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
+                pattern = this.binding.ApplySemantics(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)) ?? pattern;
+                if (!ReferenceEquals(pattern, target))
                 {
-                    pattern = this.binding.ApplySemantics(whole, target, pattern.Origin) ?? pattern;
                     break;
                 }
-
-                pattern = target;
             }
 
             var bound = pattern is { Kind: BoundTypeKind.AssociatedProjection } && type.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection);
@@ -451,7 +449,9 @@ public sealed partial class Binding
                     return false; // A declared relation that the argument part's own well-formedness covers (TypeClauses).
                 }
 
-                var own = pattern is null ? null : this.binding.StatedClause(pattern, frame.Type, frame.Clauses, this.use, this.comparison);
+                // The pattern's binders and projections are the callee's, so its row is read under the callee's premises (SPEC 8.2.3), never
+                // under those of the use, where another premise may hold of the same name.
+                var own = pattern is null ? null : this.binding.StatedClause(pattern, frame.Type, frame.Clauses, this.definition ?? this.pairs.Binder ?? this.use);
                 if (this.subject == WellFormedSubject.NamedResult && own is { } relation && this.DefinitionProves(relation.Longer, relation.Shorter, BorrowPattern.None) &&
                     (!relation.Equality || this.DefinitionProves(relation.Shorter, relation.Longer, BorrowPattern.None)))
                 {

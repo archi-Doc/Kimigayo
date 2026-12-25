@@ -143,7 +143,7 @@ public sealed partial class Binding
                 return this.CompleteDependent(use, failedSignature);
             }
 
-            var winner = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
+            var winner = this.SelectBest(evaluated.AsSpan(0, count), operations, stride, scope);
             if (winner < 0)
             {
                 if (count == 1 && evaluated[0].ConstraintFailure is { } failure)
@@ -178,7 +178,7 @@ public sealed partial class Binding
                         // PLAN G515: the trial's own comparison failure (its row's); no proof runs again to explain it (AGENTS Diagnostics). A
                         // structural one keeps its failing pair, at which the record's dependence is read (OE-419).
                         var trial = evaluated[0].ReferenceFailure.Contract;
-                        var contract = bound && (TyCtxt.StorageMatches(required, actual) || trial.Kind == ComparisonFailureKind.Shape) ? trial : ComparisonFailure.Shape;
+                        var contract = bound && (this.StorageMeets(required, actual, this.ConstraintScope(use)) || trial.Kind == ComparisonFailureKind.Shape) ? trial : ComparisonFailure.Shape;
                         return this.FailMismatch(use, use, actual, required, contract);
                     }
                 }
@@ -234,7 +234,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0, required);
+            this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0, scope, required);
             if (target.GenericArguments.Count != 0)
             {
                 // The selected generic Item keeps the arguments its trial bound in its own frame (R7-M40); at a common Function Type it is
@@ -244,9 +244,10 @@ public sealed partial class Binding
                 {
                     for (var i = 0; i < target.GenericArguments.Count && i < written.TypeArguments.Count; i++)
                     {
-                        if (HirTables.TypeOf(written.TypeArguments[i]) is { } type && frame.Types[i] is { } bound && SameExceptOmittedOrigins(this.types, type, bound))
+                        if (this.SlotArgument(target, i, written.TypeArguments[i], scope) is { } type && frame.Types[i] is { } bound &&
+                            this.InOneForm(type, bound, scope) is var (named, solved) && SameExceptOmittedOrigins(this.types, named, solved))
                         {
-                            this.SolveOmittedOrigins(type, bound, use);
+                            this.SolveOmittedOrigins(named, solved, use);
                         }
                     }
                 }
@@ -356,7 +357,7 @@ public sealed partial class Binding
             }
 
             return !applicable ? CallSelection.NoneApplicable
-                : this.SelectBest(evaluated.AsSpan(0, count), operations, stride) >= 0 ? CallSelection.Selected
+                : this.SelectBest(evaluated.AsSpan(0, count), operations, stride, scope) >= 0 ? CallSelection.Selected
                 : CallSelection.Ambiguous;
         }
         finally
@@ -464,7 +465,7 @@ public sealed partial class Binding
             else if (frame.Types[i] is not { } bound || (IsOpenAtom(bound) && frame.Selectors[i] is not null))
             {
                 var atom = this.types.OpenSlot(slot, this.infer.OwnerCount);
-                frame.SetType(i, frame.Selectors[i] is { } told ? this.ApplySemantics(told, atom, null) ?? atom : atom);
+                frame.SetType(i, frame.Selectors[i] is { } told ? this.ApplySemantics(told, atom, null, frame.View) ?? atom : atom);
             }
             else
             {
@@ -482,7 +483,7 @@ public sealed partial class Binding
     // binding of an equality; SPEC 10.8's rule judges it, not the limit.
     private (ReferenceSlots Slots, bool HoldsInput, BoundType? Holder) PlaceReferenceSlots(Koto use, FunctionKoto function, BoundType? container, SlotFrame frame, BoundType required, Span<BoundType?> read = default)
     {
-        var comparison = this.ContractComparison(required, null);
+        var comparison = this.ContractComparison(required, use, null);
         var (slots, strongest, holdsInput, inputs) = (new ReferenceSlots(this, use, comparison, function.GenericArguments.Count), OriginVariance.Unused, false, comparison.Expected!.Components[0]);
         for (var i = 0; i < function.GenericArguments.Count; i++)
         {
@@ -659,7 +660,7 @@ public sealed partial class Binding
         frame.ClearLengths(FrameWidth(function));
         for (var i = 0; explicitReference is not null && i < function.GenericArguments.Count; i++)
         {
-            if (function.GenericArguments[i] is not LengthParameterKoto && HirTables.TypeOf(explicitReference.TypeArguments[i]) is { } written && !OmitsOrigins(written))
+            if (function.GenericArguments[i] is not LengthParameterKoto && this.SlotArgument(function, i, explicitReference.TypeArguments[i], frame.View) is { } written && !OmitsOrigins(written))
             {
                 frame.SetType(i, written);
                 frame.SetFixedType(i, written);
@@ -761,7 +762,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (HirTables.TypeOf(explicitReference.TypeArguments[i]) is not { } written)
+            if (this.SlotArgument(function, i, syntax, scope) is not { } written)
             {
                 return false;
             }
@@ -772,8 +773,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            var solved = this.StatedPlaceType(bound, written);
-            if (!SameExceptOmittedOrigins(this.types, written, solved))
+            var (named, met) = this.InOneForm(written, bound, scope); // They meet position by position, as each binding below does.
+            var solved = this.StatedPlaceType(met, named);
+            if (!SameExceptOmittedOrigins(this.types, named, solved))
             {
                 return false;
             }
@@ -781,7 +783,8 @@ public sealed partial class Binding
             frame.SetType(i, solved);
             for (var node = frame.Bindings(i); node is not null; node = node.Next)
             {
-                node.Type = this.StatedPlaceType(node.Type, written); // Each binding, for the place they share (PlaceReferenceSlots).
+                (named, met) = this.InOneForm(written, node.Type, scope);
+                node.Type = this.StatedPlaceType(met, named); // Each binding, for the place they share (PlaceReferenceSlots).
             }
         }
 
@@ -874,14 +877,14 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var written = explicitReference is null ? null : HirTables.TypeOf(explicitReference.TypeArguments[i]);
+                var written = explicitReference is null ? null : this.SlotArgument(function, i, explicitReference.TypeArguments[i], scope);
                 if (frame.Types[i] is null)
                 {
                     frame.SetType(i, fromResult.Types[i] ?? written);
                 }
 
                 if (frame.Types[i] is not { } argument ||
-                    (explicitReference is not null && (written is null || !SameExceptOmittedOrigins(this.types, written, argument))))
+                    (explicitReference is not null && (written is null || !(this.InOneForm(written, argument, scope) is var (named, met) && SameExceptOmittedOrigins(this.types, named, met)))))
                 {
                     return null;
                 }
@@ -919,7 +922,7 @@ public sealed partial class Binding
     private OwedContract ReferenceContract(Koto use, BindingSymbol symbol, BoundType required, BoundType? container, SlotFrame frame)
     {
         var rows = this.comparisonRows.Count;
-        var owed = this.ContractFits(use, symbol, this.ContractComparison(required, this.comparisonRows), container, null, frame);
+        var owed = this.ContractFits(use, symbol, this.ContractComparison(required, use, this.comparisonRows), container, null, frame);
         this.DropComparisonRows(rows);
         return owed;
     }
@@ -990,14 +993,14 @@ public sealed partial class Binding
         return fits;
     }
 
-    // A declared part of `function`, or a member of one, as a reference to it reads it in the use's view: its slots from `frame`, those of a
-    // function without its own from its container's occurrence.
+    // A declared part of `function`, or a member of one, as a comparison with S reads it in the use's view (ComparedType): its slots from
+    // `frame`, those of a function without its own from its container's occurrence.
     private BoundType? ReferencePart(BoundType? written, FunctionKoto function, BoundType? container, SlotFrame? frame, Koto use)
     {
         var generic = function.GenericArguments.Count;
         var bound = written is null ? null
             : frame is not { } slots ? this.MemberType(written, container) : this.Substitute(written, SubstitutionOf(function, container, slots.Types[..generic], slots.Lengths[..generic]));
-        return bound is null ? null : this.ContractType(bound, this.ConstraintScope(use));
+        return bound is null ? null : this.ComparedType(bound, this.ConstraintScope(use));
     }
 
     // A substitution must be a valid complete Type, and the Constraints hold for it, as for a call (SPEC 8.1.3, 10.1 step 5). The callee's

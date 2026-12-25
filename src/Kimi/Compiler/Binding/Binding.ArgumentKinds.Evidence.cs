@@ -590,7 +590,8 @@ public sealed partial class Binding
                 this.InferFrom(pattern, adapted, new(source, this.Binding.WasDeferred(source)));
 
         // SPEC 10.2.2 step 1, 10.8, 6.5.2 step 2: one argument part's Type adapted at its pattern (AdaptationPattern); a Type slot that
-        // evidence binds stays a slot, so no argument's adaptation follows another's Type binding. Null where it does not adapt.
+        // evidence binds stays a slot, so no argument's adaptation follows another's Type binding. A part taken or lent as it is keeps
+        // its pair layers (AdaptedLayers). Null where it does not adapt.
         private readonly BoundType? AdaptPart(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
         {
             if (this.AwaitsLayer(pattern))
@@ -600,7 +601,7 @@ public sealed partial class Binding
 
             return this.AdaptationPattern(pattern, source) is { } fit && this.Binding.AdaptInput(
                 source, fit, actual, this.Scope, path, this.DeclaringType, out var adapted, out _, out _, receiver: receiver, deferAcquisition: true)
-                ? adapted : null;
+                ? this.Binding.AdaptedLayers(adapted, actual, this.Scope) : null;
         }
 
         // SPEC 10.8, 10.2: whether the outermost layer of a part's position is an application that is formed only once another source fixes its
@@ -703,9 +704,10 @@ public sealed partial class Binding
             var quantifier = known is { } evidence ? evidence.Binder ?? evidence.Source : null; // The argument itself binds nothing.
             if (matched is not null)
             {
-                binding.MatchInputOrigins(matched, actual, binder, this.Origins, this.Inputs, quantifier);
-                var instantiated = known is { } occurrence ? binding.OpenKnownOrigins(actual, occurrence.Binder, occurrence.Source, this.Frame.Node) : actual;
-                if (actual.CarriesOrigin && (matched.CarriesOrigin || (known is not null && this.Instantiates(instantiated))))
+                (matched, var supplied) = binding.InOneForm(matched, actual, this.Frame.View); // Origins are paired position by position.
+                binding.MatchInputOrigins(matched, supplied, binder, this.Origins, this.Inputs, quantifier);
+                var instantiated = known is { } occurrence ? binding.OpenKnownOrigins(supplied, occurrence.Binder, occurrence.Source, this.Frame.Node) : supplied;
+                if (supplied.CarriesOrigin && (matched.CarriesOrigin || (known is not null && this.Instantiates(instantiated))))
                 {
                     // SPEC 10.8 (O-854 (I)), 10.7, 15.3.6: the known signature's per-call Origins are instantiated in this comparison as the
                     // call's evidence variables (OpenKnownOrigins, the slot bindings' one form), so every position of the comparison, a

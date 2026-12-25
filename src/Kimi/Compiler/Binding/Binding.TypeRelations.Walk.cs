@@ -422,7 +422,7 @@ public sealed partial class Binding
                 // The judge decides its domain (R7-C3, C-b: SPEC 8.2.3's abstract Types) before it reads the use's scope, once for the
                 // pair (F's C2 ruling 317 (4)).
                 var view = judge.RelationScope(at, comparison)!;
-                this.root = (judge.ClassForm(actual, view, out _), judge.ClassForm(expected, view, out _));
+                this.root = (judge.ClassForm(judge.ReadLayers(actual, view), view, out _), judge.ClassForm(judge.ReadLayers(expected, view), view, out _));
             }
 
             return this.root;

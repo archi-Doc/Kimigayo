@@ -19,7 +19,7 @@ public sealed partial class Binding
         }
 
         (BoundOrigin Required, BoundOrigin Written)? differing = null;
-        if (this.RestatesType(this.ClassForm(required, scope, out _), this.ClassForm(written, scope, out _), function, ref differing))
+        if (this.RestatesType(this.ClassForm(this.ReadLayers(required, scope), scope, out _), this.ClassForm(this.ReadLayers(written, scope), scope, out _), function, ref differing))
         {
             return true;
         }
@@ -86,7 +86,13 @@ public sealed partial class Binding
                 this.InheritOriginContract(grouped.Type, type);
                 break;
             case TypeSemanticsKoto { Type: { } target } semantics:
-                if (semantics.IsTransparentWrapper || (semantics.SemanticsParameter is null && semantics.SemanticsKind == SemanticsKind.Owner))
+                // A written pair layer whose contract Type is no occurrence of that pair (`t/(ref/X)` beside `ref/X`) is an owner layer, its
+                // target's Type (SPEC 8.1.1); the node is not bound yet, so no Type shows it here. The binder's name identifies it: the
+                // contract Type is in the writing declaration's own terms (an override's through its DeclaringType, a specialization's closed
+                // arguments, an accessor's own Property). A binder that admits one borrow alone stands beside that borrow's layer likewise and
+                // supplies the target the outer layer's omission: such an override is refused until PLAN G1008 gives the two one form.
+                if (semantics.IsTransparentWrapper ||
+                    (semantics.SemanticsParameter is { } binder ? type.Symbol?.Pair?.Name != binder : semantics.SemanticsKind == SemanticsKind.Owner))
                 {
                     this.InheritOriginContract(target, type);
                 }
