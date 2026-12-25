@@ -178,9 +178,9 @@ public sealed partial class Binding
     // RentEvaluation, BindExplicitArguments, SelectAt), its classification (ClassifySelection's outcome, which BindCall
     // dispatches on) and winner, the candidates that applied (bits of their indices: an ambiguity's, CompleteAmbiguous) and whether a
     // pending candidate's Unknown premise reads the split (PremiseReadsSplit). Where every Pending candidate of an Unproven selection is
-    // unproven only by an Unknown premise, the candidates compared as though applicable (SPEC 10.1, PremisedBest: Premised); whether
-    // the class that the final winner (Winner, else Premised) gives the call there (ClassAt). A callee that names no function group, or
-    // explicit arguments it does not choose, select nothing to judge (Selected, -1).
+    // unproven only by an Unknown premise, the candidates compared as though applicable (SPEC 10.1, PremisedBest: Premised); and
+    // the class that the final winner (Winner, else Premised), else a candidate that fell by the bounds so far alone (LeaveFall), gives the call
+    // there (ClassAt). A callee that names no function group, or explicit arguments it does not choose, select nothing to judge (Selected, -1).
     private ProbedSelection ProbeSelection(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
         Koto? callee = null;
@@ -764,7 +764,7 @@ public sealed partial class Binding
 
     // A named call's selection probed as a query (ProbeSelection): its classification and winner, the candidates that applied,
     // whether a pending candidate's Unknown premise reads the split, the premise-only comparison's winner (-1 none; null where the
-    // selection is not Unproven by Unknown premises only) and whether the final winner returns an owner value.
+    // selection is not Unproven by Unknown premises only) and the class that the final winner gives the call.
     private readonly record struct ProbedSelection(CallSelection Kind, int Winner, ulong Applied, bool PremiseReadsSplit, int? Premised = null, ArgumentAdaptation Class = ArgumentAdaptation.ExpectedTypeFitting);
 
     private struct CandidateShape
