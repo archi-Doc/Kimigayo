@@ -608,7 +608,7 @@ public sealed class BindingSymbol
 
     internal BindingScope Scope
     {
-        get => this.Selected?.AtomRoot?.Symbol?.Scope ?? field;
+        get => this.Selected is null ? field : this.Root.Scope;
         set;
     }
 
