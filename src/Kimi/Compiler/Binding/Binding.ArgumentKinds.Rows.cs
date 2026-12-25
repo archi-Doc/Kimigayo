@@ -215,7 +215,8 @@ public sealed partial class Binding
     // candidate's positions name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call input i at
     // CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), by what each
     // position contributes, in one walk of the retained rows: a position without evidence (a Signature leaf row, or a Signature root
-    // without child rows) names every variable it holds into `waiting` (EveryPosition); an evidence position (an Evidence leaf row, an
+    // without child rows) names every variable it holds into `waiting` (EveryPosition; a pair layer's outer Origin only where the call binds the
+    // pair to a borrow: PLAN G2905); an evidence position (an Evidence leaf row, an
     // Evidence root without child rows, the receiver) names into `covariant` a Type slot where the bound it gives
     // is an upper bound (SPEC 15.3.6's direction; SlotComponentPolarity, a Function Type's interior as the solve composes it), and none
     // elsewhere: BindsCovariantly, the slot's polarity gate, holds vacuously where no binding was made. An Origin parameter or input needs
@@ -345,7 +346,9 @@ public sealed partial class Binding
         var parts = this.PartsOf(type);
         if (type.CarriesOrigin && polarity == EveryPosition)
         {
-            this.AddOriginNames(type.Origin, solution, ref names);
+            // SPEC 8.1.2: a pair layer's outer Origin stands only where its binder is a borrow, so it is read off the layer that the frame
+            // forms; a value call has no frame, since its callee's Types are formed already.
+            this.AddOriginNames(type.Origin is not null && solution.Frame.IsSet && solution.FrameType(type) is { } layer ? layer.Origin : type.Origin, solution, ref names);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 this.AddOriginNames(parts.Origins[i], solution, ref names);
