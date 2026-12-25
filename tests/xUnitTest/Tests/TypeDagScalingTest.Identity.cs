@@ -327,6 +327,52 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
+    // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
+    // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of
+    // a family pays nothing for that rule: n applications of one ("free") cost what n plain associated Types do ("plain"). At 8, 16 and 32: 29, 53,
+    // 101 premises; 22, 38, 70 links; 217, 409, 793 applications; 24, 32, 48 free.
+    [Theory]
+    [InlineData("premises")]
+    [InlineData("links")]
+    [InlineData("applications")]
+    [InlineData("free")]
+    public void WhatACalleesPremisesSupplyIsReadInLinearWork(string grown)
+    {
+        var (w8, w16, w32) = (Work(grown, 8), Work(grown, 16), Work(grown, 32));
+        Assert.True(w8 != 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
+        Assert.True(grown != "free" || w32 == Work("plain", 32), $"{w32} for a family, {Work("plain", 32)} for plain associated Types");
+
+        // The nodes that the call of h adds to g's.
+        static int Work(string grown, int n) => Nodes(grown, n, "h<") - Nodes(grown, n, "// h<");
+
+        static int Nodes(string grown, int n, string call)
+        {
+            string Each(Func<int, string> part) => string.Concat(Enumerable.Range(0, n).Select(part));
+            string Links(string key) => $"    T is C0<{key}>\n";
+            string Applied(string key) => $"    T is Fk<{key}>\n";
+            var family = grown is "applications" or "free";
+            var contracts = grown switch
+            {
+                "premises" => "contract Pr<V>: H\n    Self.(H).I is Fa<V>\n",
+                "links" => Each(static i => $"contract C{i}<V>: H\n    Self.(H).I is C{i + 1}<V>\n") + $"contract C{n}<V>: Fa<V>\n",
+                "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
+                _ => $"contract Fam\n    associate X(o)\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X(o)")} is Fa<V>\n",
+            };
+            var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))
+                : (", T", grown == "links" ? Links : Applied);
+            string Inputs(string origin) => family ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X({origin}{i})")
+                : grown == "plain" ? Each(i => $", q{i}: ref/i32 during {origin}{i}, s{i}: ref/T.(Fam).X{i}") : string.Empty;
+            var c = MinimalEmissionTest.Analyze("contract H\n    associate N\n    associate I\ncontract Fa<V>: H\n    Self.(H).N is V\n" + contracts +
+                $"func h<A, B{parameters}>(k: uniq/A, v: B{Inputs("z")}) -> ()\n{premises("A")}    ()\n" +
+                $"func g<{parameters[2..]}>(w: ref/i32 during c{Inputs("e")}) -> ()\n{premises("ref/i32 during c")}    var k = w\n" +
+                $"    {call}ref/i32 during c, ref/i32 during c{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
+                "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityClassWork;
+        }
+    }
+
     // R7-C2e2-2 (implementation review N3): a closure validator's read forms its view's entry over the scope's whole chain, once per
     // read. The agreement (SPEC 8.9.2) reads each scope with a projection identity premise: a struct with m Contract premises and n
     // methods, each with `T.(C).E is i32`, forms n + 1 entries of about m pairs, linear in n and in m (173, 333, 653 at n = 8, 16, 32;

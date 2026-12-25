@@ -8,9 +8,6 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // RetainsBorrow's path: each container entered, its entry step and the last step that read it (a cut or a hit; 0: none).
-    private readonly List<(BindingSymbol Symbol, uint Entry, uint Read)> borrowPath = new();
-
     // The sites in local annotations whose declarations have not formed their rows yet (SPEC 15.6.1, 15.4.4; R7-O2 A4-L, PLAN G2995).
     // - Contract: FormAtSite, the one door of the rows a written Type owes at its own site, appends each site inside a local's annotation, with
     //   the local and what forms its rows, in place of forming them; that local's declaration (RetainLocalWellFormedness) forms the rows at
@@ -27,8 +24,6 @@ public sealed partial class Binding
     // - Invariants: a selection query appends none (querying); ResetPass clears it.
     // - Kept with clausesBindable (DECISIONS R7-M640): a demand would bind every premise of the scope at the first Type formed in it.
     private readonly List<(BoundType Type, Koto Use, OriginDischarge Discharge, ExecutableBody Body)> deferredLayers = new();
-
-    private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
     internal BoundType SelfType(BindingSymbol symbol)
     {
@@ -947,125 +942,11 @@ public sealed partial class Binding
                     continue;
                 }
 
-                // Check the stored value under the inherited premises, not the enclosing Type. A shared static borrow
-                // may be Owned; carrying a borrow is not itself a language error (SPEC 11.8, 15.4.2).
-                var owned = this.ProveOwned(type, property);
-                this.RequireConstraint(property, owned, this.capabilityMode);
-
-                if (owned == ConstraintProof.Proven && this.RetainsBorrow(type, property))
-                {
-                    this.RecordPending(node, BindingRequirement.Unsupported, []);
-                }
+                // Check the stored value under the inherited premises, not the enclosing Type. Owned is the whole demand: a shared static
+                // borrow is Owned, so a static that stores one is well formed (SPEC 11.8, 15.4.2; PLAN G1765).
+                this.RequireConstraint(property, this.ProveOwned(type, property), this.capabilityMode);
             }
         }
-    }
-
-    // Whether a group stored Property's Type retains a borrow through its stored Fields and components, a container met again on its own
-    // path cutting to false (SPEC 11.8, 15.2.3; one query of borrowParts). A part's false answer is kept with the deepest path entry it
-    // read, so each distinct part is walked at most once per container entry on its path: linear in the distinct parts where the DAG
-    // holds no container part (a Tuple DAG under the declarations its `rc` handles re-enter). The residual (PLAN G140 U3): a container
-    // ladder, an associated-Type ladder under a container entry, re-walks a part once per entry its stored read names, Θ(n²) as before.
-    // PLAN G651 a3 (F2, BU-161; IMPL 21.3.2): the walk forms the stored parts outside the Owned proof, in a site frame at the Property
-    // (`site`), so a Type past the limit is refused there; a refused part is null, read as no borrow.
-    private bool RetainsBorrow(BoundType type, Koto site)
-    {
-        this.borrowPath.Clear();
-        this.borrowStep = 0;
-        var frame = this.OpenQuerySite(site);
-        var query = this.borrowParts.Begin(this.storageVersion);
-        try
-        {
-            return this.RetainsBorrow(type, query);
-        }
-        finally
-        {
-            this.borrowParts.End(query);
-            this.CloseQuerySite(frame);
-        }
-    }
-
-    private bool RetainsBorrow(BoundType type, uint query)
-    {
-        if (IsBorrow(type.Semantics))
-        {
-            return true;
-        }
-
-        var container = type.Symbol?.Declaration as DeclarationContainerKoto;
-        if (type.IsPointer || type.Kind == BoundTypeKind.Function || (container is null && type.Components.Count == 0))
-        {
-            return false;
-        }
-
-        // A cut (the container is on the path) or a hit (the deepest entry its answer read is still there) reads that entry.
-        var read = container is null ? -1 : this.borrowPath.Count - 1;
-        while (read >= 0 && !ReferenceEquals(this.borrowPath[read].Symbol, type.Symbol))
-        {
-            read--;
-        }
-
-        if (read < 0 && this.borrowParts.TryGet(type, query, out var known) && (known.Entry == 0 || (known.Index < this.borrowPath.Count && this.borrowPath[known.Index].Entry == known.Entry)))
-        {
-            if (known.Entry == 0)
-            {
-                return false;
-            }
-
-            read = known.Index;
-        }
-
-        if (read >= 0)
-        {
-            this.borrowPath[read] = this.borrowPath[read] with { Read = this.borrowStep };
-            return false;
-        }
-
-        var start = ++this.borrowStep;
-        if (container is not null)
-        {
-            this.borrowPath.Add((type.Symbol!, start, 0));
-        }
-
-        try
-        {
-            if (container is null)
-            {
-                for (var i = 0; i < type.Components.Count; i++)
-                {
-                    if (this.RetainsBorrow(type.Components[i], query))
-                    {
-                        return true;
-                    }
-                }
-            }
-            else if (HirTables.Symbol(container)?.Adt is { } shape)
-            {
-                for (var i = 0; i < shape.Types.Count; i++)
-                {
-                    var actual = this.StoredType(shape.Types[i], type);
-                    if (actual is not null && this.RetainsBorrow(actual, query))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-        finally
-        {
-            if (container is not null)
-            {
-                this.borrowPath.RemoveAt(this.borrowPath.Count - 1);
-            }
-        }
-
-        var deepest = this.borrowPath.Count - 1;
-        while (deepest >= 0 && this.borrowPath[deepest].Read < start)
-        {
-            deepest--;
-        }
-
-        this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
-        return false;
     }
 
     // SPEC 15.2.3's forward implication (PLAN G2264): the parts of the atom of `projection` (OwnedOrigin) whose relations to an Origin imply
