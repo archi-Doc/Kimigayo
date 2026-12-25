@@ -12,6 +12,11 @@ namespace XunitTest;
 // (EnumerateClosed), whichever Type a request enters first or spells.
 public partial class TypeIdentityTest
 {
+    internal const string Mk =
+        "contract Mk\n    associate Next is Mk\n    associate Up\n    associate G\n    Self.(Mk).Next.(Mk).Up is Self\n" +
+        "    Self.(Mk).G is Callable<(raw/u8) -> Self.(Mk).Up>\n    func next(self: ref/Self) -> ref/Self.(Mk).Next\n" +
+        "    func getG(self: ref/Self) -> ref/Self.(Mk).G\n";
+
     private const string CyclePrelude =
         "func consume<X>(x: X) => ()\ncontract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n" +
         "    func get(self: ref/Self) -> ref/Self.(Inner).F\ncontract Inner0\n    associate F\n" +
@@ -60,11 +65,6 @@ public partial class TypeIdentityTest
     private const string Selfs =
         "contract MidS\n    associate Next is InnerS\ncontract InnerS\n    associate G is MidS\nfunc needS<X>(x: ref/X)\n" +
         "    X is InnerS\n    return\n";
-
-    internal const string Mk =
-        "contract Mk\n    associate Next is Mk\n    associate Up\n    associate G\n    Self.(Mk).Next.(Mk).Up is Self\n" +
-        "    Self.(Mk).G is Callable<(raw/u8) -> Self.(Mk).Up>\n    func next(self: ref/Self) -> ref/Self.(Mk).Next\n" +
-        "    func getG(self: ref/Self) -> ref/Self.(Mk).G\n";
 
     private const string Mx =
         "contract ZC\ncontract ZC0\ncontract B2\n    associate Y\ncontract A2\n    associate X is B2\n    associate Z is ZC\n" +
