@@ -384,11 +384,9 @@ public class PathCapabilityDiagnosticTest
         Assert.Equal(new[] { unsupported, record }.Order(), RowRecords(source).Order());
     }
 
-    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 22 statics whose storage P42 has not brought (one that can
-    // be set or whose Type is not a scalar; `limit` is an immutable scalar) as the collector's StaticStorage record at its declaration,
-    // through its accessors, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert
-    // their own records once: 22 records, since the MIR decides acceptance (H5): the old analysis's own Unsupported_Kd at
-    // the custom setter's static write `State.counter` went with it (1x), and the collector's record at `custom` stands for that static.
+    // DECISIONS R5-M82, R5-M156 (OI-1 (a′)): check reports each of the prelude's 19 statics whose storage P42 has not brought (one whose
+    // Type is not a scalar; `limit`, `counter`, `guarded` and `custom` are scalars) as the collector's StaticStorage record at its
+    // declaration, also beside a Binding error after the prelude (SPEC 23.1.2), so the rows above assert their own records once.
     // P42 reverts this test.
     [Theory]
     [InlineData("        ()", "")]
@@ -398,9 +396,8 @@ public class PathCapabilityDiagnosticTest
         var source = Statics + body + "\npublic func main() => ()\n";
         var declarations = new[]
         {
-            "var counter:", "var point:", "let fixed:", "var pair:", "var fa:", "var values:", "var dict:", "var handle:", "var circle:",
+            "var point:", "let fixed:", "var pair:", "var fa:", "var values:", "var dict:", "var handle:", "var circle:",
             "let ring:", "var shared:", "var leaf:", "var fn:", "let fixedFn:", "var f1:", "var rec:", "var h:", "var fns:", "var oc:", "var rcf:",
-            "var guarded:", "var custom:",
         };
         var expected = StaticStorageRecords(source, declarations).ToList();
 
