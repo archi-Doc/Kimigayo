@@ -179,17 +179,22 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines("app", program, string.Empty);
     }
 
-    // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it.
+    // SPEC 10.8 (`checkedAfter`), 15.6.4: the solution of A owes the condition that Pair's conformance publishes, c outlives d; the condition shortens no Origin of it, whether one binding gives A or two (PLAN G3408). `h` states t.b == x, so the ordinary meet of g and h gives Pair over c and (c and d), which owes nothing more.
     [Theory]
-    [InlineData("    origin c outlives d\n", "")]
-    [InlineData("", "UnprovenOriginRelation_Kd: let t = ae(g, p@move, q@move, .None)")]
-    public void AConformancesConditionBoundsNoSlotOfAKnownSignature(string clause, string records)
+    [InlineData("ae(g", "    origin c outlives d\n", "")]
+    [InlineData("ae(g", "", "UnprovenOriginRelation_Kd: let t = ae(g, p@move, q@move, .None)")]
+    [InlineData("a2(g, g", "    origin c outlives d\n", "")]
+    [InlineData("a2(g, g", "", "UnprovenOriginRelation_Kd: let t = a2(g, g, p@move, q@move, .None)")]
+    [InlineData("a2(g, h", "", "")]
+    public void AConformancesConditionBoundsNoSlotOfAKnownSignature(string call, string clause, string records)
     {
+        const string Signature = "(u: (Option<Shelf<Pair{t}>>) -> (), xx: Option<ref/i32 during x>, yy: Option<ref/i32 during y>) -> Option<ref/i32 during y>\n    origin t.a == x\n";
+        const string Taken = "((A) -> (), Option<ref/i32 during m>, Option<ref/i32 during n>) -> Option<ref/i32 during r>";
+        const string Rest = ", xx: Option<ref/i32 during m>, yy: Option<ref/i32 during n>, zz: Option<ref/i32 during r>) -> Option<A> => .None\n";
         var program = "contract Keeper\n    associate Kept\nstruct Pair {a, b}\n    Self is Keeper\n    associate Kept is ref/(ref/i32 during a) during b\n    public let first: ref/i32 during a\n    public let second: ref/i32 during b\n" +
             "struct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\n" +
-            "func g(u: (Option<Shelf<Pair{t}>>) -> (), xx: Option<ref/i32 during x>, yy: Option<ref/i32 during y>) -> Option<ref/i32 during y>\n    origin t.a == x\n    origin t.b == y\n    return .None\n" +
-            "func ae<A>(f: ((A) -> (), Option<ref/i32 during m>, Option<ref/i32 during n>) -> Option<ref/i32 during r>, xx: Option<ref/i32 during m>, yy: Option<ref/i32 during n>, zz: Option<ref/i32 during r>) -> Option<A> => .None\n" +
-            $"func k(p: Option<ref/i32 during c>, q: Option<ref/i32 during d>) -> ()\n{clause}    let t = ae(g, p@move, q@move, .None)\n" + Main;
-        CompilationTestHelper.AssertRecordsAtLines("condition" + clause, program, records);
+            "func g" + Signature + "    origin t.b == y\n    return .None\nfunc h" + Signature + "    origin t.b == x\n    return .None\nfunc ae<A>(f: " + Taken + Rest + "func a2<A>(f: " + Taken + ", h: " + Taken + Rest +
+            $"func k(p: Option<ref/i32 during c>, q: Option<ref/i32 during d>) -> ()\n{clause}    let t = {call}, p@move, q@move, .None)\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines("condition " + call + clause, program, records);
     }
 }
