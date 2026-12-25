@@ -304,7 +304,7 @@ public class ArchitectureRulesTest
         "Binding.CallSlots.cs:Infer=3 formed",
         "Binding.CallSlots.cs:Infer=2 sufficient",
         "Binding.CallSlots.cs:Infer=3 unchanged",
-        "Binding.CallSlots.cs:Infer=9 read", // PLAN G2467: a slot's two bindings, a projection's target and an array's hole after InOneForm
+        "Binding.CallSlots.cs:Infer=10 read", // PLAN G2467, G379 (b): a slot's two bindings, a projection's target and an array's hole after InOneForm
         "Binding.CallSlots.cs:IsSource=1 finding", // PLAN G898 (D-next): two formed layers whose pairs admit one Semantics have one head, compared as written
         "Binding.CallSlots.cs:IsSource=1 formed",
         "Binding.CallSlots.cs:IsSource=1 kind",
