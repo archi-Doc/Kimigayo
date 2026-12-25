@@ -481,8 +481,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
-    // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
-    // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
+    // Origins that it chooses per call. Where it is a requirement that quantifies Type parameters of its own, an Origin that stands for these alone is
+    // each name that the requirement's own Constraints give it, wherever it stands, and no node without one (OwnParameters.Of); and each callable that
+    // these Constraints supply is read by the same walk from the other side: the body has what it gives, and leaves a Loan in what it takes.
+    // An Origin of the signature that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
     // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
     // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
