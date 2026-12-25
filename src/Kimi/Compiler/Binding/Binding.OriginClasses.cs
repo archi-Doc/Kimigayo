@@ -140,20 +140,6 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: a local region that `body` judges through its sources; an enclosing body's region is fixed in it.
     internal static bool RegionIn(BoundOrigin origin, ExecutableBody body) => IsLocalRegion(origin) && !EnclosingAtom(origin, body);
 
-    // The first region of `body` that `origin` names (RegionIn): itself, or a meet's first such operand; null with none.
-    private static BoundOrigin? FirstRegionIn(BoundOrigin origin, ExecutableBody body)
-    {
-        for (var i = 0; i < AtomCount(origin); i++)
-        {
-            if (RegionIn(AtomAt(origin, i), body))
-            {
-                return AtomAt(origin, i);
-            }
-        }
-
-        return null;
-    }
-
     // SPEC 15.6.5: whether a relation in `body` takes part in region inference: an end, as the caller has it, not fixed in `body` (finite,
     // an inferred region, a pending atom, or Unbound, whose chains A5 judges through it, R4-M118) or a region at either end (RegionChain);
     // it is a row whatever the premises answer, and any other relation is between fixed Origins, decided by the premises alone (SPEC
@@ -419,6 +405,20 @@ public sealed partial class Binding
         }
 
         return cases;
+    }
+
+    // The first region of `body` that `origin` names (RegionIn): itself, or a meet's first such operand; null with none.
+    private static BoundOrigin? FirstRegionIn(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < AtomCount(origin); i++)
+        {
+            if (RegionIn(AtomAt(origin, i), body))
+            {
+                return AtomAt(origin, i);
+            }
+        }
+
+        return null;
     }
 
     // SPEC 15.8.2: whether `body` formed `atom`, a Borrow's or a raw anchor: an enclosing body's atom is fixed in it, a pending atom
