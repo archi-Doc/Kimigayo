@@ -28,9 +28,8 @@
 // OversizedLayout_Kd at each use (R5-M55, R5-M52), Rejected to a derived failure without a record (InternalInvariant_Kd in a complete
 // compilation, DECISIONS BU-38); codegen after acceptance treats any outcome but Ok as a broken contract (InternalInvariant_Kd): the
 // collector's uses cover every Type it lays out (its by-value set and LayoutNeeds; DECISIONS R5-M149). No size is published.
-// After a failed Binding: Rejected for a declaration with InlineCycle, a null stored Field Type or Case (BU-37), a fixed array with
-// Length < 0, or an abstract Type (Inputs); an unresolved base,
-// which Binding publishes as no base, is laid out without it (Ok; no record follows a failed Binding).
+// Rejected: a declaration with InlineCycle, a stored part Binding did not resolve, a Field's or a Case's null Type (BU-37) or a base the
+// instance does not store (AdtDef.BaseNotStored), a fixed array with Length < 0, or an abstract Type (Inputs).
 // Invariants: no alignment exceeds 16, the heap's (SPEC 21.4.3; DECISIONS R5-M92): a row's is at most 16 and a placement takes its parts'
 // maximum; an answer depends only on the Type and the program version, never on query order; one record per representation
 // within a program version; Oversized only for Outcome Oversized and an oversized CLayout; every memo entry's size is exact or a lower

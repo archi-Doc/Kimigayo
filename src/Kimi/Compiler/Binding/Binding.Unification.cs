@@ -506,7 +506,8 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3 Compared attributes: equal heads whose compared attributes agree only by a premise (an Origin a == b, a length
-        // relation) or are unproven (lengths LengthsAgree leaves Unknown) are never Apart, and never one Type by the walk alone: not exact.
+        // relation) or are unproven (lengths LengthsAgree leaves Unknown) are never Apart, and never one Type by the walk alone: not exact
+        // (MatchHead asks the view's classes, IdentityClasses.Same).
         this.collisionExact = this.collisionExact && SameComparedAttributes(a, b);
         for (var i = 0; i < a.Components.Count; i++)
         {

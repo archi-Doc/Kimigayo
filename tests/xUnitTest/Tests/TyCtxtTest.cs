@@ -761,8 +761,8 @@ public sealed partial class TyCtxtTest
         Assert.Equal((3, 2, tall, 2), (item.Height, tall.Height, subst.Self, subst.Height));
     }
 
-    // DECISIONS R5-M39 (K package 4.1), R4-M180: Erase makes every Origin static and binds none of a substitution's (view's call binds an
-    // input Origin), and keeps everything else; two calls whose substitutions differ in Origins only have one erased substitution, and
+    // DECISIONS R5-M39 (K package 4.1), R4-M180, R7-M659: Erase makes every Origin static, and a substitution's Key binds none (view's call
+    // binds an input Origin), and keeps everything else; two calls whose substitutions differ in Origins only have one key, and
     // every Type of the callee's body and closure, the closure's context included, erases alike in their instances; erasing is idempotent
     // and keeps a Type without Origins; a binder that does not instantiate has none.
     [Fact]
@@ -776,13 +776,13 @@ public sealed partial class TyCtxtTest
             .Select(x => types.SubstOf(x!)!).ToArray();
         Assert.Equal(2, calls.Length);
         Assert.NotSame(calls[0], calls[1]);
-        var erased = types.Erase(calls[0])!;
-        Assert.Same(erased, types.Erase(calls[1]));
-        Assert.Same(erased, types.Erase(erased));
+        var erased = types.Key(calls[0])!;
+        Assert.Same(erased, types.Key(calls[1]));
+        Assert.Same(erased, types.Key(erased));
         Assert.Equal((SemanticsKind.Ref, BoundOrigin.Static), (erased.Types[0]!.Semantics, erased.Types[0]!.Origin));
         var viewed = types.SubstOf(nodes.OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "view")!)!;
         Assert.NotEmpty(viewed.Inputs.ToArray());
-        Assert.All([erased, types.Erase(viewed)!], static x => Assert.True(x.Origins.IsEmpty && x.Inputs.IsEmpty));
+        Assert.All([erased, types.Key(viewed)!], static x => Assert.True(x.Origins.IsEmpty && x.Inputs.IsEmpty));
         var locals = c.BuildMir().Bodies.ToArray().Where(static x => x.Key.Decl?.Name == "keep" || (x.Key.Kind == MirBodyKind.Closure && x.Source.Module == 0))
             .SelectMany(static x => x.Locals.ToArray()).Select(static x => x.Type!).ToArray();
         Assert.True(locals.Length > 4);
@@ -797,11 +797,11 @@ public sealed partial class TyCtxtTest
         var closed = calls.Select(x => types.Apply(closure, x).Type!).ToArray();
         Assert.NotSame(closed[0], closed[1]);
         Assert.Same(types.Erase(closed[0]), types.Erase(closed[1]));
-        Assert.Same(types.Erase(closed[0].InstanceContext!), types.Erase(closed[0]).InstanceContext);
+        Assert.Same(types.Settled(closed[0].InstanceContext!), types.Erase(closed[0]).InstanceContext);
         Assert.Same(BoundType.I32, types.Erase(BoundType.I32));
         Assert.Same(types.Tuple([BoundType.I32, BoundType.Boolean]), types.Erase(types.Tuple([BoundType.I32, BoundType.Boolean])));
         var host = nodes.OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "host")!;
-        Assert.Null(types.Erase(types.SubstOf(host)!));
+        Assert.Null(types.Key(types.SubstOf(host)!));
     }
 
     // K package 4.1: an erased struct or enum instance stores the erasure of what the instance stores, for every instance the MIR locals of

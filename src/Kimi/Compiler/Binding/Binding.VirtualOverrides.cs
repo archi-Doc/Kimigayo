@@ -178,7 +178,9 @@ public sealed partial class Binding
         return (this.IsRunning || this.Result != default) && this.virtualOverrides.TryGetValue(function, out result);
     }
 
-    // Closed descriptor bindings use the public premises, without assuming those premises from the body scope.
+    // SPEC 6.4.3: whether a slot exists at a closed declaring Type, by its original's public premises read at the Type's key (KeyScope, InstanceProof).
+    // A slot that no Type of the key has is null; one that some have is filled for all, since a call can reach it on another Type of the key by a
+    // subtype view (SPEC 3.8).
     internal ConstraintProof VirtualApplicability(VirtualSlot slot, QuerySite site)
     {
         if (slot.DeclaringType.ContainsParameter)
@@ -186,12 +188,11 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        var original = slot.Original;
-        var scope = this.ModuleScope(original);
-        return CombineProof(
+        var (original, scope) = (slot.Original, this.KeyScope(slot.DeclaringType, null));
+        return InstanceProof(CombineProof(
             this.CheckConstraints(original.TypeConstraints, SubstitutionOf(original, slot.DeclaringType, [], default), scope, site),
             this.ProveMemberConditions(HirTables.Symbol(original)!, slot.DeclaringType, scope, site),
-            true);
+            true));
     }
 
     // Called by the common call-plan setter (CallPlan.Set) on the Binding its writer passes, including instantiated calls and Function Item
