@@ -94,7 +94,7 @@ public sealed partial class Binding
                     exclusive.Add(((short)(i < inputs.Length ? i : ContractFlow.Result), (short)(nodes.Count - starts[i]), place.Many));
                 }
 
-                exits.Add(i == inputs.Length || place.Written);
+                exits.Add(i == inputs.Length || place.Takes);
                 nodes.Add(this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
             }
 
@@ -863,7 +863,7 @@ internal sealed class ContractFlow
     }
 
     /// <summary>Gets whether a call may leave a Loan at a position (SPEC 15.6.4): each one of the result, and of an input an exclusive one that a
-    /// write through the input reaches (<see cref="OriginPlace.Written"/>). What the callee's operation or body stores is not asked: an Array's `append`
+    /// write through the input reaches (<see cref="OriginPlace.Takes"/>). What the callee's operation or body stores is not asked: an Array's `append`
     /// makes its value's Origins the elements', so the value has their Loans too.</summary>
     /// <param name="input">The input, or <see cref="Result"/>.</param>
     /// <param name="position">The position in its Type.</param>

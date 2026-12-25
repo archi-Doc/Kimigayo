@@ -324,6 +324,10 @@ public enum PositionLayers : byte
     /// <summary>Beside Signature: such a signature gives a value at an Origin that each call of it chooses, so a call that is given the callable may put a
     /// Loan at what it names, whatever stands above (SPEC 15.6).</summary>
     Gives = 64,
+
+    /// <summary>Beside Exclusive: one way to it has such a layer above it and no shared layer first, so a callable that is given the whole may write there
+    /// (SPEC 15.6.4; PLAN G3404). Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    Written = 128,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>
