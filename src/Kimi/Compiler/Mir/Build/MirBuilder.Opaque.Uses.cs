@@ -275,7 +275,7 @@ internal sealed partial class MirBuilder
                     this.Add(symbol);
                     break;
                 case HirRes.Static when symbol is not null:
-                    builder.SiteUse(new(builder.StaticRoot(symbol).Root));
+                    builder.SiteUse(new(builder.StaticRoot(symbol, node).Root));
                     break;
             }
 
