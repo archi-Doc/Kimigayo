@@ -399,8 +399,8 @@ public sealed partial class TyCtxtTest
         Assert.Equal(["uniq/i32", "s/T", "s/i32"], [TyCtxt.Name(types.Reference(SemanticsKind.Uniq, BoundType.I32)), TyCtxt.Name(pair), TyCtxt.Name(application)]);
     }
 
-    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its Container's
-    // premises: a premise of the Container proves an abstract part, which is unproven without it, and a static whose Type Binding failed has
+    // SPEC 8.11.2, 15.2.4 (DECISIONS R7-M642): the proof A4 asks for an immutable static is its Type's Transferable under its reader's
+    // premises, here its Container's: a premise of the Container proves an abstract part, which is unproven without it, and a static whose Type Binding failed has
     // no answer (its declaration's record stands).
     [Theory]
     [InlineData("group G\n    public let item: i32 = 1\n", ConstraintProof.Proven)]
@@ -412,7 +412,8 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal(expected != ConstraintProof.Error, c.Binding.Result.IsComplete);
-        Assert.Equal(expected, c.Types.Transferable(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single().SymbolOf()!));
+        var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single().SymbolOf()!;
+        Assert.Equal(expected, c.Types.Transferable(item, item.Type));
     }
 
     // SPEC 5.7 (design-final §15; DECISIONS BU-24, BU-41): a raw layer an instance stores has the step of its declared Field Type or Case

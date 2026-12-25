@@ -133,10 +133,10 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // call where nothing owes confined do not. A part a rejected form reads is read at its own node (DECISIONS Z17, SPEC 13.7.1 step 1),
     // so a derived write's right side reading an rc payload of an immutable static obtains that authority as its decided twin does, and
     // one reading a Transferable static does not (fail-before: the first, no problem, the site's undecided use of the static a dependent
-    // of the error). A generic Container's static of an unproven Type is Derived until P42 (DECISIONS R7-M642): A3b refuses its
-    // declaration. Its direct read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration,
-    // under its own premises (SPEC 15.6.4), and is held by the static's own record until P42. Fail-before: view, hook, the write and the
-    // exclusive borrow, no problem; nest, the conflict (a growing Type passed the old walk's bound).
+    // of the error). A generic Container's static is asked at the read's own occurrence under the reader's premises (PLAN Q-1616): the direct
+    // read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration, under its own premises (SPEC
+    // 15.6.4). Fail-before: view, hook, peek, the write and the exclusive borrow, no problem; nest, the conflict (a growing Type passed the
+    // old walk's bound).
     [Theory]
     [InlineData("group G\n    public var count: i32 = 0\n", "        _ = G.count\n", Failed)]
     [InlineData("group G\n    public let count: i32 = 2 + 3\n", "        _ = G.count\n", "")]
@@ -157,7 +157,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData(Handles, "        _ = Handles.hook.value\n", Failed)]
     [InlineData(Handles, "        _ = Handles.nest.value\n", "")]
     [InlineData(Handles, "        _ = Cache<i32>.Store.slot.value\n", "")]
-    [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", "")]
+    [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", Failed)]
     [InlineData("group G\n    public let pointer: raw/i32 = null\n", "        unsafe => *G.pointer = 1\n", Failed)]
     [InlineData("group H\n    public func set(t: uniq/i32) => t@follow = 1\ngroup G\n    public let pointer: raw/i32 = null\n", "        unsafe => H.set((*G.pointer)@uniq)\n", Failed)]
     public void ConfinedExcludesEnvironmentAuthority(string declarations, string body, string expected)
@@ -1379,6 +1379,11 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             "    public func same<T>(a: ref/T, b: ref/T) -> bool\n        T is Equatable\n        return a == b\n" +
             "struct Box<T>\n    Self is Equatable\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
 
+        // The slot of a generic container's static is an open atom of each step; the caller at i32 makes it closed.
+        private const string SlotStep = "    public func step{0}<K>()\n        _ = Cache<K>.S.n\n        H.{1}<K>()\n";
+
+        private const string SlotLast = "    public func last<K>() => Console.writeLine(\"x\")\nstruct Cache<T>\n    public group S\n        public let n: i32 = S.one(.None)\n        public func one(v: Option<T>) -> i32 => 1\n";
+
         private const string GenericStart = "        var t: Dictionary<(Box<i32>, i32), i32> = [:]\n        let k = (Box<i32>.init(), 1)\n        H.step0<i32>(t@uniq, k)\n";
 
         // V16 (plan "New V-checks"): A4 is linear: an N-deep call chain whose last member prints and an N-member ring of mutual calls (one
@@ -1391,11 +1396,13 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         // first interval: R8-K1b-1's two more moved it from 256-512 to before 256 (+21,704 bytes at 256, 3.13:1; 16/32/64 stepped the same way:
         // +336, then +9,504). A larger library may need the next sizes. The third row (R7-P5a's C3) is a generic chain over (Box<K>, i32):
         // each step runs Dictionary's row on it (a comparison Shim at the row entry), a call to same on it (a Shim at the call entry) and
-        // so Box<K>'s witness under the premises (Require's Body arm for a Self with an abstract part).
+        // so Box<K>'s witness under the premises (Require's Body arm for a Self with an abstract part). The fourth (PLAN Q-1616) reads a
+        // generic container's static at each step.
         [Theory]
         [InlineData("    public func step{0}() => H.{1}()\n", Last, Start)]
         [InlineData("    public func step{0}()\n        if G.flag => H.step{2}()\n        H.{1}()\n", Last, Start)]
         [InlineData(GenericStep, GenericLast, GenericStart)]
+        [InlineData(SlotStep, SlotLast, "        H.step0<i32>()\n")]
         public void SummariesScaleLinearly(string member, string last, string start)
         {
             var (sizes, evaluations) = (new[] { 512, 1024, 2048 }, new long[3]);

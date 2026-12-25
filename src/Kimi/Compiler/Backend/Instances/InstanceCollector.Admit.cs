@@ -9,8 +9,8 @@ namespace Kimi.Compiler.Backend;
 internal sealed partial class InstanceCollector
 {
     private const int GrowthLimit = 16; // Generations of one identity on an admission chain: its key's height grew 15 times.
-    private const int SetLimit = 1024; // Items of one identity.
-    private const int HeightLimit = 128; // A type-driven key's Type height (BoundType.Height).
+    private const int SetLimit = TyCtxt.KeyCountLimit; // Items of one identity.
+    private const int HeightLimit = TyCtxt.KeyHeightLimit; // A type-driven key's Type height (BoundType.Height).
     private const int Window = 1024; // Identity items searched for the nearest one of the same identity.
 
     /// <summary>Gets the subject of a record caused at a site of an item's body (K 4.9), the one location rule of the collector's records and

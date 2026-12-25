@@ -1,0 +1,135 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Globalization;
+using Kimi.Compiler;
+using Kimi.Compiler.Mir;
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>A4's first-access initializations (SPEC 15.6.4, 22.4.4; PLAN Q-1616): the slot of a static of a generic container is one per key, so
+/// its initializer's effects are those at the key that the access or the call makes.</summary>
+public sealed partial class MirEffectsTest
+{
+    private const string Ask = "contract Quiet\n    func ask(self: ref/Self) -> i32\n        effect confined\n" +
+        "struct Loud\n    public init() => ()\n    drop => Console.writeLine(\"loud\")\n" +
+        "struct Asker\n    Self is Quiet\n    public init() => ()\n    public func ask(self: ref/Self) -> i32 => ";
+
+    // The slot's initializer destroys an Option of the key, a None.
+    private const string Counted = "struct Cache<T>\n    public group S\n        public let n: i32 = one(.None)\n        func one(v: Option<T>) -> i32 => 1\n";
+
+    private const string Run = "group W\n    public func run<F>(f: F) -> i32\n        F is Callable<() -> i32>\n        return f()\n";
+
+    // Each initializer reads the slot of a larger key (SPEC 8.15.3), and Grow's destructor does so through its own.
+    private const string Chained = "struct Cache<T>\n    public group S\n        public let n: i32 = Cache<Option<T>>.S.n + 1\n";
+    private const string Grow = "struct Grow<T>\n    public init() => ()\n    drop\n        let n = Cache<Grow<Grow<T>>>.S.n\n";
+
+    private const string AskFails = "IncompatibleContractImplementation_Kd Self is Quiet 18446744073709551615";
+    private const string AskLimited = "OwnershipDepthLimit_Kd Self is Quiet 18446744073709551615";
+
+    // SPEC 8.11.2, 15.6.4: at i32 the initializer destroys nothing, at Loud the key's destructor prints; also below a static of no
+    // container, whose initializer reads the slot (fail-before: the i32 rows a false record, and the last two a fault, "keeps an atom").
+    [Theory]
+    [InlineData(Counted, "Cache<i32>.S.n", "")]
+    [InlineData(Counted, "Cache<Loud>.S.n", AskFails)]
+    [InlineData(Counted + "group Other\n    public let m: i32 = Cache<i32>.S.n\n", "Other.m", "")]
+    [InlineData(Counted + "group Other\n    public let m: i32 = Cache<Loud>.S.n\n", "Other.m", AskFails)]
+    [InlineData(Counted + "group W\n    public func read<T>() -> i32 => Cache<T>.S.n\n    public func twice<T>() -> i32 => read<(T, i32)>()\n", "W.twice<i32>()", "")]
+    [InlineData(Counted + "group W\n    public func read<T>() -> i32 => Cache<T>.S.n\n    public func twice<T>() -> i32 => read<(T, i32)>()\n", "W.twice<Loud>()", AskFails)]
+    public void AnInitializationHasItsKeysEffects(string declarations, string read, string expected)
+        => Assert.Equal(Expected(expected), Problems(declarations + Ask + read + "\n"));
+
+    // SPEC 15.6.4, 8.11.2, 8.4: each form that runs a body reaches the slot of the key it makes: an initializer that prints fails the promise,
+    // one that returns does not; a call of a requirement on an abstract Self has no bound, so it fails with either.
+    [Theory]
+    [InlineData("group W\n    public func f<T>() -> i32 => Cache<T>.S.n\n    public func g<T>() -> i32 => f<Option<T>>()\n", "W.g<i32>()", "")]
+    [InlineData(Run + "    public func g<T>() -> i32 => run(func [] () -> i32 => Cache<T>.S.n)\n", "W.g<i32>()", "")]
+    [InlineData(Run + "    public func g<T>() -> i32 => Cache<T>.S.n\n", "W.run(W.g<i32>)", "")]
+    [InlineData("group W\n    public func f<T>(v: i32 = Cache<T>.S.n) -> i32 => v\n", "W.f<i32>()", "")]
+    [InlineData("group W\n    public func f<T>() -> i32 => 1\n    specialize func f<string>() -> i32 => Cache<string>.S.n\n", "W.f<i32>()", "")]
+    [InlineData("struct Next<T>\n    public group S\n        public let m: i32 = Cache<Option<T>>.S.n\n", "Next<i32>.S.m", "")]
+    [InlineData("struct V<T>\n    public init() => ()\n    public computed n: i32\n        get() -> i32 => Cache<T>.S.n\n", "V<i32>.init().n", "")]
+    [InlineData("struct D<T>\n    public init() => ()\n    drop\n        let n = Cache<T>.S.n\ngroup W\n    public func f() -> i32\n        let d = D<i32>.init()\n        return 1\n", "W.f()", "")]
+    [InlineData("group W\n    public func f() -> i32\n        defer\n            let n = Cache<i32>.S.n\n        return 1\n", "W.f()", "")]
+    [InlineData("struct V<T>\n    Self is Equatable\n    public init() => ()\n    public func equals(self: ref/Self, other: ref/Self) -> bool => Cache<T>.S.n == 1\ngroup W\n    public func f() -> i32\n        if (V<i32>.init(), 1) == (V<i32>.init(), 1) => return 1\n        return 2\n", "W.f()", "")]
+    [InlineData("struct V<T>\n    Self is Addable<V<T>>\n    associate Addable<V<T>>.Output is i32\n    public init() => ()\n    public func added(self: ref/Self, right: ref/V<T>) -> i32 => Cache<T>.S.n\n", "V<i32>.init() + V<i32>.init()", "")]
+    [InlineData("contract Has\n    func n() -> i32\nstruct V<T>\n    Self is Has\n    public func n() -> i32 => Cache<T>.S.n\ngroup W\n    public func f<H>() -> i32\n        H is Has\n        return H.n()\n", "W.f<V<i32>>()", AskFails)]
+    public void EachCallFormReachesTheSlotOfItsKey(string declarations, string read, string silent)
+    {
+        const string Cache = "struct Cache<T>\n    public group S\n        public let n: i32 = one()\n        func one() -> i32\n";
+        Assert.Equal(Expected(silent), Problems(Cache + "            return 1\n" + declarations + Ask + read + "\n"));
+        Assert.Equal([AskFails], Problems(Cache + "            Console.writeLine(\"one\")\n            return 1\n" + declarations + Ask + read + "\n"));
+    }
+
+    // SPEC 8.15.3, 23.1.1: a chain of larger keys is valid and ends at the bound, a limit and no Language record; one that no body asks for
+    // limits no other key of the Field; and 256 keys of one Field, none higher than nine, are within it.
+    [Theory]
+    [InlineData(Chained, "Cache<i32>.S.n", AskLimited)]
+    [InlineData(Counted + Grow + "group W\n    public func loud() -> i32 => Cache<Grow<i32>>.S.n\n", "Cache<i32>.S.n", "")]
+    [InlineData(Counted + Grow, "Cache<Grow<i32>>.S.n", AskLimited)]
+    [InlineData("wide", "W.d0<i32>()", "")]
+    public void AGrowingKeyEndsAtItsBound(string declarations, string read, string expected)
+    {
+        if (declarations == "wide")
+        {
+            declarations = Counted + "group W\n" + string.Concat(Enumerable.Range(0, 7).Select(static i =>
+                string.Create(CultureInfo.InvariantCulture, $"    public func d{i}<T>() -> i32 => d{i + 1}<Option<T>>() + d{i + 1}<(T, i32)>()\n"))) +
+                "    public func d7<T>() -> i32 => Cache<Option<T>>.S.n + Cache<(T, i32)>.S.n\n";
+        }
+
+        Assert.Equal(Expected(expected), Problems(declarations + Ask + read + "\n"));
+    }
+
+    // SPEC 8.11.2, 8.15: a generic body that reads an immutable static owes the proof of its Type's Transferable under its own premises, for
+    // every key: unproven it is an environment effect, whatever the caller's key (fail-before: Derived, so the promise was accepted).
+    [Theory]
+    [InlineData("T is Owned and Copy", AskFails)]
+    [InlineData("T is Owned and Copy and Transferable", "")]
+    public void AStaticsTypeIsTransferableUnderTheReadersPremises(string premises, string expected)
+        => Assert.Equal(Expected(expected), Problems("struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+            $"group W\n    public func peek<T>() -> i32\n        {premises}\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
+
+    // SPEC 15.6.4 (V16): what the solve costs. One node per closed key, whoever reads it; an open slot is an atom of each summary on its way
+    // to the caller that closes it, so a chain of N calls below K statics keeps N × K atoms, and its evaluations stay linear in N.
+    [Fact]
+    public void ASlotIsOneNodePerKey()
+    {
+        var keys = new[] { 16, 32, 64 }.Select(static n => Measured(
+            Counted + "group W\n    public func read<T>() -> i32 => Cache<T>.S.n\nfunc user() -> i32\n    var n = 0\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static i => string.Create(CultureInfo.InvariantCulture, $"    n += W.read<[{i} of i32]>()\n"))) + "    return n\n")).ToArray();
+        Assert.Equal((16, 32), (keys[1].Evaluations - keys[0].Evaluations, keys[2].Evaluations - keys[1].Evaluations));
+        var chains = new[] { 16, 32, 64 }.Select(static n => Measured(
+            "struct Cache<T>\n    public group S\n" + string.Concat(Enumerable.Range(0, 10).Select(static i => string.Create(CultureInfo.InvariantCulture, $"        public let n{i}: i32 = {i}\n"))) +
+            "group W\n    public func c0<T>() -> i32 => " + string.Join(" + ", Enumerable.Range(0, 10).Select(static i => string.Create(CultureInfo.InvariantCulture, $"Cache<T>.S.n{i}"))) + "\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static i => string.Create(CultureInfo.InvariantCulture, $"    public func c{i}<T>() -> i32 => c{i - 1}<T>()\n"))))).ToArray();
+        Assert.Equal((160, 320), (chains[1].Atoms - chains[0].Atoms, chains[2].Atoms - chains[1].Atoms));
+        Assert.True(chains[2].Evaluations - chains[1].Evaluations <= 2 * (chains[1].Evaluations - chains[0].Evaluations), string.Join(", ", chains));
+    }
+
+    // SPEC 8.15.3: a recursion that enlarges its key ends at the bound of a key's height, one that also branches at the count of one Field's
+    // slots in a summary.
+    [Theory]
+    [InlineData("down<Option<T>>()", 1, 128)]
+    [InlineData("down<Option<T>>() + down<(T, i32)>()", 1000, 1024)]
+    [InlineData("down<(T, T)>()", 1, 128)]
+    public void ARecursionsSlotsAreBounded(string calls, int least, int most)
+    {
+        var (_, atoms) = Measured(Chained.Replace("Cache<Option<T>>.S.n + 1", "1", StringComparison.Ordinal) + $"func down<T>() -> i32 => Cache<T>.S.n + {calls}\n");
+        Assert.InRange(atoms, least, most);
+    }
+
+    // A program's evaluations, its slots' included, and the slot atoms of its summaries.
+    private static (int Evaluations, int Atoms) Measured(string source)
+    {
+        var c = MirBuildTest.Compile(source);
+        Assert.Empty(c.Binding.Issues);
+        var (effects, _, program) = Analyzed(c);
+        var atoms = 0;
+        foreach (var body in program.Bodies)
+        {
+            atoms += effects.Items(body, 0, out _).ToArray().Count(static x => x.Kind == MirEffects.Initializes);
+        }
+
+        return (effects.Evaluations, atoms);
+    }
+}

@@ -29,12 +29,13 @@ internal sealed partial class MirEffects
     private int[] dependentHeads = []; // and each node's readers, a list in dependents (whom the worklist re-evaluates);
     private (int Node, int Next)[] dependents = [];
     private int[] readHeads = []; // the same reads forward, each node's successors in the read graph (what it runs, MirEffects.Keys):
-    private (int Node, int Init, int Next)[] reads = []; // a node it read (Init -1) or, appended by Spread, a view of an entry's initializer
-    private int readCount; // (Init the entry's number; Node -1 for an initializer with a validator finding, which has no node: Derived).
+    private (int Node, int Next)[] reads = []; // a node it read, a body view's or a slot's.
+    private int readCount;
+    private int callables; // The first Callable obligation's node (Callables).
     private MirProgram program = null!;
     private MirReport report = null!; // The round's report, which holds its obligations' problems until the round ends.
     private BindingSymbol? definition; // The definition whose premises resolve atoms: the evaluated node's, or an obligation's.
-    private int reader; // The evaluated node, -1 while judging an obligation, whose atoms are resolved at once.
+    private int reader; // The evaluated node, -1 for a reader after Run (a site, an obligation).
     private int atomCount;
     private int scratchCount;
     private int dependentCount;
@@ -42,6 +43,10 @@ internal sealed partial class MirEffects
 
     /// <summary>Gets the node evaluations of the last <see cref="Run"/>, linear in the program's calls (V16).</summary>
     internal int Evaluations { get; private set; }
+
+    // Whether the current evaluation keeps the atoms its definition leaves abstract: a body's, whose callers map them. A slot's and a Callable
+    // obligation's have no caller, and a reader after Run has no summary.
+    private bool Keeps => this.reader >= 0 && this.reader < this.NodeCount;
 
     // The current evaluation's classes: what it found, with Deep where its destruction walks met a part past the bound whose Type they
     // never entered within it (MirDepths: a slot left Past).
@@ -62,6 +67,8 @@ internal sealed partial class MirEffects
         (this.program, this.report, this.missed, this.excludes) = (program, report, false, false);
         report.Begin(MirProblem.NoBody);
         (this.atomCount, this.dependentCount, this.readCount, this.Evaluations, this.Walked) = (0, 0, 0, 0, 0);
+        this.slotIds.Clear();
+        this.resolved.Clear();
         var count = this.NodeCount;
         MirDataflow.Grow(ref this.classes, count);
         MirDataflow.Grow(ref this.atomStarts, count);
@@ -71,17 +78,7 @@ internal sealed partial class MirEffects
         MirDataflow.Grow(ref this.readers, count);
         MirDataflow.Grow(ref this.dependentHeads, count);
         MirDataflow.Grow(ref this.readHeads, count);
-        var words = ((2 * this.fieldIds.Count) + 63) >> 6;
-        var slots = (this.fixedIds.Count + 63) >> 6;
-        var classWords = this.initIds.Count > 0 ? 1 : 0;
-        var row = words + slots + classWords;
-        MirDataflow.Grow(ref this.keys, count * row);
-        MirDataflow.Grow(ref this.keyScratch, row);
-        MirDataflow.Grow(ref this.excluding, (this.initIds.Count + 63) >> 6);
-        MirDataflow.Grow(ref this.reached, count);
-        MirDataflow.Grow(ref this.reaching, count);
-        this.keys.AsSpan(0, count * row).Clear();
-        (this.keyWords, this.slotWords, this.classWords, this.rowWords) = (0, 0, 0, 0); // No key or entry is composed before Spread solves them.
+        (this.keyWords, this.rowWords) = (0, 0); // No key is composed before Spread solves them.
         this.classes.AsSpan(0, count).Clear();
         this.atomCounts.AsSpan(0, count).Clear();
         this.readers.AsSpan(0, count).Fill(-1);
@@ -103,7 +100,8 @@ internal sealed partial class MirEffects
                 var node = this.queue[head];
                 (head, length) = (head + 1 == count ? 0 : head + 1, length - 1);
                 this.queued[node >> 6] &= ~(1UL << node);
-                for (var d = this.Sited(node, ref run) ? this.dependentHeads[node] : -1; d >= 0; d = this.dependents[d].Next)
+                this.Sited(this.Of(node)[node].Owner, ref run);
+                for (var d = this.Evaluate(node) ? this.dependentHeads[node] : -1; d >= 0; d = this.dependents[d].Next)
                 {
                     var dependent = this.dependents[d].Node;
                     if ((this.queued[dependent >> 6] & (1UL << dependent)) == 0)
@@ -113,13 +111,25 @@ internal sealed partial class MirEffects
                     }
                 }
             }
+
+            this.CloseRun(ref run); // The Callable obligations have sites of their own.
+            this.Callables(rootModules);
+            this.Slots(ref run);
         }
         finally
         {
             this.CloseRun(ref run);
         }
 
-        (this.keyWords, this.slotWords, this.classWords, this.rowWords) = (words, slots, classWords, row);
+        (this.reader, count) = (-1, count + this.resolved.Count); // Every later composition is a reader's.
+        this.keyWords = ((2 * this.fieldIds.Count) + 63) >> 6;
+        this.rowWords = this.keyWords + this.slotIds.Count > 0 ? this.keyWords + 1 : 0;
+        MirDataflow.Grow(ref this.keys, count * this.rowWords);
+        MirDataflow.Grow(ref this.keyScratch, this.rowWords);
+        MirDataflow.Grow(ref this.excluding, (this.resolved.Count + 63) >> 6);
+        MirDataflow.Grow(ref this.reached, count);
+        MirDataflow.Grow(ref this.reaching, count);
+        this.keys.AsSpan(0, count * this.rowWords).Clear();
         if (this.rowWords > 0)
         {
             this.Spread(count);
@@ -152,19 +162,16 @@ internal sealed partial class MirEffects
         }
     }
 
-    // Evaluate in the node's owner body's site (PLAN G651 U2b R5, OP2 (a)): a refused read in the round marks the body's declaration.
-    // One body site covers a run of one body's consecutive nodes (ruling 30 (1); slot T-348): it opens at the run's first node and closes
-    // when the owner body changes and when the round ends (CloseRun, in Run's finally), so every node is still evaluated in its body's site.
-    private bool Sited(int node, ref (int Owner, OwnerState Parent) run)
+    // The site of an owner body, in which its nodes are evaluated (PLAN G651 U2b R5, OP2 (a)): a refused read in the round marks the body's
+    // declaration. One body site covers a run of one body's consecutive nodes (ruling 30 (1); slot T-348): it opens at the run's first node
+    // and closes when the owner body changes and when the round ends (CloseRun, in Run's finally).
+    private void Sited(int owner, ref (int Owner, OwnerState Parent) run)
     {
-        var owner = this.Of(node)[node].Owner;
         if (owner != run.Owner)
         {
             this.CloseRun(ref run);
             run = (owner, types.OpenBodySite(this.program.Body(owner).Source));
         }
-
-        return this.Evaluate(node);
     }
 
     // Closes the open run's body site, its marks uses of the body's declaration (MirReport.Uses).
@@ -199,11 +206,12 @@ internal sealed partial class MirEffects
         cases.Select(body, node - this.Base(facts.Owner));
         (this.definition, this.reader, this.found, this.scratchCount) = (body.Key.Decl, node, facts.Classes, 0);
         this.glued.Clear();
-        this.Inputs(store.Items[start.Items..facts.Items], store.Edges[start.Edges..facts.Edges], store.Inits[start.Inits..facts.Inits]);
+        this.Meet();
+        this.Inputs(store.Items[start.Items..facts.Items], store.Edges[start.Edges..facts.Edges]);
         var found = this.Found;
         if (found == this.classes[node] && this.scratchCount == this.atomCounts[node])
         {
-            return false; // The summary only grows, so equal counts are equal sets.
+            return false; // The summary only grows, so equal counts are equal sets, but for slots past their bound (Initialize), where it is Deep.
         }
 
         MirDataflow.Grow(ref this.atoms, this.atomCount + this.scratchCount);
@@ -213,11 +221,8 @@ internal sealed partial class MirEffects
         return true;
     }
 
-    // A node's or a site's local inputs, three runs of a store (its items, edges and initialization entries), into the current
-    // evaluation: an entry's initializer is demanded as an edge's callee is (Compose: the round misses where A2's table does not hold one
-    // without a finding) and, once Spread has solved the rows, composed unless the query excludes it; a static with several slots' entry
-    // is its slot bit (its edge composes the initializer).
-    private void Inputs(ReadOnlySpan<Atom> items, ReadOnlySpan<Edge> edges, ReadOnlySpan<int> inits)
+    // A node's or a site's local inputs, two runs of a store (its items and edges), into the current evaluation.
+    private void Inputs(ReadOnlySpan<Atom> items, ReadOnlySpan<Edge> edges)
     {
         foreach (var local in items)
         {
@@ -228,32 +233,36 @@ internal sealed partial class MirEffects
         {
             this.Compose(edge.Body, edge.Views, edge.Subst);
         }
+    }
 
-        foreach (var entry in inits)
+    // A node the evaluation reads, its keys unchanged (P5): for an evaluated node its reader once, in both directions, the worklist's
+    // dependents and the read graph; for a reader after Run the node's row and classes with its initializations (Spread), or where the
+    // query excludes some what the read graph reaches without them (Without).
+    private void Join(int node)
+    {
+        if (this.reader < 0 && this.excludes)
         {
-            if (entry < 0)
-            {
-                if (this.rowWords > 0)
-                {
-                    this.keyScratch[this.keyWords + (~entry >> 6)] |= 1UL << ~entry;
-                }
-
-                continue;
-            }
-
-            var initializer = this.program.Body(this.initBodies[entry]);
-            this.missed |= !initializer.HasFinding && !this.program.Drops.Holds(initializer.Ordinal);
-            if (this.rowWords > 0 && !this.Excluded(entry))
-            {
-                this.Compose(initializer.Ordinal, this.Views(initializer, null), null);
-            }
+            this.Without(node);
+        }
+        else if (this.reader < 0)
+        {
+            this.found |= this.Classes(node);
+            _ = MirDataflow.Union(this.keyScratch.AsSpan(0, this.keyWords), this.keys.AsSpan(node * this.rowWords, this.keyWords));
+        }
+        else if (this.readers[node] != this.reader)
+        {
+            this.readers[node] = this.reader;
+            MirDataflow.Grow(ref this.dependents, this.dependentCount + 1);
+            this.dependents[this.dependentCount] = (this.reader, this.dependentHeads[node]);
+            this.dependentHeads[node] = this.dependentCount++;
+            MirDataflow.Grow(ref this.reads, this.readCount + 1);
+            this.reads[this.readCount] = (node, this.readHeads[this.reader]);
+            this.readHeads[this.reader] = this.readCount++;
         }
     }
 
-    // The summaries of a body's views a call selects, composed through its substitution under the selected view, their keys unchanged
-    // (P5); a read node records its reader once, in both directions: the worklist's dependents and the read graph (Read). A body A2's table
-    // does not hold has no node yet: the round misses (PLAN G951). After Run a reader composes a node's row and classes with its
-    // initializations (Spread), a query that excludes some what the read graph reaches without their entries' edges (Without).
+    // The summaries of a body's views a call selects, joined (Join) and their atoms composed through its substitution under the selected
+    // view. A body A2's table does not hold has no node yet: the round misses (PLAN G951).
     private void Compose(int body, ulong views, Subst? subst)
     {
         if (views != 0 && !this.program.Drops.Holds(body))
@@ -265,29 +274,17 @@ internal sealed partial class MirEffects
         for (var mask = views; mask != 0; mask &= mask - 1)
         {
             var node = this.Base(body) + BitOperations.TrailingZeroCount(mask);
-            if (this.reader >= 0 && this.readers[node] != this.reader)
-            {
-                this.readers[node] = this.reader;
-                MirDataflow.Grow(ref this.dependents, this.dependentCount + 1);
-                this.dependents[this.dependentCount] = (this.reader, this.dependentHeads[node]);
-                this.dependentHeads[node] = this.dependentCount++;
-                this.Read(this.reader, node, -1);
-            }
-
-            if (this.excludes)
-            {
-                this.Without(node);
-            }
-            else
-            {
-                this.found |= this.Classes(node);
-                var words = this.rowWords - this.classWords;
-                _ = MirDataflow.Union(this.keyScratch.AsSpan(0, words), this.keys.AsSpan(node * this.rowWords, words));
-            }
-
+            this.Join(node);
+            this.found |= this.reader >= 0 ? this.classes[node] : (byte)0;
             for (var a = this.atomStarts[node]; a < this.atomStarts[node] + this.atomCounts[node]; a++)
             {
                 var atom = this.atoms[a];
+                if (atom.Kind == Initializes)
+                {
+                    this.Initialize(types.Settled(atom.Call!, subst).Subst); // As the collector forms the key of the item it is (Settled).
+                    continue;
+                }
+
                 // An atom in the call's instance as every reader reads one (TyCtxt.ReadableInstance, DECISIONS R4-M139): Rejected storage is the
                 // instance, whose rejected parts destroy nothing (MirTypes.Destruction); null, past Binding's storage bound: Deep (Process),
                 // the call's selected signature as its Type (the signature stays in the premises' terms, no case Type: SPEC 8.11.4 matches
@@ -300,14 +297,20 @@ internal sealed partial class MirEffects
         }
     }
 
-    // An input of a summary in the selected view: a part destroyed (every part its destruction reaches), a published requirement on a Type
-    // (Require), or a call through a Callable value with its signature (SPEC 8.11.4): a Closure's or a function item's body entered through
+    // An input of a summary in the selected view: a slot's initialization (Initialize), a part destroyed (every part its destruction
+    // reaches), a published requirement on a Type (Require), or a call through a Callable value with its signature (SPEC 8.11.4): a Closure's or a function item's body entered through
     // its substitution (a requirement Item on a Self that is not abstract is Required, as its call is), a common Function Type unknown
     // (erasure keeps no bound), an abstract input by the definition's premises with the call's signature. Binding proves no other Type
     // Callable (SPEC 8.10) and acquires a value call's callee to one of these (TryCallable, AcquireValueCallee): any other is Unsited.
     private void Process(in Atom atom)
     {
         var (type, kind, requirement, contract, call, signature) = atom;
+        if (kind == Initializes)
+        {
+            this.Initialize(call);
+            return;
+        }
+
         if (type is not null && kind == Requires)
         {
             this.Require(type, requirement!, contract, call);
@@ -565,14 +568,14 @@ internal sealed partial class MirEffects
         }
     }
 
-    // An atom of the evaluated summary, once. It is resolved at once by the definition's premises while judging an obligation, and where its
+    // An atom of the evaluated summary, once. It is resolved at once by the definition's premises where no summary keeps it (Keeps), and where its
     // Type is a projection with a recursive base, which a summary never keeps (SPEC 15.6.4; TyCtxt.RecursiveBase): a destroyed abstract part
     // proven Copy does nothing (SPEC 16.3.3 "unless the Type is Copy", 8.11.2 "not proven Copy"), any other is unknown (a call through an
     // input reaches here only without confined).
     private void AddAtom(in Atom atom)
     {
         var type = atom.Type!;
-        if (this.reader < 0 || types.RecursiveBase(this.definition, type))
+        if (!this.Keeps || types.RecursiveBase(this.definition, type))
         {
             this.found |= atom.Kind == Drop && types.Copies(this.definition).Copy(type) ? (byte)0 : Unknown;
             return;
@@ -586,6 +589,11 @@ internal sealed partial class MirEffects
             }
         }
 
+        this.Keep(atom);
+    }
+
+    private void Keep(in Atom atom)
+    {
         MirDataflow.Grow(ref this.scratch, this.scratchCount + 1);
         this.scratch[this.scratchCount++] = atom;
     }
@@ -603,10 +611,8 @@ internal sealed partial class MirEffects
     // body, which Callee does not answer, keeps MirDefKey(Definition, Fn) (ruling 21's open issue).
     private void Obligations(int rootModules)
     {
-        this.rows.Clear();
-        types.EffectObligations(this.rows);
         cases.Deselect();
-        this.reader = -1;
+        var callable = this.callables;
         foreach (var row in this.rows)
         {
             if (row.Subject.Module >= rootModules)
@@ -614,51 +620,72 @@ internal sealed partial class MirEffects
                 continue;
             }
 
-            (this.found, this.scratchCount, this.definition) = (0, 0, row.Definition);
-            this.glued.Clear();
-            var body = row.Definition is { } target ? this.program.Callee(new(MirCalleeKind.Fn, target)) : null;
-            var owing = row.Callable is null ? body : null;
-            if (row.Callable is null && owing is null)
+            this.definition = row.Definition;
+            if (row.Callable is not null)
             {
-                this.Judge(row, null);
+                this.Verdict(row, this.Classes(callable++)); // SPEC 15.6.4: its first-access initializations among them.
+            }
+            else if (row.Definition is not { } target)
+            {
+                this.report.Add(MirProblem.WithoutBody(row.Code, row.Requirement, row.Subject));
+            }
+            else if (this.BodyOf(row) is not { } owing)
+            {
+                this.Owe(row, target, null);
+            }
+            else
+            {
+                var site = this.Open(owing.Source, default);
+                try
+                {
+                    this.Owe(row, target, owing);
+                }
+                finally
+                {
+                    this.Close(site, owing.Key);
+                }
+            }
+        }
+    }
+
+    // The Callable obligations' nodes, one per row, consecutive from `callables`, after the bodies' fixed point: a call through the row's
+    // subject with the selected receiver and, for an owner acquisition, its destruction.
+    private void Callables(int rootModules)
+    {
+        this.rows.Clear();
+        types.EffectObligations(this.rows);
+        cases.Deselect();
+        this.callables = this.NodeCount + this.resolved.Count;
+        foreach (var row in this.rows)
+        {
+            if (row.Callable is not { } callable || row.Subject.Module >= rootModules)
+            {
                 continue;
             }
 
-            var site = this.Open(owing?.Source ?? row.Subject, owing is null ? row.Subject : default);
+            (this.definition, this.reader, this.found, this.scratchCount) = (row.Definition, this.NodeCount + this.Resolved((null, row.Definition)), 0, 0);
+            this.glued.Clear();
+            this.Meet();
+            var site = this.Open(row.Subject, row.Subject);
             try
             {
-                this.Judge(row, owing);
+                this.Process(new(callable, (byte)(1 + (int)row.Receiver), null));
+                if (row.Owner)
+                {
+                    this.Process(new(callable, Drop, null));
+                }
             }
             finally
             {
-                this.Close(site, body?.Key ?? new(row.Definition, MirBodyKind.Fn, row.Definition is null ? row.Subject.Module : 0));
+                this.Close(site, this.BodyOf(row)?.Key ?? new(row.Definition, MirBodyKind.Fn, row.Definition is null ? row.Subject.Module : 0));
             }
+
+            this.classes[this.reader] = this.Found;
         }
     }
 
-    // An obligation row's verdict: a Callable binding's call through it, a row without a definition directly, an owing definition's bodies.
-    private void Judge(in EffectObligation row, MirBody? owing)
-    {
-        if (row.Callable is { } callable)
-        {
-            this.Begin(default);
-            this.Process(new(callable, (byte)(1 + (int)row.Receiver), null));
-            if (row.Owner)
-            {
-                this.Process(new(callable, Drop, null));
-            }
-
-            this.Verdict(row, this.Found); // SPEC 15.6.4: its first-access initializations among them (Compose).
-        }
-        else if (row.Definition is not { } target)
-        {
-            this.report.Add(MirProblem.WithoutBody(row.Code, row.Requirement, row.Subject));
-        }
-        else
-        {
-            this.Owe(row, target, owing);
-        }
-    }
+    // The body of a row's premise definition, if any.
+    private MirBody? BodyOf(in EffectObligation row) => row.Definition is { } target ? this.program.Callee(new(MirCalleeKind.Fn, target)) : null;
 
     // An owing definition (SPEC 8.4: every implementation, which its summary includes, SPEC 15.6.4, Local): its body per view; a function
     // without a body in every view at once.
