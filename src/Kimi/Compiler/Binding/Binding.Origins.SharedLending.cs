@@ -48,64 +48,36 @@ public sealed partial class Binding
     private static Koto LendingInput(Koto owner, int input, int shift)
         => input < shift || input - shift >= InputCount(owner) ? owner : InputType(owner, input - shift) ?? owner;
 
-    // SPEC 15.5's fact of the contract callers read of a declaration (TyCtxt.SharedLending, no Subst; a Closure's over its Value
-    // signature, its call receiver at input 0, `shift` 1), or null for a node that declares none; a signature that did not form has none
-    // (TyCtxt.SignatureFormed), which rests on that failure.
-    private SharedLendingFact? LendingFact(Koto owner, out int shift)
+    // The declaration whose contract callers read, by its symbol (TyCtxt.SharedLending): a function, a Closure literal, a Property
+    // requirement, or the executing function of an accessor with a body; null for a node that declares none.
+    private BindingSymbol? LendingOwner(Koto owner) => owner switch
     {
-        shift = 0;
-        if (owner is FunctionKoto { IsAnonymous: true } literal)
-        {
-            if (HirTables.TypeOf(literal) is not { Kind: BoundTypeKind.Closure } closure || ClosureDef.Of(closure)?.Signature is null)
-            {
-                return null;
-            }
-
-            shift = this.types.HasReceiverInput(closure) ? 1 : 0;
-            return this.types.SharedLending(closure, this.ClosureDefinitionSignature(closure)!);
-        }
-
-        var function = owner switch
-        {
-            FunctionKoto declared when HirTables.Symbol(declared) is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, declared) => declared,
-            PropertyAccessorKoto { Body: not null } accessor when HirTables.Symbol(accessor)?.Kind == BindingSymbolKind.PropertyAccessor => this.AccessorFunction(Accessor(accessor)),
-            _ => null,
-        };
-
-        return function is not null && HirTables.Symbol(function) is { } callee ? this.types.SharedLending(callee) : null;
-    }
+        FunctionKoto when HirTables.Symbol(owner) is { Kind: BindingSymbolKind.Function } symbol && ReferenceEquals(symbol.Declaration, owner) => symbol,
+        PropertyAccessorKoto { Body: not null } accessor when HirTables.Symbol(accessor)?.Kind == BindingSymbolKind.PropertyAccessor => HirTables.Symbol(this.AccessorFunction(Accessor(accessor))),
+        PropertyKoto { IsContractRequirement: true } => HirTables.Symbol(owner) is { Property: not null } symbol ? symbol : null,
+        _ => null,
+    };
 
     private void JudgeSharedLending()
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var owner = this.nodes[i];
-            var (shift, get, set) = (0, (SharedLendingFact?)null, (SharedLendingFact?)null);
             var site = this.OpenQuerySite(owner); // G2348 r4 R4.3: the fact's walks run under a site; the Owned proofs open their own.
-            if (owner is PropertyKoto { IsContractRequirement: true } && HirTables.Symbol(owner)?.Property is { } property)
-            {
-                (get, set) = (this.types.SharedLending(property.Getter), this.types.SharedLending(property.Setter));
-            }
-            else
-            {
-                get = this.LendingFact(owner, out shift);
-            }
-
+            var symbol = this.LendingOwner(owner);
+            var get = symbol is null ? SharedLendingFact.None : this.types.SharedLending(symbol, setter: false);
+            var set = symbol?.Property is null ? SharedLendingFact.None : this.types.SharedLending(symbol, setter: true);
             this.CloseQuerySite(site);
-            this.JudgeLending(owner, get, shift);
-            this.JudgeLending(owner, set, shift);
+            this.JudgeLending(owner, get);
+            this.JudgeLending(owner, set);
         }
     }
 
     // Each row of one contract's fact not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd. A
     // limit site the fact took is recorded again (a memo hit's record).
-    private void JudgeLending(Koto owner, SharedLendingFact? fact, int shift)
+    private void JudgeLending(Koto owner, SharedLendingFact fact)
     {
-        if (fact is null)
-        {
-            return;
-        }
-
+        var shift = owner is FunctionKoto { IsAnonymous: true } ? 1 : 0; // A Closure's input 0 is its call receiver.
         foreach (var limit in fact.Limits)
         {
             _ = this.Record(limit, BindingRequirement.TypeHeightLimit, []);

@@ -4010,7 +4010,7 @@ public sealed partial class RetentionTest
 
     // The rows of `slot`'s fact, each output's lender and its layer's referent.
     private static string LentRows(Compilation c)
-        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
+        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!, setter: false).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
 
     // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4), after
     // the declarations `shapes`.

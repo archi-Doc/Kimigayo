@@ -35,39 +35,37 @@ public sealed partial class Binding
     private bool[] lendingRetained = []; // Per input, whether the output walked may retain it (LendingRows), reused.
     private bool[] lendingShared = []; // Per input, phase 0's past-a-shared-layer answer over its own run (PositionRows), reused.
 
-    // SPEC 15.5's fact of a callee's own contract with no Subst (TyCtxt.SharedLending): Retains' entry, then the rows (LendingRows) under
-    // the declaration's own premises (LendingPremises: its clauses at its Origin binder and its enclosing declarations').
-    internal SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view)
-        => this.SharedLending(callee, inputs, result, view, null, null);
-
-    // SPEC 15.5's fact of a Closure literal's own contract over its Value signature (TyCtxt.SharedLending): input 0 its call receiver, the
-    // literal's Closure Type `env` by value where R is Owner, else `R/Env during ρ` (ClosureReceiver), then its parameters; its enclosing
-    // declarations read under `held` (TyCtxt.HeldType). A receiver that is not by value is fixed data of the computation (LendingPremises.
-    // Receiver; input 0 holds Env): the census walks it by RootWalk's receiver rule (ReceiverWalk), which reads no ρ, and it is formed where
-    // the premises enter (LendingPremisesOf), so ρ is no row of the module's atom column before a judgment needs it (G622, R7-M19: a
-    // Closure pays no store by the module).
-    internal SharedLendingFact SharedLending(FunctionKoto literal, BoundType env, SemanticsKind receiver, ReadOnlySpan<BoundType> parameters, BoundType result, BoundType? held, RetentionView view)
-        => this.SharedLending(literal, [env, .. parameters], result, view, held, receiver == SemanticsKind.Owner ? null : receiver);
-
-    // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
-    // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
-    // implementation adds no may-fit (ShownTypes.Own): a fit that hides a row reads the shown fit alone (C1's must side).
-    internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
+    // SPEC 15.5's fact of a declaration's own contract with no Subst (TyCtxt.SharedLending), under the declaration's own premises
+    // (LendingPremises). A Property requirement's accessor, a `get`'s or a `set`'s (LendingErased). A function's: the contract Retains computes,
+    // its signature instantiated as Retains instantiates it (Instances). A Closure literal's, over its Value signature: input 0 its call
+    // receiver, the literal's Closure Type by value where R is Owner, else `R/Env during ρ` (ClosureReceiver), then its parameters; its
+    // enclosing declarations read at the instance that holds it (TyCtxt.HeldType). A receiver that is not by value is fixed data of the
+    // computation (LendingPremises.Receiver; input 0 holds Env): the census walks it by RootWalk's receiver rule (ReceiverWalk), which reads no
+    // ρ, and it is formed where the premises enter (LendingPremisesOf), so ρ is no row of the module's atom column before a judgment needs it
+    // (G622, R7-M19: a Closure pays no store by the module). None where a signature did not form: the check rests on that failure.
+    internal SharedLendingFact SharedLending(BindingSymbol owner, bool setter)
     {
-        OriginPremiseEnvironment? environment = null;
-        try
+        if (owner.Property is { } property)
         {
-            this.retentionDeclared.Clear();
-            this.retentionPast.Clear();
-            this.retentionViews = (new(null, [], ShownTypes.Own), new(null, [], ShownTypes.Own));
-            this.ResetRetention(null, this.ConstraintScope(use));
-            environment = this.RentRetention(use);
-            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
+            return this.LendingErased(setter ? property.Setter : property.Getter);
         }
-        finally
+
+        var callee = (FunctionKoto)owner.Declaration;
+        var view = new RetentionView(this.ConstraintScope(callee), []);
+        if (!callee.IsAnonymous)
         {
-            this.EndRetention(environment);
+            return this.types.Instances(owner, null, out var inputs) is { } result
+                ? this.SharedLending(callee, this.types.InputsInView(inputs, view), this.InView(result, view), view, null, null) : SharedLendingFact.None;
         }
+
+        if (HirTables.TypeOf(callee) is not { Kind: BoundTypeKind.Closure } closure || ClosureDef.Of(closure)?.Signature is null)
+        {
+            return SharedLendingFact.None;
+        }
+
+        var (signature, receiver) = (this.ClosureDefinitionSignature(closure)!, this.types.ClosureReceiverIn(closure));
+        return this.SharedLending(
+            callee, [closure, .. this.types.InputsInView(TyCtxt.Inputs(signature), view)], this.InView(signature.Components[1], view), view, TyCtxt.HeldType(closure), receiver == SemanticsKind.Owner ? null : receiver);
     }
 
     // What SPEC 15.5's closures leave out: the relations of the callables a contract hands its body (as the Own closure does), and the domains
@@ -86,6 +84,41 @@ public sealed partial class Binding
     // Type (Holds, asked for a Loan's argument); a raw layer in the pointee is a lender of its own.
     private bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false } pointee &&
         !this.HoldsFrom(pointee, new(null, HoldStep.Loan, HoldContent.Owned, HoldFlags.None, null, null), this.retentionViews.Instantiated);
+
+    // The fact of a bodyless accessor requirement's own contract, its erased signature as callers read it in the Contract's own terms:
+    // RetainsErased's entry, then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that
+    // declares it). None for an accessor the requirement does not declare, or one that results in Unit. Its unknown implementation adds no
+    // may-fit (ShownTypes.Own): a fit that hides a row reads the shown fit alone (C1's must side).
+    private SharedLendingFact LendingErased(BoundAccessor accessor)
+    {
+        if (accessor is not { IsPresent: true, Result: { } result })
+        {
+            return SharedLendingFact.None;
+        }
+
+        ReadOnlySpan<BoundType> inputs = (accessor.Receiver, accessor.Input) switch
+        {
+            ({ } receiver, { } input) => [receiver, input],
+            ({ } receiver, null) => [receiver],
+            (null, { } input) => [input],
+            _ => [],
+        };
+
+        OriginPremiseEnvironment? environment = null;
+        try
+        {
+            this.retentionDeclared.Clear();
+            this.retentionPast.Clear();
+            this.retentionViews = (new(null, [], ShownTypes.Own), new(null, [], ShownTypes.Own));
+            this.ResetRetention(null, this.ConstraintScope(accessor.Binder));
+            environment = this.RentRetention(accessor.Binder);
+            return this.LendingRows(environment, inputs, result, new(null, accessor.Binder, null, null, null, null));
+        }
+        finally
+        {
+            this.EndRetention(environment);
+        }
+    }
 
     // The fact's entry (the declaration's and the Closure literal's forms): Retains' entry, then the rows.
     private SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, BoundType? held, SemanticsKind? receiver)
@@ -368,32 +401,6 @@ public sealed partial class Binding
         }
 
         return (through, shared, layered, rawThrough, rawShared, unsupported);
-    }
-
-    // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where every node naming the layer's own value
-    // (OwnNodes) outlives the position's Origin by the position's closure (marked `stamp`; OriginPremiseClosure.Outlives, which also
-    // answers for a node the walk interned after that closure: `static`, which lasts every Origin, M's C1, and a meet, which lasts it where
-    // each part does, SPEC 15.3.6; PLAN G2519). A path no layer bounds (Life null) met with write authority (Authority) is
-    // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
-    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M427, superseding R7-M418's null Life that
-    // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
-    // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
-    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)
-        => lender.Life is { } life ? this.Lasts(environment, life, marks, stamp) : lender.Kind != LenderKind.Authority;
-
-    // Whether every node naming a Type's own value (OwnNodes) outlives a position's Origin by its closure (Lasts of a lender's layer; what stands at a
-    // place, StandingBound).
-    private bool Lasts(OriginPremiseEnvironment environment, BoundType own, int[] marks, int stamp)
-    {
-        foreach (var (node, _) in this.OwnNodes(environment, own))
-        {
-            if (!environment.Closure.Outlives(node, marks, stamp))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),

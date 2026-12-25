@@ -374,6 +374,32 @@ public sealed partial class Binding
         return lends;
     }
 
+    // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where every node naming the layer's own value
+    // (OwnNodes) outlives the position's Origin by the position's closure (marked `stamp`; OriginPremiseClosure.Outlives, which also
+    // answers for a node the walk interned after that closure: `static`, which lasts every Origin, M's C1, and a meet, which lasts it where
+    // each part does, SPEC 15.3.6; PLAN G2519). A path no layer bounds (Life null) met with write authority (Authority) is
+    // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
+    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M427, superseding R7-M418's null Life that
+    // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
+    // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
+    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)
+        => lender.Life is { } life ? this.Lasts(environment, life, marks, stamp) : lender.Kind != LenderKind.Authority;
+
+    // Whether every node naming a Type's own value (OwnNodes) outlives a position's Origin by its closure (Lasts of a lender's layer; what stands at a
+    // place, StandingBound).
+    private bool Lasts(OriginPremiseEnvironment environment, BoundType own, int[] marks, int stamp)
+    {
+        foreach (var (node, _) in this.OwnNodes(environment, own))
+        {
+            if (!environment.Closure.Outlives(node, marks, stamp))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Begins Lent's walks of a computation over `inputs` inputs (RetentionRows, LendingRows): no input walked.
     private void BeginLent(int inputs)
     {

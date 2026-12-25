@@ -324,23 +324,11 @@ public sealed partial class Binding
     // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
     // which MayCarry counts as carrying, and the Type names a parameter (a Type rooted in none has no row), which it counts too, so the
     // holders decide. The walk refuses once while the pass produces (ReadIdentityLimit at `use`, G1406-18 C2): the contract's one walk
-    // that refuses. Then the callee's declared Types (`signature`, its declared inputs and result) and the callables found are
-    // viewed (DeclaredParts) and their Function parts listed; a Closure's environment is listed as its instance shows it
-    // (TyCtxt.InstanceParts). It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
-    // instantiates the Signature, HandedInstances), and the subjects of its walks in `subjects`, both begun empty, which Retains takes
-    // first (retentionPast), so a walk no computation followed (its `false`, or an instance that does not substitute) leaves none to the
-    // next. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in which each such subject
-    // is read (DECISIONS R7-M208, class i-s).
-    internal bool HandedSignatures(
-        Koto use,
-        ReadOnlySpan<BoundType> signature,
-        List<HandedCallable> handed,
-        List<(BoundType? Type, PairCase[] Cases)> subjects,
-        PairCase[] cases)
-        => this.HandedSignatures(use, this.ConstraintScope(use), signature, handed, subjects, cases);
-
-    // HandedSignatures under the premises of `scope`: those at `use`, or a conformance path's scope, which adds its conditions to its Type's.
-    internal bool HandedSignatures(
+    // that refuses. It returns its callables in `handed`, each in the callee's terms (Signature), and the subjects of its walks in
+    // `subjects`, both begun empty. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in
+    // which each such subject is read (DECISIONS R7-M208, class i-s). `scope`: whose premises, those at `use`, or a conformance path's
+    // scope, which adds its conditions to its Type's.
+    private bool PremiseSignatures(
         Koto use,
         BindingScope scope,
         ReadOnlySpan<BoundType> signature,
@@ -420,6 +408,36 @@ public sealed partial class Binding
             {
                 this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
             }
+        }
+
+        return true;
+    }
+
+    // SPEC 15.6.4: the callables that a contract hands its body: those of its premises (PremiseSignatures), then the callee's declared Types
+    // (`signature`, its declared inputs and result) and the callables found are viewed (DeclaredParts) and their Function parts listed; a
+    // Closure's environment is listed as its instance shows it (TyCtxt.InstanceParts). Each entry is in the callee's terms (Declared in its
+    // view: TyCtxt instantiates the Signature, HandedInstances); Retains takes the subjects first (retentionPast), so a walk no computation
+    // followed (its `false`, or an instance that does not substitute) leaves none to the next.
+    internal bool HandedSignatures(
+        Koto use,
+        ReadOnlySpan<BoundType> signature,
+        List<HandedCallable> handed,
+        List<(BoundType? Type, PairCase[] Cases)> subjects,
+        PairCase[] cases)
+        => this.HandedSignatures(use, this.ConstraintScope(use), signature, handed, subjects, cases);
+
+    // HandedSignatures under the premises of `scope` (PremiseSignatures).
+    internal bool HandedSignatures(
+        Koto use,
+        BindingScope scope,
+        ReadOnlySpan<BoundType> signature,
+        List<HandedCallable> handed,
+        List<(BoundType? Type, PairCase[] Cases)> subjects,
+        PairCase[] cases)
+    {
+        if (!this.PremiseSignatures(use, scope, signature, handed, subjects, cases))
+        {
+            return false;
         }
 
         this.DeclaredParts(scope, signature, handed, subjects, cases);
