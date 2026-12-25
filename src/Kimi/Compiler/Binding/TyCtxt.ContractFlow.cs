@@ -27,6 +27,7 @@ internal sealed partial class TyCtxt
 
     private readonly Dictionary<(BoundType Type, int First), BoundType> numbered = new();
     private readonly List<BoundOrigin> placeholders = new();
+    private readonly List<BoundOrigin> choices = [BoundOrigin.Static]; // By number, from 1: `static` itself is none.
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
 
@@ -248,6 +249,22 @@ internal sealed partial class TyCtxt
         }
 
         throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
+    }
+
+    /// <summary>Gets what stands in a part of a callable's signature for an Origin that each call of it chooses (<see cref="BoundOrigin.IsChoice"/>).</summary>
+    /// <param name="number">The number of that Origin in the part, from 1.</param>
+    /// <returns>Its atom.</returns>
+    internal BoundOrigin Choice(int number) => Atom(this.choices, OriginKind.Static, "some", number);
+
+    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
+    private static BoundOrigin Atom(List<BoundOrigin> atoms, OriginKind kind, string name, int number)
+    {
+        while (atoms.Count <= number)
+        {
+            atoms.Add(new(kind, slot: atoms.Count, name: $"{name}{atoms.Count}"));
+        }
+
+        return atoms[number];
     }
 
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, Binding.RetentionView view)
@@ -725,14 +742,5 @@ internal sealed partial class TyCtxt
 
     private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number);
 
-    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
-    private BoundOrigin Placeholder(int number)
-    {
-        while (this.placeholders.Count <= number)
-        {
-            this.placeholders.Add(new(OriginKind.Input, slot: this.placeholders.Count, name: $"#{this.placeholders.Count}"));
-        }
-
-        return this.placeholders[number];
-    }
+    private BoundOrigin Placeholder(int number) => Atom(this.placeholders, OriginKind.Input, "#", number);
 }

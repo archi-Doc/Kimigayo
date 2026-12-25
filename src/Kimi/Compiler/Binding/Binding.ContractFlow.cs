@@ -315,7 +315,7 @@ public sealed partial class Binding
     // The Origin that a contract shows for one of the signature of a callable that it hands its body (SPEC 15.6.4): the same one, but for a hidden part
     // that names Origins which each call of the callable chooses, by `binder` or `inner`, the part at some choice (AtChoice).
     internal BoundOrigin ChoiceOf(BoundOrigin origin, Koto? binder, Koto? inner)
-        => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, binder, inner))! : origin;
+        => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, this.SummaryOf(hidden).Nodes, binder, inner))! : origin;
 
     // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
     // in its Self or its Contract's arguments. The signature may name `static` itself.
@@ -602,14 +602,14 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.6.4: a part with BoundOrigin.Choice in the place of each Origin that names one which a call chooses, at any depth: a projection of a
-    // projection names those of its subject too.
-    private BoundType AtChoice(BoundType part, Koto? binder, Koto? inner)
+    // SPEC 15.6.4: a part with a choice (TyCtxt.Choice) in the place of each Origin that names one which a call chooses, at any depth: a projection of a
+    // projection names those of its subject too. Its number is its place among those that the whole part names (`named`), so one Origin has one there.
+    private BoundType AtChoice(BoundType part, BoundOrigin[] named, Koto? binder, Koto? inner)
     {
         return this.ChoosesIn(part, binder, inner)
-            ? this.types.Rebuild(part, [.. part.Components.Select(x => this.AtChoice(x, binder, inner))], At(part.Origin), [.. part.OriginArguments.Select(x => At(x)!)]) : part;
+            ? this.types.Rebuild(part, [.. part.Components.Select(x => this.AtChoice(x, named, binder, inner))], At(part.Origin), [.. part.OriginArguments.Select(x => At(x)!)]) : part;
 
-        BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? BoundOrigin.Choice : origin;
+        BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? this.types.Choice(Array.IndexOf(named, origin) + 1) : origin;
     }
 
     // SPEC 8.2.3, 15.2.3 (PLAN G2447): the stored parts of the contract's Types that the view gives a form, for AddFormPremises, with the node of

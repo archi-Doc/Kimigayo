@@ -396,7 +396,8 @@ public sealed partial class MirBorrowsTest
     public void AHiddenPartThatTheSignatureChoosesLetsItsGroupTake(string program, string records)
         => Assert.Equal(records, Records(program + "public func main() => ()\n"));
 
-    // The same where the callable gives its result or may write at such a part or below one, beside each program the same one that reads what nothing came to.
+    // The same where the callable gives its result or may write at such a part or below one, beside each program the same one that reads what nothing came to. The
+    // last three: a part that names one chosen Origin twice (`F.Pr(e, e)`) is no part that has two different ones there; one that names two may be each.
     [Theory]
     [InlineData("func vw(self: ref/Self, i: ref/i32 during e, p: Option<ref/F.Pl(e) during d>, u: U) -> ref/i32 during d", "f: ref/F, i: ref/i32 during e, p: Option<ref/F.Pl(e) during q>, u: U", "ref/i32 during q", "return c.vw(i, p, u@move)", "let r = app(c, f, i, p, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw(self: ref/Self, i: ref/i32 during e, p: Option<ref/F.Pl(e) during d>, u: U) -> ref/i32 during d", "f: ref/F, i: ref/i32 during e, p: Option<ref/F.Pl(e) during q>, u: U", "ref/i32 during q", "return c.vw(i, p, u@move)", "let r = app(c, f, i, p, k)", "h@follow", "")]
@@ -408,11 +409,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("func vw(self: ref/Self, i: ref/i32 during e, o: uniq/Option<F.Pl(e)>, u: U) -> ()", "f: ref/F, i: ref/i32 during e, o: uniq/Option<F.Pl(e)>, u: U", "()", "c.vw(i, o, u@move)", "var r: Option<F.Pl(e)> = .None\n    app(c, f, i, r@uniq, k)", "f.num(i, r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw(self: ref/Self, i: ref/i32 during e, o: uniq/Option<F.Pl(e)>, u: U) -> ()", "f: ref/F, i: ref/i32 during e, o: uniq/Option<F.Pl(e)>, u: U", "()", "c.vw(i, o, u@move)", "var r: Option<F.Pl(e)> = .None\n    app(c, f, i, r@uniq, k)\n    let n = f.num(i, r@move)", "n", "")]
     [InlineData("func vw(self: ref/Self, i: ref/i32 during e, p: Option<ref/F.Pl(e) during d>, m: Option<ref/F.Ql(e) during d>, u: U) -> ref/i32 during d", "f: ref/F, i: ref/i32 during e, p: Option<ref/F.Pl(e) during q>, h: ref/i32 during q, u: U", "ref/i32 during q", "_ = c.vw(i, .None, .None, u@move)\n    return h", "let r = app(c, f, i, p, h, k)", "r@follow", "")]
+    [InlineData("func vw(self: ref/Self, i: ref/i32 during e, p: Option<ref/F.Pr(e, e) during d>, u: U) -> ref/i32 during d", "f: ref/F, i: ref/i32 during e, p: Option<ref/F.Pr(e, q) during q>, h: ref/i32 during q, u: U", "ref/i32 during q", "_ = c.vw(i, .None, u@move)\n    return h", "let r = app(c, f, i, .None, h, k)", "r@follow", "")]
+    [InlineData("func vw(self: ref/Self, i: ref/i32 during e, p: Option<ref/F.Pr(e, e) during d>, u: U) -> ref/i32 during d", "f: ref/F, i: ref/i32 during e, p: Option<ref/F.Pr(e, e) during q>, h: ref/i32 during q, u: U", "ref/i32 during q", "return c.vw(i, p, u@move)", "let r = app(c, f, i, .None, h, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func vw(self: ref/Self, i: ref/i32 during e, j: ref/i32 during g, p: Option<ref/F.Pr(e, g) during d>, u: U) -> ref/i32 during d", "f: ref/F, i: ref/i32 during e, p: Option<ref/F.Pr(e, q) during q>, h: ref/i32 during q, u: U", "ref/i32 during q", "return c.vw(i, h, p, u@move)", "let r = app(c, f, i, .None, h, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     public void AHiddenPartAtSomeChoiceLeadsToEachOneLikeIt(string requirement, string parameters, string result, string body, string call, string use, string records)
         => Assert.Equal(records, Records($$"""
             contract Gp
                 associate Pl(a)
                 associate Ql(a)
+                associate Pr(a, c)
                 func num(self: ref/Self, j: ref/i32 during a, x: Option<Self.Pl(a)>) -> i32
             contract Vw<F, U>
                 F is Gp

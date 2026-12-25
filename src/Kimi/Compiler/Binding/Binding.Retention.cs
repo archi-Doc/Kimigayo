@@ -1775,7 +1775,7 @@ public sealed partial class Binding
     {
         var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
         if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge) ||
-            this.SummaryOf(projection).Nodes.Contains(BoundOrigin.Choice))
+            Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
         {
             return;
         }

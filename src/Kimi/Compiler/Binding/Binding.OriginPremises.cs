@@ -986,33 +986,49 @@ public sealed partial class Binding
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
     // to it modulo Origins (TyCtxt.Erase). The proof rests on the declared, the input and the associated premises alone: a request that sets
     // another rule aside (NotOfTypes) would read it back through the atoms' edges, which are of rule Associated. SPEC 15.6.4: what a callable
-    // chooses in `a` (BoundOrigin.Choice) may be each Origin of `b`, and what it chooses in `b` is that alone.
+    // chooses in `a` (BoundOrigin.IsChoice) may be each Origin of `b`, one for all its places in `a`, and what it chooses in `b` is that alone.
     private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
     {
-        if (ReferenceEquals(a, b))
-        {
-            return true;
-        }
+        var chosen = (Dictionary<BoundOrigin, BoundOrigin>?)null; // What stands in `b` where a choice of `a` was met first.
+        return Equal(a, b);
 
-        var (x, y) = (this.PartsOf(a), this.PartsOf(b));
-        var equal = Proven(a.Origin, b.Origin);
-        for (var i = 0; equal && i < x.Origins.Count; i++)
+        bool Equal(BoundType one, BoundType other)
         {
-            equal = Proven(x.Origins[i], y.Origins[i]);
-        }
+            if (ReferenceEquals(one, other) && !Array.Exists(this.SummaryOf(one).Nodes, static origin => origin.IsChoice))
+            {
+                return true;
+            }
 
-        for (var i = 0; equal && i < x.Types.Count; i++)
-        {
-            equal = this.EqualOrigins(environment, x.Types[i], y.Types[i]);
-        }
+            var (x, y) = (this.PartsOf(one), this.PartsOf(other));
+            var equal = Proven(one.Origin, other.Origin);
+            for (var i = 0; equal && i < x.Origins.Count; i++)
+            {
+                equal = Proven(x.Origins[i], y.Origins[i]);
+            }
 
-        return equal;
+            for (var i = 0; equal && i < x.Types.Count; i++)
+            {
+                equal = Equal(x.Types[i], y.Types[i]);
+            }
+
+            return equal;
+        }
 
         bool Proven(BoundOrigin? p, BoundOrigin? q)
         {
-            if (ReferenceEquals(p, q) || p is null || q is null || ReferenceEquals(p, BoundOrigin.Choice) || ReferenceEquals(q, BoundOrigin.Choice))
+            if (p is { IsChoice: true } && q is not null)
             {
-                return ReferenceEquals(p, q) || (q is not null && ReferenceEquals(p, BoundOrigin.Choice));
+                if ((chosen ??= new()).TryAdd(p, q))
+                {
+                    return true;
+                }
+
+                p = chosen[p];
+            }
+
+            if (ReferenceEquals(p, q) || p is null || q is null || p.IsChoice || q.IsChoice)
+            {
+                return ReferenceEquals(p, q);
             }
 
             var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), RegionCases.Every);
