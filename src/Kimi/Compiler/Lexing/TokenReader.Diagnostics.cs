@@ -140,6 +140,11 @@ public ref partial struct TokenReader
             return this.Missing(form, this.PreviousSyntaxEnd);
         }
 
+        if (found.Kind == TokenKind.Semicolon)
+        {
+            return this.SemicolonNotAllowed(found.Span);
+        }
+
         if (ErrorOnlyToken(found.Kind) is { } errorOnly)
         {
             // Recognized but no operator anywhere (SPEC F.2.1, 2.4, 13.8): the token, not the form expected at it, is the problem. Where one
@@ -194,6 +199,17 @@ public ref partial struct TokenReader
         var at = span ?? this.currentToken.Span;
         return this.Diagnostic.RecallError(at) ? this.Diagnostic.LastError!.Value
             : this.Diagnostic.ReportSyntax(at, DiagnosticCode.MisplacedSyntax_Kd, form, null, this.CodeContext.SourceDocument, repairs: repairs);
+    }
+
+    // The semicolon after "(task" in a list that admits no task slot (SPEC F.2.1, 24.2.1): the tokenizer's record of any other one.
+    internal DiagnosticKey SemicolonNotAllowed(SourceSpan semicolon)
+    {
+        if (!this.Diagnostic.RecallError(semicolon))
+        {
+            this.Diagnostic.Add(semicolon, DiagnosticCode.SemicolonNotAllowed_Kd);
+        }
+
+        return this.Diagnostic.LastError!.Value;
     }
 
     /// <summary>Forms the repair candidate that replaces one token with another (SPEC 23.1.3). The replacement is a complete token: a

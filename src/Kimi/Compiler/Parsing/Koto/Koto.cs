@@ -357,6 +357,9 @@ public enum KotoKind : byte
     /// <summary>A capture entry of an anonymous function's capture list.</summary>
     CaptureEntry,
 
+    /// <summary>The task slot of a parameter list or the task argument of an argument list, <c>task;</c>.</summary>
+    TaskSlot,
+
     /// <summary>The upper-bound sentinel for node kinds.</summary>
     Omega,
 }

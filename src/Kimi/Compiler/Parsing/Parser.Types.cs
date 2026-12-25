@@ -357,6 +357,7 @@ public static partial class Parser
         var region = reader.EnterRegion();
         var openRange = reader.CurrentTokenRange;
         reader.Advance();
+        var taskSlot = ParseTaskSlot(ref reader);
 
         var elements = default(TemporaryKotoList);
         Koto? firstElement = null;
@@ -391,14 +392,22 @@ public static partial class Parser
         var end = Math.Max(Math.Max(openRange.End, lastEnd), closeRange.End);
 
         var range = SourceSpan.FromBounds(openRange.Start, end);
-        if (elements.Count == 1 && !hasComma)
+        DiagnosticKey? misplaced = null;
+        if (taskSlot is not null && reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
         {
-            return new ParenthesizedTypeKoto(ref reader, range, firstElement!);
+            // SPEC 3.2: a list with a task slot is a Function Parameter List, which "->" follows; no other group takes one.
+            misplaced = reader.SemicolonNotAllowed(new(taskSlot.Span.End - 1, 1));
+            taskSlot = null;
         }
 
-        var tuple = new TupleTypeKoto(ref reader, range, elements.ToArray());
+        if (elements.Count == 1 && !hasComma && taskSlot is null)
+        {
+            return RecoverWrittenType(ref reader, new ParenthesizedTypeKoto(ref reader, range, firstElement!), misplaced);
+        }
+
+        var tuple = new TupleTypeKoto(ref reader, range, elements.ToArray()) { TaskSlot = taskSlot };
         reader.Hover(tuple, openRange);
-        return tuple;
+        return RecoverWrittenType(ref reader, tuple, misplaced);
     }
 
     /// <summary>Parses a declaration's Type parameters at their <c>&lt;</c> (SPEC F.5 GenericParameters).</summary>

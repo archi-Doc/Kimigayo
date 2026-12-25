@@ -45,6 +45,9 @@ public abstract class ApplicationKoto : ExpressionKoto
     /// <inheritdoc/>
     internal override void CompleteLazyFields() => _ = this.Arguments;
 
+    /// <summary>Gets the task argument <c>task;</c> that leads an invocation's argument list (SPEC 24.2.1), or null.</summary>
+    public SyntaxFormKoto? TaskSlot { get; internal init => this.Adopt(field = value); }
+
     /// <summary>Gets the expression to which the arguments apply, null only for a pinned call (<see cref="InvocationKoto.Method"/>).</summary>
     protected Koto? Target { get; private set; }
 
@@ -73,6 +76,7 @@ public abstract class ApplicationKoto : ExpressionKoto
     protected void WriteArgumentsTo(ref IndentedStringBuilder builder, char open, char close, string?[]? labels = null)
     {
         builder.Append(open);
+        Parser.UnparseTaskSlot(this.TaskSlot, this.ArgumentNodes.Count > 0, ref builder);
         if (this.ArgumentStorage is { } arguments)
         {
             for (var i = 0; i < arguments.Count; i++)
@@ -99,6 +103,7 @@ public abstract class ApplicationKoto : ExpressionKoto
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
         this.Target = slots.Slot(this.Target);
+        slots.Fixed(this.TaskSlot); // Nothing but itself stands there.
         slots.List(this.ArgumentStorage);
     }
 }

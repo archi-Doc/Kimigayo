@@ -60,10 +60,11 @@ public static partial class Parser
     }
 
     /// <summary>A parameter list as read (Appendix F ParameterList&lt;P&gt;, or the boundary-less list of a Specialization or an Expression).</summary>
+    /// <param name="TaskSlot">The leading task slot, or <see langword="null"/>.</param>
     /// <param name="Parameters">The parameters, or <see langword="null"/> when none was kept.</param>
     /// <param name="NameBoundary">The index of the first named parameter, or -1 without a boundary.</param>
     /// <param name="Close">The closing parenthesis.</param>
-    private readonly record struct ParameterList(List<FunctionParameterKoto>? Parameters, int NameBoundary, SourceSpan Close);
+    private readonly record struct ParameterList(SyntaxFormKoto? TaskSlot, List<FunctionParameterKoto>? Parameters, int NameBoundary, SourceSpan Close);
 
     /// <summary>Parses a function header after its keyword: the Name, Type parameters, parameters and result (SPEC 7.1, Appendix F FunctionHeader).</summary>
     /// <param name="reader">The token reader; at <c>init</c> for a Constructor.</param>
@@ -145,6 +146,7 @@ public static partial class Parser
         {
             NameBoundaryIndex = list.NameBoundary,
             HeaderEnd = list.Close.End,
+            TaskSlot = list.TaskSlot,
             IsAnonymous = form == FunctionForm.Expression,
             IsConstructor = form == FunctionForm.Constructor,
             IsRequirement = form == FunctionForm.Requirement,
@@ -297,6 +299,7 @@ public static partial class Parser
         // Each parameter is a delimiter region of its own, as an argument is (SPEC F.4.4), so a default's if or body lies in no
         // enclosing body or header; the list's nesting levels are unchanged.
         var region = reader.EnterRegion();
+        var taskSlot = form == FunctionForm.Constructor ? null : ParseTaskSlot(ref reader);
         List<FunctionParameterKoto>? parameters = null;
         var nameBoundary = -1;
         var afterComma = false;
@@ -414,7 +417,21 @@ public static partial class Parser
             reader.Diagnostic.Add(close, DiagnosticCode.EmptyNamedParameterSection_Kd);
         }
 
-        return new(parameters, nameBoundary, close);
+        return new(taskSlot, parameters, nameBoundary, close);
+    }
+
+    // SPEC F.6.3: TaskSlot := "task" ";", directly after the "(" of a list that admits it (24.2.1), or null. The tokenizer makes a
+    // Semicolon there only (F.3.2); a list that does not call this reports it where it expects its own syntax.
+    private static SyntaxFormKoto? ParseTaskSlot(ref TokenReader reader)
+    {
+        if (reader.PeekKind(1) != TokenKind.Semicolon)
+        {
+            return null;
+        }
+
+        var span = SourceSpan.FromBounds(reader.CurrentTokenRange.Start, reader.PeekToken(1).Span.End);
+        reader.Advance(2);
+        return new(ref reader, span, KotoKind.TaskSlot, Constants.TaskWord + TokenKind.Semicolon.ToText(), []);
     }
 
     /// <summary>
@@ -533,11 +550,12 @@ public static partial class Parser
             return;
         }
 
+        var taskArgument = ParseTaskSlot(ref reader);
         var arguments = ParseArgumentList(ref reader, out var labels);
         reader.ExpectCloser(TokenKind.CloseParenthesis, out var close);
 
         var target = new SyntaxFormKoto(ref reader, baseSpan, KotoKind.ConstructorReference, TokenKind.Base.ToText(), []);
-        constructor.SetBaseInitializer(new InvocationKoto(ref reader, SourceSpan.FromBounds(baseSpan.Start, Math.Max(baseSpan.End, close.End)), target, arguments, labels));
+        constructor.SetBaseInitializer(new InvocationKoto(ref reader, SourceSpan.FromBounds(baseSpan.Start, Math.Max(baseSpan.End, close.End)), target, arguments, labels) { TaskSlot = taskArgument });
     }
 
     /// <summary>Parses a named function body, allowing bodyless imported declarations and those that omit their Body (<see cref="FunctionKoto.OmitsBody"/>).</summary>

@@ -204,4 +204,11 @@ public static partial class Parser
             builder.Dispose();
         }
     }
+
+    // Writes a list's leading task slot or task argument; no comma follows it (SPEC F.6.3).
+    internal static void UnparseTaskSlot(SyntaxFormKoto? slot, bool itemFollows, ref IndentedStringBuilder builder)
+    {
+        slot?.WriteTo(ref builder);
+        builder.Append(slot is not null && itemFollows ? " " : string.Empty);
+    }
 }

@@ -49,6 +49,8 @@ public sealed class HoverSyntaxTest
         var function = Assert.Single(compilation.HoverAnchors, static a => a.Syntax is FunctionKoto { Name: "apply" }).Syntax;
         Assert.Equal("func apply<T>(x: T, count: i32 = <default omitted>) -> T\n    T is Copy", HoverBuilder.Header(function));
         Assert.Contains("42", function.ToString());
+        var suspending = Assert.Single(Create("func wait(task; delay: i32) => ()\n").HoverAnchors, static a => a.Syntax is FunctionKoto { Name: "wait" }).Syntax;
+        Assert.Equal("func wait(task; delay: i32)", HoverBuilder.Header(suspending));
         var property = Assert.Single(compilation.HoverAnchors, static a => a.Syntax is PropertyKoto).Syntax;
         Assert.Equal("public var value: i32\n    get\n    private set", HoverBuilder.Header(property));
         Assert.Contains("123", property.ToString());

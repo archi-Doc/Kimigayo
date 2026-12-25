@@ -46,6 +46,9 @@ public static class Constants
     /// <summary>The bit conversion written as <c>@bits&lt;U&gt;</c> (SPEC §13.5.4); an ordinary Name elsewhere.</summary>
     public const string BitsOperation = "bits";
 
+    /// <summary>The word of a task slot or task argument, <c>task;</c> (SPEC §24.2.1); an ordinary Name elsewhere.</summary>
+    public const string TaskWord = "task";
+
     /// <summary>The word that starts an effect item (SPEC §8.11.1); an ordinary Name elsewhere.</summary>
     public const string EffectKeyword = "effect";
 

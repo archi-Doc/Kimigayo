@@ -500,10 +500,10 @@ public static partial class Parser
             {
                 return true;
             }
-            else if (kind is TokenKind.OpenBracket or TokenKind.Comma or TokenKind.MinusGreaterThan)
+            else if (kind is TokenKind.OpenBracket or TokenKind.Comma or TokenKind.MinusGreaterThan or TokenKind.Semicolon)
             {
-                // A Type's own tokens. A bracket starts a fixed-array Type, not a length expression: its numeric length must not
-                // classify an enclosing grouped Type argument as a value.
+                // A Type's own tokens, a task slot's among them. A bracket starts a fixed-array Type, not a length expression: its numeric
+                // length must not classify an enclosing grouped Type argument as a value.
                 return false;
             }
             else if (kind is TokenKind.EndBlock or TokenKind.Invalid)

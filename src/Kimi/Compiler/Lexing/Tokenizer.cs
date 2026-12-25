@@ -445,6 +445,10 @@ Loop:
                         goto NextLine;
                     }
 
+                case Constants.SemicolonChar when this.EndsTaskSlot():
+                    this.AddTokenAndSlice(TokenKind.Semicolon, 1);
+                    continue;
+
                 case Constants.SemicolonChar:
                     this.Report(this.NewRange(1), DiagnosticCode.SemicolonNotAllowed_Kd);
                     if (this.indentCount > 0 && this.indentStack[this.indentCount - 1].Source is not (IndentSource.Block or IndentSource.LineContinuation))
@@ -1342,6 +1346,13 @@ EndOfFile:
             }
         }
     }
+
+    // SPEC F.3.2: `task` directly after "(" and before ";". The parser knows whether that list admits a task slot, so it reads this
+    // semicolon or reports it (TokenReader.SemicolonNotAllowed); every other one is reported here.
+    private readonly bool EndsTaskSlot()
+        => this.tokenCount >= 2 && this.tokens[this.tokenCount - 2].Kind == TokenKind.OpenParenthesis &&
+            this.tokens[this.tokenCount - 1] is { Kind: TokenKind.Identifier, Span: var word } &&
+            this.sourceText[word.Start..word.End].SequenceEqual(Constants.TaskWord);
 
     private bool PreviousLineStartsBody()
     {

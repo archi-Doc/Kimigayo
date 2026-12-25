@@ -543,6 +543,7 @@ Nest:
                 {
                     var openRange = reader.CurrentTokenRange;
                     reader.Advance();
+                    var taskArgument = AdmitsTaskArgument(ref reader, left) ? ParseTaskSlot(ref reader) : null;
                     var arguments = ParseArgumentList(ref reader, out var argumentLabels);
                     var end = arguments.Length == 0 ? openRange.End : Math.Max(openRange.End, arguments[^1].Span.End);
                     var unclosed = reader.ExpectCloser(TokenKind.CloseParenthesis, out var range);
@@ -558,7 +559,7 @@ Nest:
                         SourceSpan.FromBounds(left.Span.Start, end),
                         left,
                         arguments,
-                        argumentLabels);
+                        argumentLabels) { TaskSlot = taskArgument };
                     reader.Hover(left, openRange);
                     return true;
                 }
@@ -603,6 +604,10 @@ Nest:
 
         return false;
     }
+
+    // SPEC 24.2.1: an inferred Case's payload and an Attribute's or `$` operation's argument list, read after its "(", take no task argument.
+    private static bool AdmitsTaskArgument(ref TokenReader reader, Koto callee)
+        => callee is not SyntaxFormKoto { Akind: KotoKind.InferredCase } && reader.PeekKind(-3) is not (TokenKind.Sharp or TokenKind.Dollar);
 
     private static bool IsGenericPostfix(ref TokenReader reader, Koto left)
         => left is IdentifierNameKoto or MemberAccessKoto or GenericsKoto &&

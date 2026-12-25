@@ -22,6 +22,9 @@ public sealed class TupleTypeKoto : TypeKoto
     /// <summary>Gets the tuple element types.</summary>
     public List<Koto> Elements => this.elements is List<Koto> list ? list : (List<Koto>)(this.elements = new List<Koto>(this.elements));
 
+    /// <summary>Gets the task slot <c>task;</c> that makes the list a Function Parameter List (SPEC 3.2, 24.2.1), or null.</summary>
+    public SyntaxFormKoto? TaskSlot { get; internal init => this.Adopt(field = value); }
+
     private IReadOnlyList<Koto> elements;
 
     /// <summary>Gets element types without materializing a mutable list.</summary>
@@ -45,6 +48,7 @@ public sealed class TupleTypeKoto : TypeKoto
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
         builder.Append('(');
+        Parser.UnparseTaskSlot(this.TaskSlot, this.elements.Count > 0, ref builder);
         for (var i = 0; i < this.elements.Count; i++)
         {
             if (i > 0)
@@ -55,7 +59,7 @@ public sealed class TupleTypeKoto : TypeKoto
             this.elements[i].WriteTo(ref builder);
         }
 
-        if (this.elements.Count == 1)
+        if (this.elements.Count == 1 && this.TaskSlot is null)
         {
             builder.Append(',');
         }
@@ -65,6 +69,7 @@ public sealed class TupleTypeKoto : TypeKoto
 
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
+        slots.Fixed(this.TaskSlot); // Nothing but itself stands there.
         slots.List(this.elements);
     }
 }

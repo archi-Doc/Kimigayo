@@ -107,6 +107,7 @@ public enum TokenKind : byte
     At, // @
     Sharp, // #
     Comma, // ,
+    Semicolon, // ; after "(" "task" only
     OpenBracket, // [
     CloseBracket, // ]
     OpenParenthesis, // (

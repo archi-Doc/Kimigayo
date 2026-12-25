@@ -145,6 +145,9 @@ public sealed class FunctionKoto : DeclarationKoto
     /// <summary>Gets the written parameter index after the ! boundary, or -1 when absent.</summary>
     public int NameBoundaryIndex { get; internal set; } = -1;
 
+    /// <summary>Gets the task slot <c>task;</c> that leads the parameter list (SPEC 24.2.1), or null.</summary>
+    public SyntaxFormKoto? TaskSlot { get; internal init => this.Adopt(field = value); }
+
     internal int FindParameter(string name)
     {
         var parameters = this.parameters;
@@ -530,6 +533,7 @@ public sealed class FunctionKoto : DeclarationKoto
         slots.List(this.effectBounds);
         slots.List(this.genericArguments);
         slots.List(this.Captures);
+        slots.Fixed(this.TaskSlot); // Nothing but itself stands there.
         for (var i = 0; this.parameters is { } parameters && i < parameters.Count; i++)
         {
             var parameter = parameters[i];
@@ -654,6 +658,7 @@ public sealed class FunctionKoto : DeclarationKoto
             builder.IncrementIndent();
         }
 
+        Parser.UnparseTaskSlot(this.TaskSlot, this.Parameters.Count > 0, ref builder);
         if (this.parameters is { } parameters)
         {
             for (var i = 0; i < parameters.Count; i++)

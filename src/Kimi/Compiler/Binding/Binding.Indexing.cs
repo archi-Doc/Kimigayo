@@ -489,6 +489,11 @@ public sealed partial class Binding
             case AliasKoto alias:
                 this.aliases.Add(alias);
                 break;
+            case SyntaxFormKoto { Akind: KotoKind.TaskSlot }:
+                // SPEC 24.2: tasks are not implemented (Appendix D.5.2). The slot is no parameter and distinguishes no overload (24.2.3),
+                // so every other rule judges its list without it.
+                this.RecordPending(node, BindingRequirement.Unsupported, []);
+                break;
         }
 
         stack.PushChildren(node, scope, IndexEntryKind.Index, IndexEntryKind.Index);

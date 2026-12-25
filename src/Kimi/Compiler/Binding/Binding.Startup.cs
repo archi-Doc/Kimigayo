@@ -213,7 +213,7 @@ public sealed partial class Binding
             (function.Parent is GroupKoto { IsRoot: true } || function.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } });
 
     private static bool ValidMain(FunctionKoto function)
-        => function.Modifier == ModifierKind.Public && function.Parameters.Count == 0 && function.GenericArguments.Count == 0 &&
+        => function.Modifier == ModifierKind.Public && function.TaskSlot is null && function.Parameters.Count == 0 && function.GenericArguments.Count == 0 &&
             function.Origins.Count == 0 && function.TypeConstraints.Count == 0 &&
             !function.IsSpecialization && !function.IsAnonymous && !function.IsGenerated && !function.IsRequirement &&
             (function.Body is not null || function.ExpressionBody is not null) && function.FindAttribute(AttributeKind.LibraryImport) is null &&

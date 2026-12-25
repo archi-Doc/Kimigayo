@@ -146,6 +146,7 @@ public class ProductTestMembershipTest
     [InlineData("#Bench\n#Layout(\"C\")\n#Test\nfunc t() => ()", "InvalidLayoutAttribute_Kd@3:1 UnresolvedBinding_Kd@2:2")]
     [InlineData("#Layout(\"C\")\n#Bench\n#Test\nfunc t() => ()", "InvalidLayoutAttribute_Kd@2:1 UnresolvedBinding_Kd@3:2")]
     [InlineData("#Test\n#Bench\nfunc t(x: i32) => ()", "InvalidTestDefinition_Kd@2:1")]
+    [InlineData("#Test\nfunc t(task;) => ()", "InvalidTestDefinition_Kd@2:1")] // SPEC 24.2.1: a test has no task slot.
     [InlineData("#Test\n#Bench\n#Test\nfunc t() => ()", "InvalidTestDefinition_Kd@4:1 InvalidTestDefinition_Kd@2:1")]
     [InlineData("#Test\nfunc outer()\n    func nested(#Test x: i32) => ()\n    ()", "InvalidTestDefinition_Kd@4:17")]
     [InlineData("#Test\nfunc outer()\n    #Test\n    func nested() => ()\n    ()", "InvalidTestDefinition_Kd@4:5")]

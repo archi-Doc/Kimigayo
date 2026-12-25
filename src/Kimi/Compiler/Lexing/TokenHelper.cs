@@ -142,6 +142,7 @@ public static partial class TokenHelper
         Set(TokenKind.Dollar, "$");
         Set(TokenKind.At, "@");
         Set(TokenKind.Comma, ",");
+        Set(TokenKind.Semicolon, ";");
         Set(TokenKind.OpenBracket, "[");
         Set(TokenKind.CloseBracket, "]");
         Set(TokenKind.OpenParenthesis, "(");
