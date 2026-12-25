@@ -82,7 +82,7 @@ public sealed partial class Binding
     private static bool Lending(int node, PositionReads reads, bool noAccess) => reads == PositionReads.Exclusive && !noAccess && node >= 0;
 
     // An owning raw layer whose pointee states no Origin and has no abstract part shows Places of Owned Types alone (SPEC 15.5): it lends no
-    // referent that a row could refuse, one not proven Owned (JudgeLending).
+    // referent that a row could refuse, one not proven Owned (JudgeLending). A Loan or an open object in the pointee is a lender of its own.
     private static bool LendsOwned(in Hold entry) => RawStorage(entry) && entry.Part is { CarriesAnyOrigin: false, HasAbstractPart: false };
 
     // The fact's entry (the declaration's and the Closure literal's forms): Retains' entry, then the rows.
@@ -242,7 +242,8 @@ public sealed partial class Binding
     // owns lasts none (Lasts); never an Origin the input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive layer met with it (the input's
     // own one included) whose referent can hold the position's by the shown fit alone (LayerHolds: a must fact, which hides a row, reads no
     // Punnable May), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
-    // own-authority lender met only without write authority lends it past a shared layer. Nothing met past a Type argument counts (C-b).
+    // own-authority lender met only without write authority lends it past a shared layer. A library Loan's argument is such a lender itself
+    // (a Loan Field shows Places of any Type), and nothing met past a Type argument counts (C-b).
     // The output whose storage holds the position never lends it past a shared layer: what it holds there it holds already. Through no
     // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter (the owner's O-861
     // (B): a written output's own pointee is a permitted lending path, limited only by lifetime).
