@@ -103,7 +103,7 @@ public sealed partial class Binding
     private BoundType? BindReference(Koto node, BindingSymbol symbol, BindingScope scope)
     {
         HirTables.WriteSymbol(node, symbol);
-        if (Receiver(node) is { } receiver && ((symbol.Declaration is FunctionKoto { BaseInitializer: { } initializer } && IsWithin(node, initializer)) ||
+        if (Receiver(node) is { } receiver && (InBaseArguments(symbol, node) ||
             (!receiver.Whole && (node.Parent is not MemberAccessKoto access || !ReferenceEquals(access.Left, node)))))
         {
             return this.Record(node, BindingRequirement.InvalidAssignment, []);

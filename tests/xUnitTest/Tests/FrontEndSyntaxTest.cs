@@ -251,7 +251,7 @@ public class FrontEndSyntaxTest
     [InlineData("open group G")]
     [InlineData("open enum E\n    A")]
     [InlineData("struct S\n    open func f() => ()")]
-    [InlineData("for (a, b,) in pairs\n    ()")]
+    [InlineData("for (a) in pairs\n    ()")]
     [InlineData("for () in pairs\n    ()")]
     [InlineData("let a = match x\n    let _ => 1\n    _ => 0")]
     [InlineData("let a = match x\n    .Some(var _) => 1\n    _ => 0")]
