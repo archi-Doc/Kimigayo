@@ -740,15 +740,15 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (PLAN G3437): one call has one choice, so what it is given at one part it leaves in the form of this part alone, though the body calls it at
-    // another part too; given at that one, where the declarations allow it, it comes to the other's form.
+    // another part too. Where the declarations let the body give it at that one as well, it comes to the other's form: they alone say so, whatever the body does.
     [Theory]
-    [InlineData("", "let k = m.lock(y)\n    return m.lock(x).out()", "ComparisonLoanConflict_Kd h@follow = []")]
-    [InlineData("\n    origin c outlives a", "let g: M.G(a) = m.lock(y)\n    return g@move.out()", "ComparisonLoanConflict_Kd j@follow = []")]
-    public void ACallLeavesAtOneChoiceWhatItIsGivenThere(string outlives, string body, string records)
+    [InlineData("", "let k = m.lock(y)\n    return m.lock(x).out()", "h")]
+    [InlineData("\n    origin c outlives a", "let g: M.G(a) = m.lock(y)\n    return g@move.out()", "h j")]
+    public void ACallLeavesAtOneChoiceWhatItIsGivenThere(string outlives, string body, string held)
     {
         foreach (var write in new[] { "h", "j" })
         {
-            Assert.Equal(records.Contains(write + "@", StringComparison.Ordinal) ? records : string.Empty, Records($$"""
+            Assert.Equal(held.Contains(write, StringComparison.Ordinal) ? $"ComparisonLoanConflict_Kd {write}@follow = []" : string.Empty, Records($$"""
                 contract Gc
                     associate G(a)
                     func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
