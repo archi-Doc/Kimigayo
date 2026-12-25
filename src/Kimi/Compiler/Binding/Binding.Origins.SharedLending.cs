@@ -134,7 +134,7 @@ public sealed partial class Binding
 
             // The member of R's OwnedOrigins through which a non-static Origin enters, from the proof's own work (OwnedMember).
             var entered = this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin;
-            this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift));
+            this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift));
         }
     }
 }
