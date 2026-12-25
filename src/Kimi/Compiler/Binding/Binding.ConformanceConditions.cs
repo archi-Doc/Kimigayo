@@ -636,6 +636,11 @@ public sealed partial class Binding
                 grew = circle.Where(x => grew.Overlaps(awaits[x]) && Certain(x)).ToHashSet();
             }
 
+            if (circle.Any(x => !awaits[x].IsSubsetOf(circle)))
+            {
+                continue; // What gives a row there waits for another circle: that one stands first, or with this one where it waits for it too.
+            }
+
             this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
             foreach (var (path, own, placed) in paths.Select(x => ReadHeld(x, circle)).ToList())
             {
@@ -1650,6 +1655,7 @@ public sealed partial class Binding
         var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || (!gives && (x == verified || this.evidenceHeld.Contains(x)))));
         var owed = alone switch
         {
+            _ when gives && alone.Exists(static way => way.Rows.Count == 0) => [],
             _ when gives => alone.Count > 1 ? this.Common(alone.ConvertAll(static way => way.Rows), at.Use) : [.. alone.SelectMany(static way => way.Rows)],
             // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
             _ when !alone.Exists(static way => way.Awaits.Count == 0) => [.. ways.SelectMany(static way => way.Rows)],
