@@ -10,8 +10,7 @@ namespace XunitTest;
 // Origin its declaration or an attached equality fixes, a call-fixed region read in turn), after the receiver resolution; no relation is
 // formed. So a call's clause the premise's refinement row supplies at the `let` local's region agrees with the value it reads (rv-fnt-v,
 // a1-v, a2-v: the PLAN row's witnesses; c3-v through an attached equality; rf-ch-v, rv-cref-v through a call-fixed region read in turn;
-// g1q-v a concrete conformance and g2q-v `T is U`, each in a scope with an identity premise, where those paths read the table:
-// without one they compare Origins as objects, PLAN G1418-O1 and G710; rf-env-v and s1-envu-v a Closure's environment Borrow read as
+// g1q-v a concrete conformance and g2q-v `T is U`, each in a scope with an identity premise; without one, OriginPairs; rf-env-v and s1-envu-v a Closure's environment Borrow read as
 // the receiver Origin ρ, which the receiver's well-formedness orders below a captured `b`), and the INVALID twins that used to stop at
 // the call are refused by the Loan their value carries (a1-i, rf-cp-i, rf-ch-i, rf-rb-i, rf-mv-i, g1q-i, s1-envu-i: Q13) or by a finite
 // value against a fixed Origin (c2-i). A `var` region (h1-v, h1-i) and two Borrows of one body (g2-i, g2q-i) are as before, and so is

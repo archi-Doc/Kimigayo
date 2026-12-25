@@ -63,6 +63,8 @@ public sealed partial class Binding
     // ever raised: ResolveAssociated's inferred arm compares it before and after InferredEvidence.
     private int evidenceReads;
 
+    private BindingScope? keyView; // The view of the keys that name an Origin (KeyScope), once asked.
+
     // The scaling rows' measure: the parts ContractType rewrote past its memo in this compilation (ContractTypeCore's runs).
     internal int ContractPartWork { get; private set; }
 
@@ -72,10 +74,40 @@ public sealed partial class Binding
     // its Contract arguments (Binding.ConformanceArguments); and of a projection of one in a call's contract (KnownForm).
     internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, out _)?.Reference;
 
+    // SPEC 3.3.1, 8.13.3 (DECISIONS R7-M659): the view in which the back end asks, after the pass, about `self`, a Type with no abstract part, and a
+    // Contract reference. Where neither names an Origin, the key is one Type and is asked as that Type, a condition as it is written. Any other key
+    // is every Type that is it but for Origins. Its view has no premise, and each Type formed in it is settled (ContractTypeAnswer; TyCtxt.Settled),
+    // a condition's as the instance's own, so a condition fails there only where it fails for each of them, a negated one too (InstanceProof): the
+    // one atom that Binding refutes by an Origin alone, a conformance to a reference that holds one, is Refuted where it fails for each and else
+    // Unknown (ResolveConformance). So one that itself writes an Origin may hold there though it fails for each. An atom of another kind that an
+    // Origin decides, an identity or Owned, Binding leaves Unknown, so no accepted use rests on its negation. The view is a scope of its own, by
+    // which every answer that a proof keeps is kept apart (IsKeyView).
+    internal BindingScope KeyScope(BoundType? self, BoundType? reference)
+        => self is { MayNameOrigin: true } || reference is { MayNameOrigin: true } ? this.keyView ??= new(this.Library.Kotonoha.RootKoto) : this.EffectPremises(null);
+
+    // SPEC 8.2.3 (DECISIONS R7-M659): the Type that an associated projection on a closed subject names: the binding of a path that holds at the
+    // subject's key (WitnessPath, KeyScope), its Origins for the reader to erase: any one, since paths whose heads may meet have one Item, whatever their
+    // conditions (8.9.2). Where the subject declares none, a built-in's (StatedType). Null where it names no Type. Reader: TyCtxt.Settled.
+    internal BoundType? DeclaredItem(BoundType projection)
+    {
+        var (subject, reference) = (projection.Components[0], projection.Components[1]);
+        var scope = this.KeyScope(subject, reference);
+        if (this.WitnessPath(null, subject, reference, scope, QuerySite.AfterPass) is not { Path: { } path })
+        {
+            return this.StatedType(projection, this.EffectPremises(null)) is { IsAbstract: false } item ? item : null;
+        }
+
+        return this.AssociatedInPath(path, subject, projection.Symbol!, reference, scope, QuerySite.AfterPass) is { } identity &&
+            this.FormedBinding(path, identity) is { } binding ? this.StoredType(binding, subject) : null;
+    }
+
     // Whether `type`'s form as its contract states it (StatedType) can give another row than `type` as written: it names a projection, and an Origin or
     // an input whose atom one is (BoundType.AtomRoot). Another Type's form may name one through an identity premise, but where that premise holds, its
     // closed subject's binding names `static` alone, whose relations all hold (SPEC 15.2.3).
     private static bool NamesStatedType(BoundType type) => type.NamesAssociatedProjection && (type.CarriesAnyOrigin || type.AtomRoot is not null);
+
+    // Whether a scope is the view of a key that names an Origin (KeyScope): its readers settle each Type and rule out by a head alone.
+    private bool IsKeyView(BindingScope scope) => ReferenceEquals(scope, this.keyView);
 
     // SPEC 8.6.1, 8.2.3 (design-t 15.1, M's C12): the declared conformance of `self` that a handed requirement's Contract reference
     // `reference` selects, with its reference at `self` as ContractType forms it in the scope of `self`'s declaration (ConformanceInstance,
@@ -170,11 +202,13 @@ public sealed partial class Binding
 
     // The inner entry: a nested query with `running`'s fixed inputs, its own contractParts frame begun here and ended in its finally
     // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's).
+    // In the view of a key each Type is settled (KeyScope), a question's as a condition's.
     private (BoundType Image, Completion Completion) ContractTypeAnswer(BoundType type, in ContractQuery running)
     {
-        if (!type.HasAbstractPart && !type.CarriesOrigin)
+        var key = this.IsKeyView(running.Scope);
+        if (key || (!type.HasAbstractPart && !type.CarriesOrigin))
         {
-            return (type, Completion.Complete);
+            return (key ? this.types.Settled(type) : type, Completion.Complete);
         }
 
         var query = this.contractParts.Begin(this.storageVersion);

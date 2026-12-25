@@ -38,7 +38,7 @@ namespace Kimi.Compiler;
 //   causes is inside it), an after-run site (a MIR driver's body site and the node sites inside it; Binding's after-Check walk and the
 //   editor boundary, whose marks are dropped; TyCtxt.OpenBodySite, OpenSite) or a capability work's evaluation (OpenCapabilityOwner,
 //   C8 ruling 30: its refusal answers Unknown with no record, R7-M38). There a refusal is answered to the innermost formation
-//   owning the Type (OpenFormation): a substitution at a requesting site (TyCtxt.Answered, giving TyCtxt.Formation.HeightLimit), an
+//   owning the Type (OpenFormation): a substitution at a requesting site (TyCtxt.Settled, Answered: TyCtxt.Formation.HeightLimit), an
 //   instance's stored Types (Instance, published as the instance's HeightLimit, which Binding's storage walk reads as a limit and Layout
 //   as its HeightLimit) or a requirement call's witness resolution (TyCtxt.Witness, its target's Cause HeightLimit); a formation
 //   publishes it and records nothing. Every after-run read of a published refusal, and a refusal no formation owns, is a use at the
@@ -162,7 +162,7 @@ public sealed partial class Binding
     /// <param name="parent">The owner it opened in.</param>
     internal void CloseSite((AfterRunOwner Kind, SourceRef Subject) parent) => this.owner = parent;
 
-    /// <summary>Begins a formation that owns its refusals (TyCtxt.Answered, TyCtxt.Witness, Instance): inside the collector's frame, and
+    /// <summary>Begins a formation that owns its refusals (TyCtxt.Settled, Answered and Witness, Instance): inside the collector's frame, and
     /// after Binding's run (producing over) in every owner, since it publishes what is answered to it as its cause (Formation.HeightLimit,
     /// the target's Cause, the instance's HeightLimit), which its reader answers to the innermost owner (AnswerSite); during the run it
     /// owns nothing, so a refusal is recorded at its site.</summary>

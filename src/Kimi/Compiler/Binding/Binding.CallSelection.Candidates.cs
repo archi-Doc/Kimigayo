@@ -258,7 +258,7 @@ public sealed partial class Binding
         var frame = solution.Frame;
         var pattern = solution.Pattern(type);
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { WholeType: { } whole } pair, Components: [var open] } &&
-            FrameSlot(solution.SlotOwner, pair) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null)
+            FrameSlot(solution.SlotOwner, pair.Root) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null)
         {
             if (IsExactSource(pattern, solution.SlotOwner, frame) || solution.FrameType(open) is not { } target)
             {
@@ -306,7 +306,7 @@ public sealed partial class Binding
 
         var owner = solution.SlotOwner;
         var frame = solution.Frame;
-        return IsEvidencedSource(member, owner, frame) && !this.IsSource(frame, FrameSlot(owner, selector), actual, target);
+        return IsEvidencedSource(member, owner, frame) && !this.IsSource(frame, FrameSlot(owner, selector.Root), actual, target);
     }
 
     // SPEC 10.8, 10.8.1: the declared result a call's expected result is matched with: a construction's is its owner Type over the owner's

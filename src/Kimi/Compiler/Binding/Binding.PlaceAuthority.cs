@@ -257,7 +257,7 @@ public sealed partial class Binding
                 break;
             case PathStep.PairFollow:
                 var admitted = this.PairAdmitted(source);
-                admitted = TryPairLayer(HirTables.TypeOf(next), out var followed, out _) ? PairCase.Cases(assignment, followed.Symbol!, admitted) : admitted;
+                admitted = HirTables.TypeOf(next) is { } followed && TryPairLayer(followed, out _, out _) ? PairCase.Cases(assignment, followed.Symbol!, admitted) : admitted;
                 layer = PairAuthority(admitted);
                 layers |= admitted;
                 break;
@@ -527,13 +527,13 @@ public sealed partial class Binding
     // weakest of its cases, PairAuthority; any other layer its Semantics).
     private SemanticsKind? LayerStep(Koto place, BoundType layer, ReadOnlySpan<PairCase> assignment, out SemanticsMask cases)
     {
-        if (!TryPairLayer(layer, out var whole, out _))
+        if (!TryPairLayer(layer, out _, out _))
         {
             cases = layer.Semantics.ToMask();
             return layer.Semantics;
         }
 
-        cases = PairCase.Cases(assignment, whole.Symbol!, this.LayerAdmitted(layer));
+        cases = PairCase.Cases(assignment, layer.Symbol!, this.LayerAdmitted(layer));
         return PairAuthority(cases);
     }
 
