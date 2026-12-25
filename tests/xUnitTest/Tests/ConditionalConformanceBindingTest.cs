@@ -167,6 +167,20 @@ public class ConditionalConformanceBindingTest
         Assert.Equal((records, records), (DiagnosticCorpus.RecordProfile(Head + a + b), DiagnosticCorpus.RecordProfile(Head + b + a)));
     }
 
+    // SPEC 8.9.2, 8.2.3, 15.3.4 (PLAN G3409): `E is (D) -> i32` holds where D is the parameter's whole Function Type, whatever per-call Origin
+    // that one quantifies, so both paths can hold and must map Base.A to one Type. Taken as apart, they let the value of one mapping be read
+    // as the other's: 4096 as a reference, an access violation in safe code.
+    [Theory]
+    [InlineData("ref/i32", "Held", "v.r@follow@i64", "2*IncompatibleContractImplementation_Kd")]
+    [InlineData("i32", "Held", "v.r@follow@i64", "2*IncompatibleContractImplementation_Kd")]
+    [InlineData("ref/i32", "Fake", "v.x", "clean")]
+    public void PathsThatANestedSignatureLeavesOpenMustAgree(string input, string taken, string read, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(PathsOverANestedSignature(input, taken, read), "Application"));
+
+    [Fact]
+    public void AgreeingPathsOverANestedSignatureExecute()
+        => ScalarEmissionTest.EmitFixture("ConditionalPathsNestedSignature", PathsOverANestedSignature("ref/i32", "Fake", "v.x"), "4096\n");
+
     // SPEC 8.9.2: two pairs of one Type ask one question, each in its own view: `T is Copy` where T is V and V is Option<W>, W string or i32; `T.E is
     // i32` where T is V and V is Es or Ei. A pair's scopes are lent (Binding.LendScope), and two stores answer by the scope alone: a capability
     // work (`Option<W> is Copy`) and a closed root (T's identities). So a pair that asked one keeps its scopes for the pass: lent again, they gave
@@ -1877,6 +1891,36 @@ public class ConditionalConformanceBindingTest
             .Replace("struct H\n    Self is M\n", $"struct H{binders}\n{clauses}    Self is M{binders}\n", StringComparison.Ordinal)));
         return profile;
     }
+
+    private static string PathsOverANestedSignature(string input, string taken, string read)
+        => $$"""
+            contract Base
+                associate A
+            contract L: Base
+                func make(self: ref/Self) -> Self.A
+            contract R: Base
+                func take(self: ref/Self, v: Self.A) -> i64
+            struct Fake
+                public let x: i64
+                public init(x: i64) => self.x = x
+            struct Held
+                public let r: ref/i32 during static
+                public init(r: ref/i32 during static) => self.r = r
+            struct P<E, D>
+                E is string or (({{input}}) -> i32) -> i32
+                public init() => ()
+                Self is L when E is (D) -> i32
+                    associate Base.A is Fake
+                    public func make(self: ref/Self) -> Fake => Fake.init(4096)
+                Self is R when D is Owned
+                    associate Base.A is {{taken}}
+                    public func take(self: ref/Self, v: {{taken}}) -> i64 => {{read}}
+            func go<T>(t: ref/T) -> i64
+                T is L and R
+                return t.take(t.make())
+            let p = P<(({{input}}) -> i32) -> i32, ({{input}}) -> i32>.init()
+            Console.writeLine("\(go(p))")
+            """;
 
     // Two Contracts, each with two paths of S whose references meet where T is V: one under `left`, one under `first`, then under `second`.
     private static string TwoPairs(string left, string first, string second)

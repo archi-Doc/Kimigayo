@@ -1073,9 +1073,10 @@ public sealed partial class Binding
         // no candidate), a region's entries together. Waits: its value is known only after the call's last relation, so an entry is what bounds it so far: a
         // variable's whose part waits, or that a `var`'s region decides, and one that names such a region (WriteCallValues); one of every case is J2's evidence
         // candidate E, which the solution spells beside the region, `(E and region)` (Open; a Type slot's too, OpenSlotOrigins). Written by the solve and the opening of
-        // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). The selected candidate's
-        // are the region graph's records (RecordOpenings); step five reads a trial's (CaseValue).
-        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits)> Opened { get; } = new();
+        // the slots, each region's anew by each solve that values it, but E, which stays as the candidate's first solve gave it (Reopens). Owed: several Origins fix the
+        // variable, whose equality the call's fits still owe (FixedBySeveral; SPEC 10.8, the owner's O-1183 (B)). The selected candidate's are the region graph's records
+        // (RecordOpenings); a trial's are read by EntryIn alone.
+        internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits, bool Owed)> Opened { get; } = new();
 
         // Whether the run formed a candidate with an Origin of the place that its call is a part of (PlaceEnd).
         internal bool AsksPlace { get; set; }
@@ -1158,14 +1159,30 @@ public sealed partial class Binding
             Debug.Assert(!HoldsOrigin(solved, region), "The evidence candidate of a region that waits never holds the region (InternalInvariant; SPEC 15.3.6).");
             if (kept >= 0)
             {
-                this.Opened[kept] = (region, new(solved), true);
+                this.Opened[kept] = (region, new(solved), true, false);
             }
             else
             {
-                this.Opened.Add((region, new(solved), true));
+                this.Opened.Add((region, new(solved), true, false));
             }
 
             return solved;
+        }
+
+        // SPEC 15.3.6, 8.15.2: what the solve gave `region` in the case `borrows`, or for null in some case; null for nothing: the one read of a value that no record
+        // holds yet, as its candidate is not selected (step five's IsCaseRegion and CaseValue; a Type formed in the trial, SlotSolution.Form). J2's evidence
+        // candidate E is no value, and neither is one that is owed.
+        internal RegionEntry? EntryIn(BoundOrigin region, BorrowPattern? borrows)
+        {
+            foreach (var (at, entry, waits, owed) in this.Opened)
+            {
+                if (ReferenceEquals(at, region) && !owed && (borrows is not { } there || entry.Cases.In(there)) && !(waits && entry.Cases.IsEvery))
+                {
+                    return entry;
+                }
+            }
+
+            return null;
         }
 
         // The index of `region`'s E (Opened), or -1.

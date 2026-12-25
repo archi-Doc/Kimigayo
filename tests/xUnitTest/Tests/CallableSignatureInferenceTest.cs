@@ -667,8 +667,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Equal(["make(local@ref, pick)", "make(p, pick)"], rejected.Diagnostics.Select(x => Text(escape, x.Span)));
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     // SPEC 10.7, 10.8, 15.6.1 (PLAN G379 (a)): the per-call stand-in decides only a function group's or a Closure or Function Item value's
     // argument whose own per-call input left an open region; a Function value and an anonymous function written in the call keep their
     // fit, so no Origin fact makes the candidate inapplicable. mixc is the instantiation's row: an instantiation that leaves the
@@ -676,7 +676,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // forms of an anonymous function and a Function value (anonfixed, fvfixedm, fvparam, fvret) are valid and wait for the stand-in of
     // those kinds (G1037, the open issue PLAN G379 (a) opens).
     [Theory]
-    [InlineData("G1037", "anonfixed", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nfunc run()\n    let n: i32 = 6\n    let r = make(n@ref, func (k: ref/i32) -> ref/i32 => k)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "", Explicit = true)]
+    [InlineData("guard", "anonfixed", "func make<T>(v: ref/i32 during x, action: (ref/i32 during x) -> T) -> T => action(v)\nfunc run()\n    let n: i32 = 6\n    let r = make(n@ref, func (k: ref/i32) -> ref/i32 => k)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "")]
     [InlineData("guard", "anonmake", "func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n", "UnprovenOriginContract_Kd: let m = make(func (k: ref/i32) -> ref/i32 => k)")]
     [InlineData("G1037", "fvfixedm", Pick + FixedMake + "func run()\n    let n: i32 = 6\n    let fv: (ref/i32) -> ref/i32 = pick\n    let r = make(n@ref, fv@move)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "", Explicit = true)]
     [InlineData("G1037", "fvparam", FixedMake + "func use(fv: (ref/i32) -> ref/i32) -> i32\n    let n: i32 = 6\n    let r = make(n@ref, fv@move)\n    return r@follow\n", "", Explicit = true)]
@@ -862,13 +862,13 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     // A row is (unit, form, program, records). Its verdict comes from SPEC, never from a build: records is empty for a valid program, which
     // also generates, and otherwise lists each expected Error as `Code: source line` (see CompilationTestHelper.AssertRecordsAtLines). unit
-    // guard: the row runs today and must keep passing. Any other unit is the plan's unit that makes the row pass: the row is Explicit
-    // until that unit lands and removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
+    // guard: the row runs today and must keep passing. Any other marker names the unit or PLAN row that the row came with; an Explicit row
+    // is Explicit until its PLAN row closes and its unit removes the marker. `dotnet xUnitTest.dll -class <class> -explicit only` runs those.
     [Theory]
     // SPEC 10.5.3, 10.5.1, 10.8 (PLAN G152): a reference that needs S waits, and the expected result gives its position S; without S it is an error. One
     // that does not need S is independently typable (g152i).
-    [InlineData("I2", "g152o", WrapDeclarations + "    let o: Option<(i64) -> i64> = wrap(identity)\n    return 0\n", "", Explicit = true)]
-    [InlineData("I2", "g152ov", WrapDeclarations + "    let o: Option<(i32) -> ()> = wrap(show)\n    return 0\n", "", Explicit = true)]
+    [InlineData("G152", "g152o", WrapDeclarations + "    let o: Option<(i64) -> i64> = wrap(identity)\n    return 0\n", "", Explicit = true)]
+    [InlineData("G152", "g152ov", WrapDeclarations + "    let o: Option<(i32) -> ()> = wrap(show)\n    return 0\n", "", Explicit = true)]
     [InlineData("guard", "g152t", WrapDeclarations + "    let o: Option<(i64) -> i64> = wrap2((identity, 1))\n    return 0\n", "")]
     [InlineData("guard", "g152on", WrapDeclarations + "    let o = wrap(identity)\n    return 0\n", "*: let o = wrap(identity) | ...")]
     [InlineData("guard", "g152tn", WrapDeclarations + "    let o = wrap2((identity, 1))\n    return 0\n", "*: let o = wrap2((identity, 1)) | ...")]
@@ -892,8 +892,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void AReferencesAndANeverResultsFitFollowSignatureCompatibility(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 10.8, 10.2, 7.7.4 (PLAN G356): an explicit Type argument fixes the parameter, so an Item at it is erased, alone and through a join; its
     // result-position form it2 waits for PLAN's SPEC reading; it1 is a guard row (DECISIONS R7-M194).
