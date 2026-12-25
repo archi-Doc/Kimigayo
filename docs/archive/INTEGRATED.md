@@ -860,7 +860,7 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   2a0-D (DECISIONS R4-M94) took S3's body-relative atom classes (an atom whose binder lies in an enclosing body is Fixed;
   environment bindings Finite until 2c-6) and modelled S3's `f` and `g` in its prototype; S3-0's gate R and S3-1 did not run
   there and stay in 2c-D's preparation.
-- [Canonical Premise Supply and Transferable](../proposals/2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md)
+- [Canonical Premise Supply and Transferable](Changes/2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md)
   — useful (R4's 2b; the Binding producer with BU's review). At dev no Transferable producer exists, `Core.kimi` lacks
   `contract Transferable` while SPEC 22.1 and LIBRARY declare it, and a written `T is Transferable` is `UnresolvedBinding_Kd` (a
   Language error for a valid form); `HoldsRaw` has one production reader (`StaticRoot`); `Register` falls through for an
@@ -1788,6 +1788,19 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
     Post-Reduction Work Items.md` and in `Sketches/R5 Step 0/deep-dives/q4-evidence-metrics.md` reads this file.
   - No SPEC or IMPL text came from it.
 
+## 2026-11-15 — Expected Types and argument temporaries (O-331)
+
+(Entered 2026-12-25; the intake was not recorded when it happened.)
+
+- `Proposals/2026-11-15 Expected Types and Argument Temporaries.md`: 一部取り込み. The owner's direction on O-331: (A) an argument is
+  checked against its parameter's Type as its expected Type, which flows by one rule into join sources, literal parts and generic call
+  results; (B) a value given at `ref/U` or `objref/U` is one temporary at its position, borrowed once. Readings R2 (a), R3 (a), R5 (a),
+  R6 (b) (O-333) and R9 (a) (O-339).
+  - Integrated with the units' landing (2026-11-18, SPEC revisions 10-12; DECISIONS BU-224): §1 and §6 into SPEC 3.4.1, 3.6, 4.3.1, 4.6.2,
+    6.5.2, 8.3.4, 10.1, 10.2, 10.2.2, 10.4, 10.5.1, 10.5.4, 10.8, 10.8.1, 12.3.1, 14.9.2 and 23.1.2. SPEC 10.5.1 was amended after it by
+    the owner's O-492 (a).
+  - Open 2026-12-25: ranges, fills that hold a reference, and parts of different reference depth (PLAN G3385 to G3387, G924). The integrated text is frozen.
+
 ## 2026-11-19 — R5 and R6 implementation plan closed
 
 - `Changes/2026-10-17 R5 and R6 Implementation Plan.md`: 取り込み済み. It moved from `Proposals/` on the owner's instruction (verbatim
@@ -2160,3 +2173,21 @@ The owner's instruction (K's dialog, 2026-12-14, verbatim): 「G2179について
   or IMPL, never implemented and never a PLAN row; it is added here as 完了 for a later restart. The editor's behavior for
   library sources is unchanged. G2181 (the two internal errors a library file meets when checked as a user program) is a
   compiler defect of its own and stays a PLAN row.
+
+## 2026-12-25 — Canonical Premise Supply and Transferable closed
+
+- `Changes/2026-10-20 Canonical Premise Supply and Transferable Plan.md`: 取り込み済み. The owner's instruction on nine proposals (verbatim
+  「…について、完了したか調査してください。完了したら、docs\archive\Changes に移動してください。未完了の単位があったら、実装して、完了させてください。」, 2026-12-25);
+  of the nine it is the one that is complete. A reader judged every item on dev 50ab36d3f.
+  - The file gained a closing status paragraph, and its relative links follow the move; the G170 PlanB's link and the entry of the reviews
+    above read the new place. The whole file is now frozen.
+  - Dispositions:
+    - §1's chain is done: the verdict in Binding, a pure view in `TyCtxt`, read by the MIR; PLAN G124 closed.
+    - §§2-4, PS0 to PS5 and §7.1 were replaced by the G170 PlanB, as the file says; its four demands on that supply are met.
+    - T0 (§5.1), one summary per declaration, and the choice (b) for G174: DECISIONS BU-22. No depth cap and no growth guard.
+    - T1 (§5.2), `public contract Transferable` and its proof: Q-1567, 71d535c6f5. SPEC 8.7.1 was revised after the plan (O-142 (b)): a
+      Contract's own `Self is Transferable` is no requirement. A Closure that holds nothing inside a generic is PLAN G2986.
+    - T2 (§5.3), the MIR consumes the verdict: DECISIONS R7-M642, which rejects storing it in `MirStatic`. Statics that are no scalar: PLAN P42.
+    - T3, F5's closure: DECISIONS R4-M165; PLAN G396 and G124 closed.
+    - §7.2's groups are covered by `IntrinsicCapabilityTest`, `ComponentSummaryTest`, `TyCtxtTest` and `KimiLibraryShapeTest`.
+  - No SPEC or IMPL text came from it. Closure implies no support beyond STATUS.
