@@ -259,7 +259,7 @@ public sealed partial class Binding
                 varying |= bit | other;
                 if (PairCase.Of(view, binder.Target) is { } assigned)
                 {
-                    cases = cases.And(RegionCases.Exact(IsBorrow(assigned) ? bit : assigned == SemanticsKind.Owner ? BorrowPattern.None : other, bit | other));
+                    cases = cases.And(RegionCases.Exact(IsBorrow(assigned.Semantics) ? bit : assigned.Semantics == SemanticsKind.Owner ? BorrowPattern.None : other, bit | other));
                 }
             }
 
