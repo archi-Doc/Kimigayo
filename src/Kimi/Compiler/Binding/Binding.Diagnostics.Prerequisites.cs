@@ -55,7 +55,7 @@ public sealed partial class Binding
     // identity's or an Access path's Invalid is written with one); each premise failed (FailPremise, FailFacts); and an inference consumer made Invalid under
     // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no problem at VerifyConformances and
     // ValidateConformances, only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written with a problem
-    // by ValidateClosedTypeConstraints, which the rounds' condition runs before the walk (InvalidateProjectionCertificates).
+    // by ValidateClosedTypeConstraints, which ValidateBoundDeclarations runs before the walk.
     private int invalidations;
 
     // R7-C3 (F's C2 ruling 317 (1)): the census of the Failed state (ConstraintEnvironment's contract): every premise newly failed

@@ -75,11 +75,11 @@ public sealed partial class Binding
         }
 
         var saved = this.EnterBody(this.symbols[function].DeclaringBody);
-        foreach (var (source, environment) in plan.Storage)
+        foreach (var row in plan.Storage)
         {
-            if (environment.CaptureAcquisition is CaptureAcquisition.Copy or CaptureAcquisition.Bare && source.Type is { StoresOrigin: true } type)
+            if (row.Environment.CaptureAcquisition is CaptureAcquisition.Copy or CaptureAcquisition.Bare && row.Acquired.StoresOrigin)
             {
-                this.OweCopy(type, function);
+                this.OweCopy(row.Acquired, function);
             }
         }
 

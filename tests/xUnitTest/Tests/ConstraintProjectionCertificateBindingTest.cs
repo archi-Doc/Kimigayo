@@ -63,6 +63,7 @@ public class ConstraintProjectionCertificateBindingTest
     {
         var source = Prefix("internal") + Consumer(form);
         var c = MinimalEmissionTest.Analyze(source);
+        Assert.False(c.Binding.Result.IsComplete);
         AssertCertificate(c, form, false);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Source").Members.OfType<FunctionKoto>().Single();
         var original = function.Parameters[1].Type;
@@ -146,6 +147,8 @@ public class ConstraintProjectionCertificateBindingTest
 
         var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
         var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "C");
-        Assert.Equal(valid, c.Binding.GetConformanceDefinition(type.TypeOf()!, contract.SymbolOf()!)!.IsVerified);
+
+        // The certificate of a rejected program is no contract (Q-1606): its missing completion stands at the callers.
+        Assert.True(!valid || c.Binding.GetConformanceDefinition(type.TypeOf()!, contract.SymbolOf()!)!.IsVerified);
     }
 }
