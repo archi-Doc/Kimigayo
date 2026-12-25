@@ -11,6 +11,7 @@ namespace XunitTest;
 // instance, whose key binds no Origin, and in every order of the requests that make it. Fail-before: on dev `named` and `stored` are
 // InternalInvariant_Kd, `call`, `both`, `both-late` and `local` refused; with an instance's Type erased after its substitution alone, every row but
 // `both-late`, `stored` and `item-i` is InternalInvariant_Kd.
+// PLAN G3388: `region` and `visit` hold a premise at an Origin that their call publishes as its region; dev 50ab36d3f: InternalInvariant_Kd for both.
 public sealed partial class InstanceCollectorTest
 {
     private const string Select =
@@ -23,6 +24,8 @@ public sealed partial class InstanceCollectorTest
     private const string SelectCalls = "func st(d: ref/D, x: ref/i32 during static) -> i32 => use<D>(d, x)\nfunc own(e: ref/(E during a), x: ref/i32 during a) -> i32 => use<E during a>(e, x)\nlet m: i32 = 5\nlet r = m@ref\nlet e = E.init(r)\n_ = own(e@ref, r)\n";
     private const string SelectEqual = "func eq(d: ref/D, x: ref/i32 during a) -> i32\n    origin a outlives static\n    return use<D>(d, x)\n";
     private const string SelectStatic = "func st(d: ref/D, x: ref/i32 during static) -> i32 => use<D>(d, x)\n";
+    private const string SelectRegion = "func reg<T>(o: uniq/(ref/i32 during b), w: Option<(ref/i32 during q) -> i32>, t: ref/T, n: ref/i32 during q) -> i32\n    T is Sel<ref/i32 during b>\n    origin b outlives q\n    return t.get()\n";
+    private const string SelectVisit = "func visit<T>(t: ref/T, n: ref/i32 during k, see: (ref/i32 during k) -> i32) -> i32\n    T is Sel<ref/i32 during k>\n    return t.get() + see(n)\n";
 
     [Theory]
     [InlineData("closure", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\n" + SelectCalls, "")]
@@ -36,6 +39,10 @@ public sealed partial class InstanceCollectorTest
     [InlineData("both-late", Select + SelectUse + "    return t.get()\n" + SelectStatic + SelectEqual, "")]
     [InlineData("local", Select + SelectUse + "    let i: Option<T.(Sel<ref/i32 during k>).Item> = .Some(t.item())\n    return 1\n" + SelectEqual, "")]
     [InlineData("stored", Select + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: Option<D.(Sel<ref/i32 during a>).Item>\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a)\n        self.p = .None\n        self.v = v\nfunc hold(x: User during q) -> i32\n    origin q == static\n    return match x.p\n        .Some(let n) => n\n        .None => 7\n", "")]
+    [InlineData("region", Select + SelectRegion + "func at(o: uniq/(ref/i32 during b), e: ref/(E during b)) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "")]
+    [InlineData("region-i", Select + SelectRegion + "func at(o: uniq/(ref/i32 during b), e: ref/(E during c)) -> i32\n    let n = o@follow\n    return reg(o, .None, e, n)\n", "UnprovenConstraint_Kd: return reg(o, .None, e, n)")]
+    [InlineData("visit", Select + SelectVisit + "func at(e: ref/(E during b), n: ref/i32 during b) -> i32 => visit(e, n, (func (x) => x@follow))\n", "")]
+    [InlineData("visit-i", Select + SelectVisit + "func at(e: ref/(E during c), n: ref/i32 during b) -> i32 => visit(e, n, (func (x) => x@follow))\n", "UnprovenConstraint_Kd: *")]
     [InlineData("item-i", Select + SelectUse + "    let c = func [t]() -> i32 => t.get()\n    return c()\nfunc half(d: ref/D, x: ref/i32 during a) -> i32 => use<D>(d, x)\n", "UnprovenConstraint_Kd: func half(d: ref/D, x: ref/i32 during a) -> i32 => use<D>(d, x)")]
     public void AnInstanceSelectsWithNoOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
@@ -168,6 +175,16 @@ public sealed partial class InstanceCollectorTest
     [InlineData("KeySlotSecondInstance", SecondInstance, "5\n")]
     [InlineData("KeySlotSubtypeView", SubtypeView, "4\n")]
     public void ASlotOfOneTypeIsThereForItsKey(string fixture, string source, string output) => ScalarEmissionTest.EmitFixture(fixture, source, output);
+
+    // SPEC 6.4.3, 8.2.3, 8.13.3 (DECISIONS R7-M659; PLAN G2541, G2544, G2706): a condition on an associated Type that names an Origin is read at the
+    // instance's key: at a virtual slot, at a requirement whose Contract argument is such a Type, and beside the Loan conflict of an INVALID
+    // program. Fail-before, on 50ab36d3f: InternalInvariant_Kd at each.
+    [Theory]
+    [InlineData("virtual-v", "contract HasItem\n    associate Item\nopen struct Sg<D>\n    D is HasItem\n    public init() => ()\n    public virtual func m(self: objref/Self, c: uniq/Array<i32> during w) -> D.(HasItem).Item\n        D.(HasItem).Item is ref/i32 during w\n        return c@follow[0]@ref\nstruct Hs {a}\n    Self is HasItem\n    associate HasItem.Item is ref/i32 during a\n    public init(z: ref/i32 during a) => ()\nfunc m1<E>(m: objref/Sg<E>, b: uniq/Array<i32> during c, d: ref/E) -> i32\n    E is HasItem\n    E.(HasItem).Item is ref/i32 during c\n    let r = m.m(b)\n    let u = r@follow\n    b@follow = [1, 2, 3, 4]\n    return u\nfunc m2(b: uniq/Array<i32> during c, y: ref/i32 during c) -> i32\n    let h: Hs during c = Hs.init(y)\n    let m = Sg<Hs during c>.init()@obj\n    return m1(m@objref, b, h@ref)\npublic func main()\n    let y: i32 = 5\n    var b: Array<i32> = [7, 8, 9]\n    let x = m2(b@uniq, y@ref)\n    Console.writeLine(\"read \\(x)\")\n", "")]
+    [InlineData("requirement-v", "contract HasItem\n    associate Item\ncontract Put<X, V>\n    func put(self: ref/Self, k: uniq/X, v: V)\nstruct Ky {c, d}\n    origin c outlives d\n    Self is Copy\n    Self is HasItem\n    associate HasItem.Item is uniq/(ref/i32 during c) during d\n    public init() => ()\nstruct Im {c, d}\n    origin c outlives d\n    Self is Put<uniq/(ref/i32 during c) during d, ref/i32 during c>\n    public init() => ()\n    public func put(self: ref/Self, k: uniq/(uniq/(ref/i32 during c) during d), v: ref/i32 during c) => k@follow@follow = v\nfunc eat<Q>(x: Q) => ()\nfunc use<M, E>(m: ref/M, e: ref/E, b: uniq/i32 during c, x: E.(HasItem).Item)\n    E is HasItem\n    E is Copy\n    M is Put<E.(HasItem).Item, ref/i32 during c>\n    var r = x@move\n    b@follow = 7\n    m.put(r@uniq, b@follow@ref)\n    eat(r@move)\nfunc run(m: ref/Im {t}, e: ref/Ky {u}, n: uniq/i32 during t.c, s: uniq/(ref/i32 during t.c) during t.d)\n    origin u.c == t.c\n    origin u.d == t.d\n    use(m, e, n, s)\npublic func main()\n    var n: i32 = 7\n    let z: i32 = 1\n    var s: ref/i32 = z@ref\n    let m = Im.init()\n    let e = Ky.init()\n    run(m@ref, e@ref, n@uniq, s@uniq)\n    Console.writeLine(\"read \\(s@follow)\")\n", "")]
+    [InlineData("virtual-i", "group G\n    public func leak<T>(x: T) -> ref/T during a\n        let p = Raw.allocate<T>(1)\n        unsafe\n            Raw.initialize(p, x@move)\n            return (*p)@ref\ncontract Fam\n    associate View(o)\nstruct M\n    Self is Fam\n    associate View(o) is ref/(i32, ref/i32 during o) during o\n    public init() => ()\nopen struct Sv<T, X>\n    T is Fam\n    X is Copy\n    public init() => ()\n    public virtual func f(self: objref/Self, k: uniq/(T.(Fam).View(a)) during s, v: ref/i32 during a, z: ref/i32 during e)\n        T.(Fam).View(a) is ref/(X, ref/i32 during a) during e\n        let x: X = k@follow@follow.0\n        k@follow = G.leak((x, v))\nfunc use<W, Y>(m: objref/Sv<W, Y>, b: uniq/i32 during c, y: ref/i32 during d, x: (W.(Fam).View(c))) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/(Y, ref/i32 during c) during d\n    Y is Copy\n    var r = x@move\n    m.f(r@uniq, b@follow@ref, y)\n    b@follow = 91\n    return r@follow.1@follow\nfunc go(m: objref/Sv<M, i32>, b: uniq/i32 during c, y: ref/i32 during c, x: ref/(i32, ref/i32 during c) during c) -> i32 => use<M, i32>(m, b, y, x)\npublic func main()\n    var b: i32 = 1\n    let o: i32 = 5\n    let t = (7, o@ref)\n    let m = Sv<M, i32>.init()@obj\n    let n = go(m@objref, b@uniq, o@ref, t@ref)\n    Console.writeLine(\"\\(n)\")\n", "ComparisonLoanConflict_Kd: b@follow = 91")]
+    public void AConditionOnAnAssociatedTypeIsReadAtTheKey(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     private static void AssertInstances(string form, string source, string instances)
     {

@@ -175,7 +175,8 @@ public sealed partial class Binding
     // suppliedBodies: the bodies with a region that a nested body supplies (RecordSupply); the regions of any other have no supplied ends.
     private readonly HashSet<(RegionEntry Supply, BoundOrigin Value)> unnamedSupplies = new();
     private readonly HashSet<ExecutableBody> suppliedBodies = new();
-    private readonly Dictionary<BoundOrigin, BoundOrigin> supplyReads = new(); // RecordSupply's slots of one target read in turn, each once.
+    private readonly Dictionary<BoundOrigin, BoundOrigin> supplyReads = new(); // SupplyTargets' slots of one target read in turn, each once.
+    private readonly List<(BoundOrigin End, RegionCases Cases, BoundOrigin? Meet)> supplyTargets = new(); // SupplyTargets' answer, reused: read before the next.
     private readonly List<RegionEntry> sourceReadings = new();
 
     // PositionValue's Read: the weakest cases, each with its value once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -2596,19 +2597,17 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives: the meet of all fixed Origins that it leads to, null
-    // where it leads to none; a fixed one outlives a Borrow of `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read
-    // once, so regions that name each other end. One without an answer yet makes it `Open`, and so does, until the bodies are bound, any other Origin that neither the
-    // contract fixes nor a Borrow of a Place gave: an open initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A meet asked itself keeps its
-    // own name where an operand gives nothing; inside a region's value that operand is left out. `origin` itself where two Semantics cases give two Origins; `Every`
-    // false where some case gives none. A deferred atom is read as `static` (15.4.4), which its own row judges.
-    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, ExecutableBody body)
+    // SPEC 15.3.6 ("What a bound gives"), 15.2.3, 8.15.2 (the owner's O-1183 (B)): what a bound at `origin` gives a use in `body` at `use`: its value in each Semantics
+    // case (CaseValue), null where it leads to no fixed Origin in any. A meet asked itself keeps its own name where an operand gives nothing in any case; one that gives
+    // nothing in a case is left out there, as inside a region's value. The value of one case is the bound's where each other case's equals it by the premises there;
+    // `origin` itself where none is, as two cases then give two Origins. `Every` false where some case gives none: a premise that the others alone have is no reader's
+    // to ask, so an operand that they prove to outlive another is left out here (LeastOperands). `Open`: CaseValue.
+    private (BoundOrigin? Value, bool Every, bool Open) BoundValue(BoundOrigin origin, Koto use, ExecutableBody body)
     {
-        var (work, start, value, open, one, every, met, whole, held) =
-            (this.settledWork, this.settledWork.Count, (BoundOrigin?)null, false, true, true, false, true, this.readsUnboundedRegion);
+        var (whole, open, held) = (true, false, this.readsUnboundedRegion);
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            var (given, _, waits) = this.BoundValue(origin.Operands[i], body);
+            var (given, _, waits) = this.BoundValue(origin.Operands[i], use, body);
             (whole, open) = (whole && given is not null, open || waits);
         }
 
@@ -2618,6 +2617,54 @@ public sealed partial class Binding
         }
 
         body = IsLocalRegion(origin) ? origin.Body : body;
+        var (values, start, varying, borrows, every) = (this.caseValues, this.caseValues.Count, BorrowPattern.None, BorrowPattern.None, true);
+        do
+        {
+            var there = this.CaseValue(origin, body, borrows, ref varying, ref open);
+            every &= there is not null;
+            if (there is not null)
+            {
+                values.Add((there, borrows));
+            }
+        }
+        while (!(borrows = borrows.Next(varying)).IsNone);
+
+        var (value, none) = ((BoundOrigin?)null, values.Count == start);
+        for (var i = start; value is null && i < values.Count; i++)
+        {
+            var one = values[i].Value;
+            value = this.OutlivesInCases(one, null, start, varying, use, body) && this.OutlivesInCases(null, one, start, varying, use, body) ? one : null;
+        }
+
+        value = every || value is not { Kind: OriginKind.Intersection } ? value : this.LeastOperands(value, start, varying, use, body);
+        values.RemoveRange(start, values.Count - start);
+        this.readsUnboundedRegion = held;
+        return value is null && !none ? (origin, true, open) : (value, every, open);
+    }
+
+    // Whether `longer` outlives `shorter`, null for the value that a case has (caseValues from `start` on), by the premises of each of these cases at `use`.
+    private bool OutlivesInCases(BoundOrigin? longer, BoundOrigin? shorter, int start, BorrowPattern varying, Koto use, ExecutableBody body)
+    {
+        for (var i = start; i < this.caseValues.Count; i++)
+        {
+            var (value, borrows) = this.caseValues[i];
+            if (!ReferenceEquals(longer ?? value, shorter ?? value) && !this.ProvesOriginOutlives(longer ?? value, shorter ?? value, use, body, RegionCases.Exact(borrows, varying)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // BoundValue in the case whose borrows are `borrows`: the meet of all fixed Origins that `origin` leads to there, null for none; a fixed one outlives a Borrow of
+    // `body` without a premise (15.6.5). A region leads to its value in the body that declares it, each read once, so regions that name each other end. One without an
+    // answer yet makes it `open`, and so does, until the bodies are bound, any other Origin that neither the contract fixes nor a Borrow of a Place gave: an open
+    // initializer's (15.4.4), an unclassified Closure's own, a raw Borrow's anchor. A deferred atom is read as `static` (15.4.4), which its own row judges.
+    // `varying` gains the numbers of each definition with a region that reads by case.
+    private BoundOrigin? CaseValue(BoundOrigin origin, ExecutableBody body, BorrowPattern borrows, ref BorrowPattern varying, ref bool open)
+    {
+        var (work, start, value) = (this.settledWork, this.settledWork.Count, (BoundOrigin?)null);
         work.Add(origin);
         for (var i = start; i < work.Count; i++)
         {
@@ -2640,32 +2687,28 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (!IsLocalRegion(at))
+            if (IsLocalRegion(at))
             {
-                met |= value is not null;
-                value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
+                var own = this.RegionBody(at);
+                var (read, cased) = this.ValueIn(at, own, borrows);
+                varying |= cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None;
+                work.Add(read);
                 continue;
             }
 
-            var own = this.RegionBody(at);
-            var (read, cased) = this.ValueIn(at, own, BorrowPattern.None);
-            var (varying, missing) = (cased ? this.VaryingBinders(own) ?? BorrowPattern.None : BorrowPattern.None, ReferenceEquals(read, at));
-            for (var borrows = BorrowPattern.None.Next(varying); one && !borrows.IsNone; borrows = borrows.Next(varying))
-            {
-                var there = this.ValueIn(at, own, borrows).Read;
-                missing |= ReferenceEquals(there, at);
-                read = ReferenceEquals(read, at) ? there : read;
-                one = ReferenceEquals(there, at) || ReferenceEquals(there, read);
-            }
-
-            work.Add(read);
-            every &= !missing || ReferenceEquals(read, at);
+            value = value is null || RefutesOriginRelation(at, value, body) ? at : RefutesOriginRelation(value, at, body) ? value : this.Meet(value, at);
         }
 
         work.RemoveRange(start, work.Count - start);
-        this.readsUnboundedRegion = held;
-        one &= every || !met; // A value of some cases inside a meet is two values.
-        return (one ? value : origin, every || !one, open);
+        return value;
+    }
+
+    // SPEC 15.2.2: `meet` without each operand that outlives another in each case with a value (OutlivesInCases).
+    private BoundOrigin LeastOperands(BoundOrigin meet, int start, BorrowPattern varying, Koto use, ExecutableBody body)
+    {
+        var ends = new List<BoundOrigin>(meet.Operands);
+        DropImplied(ends, (kept, dropped) => this.OutlivesInCases(dropped, kept, start, varying, use, body));
+        return this.MeetOf(CollectionsMarshal.AsSpan(ends));
     }
 
     // ValueIn's one reading of `origin` in the body of `function`, for `request`, and whether it is Cased (ValueIn). A region of that body is
@@ -4972,7 +5015,7 @@ public sealed partial class Binding
     // publication on, `region`'s own body reads `value` in its place, so a relation recorded on it before is one on the regions of the body
     // that `value` names, and is recorded there too: each Origin it outlives, one that `value` outlives (RecordRegionTarget), and, where
     // `value` is one region in each case it has an Origin in, each Origin that outlives it, one that outlives that region; each in its cases joined
-    // with the entry's (8.15.2). Must not: leave a bound on `region` alone, where no
+    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it and not the source, goes on to that value too (15.8.2; RecordSupply). Must not: leave a bound on `region` alone, where no
     // walk from another region reaches it (BoundAtoms, CaseStrongest and ChainsOf read a published value). A comparison's later bound names the
     // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
     // (RecordRegionTarget). Of a call's region that waited for its body's end, the Origins that outlive it are those that the call recorded (AtCall): a later relation is judged against its value.
@@ -4997,6 +5040,26 @@ public sealed partial class Binding
         }
 
         this.HandMeets(record);
+
+        var asked = default(BoundOrigin); // whose ends supplyTargets has: one read for all that is supplied there
+        for (var i = 0; i < record.Supplied?.Count; i++)
+        {
+            var (entry, named) = record.Supplied[i];
+            if (named?.Operands.Contains(entry.Origin) == true)
+            {
+                continue; // it outlives the meet whatever the other slots hold; an Array literal of n nodes puts each at the meet of all (PLAN G2654)
+            }
+
+            if (!ReferenceEquals(asked, named ?? region))
+            {
+                this.SupplyTargets(asked = named ?? region);
+            }
+
+            foreach (var (end, cases, meet) in this.supplyTargets)
+            {
+                this.RecordSupply(entry with { Cases = entry.Cases.And(cases) }, end, meet, region.Body);
+            }
+        }
     }
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2 (PLAN G3087): `bound`, an upper bound of `region`, whose value is `values`, goes on to each region
@@ -6243,7 +6306,7 @@ public sealed partial class Binding
 
             if (!OnlyStated(row) && (completed || (!Omitted(source) && !Omitted(target))))
             {
-                this.RecordSupply(bound with { Origin = source }, target, body); // of an omitted end the row recorded again gives it (RecordReplacedRows)
+                this.RecordRowSupply(bound with { Origin = source }, target, body); // of an omitted end the row recorded again gives it (RecordReplacedRows)
             }
         }
 
@@ -6340,26 +6403,70 @@ public sealed partial class Binding
 
         var bound = this.BoundOf(row);
         var (longer, shorter) = (this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
-        this.RecordSupply(bound with { Origin = longer }, shorter, row.Body);
+        this.RecordRowSupply(bound with { Origin = longer }, shorter, row.Body);
         if (row.Equality)
         {
-            this.RecordSupply(bound with { Origin = shorter }, longer, row.Body);
+            this.RecordRowSupply(bound with { Origin = shorter }, longer, row.Body);
+        }
+    }
+
+    // SPEC 15.8.2, 15.6.5: a row of `body`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in `body` does. A finished
+    // body (completedBody) supplies only at the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before
+    // goes on to a region's value all the same (HandBounds).
+    private void RecordRowSupply(in RegionBound bound, BoundOrigin target, ExecutableBody body)
+    {
+        foreach (var (end, cases, meet) in this.SupplyTargets(target))
+        {
+            if (body != this.completedBody || EnclosingAtom(end, body))
+            {
+                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = true }, end, meet, body);
+            }
         }
     }
 
     // SPEC 15.8.2 (a source of a region is what a nested body "may supply .. at the region or at a meet that names it"), 15.6.5 (its relation "gives a
-    // region of a body around it no bound"): `source`, which `body` supplies at `target`, for each region or raw anchor of a body around it that `target`
-    // is or, a meet, names. The nested body may prove the relation from a captured Type's well-formedness and a candidate that it reads as a region's
-    // value, so no chain of the region's own body need lead from the source to what that body publishes. A `let` region with a candidate is that candidate
-    // wherever a body reads it (15.6.5), so what is supplied there is supplied at each region that the candidate names. What `body` itself puts at a meet
-    // of its own regions is marked Own, as its value's fit asks it there (R7-M312; RegionEntry.Relayed), and so is what a value of a nested body puts at one
-    // region of it. A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated). A slot whose value
-    // differs by case is read in each (8.15.2). A supply that the graph takes moves the Origin state, as a row does (AddRow): the walk of an input's premises
-    // hands each on (SupplyInput) and asks its session's environment between two (WellFormedPremises.StatedWhole), which is then built anew (PLAN G3371).
-    private void RecordSupply(RegionBound bound, BoundOrigin target, ExecutableBody body)
+    // region of a body around it no bound"): `given`, supplied in `body` at `end`, a region or a raw anchor, alone or at `meet`, which names it. The nested body may prove the relation
+    // from a captured Type's well-formedness and a candidate that it reads as a region's value, so no chain of the region's own body need lead from the source to what that body
+    // publishes. What `body` itself puts at a meet of its own regions is marked Own, as its value's fit asks it there (R7-M312; RegionEntry.Relayed), and so is what a value of a
+    // nested body puts at one region of it, which is a bound there; `given` is Own where `body` supplies it itself, not a body nested in it, whose supply `body`'s slot hands on
+    // (HandBounds). A Type or a clause that only states the relation "is no source" (15.8.2), of whichever body the region is (OnlyStated). A supply that the graph takes moves the
+    // Origin state, as a row does (AddRow): the walk of an input's premises hands each on (SupplyInput) and asks its session's environment between two
+    // (WellFormedPremises.StatedWhole), which is then built anew (PLAN G3371).
+    private void RecordSupply(RegionEntry given, BoundOrigin end, BoundOrigin? meet, ExecutableBody body)
     {
-        var (read, source) = (this.supplyReads, bound.Origin);
+        var (source, own) = (given.Origin, given.Own && !EnclosingAtom(end, body));
+        if (!given.Cases.StandsFrom(BorrowPattern.None) || (own && meet is null && !EvaluatingBody(body).IsBody))
+        {
+            return; // a case in which the slot is another Origin; or a bound of the region in its own body, which no body around it reads as a source
+        }
+
+        if (!own)
+        {
+            this.suppliedBodies.Add(end.Body);
+        }
+
+        var region = this.WrittenRegion(end);
+        for (var k = 0; k < Math.Max(source.Operands.Count, 1); k++)
+        {
+            var supply = (given with { Origin = source.Kind == OriginKind.Intersection ? source.Operands[k] : source, Own = own }, meet);
+            if (region.Supplied?.Contains(supply) != true)
+            {
+                EnsureWritable(region);
+                (region.Supplied ??= new()).Add(supply);
+                this.regionVersion++;
+                this.originStateVersion++;
+            }
+        }
+    }
+
+    // SPEC 15.8.2, 15.6.5: each region or raw anchor that `target` is or, a meet, names, with the cases and that meet: where what is supplied at `target` is a source. A `let` region
+    // with a candidate is that candidate wherever a body reads it, so it stands for each region that the candidate names; a slot whose value differs by case is read in each (8.15.2).
+    // The list is reused: read it before the next question.
+    private List<(BoundOrigin End, RegionCases Cases, BoundOrigin? Meet)> SupplyTargets(BoundOrigin target)
+    {
+        var (read, ends) = (this.supplyReads, this.supplyTargets);
         read.Clear();
+        ends.Clear();
         var bits = Bits(target);
         var valued = read.Count != 0; // whether the target names a slot with a value
         var (varying, inCase) = (bits.WithinCaseBound ? bits : BorrowPattern.None, BorrowPattern.None); // beyond it the definition failed CheckCaseBound
@@ -6372,11 +6479,12 @@ public sealed partial class Binding
                 var end = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
                 if (IsLocalRegion(end) || end.Kind == OriginKind.Anchor)
                 {
-                    Put(end, new(source, bound.Cases.And(RegionCases.Exact(inCase, varying))), value.Kind == OriginKind.Intersection ? value : null);
+                    ends.Add((end, RegionCases.Exact(inCase, varying), value.Kind == OriginKind.Intersection ? value : null));
                 }
             }
         }
         while (!(inCase = inCase.Next(varying)).IsNone);
+        return ends;
 
         // The bits by which `origin`, read in turn, may differ by case, each region once.
         BorrowPattern Bits(BoundOrigin origin)
@@ -6425,33 +6533,6 @@ public sealed partial class Binding
             }
 
             return value;
-        }
-
-        void Put(BoundOrigin end, RegionEntry given, BoundOrigin? meet)
-        {
-            var own = !EnclosingAtom(end, body);
-            if (!given.Cases.StandsFrom(BorrowPattern.None) || (own && (body == this.completedBody || (meet is null && !EvaluatingBody(body).IsBody))))
-            {
-                return; // a case in which the slot is another Origin; or a bound of the region in its own body, which no body around it reads as a source
-            }
-
-            if (!own)
-            {
-                this.suppliedBodies.Add(end.Body);
-            }
-
-            var region = this.WrittenRegion(end);
-            for (var k = 0; k < Math.Max(source.Operands.Count, 1); k++)
-            {
-                var supply = (given with { Origin = source.Kind == OriginKind.Intersection ? source.Operands[k] : source, Own = own }, meet);
-                if (region.Supplied?.Contains(supply) != true)
-                {
-                    EnsureWritable(region);
-                    (region.Supplied ??= new()).Add(supply);
-                    this.regionVersion++;
-                    this.originStateVersion++;
-                }
-            }
         }
     }
 
@@ -6893,7 +6974,7 @@ public sealed partial class Binding
         internal List<RegionEntry>? MeetTargets { get; set; }
 
         // What nested bodies supply at this region or at a meet that names it (RecordSupply), each a source of the region and no bound of it (SPEC 15.8.2,
-        // 15.6.5; ReadAbove, the one reader), null before the first; Own, what the region's own body puts at such a meet, whose bounds its value's fit asks.
+        // 15.6.5; ReadAbove and Retention's AddRegionMeet read them), null before the first; Own, what the region's own body puts there (RecordSupply), whose bounds, at a meet, its value's fit asks.
         // Meet: that meet, null at the region alone.
         internal List<(RegionEntry Entry, BoundOrigin? Meet)>? Supplied { get; set; }
 

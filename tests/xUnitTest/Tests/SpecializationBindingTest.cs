@@ -261,6 +261,8 @@ public class SpecializationBindingTest
     [InlineData("G888 T36", "func o<T>(x: T) -> i32\n    T is Owned\n    return 0\nspecialize func o<raw/i32>(x: raw/i32) -> i32 => 1")]
     [InlineData("G888 T37", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/Wrap<raw/i32>>(x: raw/Wrap<raw/i32>) -> i32 => 1")]
     [InlineData("G888 T52", "contract Holds2\n    associate Item(o)\nstruct P2\n    Self is Holds2\n    associate Holds2.Item(o) is raw/i32\nfunc h<T>(x: T) -> i32 => 0\nspecialize func h<P2.(Holds2).Item(static)>(x: P2.(Holds2).Item(static)) -> i32 => 1")]
+    [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref/i32) -> i32) -> i32 => 1")]
+    [InlineData("G3420 result", "func give<T>(t: T) -> (ref/i32) -> i32 => give<T>(t@move)\nspecialize func give<i32>(t: i32) -> (ref/i32) -> i32 => func [] (x: ref/i32) -> i32 => x@follow")]
     public void ArgumentOriginsAreInheritedFromTheOriginal(string row, string specialization)
     {
         var c = MinimalEmissionTest.Analyze(Box + specialization + "\n()");
@@ -319,6 +321,8 @@ public class SpecializationBindingTest
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", "specialize func h<raw/(Box during static)>(x: raw/(Box during static)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", "specialize func apply<(ref/i32 during static) -> i32>(f: (ref/i32 during static) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
+    [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref/i32 during static) -> i32) -> i32 => 1", "specialize func with<i32>(t: i32, g: (ref/i32 during static) -> i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
+    [InlineData("G3420 T", "func mk<T>(x: T) -> T => x@move\nspecialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", "specialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     public void RejectsWrittenArgumentOrigins(string row, string specialization, string located, Kimi.DiagnosticCode code)
         => AssertRecords(row, specialization, located.Split('|').Select(x => (x, code)));
 

@@ -10,6 +10,12 @@ public sealed partial class Binding
 {
     private const PositionLayers Signed = PositionLayers.Signature | PositionLayers.Gives;
 
+    // What a layer that is written through, or a part that may hold one, puts below it.
+    private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
+
+    // What a raw layer that owns nothing puts at what stands behind it, whatever stands above the layer.
+    private const PositionLayers BehindRaw = PositionLayers.Named | PositionLayers.Written;
+
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
@@ -76,6 +82,15 @@ public sealed partial class Binding
     // The argument at an occurrence of the pair whose own layer states the row (OriginRelation.Layer); null for any other row.
     private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
         => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
+
+    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot once every way to it is known: a Phantom one, one
+    // that nothing reaches included, is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
+    private static bool CloseOrigin(OriginParameter origin)
+    {
+        var (variance, layers) = (origin.Variance, origin.Layers);
+        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | WrittenThrough | PositionLayers.Inline) : (variance, Unshown(layers));
+        return origin.Variance != variance || origin.Layers != layers;
+    }
 
     // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
     // admitted set, a family in a case Type, a concrete Type by its own Semantics; a Type parameter or projection, which never passes
@@ -195,14 +210,9 @@ public sealed partial class Binding
                 {
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
-                        var origin = item.Schema.Origins[i];
-                        if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
+                        if (item.Schema.Origins[i] is { Variance: not OriginVariance.Unused } origin)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
-                        }
-                        else if (origin.Variance != OriginVariance.Unused)
-                        {
-                            origin.Layers = Unshown(origin.Layers);
+                            CloseOrigin(origin);
                         }
                     }
 
@@ -212,7 +222,7 @@ public sealed partial class Binding
                         var slot = item.Schema.GenericSlots[i];
                         if (slot.Phantom)
                         {
-                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
+                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | WrittenThrough | PositionLayers.Inline);
                         }
                         else
                         {
@@ -230,18 +240,18 @@ public sealed partial class Binding
                 // position reaches. It is invariant and, being no pair layer's slot, an occurrence in every case, as
                 // OriginArgumentOccurrence reads it while pending; its consumers are visited again, so a slot named through it gets that
                 // through NestedUse. A slot a position reaches keeps that position's occurrence (R7-M265): at a pair layer's slot its
-                // binder's cases alone, and none where only an owner instance names it.
+                // binder's cases alone, and none where only an owner instance names it. One that phase 1 reached closes here too.
                 foreach (var item in this.activeSlotWorks)
                 {
                     var closed = false;
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        if (origin.Variance == OriginVariance.Unused)
+                        var unreached = origin.Variance == OriginVariance.Unused;
+                        closed |= CloseOrigin(origin);
+                        if (unreached)
                         {
-                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Exclusive | PositionLayers.Inline);
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
-                            closed = true;
                         }
                     }
 
