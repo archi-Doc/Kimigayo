@@ -33,15 +33,9 @@ internal sealed partial class FunctionCodegen
     private bool Address(MirPlace place, out Value address)
     {
         address = default;
-        if (place.Root < 0)
-        {
-            address = this.StaticAddress(~place.Root);
-            return true;
-        }
-
         if (place.Projection == 0)
         {
-            address = new('h', place.Root); // A zero-sized local's is the zero-sized symbol (WriteHome).
+            address = place.IsStatic ? this.StaticAddress(~place.Root) : new('h', place.Root); // A zero-sized local's is the zero-sized symbol (WriteHome).
             return true;
         }
 
