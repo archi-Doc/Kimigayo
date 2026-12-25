@@ -226,7 +226,7 @@
 //   a Complete walk read only Proven or Refuted ones, final in the publication. A Contract's declaration context (and an ancestor's
 //   or an enclosing declaration's), which validations fail between publications (ValidateConstraintEnvironments after the phase's
 //   first publication; ValidateCopyDeclarations, ValidateApiAccess, ValidateBaseDeclarations and ValidateProperties before the
-//   after-bodies one; InvalidateProjectionCertificates' validations before its loop's): a valid context only fails, and (i) the
+//   after-bodies one; the declarations' own judgments after it): a valid context only fails, and (i) the
 //   failure's own record rejects the program, so an answer kept across it differs only in a rejected program's dependent records
 //   (Q13, record selection); (ii) where the failed Contract is named by an environment, that environment goes Invalid, another
 //   serial (not shown for an ancestor's or an enclosing declaration's failure: (i) carries the argument). The same holds for every
