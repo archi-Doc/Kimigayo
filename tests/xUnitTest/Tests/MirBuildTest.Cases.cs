@@ -90,6 +90,29 @@ public sealed partial class MirBuildTest
             lines);
     }
 
+    // SPEC 8.2.3, 8.15 (PLAN G3367): a view's case of a binder is over its target as the body's premises make it, so the pair has in each view the Type
+    // that its Place has there, whatever gives the target its form: a Type, a premise's class, another binder's pair layer in that binder's own case.
+    [Theory]
+    [InlineData("s/T", "s is owner or uniq\n    T is i32", "i32 | uniq/i32")]
+    [InlineData("s/T, U", "s is owner or uniq\n    T is U\n    U is Array<i32>", "Array<i32> | uniq/Array<i32>")]
+    [InlineData("s/T", "s is owner or obj\n    T is Option<ref/i32 during w>", "Option<ref/i32> | obj/Option<ref/i32>")]
+    [InlineData("s/T, t/U", "s is owner or uniq\n    t is owner or ref\n    T is t/U\n    U is i32", "i32 | ref/i32 | uniq/i32 | uniq/ref/i32")]
+    [InlineData("s/T", "s is owner or uniq\n    T is Copy", "T | uniq/T")]
+    public void AViewsTargetIsWhatThePremisesMake(string binders, string premises, string types)
+    {
+        var c = Compile($"func f<{binders}>(x: s/T, r: ref/i32 during w) -> ()\n    {premises}\n    _ = x@move\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete);
+        var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" });
+        var cases = new MirCases(c.Types);
+        Assert.Equal(types, string.Join(" | ", Enumerable.Range(0, (int)MirCases.Count(body)).Select(view => Case(view))));
+
+        string Case(int view)
+        {
+            _ = cases.Select(body, view);
+            return cases.KnownTypeOf(new MirPlace(1))!.ToString()!;
+        }
+    }
+
     // SPEC 8.14, 8.15, 13.5.3: an explicit case adaptation is one Adapt, which each Semantics case view of tests/mir/adaptations resolves to
     // the operation Binding selects in that case, as the operation's ordinary rvalue: a Place Copied, a temporary moved or an object
     // created from either (Use), an address or a borrow of the operand's Place, or for an object view of the whole object below its pair
