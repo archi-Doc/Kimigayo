@@ -105,6 +105,7 @@ public class ReferenceDiagnosticTest
         Assert.Empty(DiagnosticCorpus.Check(Source).Diagnostics);
         var asked = Source.Replace("return c(a, b)", "return need(T.compare)", StringComparison.Ordinal);
         var error = Assert.Single(DiagnosticCorpus.Check(asked).Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
         Assert.Equal("need(T.compare)", asked.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         Assert.Empty(DiagnosticCorpus.Check(asked.Replace("T is Comparable", "T is Comparable and Owned", StringComparison.Ordinal)).Diagnostics);
     }
