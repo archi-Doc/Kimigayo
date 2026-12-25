@@ -1954,8 +1954,8 @@ public sealed partial class Binding
         private byte PairOne(BoundOrigin a, BoundOrigin b)
         {
             var (x, y, first) = this.innermost;
-            var own = first == 0 || ReferenceEquals(a.Binder, x.Binder);
-            if (first != 0 && own != ReferenceEquals(b.Binder, y.Binder))
+            var own = ReferenceEquals(a.Binder, x.Binder);
+            if (own != ReferenceEquals(b.Binder, y.Binder))
             {
                 return Structure;
             }
