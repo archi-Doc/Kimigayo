@@ -74,30 +74,24 @@ internal sealed partial class MirOrigins
     // limit (D20).
     private bool MeetLaw(BorrowPattern borrows)
     {
-        var nodes = this.slice.Atoms.Count;
-        (this.lawNodes, this.meetWords) = (nodes, 0);
-        var (any, lower) = (false, false);
-        MirDataflow.Grow(ref this.lawShorter, nodes);
-        MirDataflow.Grow(ref this.lawLower, nodes);
-        for (var v = 0; v < nodes; v++)
-        {
-            var open = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
-            var atom = this.slice.Atoms[v].Atom;
-            this.lawShorter[v] = open && types.ReadsShorter(atom, borrows);
-            lower |= this.lawLower[v] = open && types.ReadsLower(atom, borrows);
-            any |= this.lawShorter[v] || this.lawLower[v] || this.IsMeet(v);
-        }
-
-        if (!any)
+        (this.lawNodes, this.meetWords) = (0, 0);
+        this.owed.Clear();
+        if (this.LawNodes(borrows, out var lower) == 0)
         {
             return true;
         }
 
-        this.ResetLaw(nodes);
-        var recorded = this.classEdgeCount;
         if (lower)
         {
-            this.Formed(nodes, borrows);
+            this.Formed(borrows);
+            this.LawNodes(borrows, out _);
+        }
+
+        var (nodes, recorded) = (this.lawNodes, this.classEdgeCount);
+        this.ResetLaw(nodes);
+        if (this.owed.Count != 0)
+        {
+            this.OweFormed(nodes, borrows);
         }
 
         // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet; a read
@@ -162,25 +156,48 @@ internal sealed partial class MirOrigins
         return true;
     }
 
+    // Takes the body's atoms that the law has not taken as its nodes, the counted ones those that it reads; `lower`: whether one of them reads its lower bounds.
+    private int LawNodes(BorrowPattern borrows, out bool lower)
+    {
+        var (first, count) = (this.lawNodes, 0);
+        this.lawNodes = this.slice.Atoms.Count;
+        MirDataflow.Grow(ref this.lawShorter, this.lawNodes);
+        MirDataflow.Grow(ref this.lawLower, this.lawNodes);
+        lower = false;
+        for (var v = first; v < this.lawNodes; v++)
+        {
+            var open = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
+            var atom = this.slice.Atoms[v].Atom;
+            this.lawShorter[v] = open && types.ReadsShorter(atom, borrows);
+            lower |= this.lawLower[v] = open && types.ReadsLower(atom, borrows);
+            count += this.lawShorter[v] || this.lawLower[v] || this.IsMeet(v) ? 1 : 0;
+        }
+
+        return count;
+    }
+
     // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an
     // `origin` clause"; PLAN G3212): each relation u -> t that a nested body forms (TyCtxt.FormedInto) and may prove by the value of a region of this body read by its lower bounds, once: u
-    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t. No edge of the class leads from the value to t.
-    private void Formed(int nodes, BorrowPattern borrows)
+    // outlives that value, in this case alone (a set of cases has one only where each of them has), and the region leads to t (LeadsTo). No edge of the class leads from the value to t. Here
+    // each as nodes, which the law takes with the others; OweFormed, those that a region proves.
+    private void Formed(BorrowPattern borrows)
     {
         this.formed.Clear();
-        this.owed.Clear();
         types.FormedInto(this.key, borrows, this.formed);
         foreach (var (source, target, site) in this.formed)
         {
             var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
             var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
-            if (tail != head && head < nodes)
+            if (tail != head)
             {
                 this.owed.Add((tail, head, site));
             }
         }
+    }
 
-        this.IndexLaw(this.owed.Count == 0 ? 0 : this.classEdgeCount, nodes);
+    private void OweFormed(int nodes, BorrowPattern borrows)
+    {
+        this.IndexLaw(this.classEdgeCount, nodes);
         for (var k = 0; k < nodes && this.owed.Count > 0; k++)
         {
             if (!this.lawLower[k])
@@ -193,7 +210,7 @@ internal sealed partial class MirOrigins
             for (var i = this.owed.Count - 1; i >= 0; i--)
             {
                 var (tail, head, site) = this.owed[i];
-                if (tail != k && this.ledStamps[head] == stamp && this.OutlivesValue(tail, value, nodes, borrows, site))
+                if (tail != k && this.LeadsTo(head, stamp, site) && this.OutlivesValue(tail, value, nodes, borrows, site))
                 {
                     this.Owe(tail, head, nodes, borrows, site);
                     this.owed[i] = this.owed[^1];
@@ -201,6 +218,18 @@ internal sealed partial class MirOrigins
                 }
             }
         }
+    }
+
+    // Whether the walk stamped `stamp` (Lead) reaches `head`, itself or, a meet, by an operand, which outlives it.
+    private bool LeadsTo(int head, int stamp, SourceRef site)
+    {
+        var leads = this.ledStamps[head] == stamp;
+        for (var (i, at) = (0, leads || !this.IsMeet(head) ? -1 : this.Operands(head, site)); !leads && at >= 0 && i < this.MeetOperands(head); i++)
+        {
+            leads = this.operandNodes[at + i] is var operand && operand < this.lawNodes && this.ledStamps[operand] == stamp;
+        }
+
+        return leads;
     }
 
     // The edges of one relation that a region proves (Formed): `tail` -> `head`, but for a head whose value, read by its lower bounds, is `tail` what it leads to, in turn, stands for it, so

@@ -996,8 +996,7 @@ public sealed partial class Binding
         {
             foreach (var (supply, meet, evidence) in CollectionsMarshal.AsSpan(this.Region(region)!.Supplied))
             {
-                // A meet that names a region of the nested body is no end here ("through its own regions"): the relation is read where that region is a source.
-                if (supply.Own || !supply.Cases.StandsFrom(borrows) || (meet is not null && !this.ClassedIn(meet, body)))
+                if (supply.Own || !supply.Cases.StandsFrom(borrows) || (meet is not null && !this.EndsFormed(meet, body)))
                 {
                     continue;
                 }
@@ -1025,6 +1024,20 @@ public sealed partial class Binding
                 entries.RemoveRange(start, entries.Count - start);
             }
         }
+    }
+
+    // SPEC 15.6.5 ("directly or through its own regions"): whether a meet that a nested body relates to is an end of that relation in `body`. One that names a region of the nested
+    // body is none: the relation is read on from where that region is a source (FormedInto). Nor is one that names the per-call Origin of the nested body's result: that relation
+    // belongs to "each call of it", which may choose the Origin so that it holds; no call asks it yet (PLAN G3212).
+    private bool EndsFormed(BoundOrigin meet, ExecutableBody body)
+    {
+        var ends = this.ClassedIn(meet, body);
+        for (var i = 0; ends && i < meet.Operands.Count; i++)
+        {
+            ends = !FixedByResult(meet.Operands[i]);
+        }
+
+        return ends;
     }
 
     // DEBUG (S-presence S-p1, R-2): whether `at`, a request's value of `origin` over `cases`, is the entry standing in every case of the set
