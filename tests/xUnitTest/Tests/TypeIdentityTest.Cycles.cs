@@ -618,17 +618,11 @@ public partial class TypeIdentityTest
         Assert.True(codes == found, row + ": " + found);
     }
 
-    // The theory's two longest rows (PLAN G3277), each in a class, so a collection, of its own: they run beside the others.
-    public sealed class FloatLiteralTests
+    // The theory's two longest rows in a class, so a collection, of their own: they run beside the others. They go back once PLAN G3277 makes them short.
+    public sealed class FractionLiteralTests
     {
         [Theory]
         [InlineData("g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
-        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes) => new TypeIdentityTest().ARoundBoundProgramHasItsRecords(row, source, codes);
-    }
-
-    public sealed class NegativeLiteralTests
-    {
-        [Theory]
         [InlineData("g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
         public void ARoundBoundProgramHasItsRecords(string row, string source, string codes) => new TypeIdentityTest().ARoundBoundProgramHasItsRecords(row, source, codes);
     }

@@ -19,8 +19,8 @@ public sealed class LongestCollectionsFirst : ITestCollectionOrderer
     [
         .. new[]
         {
-            typeof(TypeHeightLimitTest), typeof(IntrinsicCapabilityTest), typeof(TypeIdentityTest), typeof(TypeDagScalingTest),
-            typeof(TypeIdentityTest.FloatLiteralTests), typeof(TypeIdentityTest.NegativeLiteralTests), typeof(NativeToolchainTest),
+            typeof(TypeHeightLimitTest), typeof(TypeIdentityTest.FractionLiteralTests), typeof(IntrinsicCapabilityTest), typeof(TypeIdentityTest),
+            typeof(TypeDagScalingTest), typeof(NativeToolchainTest),
         }.Select(static x => $" {x.FullName} "),
     ];
 
