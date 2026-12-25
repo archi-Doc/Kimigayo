@@ -299,35 +299,6 @@ public sealed partial class Binding
         internal readonly BoundType? Type(BoundType pattern)
             => this.Form(pattern, this.Types, this.Lengths);
 
-        // The pattern under the candidate's substitution, over `types` and `lengths`, its slots as solved or an open slot's atom (OpenType). SPEC 8.2.3, 15.3.6,
-        // 8.15.2 (PLAN G3388): an identity reads a region of the call at the value that the call's solve gave it. That is the region's published value once the
-        // candidate is selected (IdentityEnd), and a trial publishes none; so a projection that stays open is formed again with each region at its one value
-        // in every case (EntryIn). A region that waits, whose value differs by case, or whose equality the fits still owe (RegionEntry.Owed) stays the region.
-        private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
-        {
-            var (binding, width) = (this.Binding, this.Origins.Length);
-            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths);
-            if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
-            {
-                return type;
-            }
-
-            var (columns, image) = (binding.originScratch.Rent(width + this.Inputs.Length), new SolvedRegionImage(solved));
-            try
-            {
-                for (var i = 0; i < width + this.Inputs.Length; i++)
-                {
-                    columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
-                }
-
-                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths);
-            }
-            finally
-            {
-                binding.originScratch.Return(columns, clearArray: true);
-            }
-        }
-
         // Whether every own slot is bound.
         internal readonly bool IsComplete()
         {
@@ -720,6 +691,35 @@ public sealed partial class Binding
         // The binder's input Origins: none when the call solves no Origins (its input scratch is empty), else every input of the binder,
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
+
+        // The pattern under the candidate's substitution, over `types` and `lengths`, its slots as solved or an open slot's atom (OpenType). SPEC 8.2.3, 15.3.6,
+        // 8.15.2 (PLAN G3388): an identity reads a region of the call at the value that the call's solve gave it. That is the region's published value once the
+        // candidate is selected (IdentityEnd), and a trial publishes none; so a projection that stays open is formed again with each region at its one value
+        // in every case (EntryIn). A region that waits, whose value differs by case, or whose equality the fits still owe (RegionEntry.Owed) stays the region.
+        private readonly BoundType? Form(BoundType pattern, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
+        {
+            var (binding, width) = (this.Binding, this.Origins.Length);
+            var type = binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths);
+            if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
+            {
+                return type;
+            }
+
+            var (columns, image) = (binding.originScratch.Rent(width + this.Inputs.Length), new SolvedRegionImage(solved));
+            try
+            {
+                for (var i = 0; i < width + this.Inputs.Length; i++)
+                {
+                    columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
+                }
+
+                return binding.CallType(pattern, this.Binder, types, this.Scope, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths);
+            }
+            finally
+            {
+                binding.originScratch.Return(columns, clearArray: true);
+            }
+        }
 
         // Asks the parts at the open position from `start` on for the Type they take alone (PlaceAlone; aloneTypes) where no evidence fixed
         // `pattern`, at the position or, where they are literals of the pattern's shape, at their places. A pattern that a place before it
