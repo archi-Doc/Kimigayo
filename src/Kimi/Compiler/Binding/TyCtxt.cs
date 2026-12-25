@@ -591,14 +591,14 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         for (var i = 0; i < (nested ? cases.Length : mentioned.Length); i++)
         {
             var binder = nested ? cases[i].Target : mentioned[i];
-            if (PairCase.Of(cases, binder) is { } semantics && PairCase.Of(this.caseScratch.AsSpan(0, count), binder) is null)
+            if (PairCase.Of(cases, binder) is { } at && PairCase.Of(this.caseScratch.AsSpan(0, count), binder) is null)
             {
                 if (count == this.caseScratch.Length)
                 {
                     Array.Resize(ref this.caseScratch, Math.Max(4, count * 2));
                 }
 
-                this.caseScratch[count++] = new(binder, semantics);
+                this.caseScratch[count++] = at;
             }
         }
 
@@ -624,7 +624,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         return list;
     }
 
-    // CasesOf's content comparer: the same binders, by reference, with the same Semantics, in order; a span looks up without a copy.
+    // CasesOf's content comparer: the same binders, by reference, with the same Semantics and target, in order; a span looks up without a copy.
     private sealed class CaseListComparer : IEqualityComparer<PairCase[]>, IAlternateEqualityComparer<ReadOnlySpan<PairCase>, PairCase[]>
     {
         internal static readonly CaseListComparer Instance = new();
@@ -639,23 +639,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
         public PairCase[] Create(ReadOnlySpan<PairCase> alternate) => alternate.ToArray();
 
-        private static bool Same(ReadOnlySpan<PairCase> x, ReadOnlySpan<PairCase> y)
-        {
-            if (x.Length != y.Length)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < x.Length; i++)
-            {
-                if (!ReferenceEquals(x[i].Target, y[i].Target) || x[i].Semantics != y[i].Semantics)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        private static bool Same(ReadOnlySpan<PairCase> x, ReadOnlySpan<PairCase> y) => x.SequenceEqual(y);
 
         private static int Hash(ReadOnlySpan<PairCase> list)
         {
