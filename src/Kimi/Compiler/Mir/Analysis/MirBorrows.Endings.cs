@@ -126,7 +126,7 @@ internal sealed partial class MirBorrows
     {
         if (place.IsStatic)
         {
-            var group = moves.Paths.Length + ~place.Root;
+            var group = moves.Paths.Length + ~this.body.FieldRoot(place.Root);
             return (this.loanStart[group], this.loanStart[group + 1]);
         }
 

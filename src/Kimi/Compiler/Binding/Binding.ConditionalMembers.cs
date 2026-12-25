@@ -20,24 +20,28 @@ public sealed partial class Binding
         => declaringType is null ? type : this.StoredType(type, declaringType);
 
     // SPEC 9.7.1, 8.6.4: the occurrence of the Type declaring a call's candidate, whose components the candidate's container slots
-    // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under; otherwise the callee's
-    // published declaring Type, an import's environment or the owner's own Type; null where none. It is an image of the call, so it is
-    // decided in normal form in the caller's scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring
-    // read meet one normal value.
+    // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under; otherwise the Type its target
+    // pins, else the written callee's (DeclaringOccurrence), its Origins the call's on a value (SelectedOccurrence). Each is decided in normal form in the caller's scope (ContractType).
     private BoundType? CallDeclaringType(in CallEvaluation evaluation, BindingSymbol member, int index)
-        => (evaluation.RequirementContractOf(index) is { } requirementContract ? requirementContract.Type!
-            : evaluation.Target.DeclaringType is { } pinnedType ? pinnedType
-            : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? this.SelectedOccurrence(evaluation, selection.DeclaringType, member)
-            : evaluation.Callee is { } written && this.ImportedContainer(written).Environment is { } environment ? environment
-            : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
-            is { } declaringType ? this.ContractType(declaringType, evaluation.Scope) : null;
+        => (evaluation.RequirementContractOf(index)?.Type ?? evaluation.Target.DeclaringType) is { } pinned ? this.ContractType(pinned, evaluation.Scope)
+            : this.SelectedOccurrence(evaluation, this.DeclaringOccurrence(evaluation.Callee, member, evaluation.Scope), member);
 
-    // SPEC 15.6.4 step 1: the occurrence of a selected member's declaring Type for a call on a value: its Origins are the call's where an argument can shorten
+    // SPEC 9.7.1, 22.4.4: the occurrence of the Type declaring a member that a written name selects, a call's callee (CallDeclaringType) or a
+    // static's (HirPublisher.Owner): the name's published declaring Type, an import's environment or the owner's own Type; null where none.
+    // It is an image of the use, so it is decided in normal form in the use's scope (ContractType, selfcall SF-18): the frame's seeded
+    // container slots and every Declaring read meet one normal value.
+    private BoundType? DeclaringOccurrence(Koto? name, BindingSymbol member, BindingScope scope)
+        => (name is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
+            : name is not null && this.ImportedContainer(name).Environment is { } environment ? environment
+            : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
+            is { } declaringType ? this.ContractType(declaringType, scope) : null;
+
+    // SPEC 15.6.4 step 1: `declaring`, a selected member's declaring Type as the call's scope forms it, for a call on a value: its Origins are the call's where an argument can shorten
     // one (OpenOccurrence); as selected for a member that a Type or no receiver reaches.
     private BoundType? SelectedOccurrence(in CallEvaluation evaluation, BoundType? declaring, BindingSymbol member)
         => declaring is { RelatesOrigin: true } && evaluation.Target.Receiver is not null && member is { ReceiverIndex: >= 0, Declaration: FunctionKoto callee, Scope.Owner: DeclarationContainerKoto container } &&
             new FnSig(callee).Input(member.ReceiverIndex) is { } self && this.NamesOccurrence(callee, container, member.ReceiverIndex)
-            ? this.OpenOccurrence(this.ContractType(declaring, evaluation.Scope), evaluation.Call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default))
+            ? this.OpenOccurrence(declaring, evaluation.Call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default))
             : declaring;
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a
