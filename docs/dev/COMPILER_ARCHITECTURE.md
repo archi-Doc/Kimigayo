@@ -267,18 +267,18 @@ review obligations.
 
 Existing excess cannot grow: a member over a limit is split by responsibility before it grows. Only the nesting
 limit admits `CodeRuleException`, with an explicit bound and reason. `Transitional` records a removal
-obligation by its PLAN row; neither attribute is an analyzer certificate. New/increased exceptions and a mark moved to a later row need
+obligation by its PLAN row; neither attribute is an analyzer certificate. New/increased exceptions and a mark that outlives the PLAN row it names need
 owner approval recorded in the commit. Reduced bounds and an earlier removal do not. Mechanical evasions fail
-review. At a stage exit, record measurements and review exceptions and transitional declarations with the owner;
-the deleted Report command is not a gate.
+review. At each milestone and at the end of the phase of repairs, record measurements and review exceptions and transitional declarations
+with the owner.
 
 Syntax reads nothing of the Binding layer (`ArchitectureRulesTest`'s row "Syntax's names of Binding"; DECISIONS R5-M9, R7-M244), and
 UnwrapParentheses is restricted to Parsing and Binding.
 
 ## Standing rules
 
-- **Size.** Code size has no caps, stage ceilings or forecasts (DECISIONS Q5). Commits' net size changes and stage exits'
-  area sizes are AGENTS's. `ArchitectureRulesTest` retains its no-growth ratchets.
+- **Size.** Code size has no caps, stage ceilings or forecasts (DECISIONS Q5). Commits' net size changes and the area
+  sizes of milestones and of the end of the phase of repairs are AGENTS's. `ArchitectureRulesTest` retains its no-growth ratchets.
 - **Missing facts.** Binding publishes a fact the MIR side lacks as a small view; Mir never re-derives it.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the
