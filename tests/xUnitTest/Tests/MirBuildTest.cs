@@ -769,6 +769,45 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         Assert.Contains("  static1: S<bool>.hits: i32 mut\n", MirDumpTest.Unsited(program, bodies.Single(static x => x.Key.Decl!.Name == "named")));
     }
 
+    // SPEC 22.4.4, 8.2.3 (PLAN G3224): a static's Place has the static's Type in the occurrence its name selects, with that occurrence's
+    // Origins, so two names that differ in Origins alone have two entries of one slot; a default's copy has it in the call's instance.
+    // Fail-before: the declared Type, with the container's T, which every reader outside the group got as an InternalInvariant_Kd.
+    [Fact]
+    public void AStaticsPlaceHasItsOccurrencesType()
+    {
+        const string Source = """
+            struct Cache<T>
+                T is Copy
+                public group S
+                    public let item: Option<T> = .None
+                    public func own() -> Option<T> => item
+                    public func given(n: Option<T> = item) -> Option<T> => n
+            func closed() -> Option<i32> => Cache<i32>.S.item
+            func opened<U>(x: ref/U) -> Option<U>
+                U is Copy
+                return Cache<U>.S.item
+            func copied() -> Option<bool> => Cache<bool>.S.given()
+            func both(x: ref/i32 during a, y: ref/i32 during b) -> ()
+                let p = Cache<ref/i32 during a>.S.item
+                let q = Cache<ref/i32 during b>.S.item
+            """;
+        var c = Compile(Source);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var bodies = program.Bodies.ToArray().Where(static x => x.Source.Module == 0 && x.Statics.Length > 0).ToArray();
+        Assert.Equal(
+            ["both: Option<ref/i32> 0, Option<ref/i32> 0", "closed: Option<i32> 0", "copied: Option<bool> 0", "given: Option<T> 0", "opened: Option<U> 0", "own: Option<T> 0"],
+            bodies.Select(static x => $"{x.Key.Decl!.Name}: {string.Join(", ", x.Statics.ToArray().Select(static s => $"{TyCtxt.Name(s.Type!)} {s.Field}"))}")
+                .Order(StringComparer.Ordinal));
+        var both = bodies.Single(static x => x.Key.Decl!.Name == "both").Statics;
+        Assert.Same(both[0].Slot, both[1].Slot);
+        Assert.Equal(
+            "Unsupported_Kd let item: Option<T> = .None",
+            MirBorrowsTest.Records(
+                "struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+                "public func main()\n    let a = Cache<i32>.S.item\n"));
+    }
+
     internal static Compilation Compile(string source, bool test = false)
     {
         var c = Compilation.CreateForTest();

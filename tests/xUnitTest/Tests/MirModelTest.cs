@@ -138,7 +138,7 @@ public sealed class MirModelTest
     {
         var (c, types) = Fixture();
         var body = NewBody(c.Types, types);
-        MirPlace Slot(BindingSymbol symbol, BoundType? container) => body.Static(new(c.Types.StaticSlot(symbol, container), BoundType.I32, true));
+        MirPlace Slot(BindingSymbol symbol, BoundType? container) => body.Static(c.Types, new(c.Types.StaticSlot(symbol, container), BoundType.I32, true));
         var root = Slot(types.Function, null);
         var generic = types.Generic.SymbolOf()!;
         var (first, second) = (Slot(generic, types.Base), Slot(generic, types.Point));
@@ -274,7 +274,7 @@ public sealed class MirModelTest
             }
 
             body.AddOpaque(default, uses, 0, 0);
-            body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
+            body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
             body.AddScope(0, MirScopeKind.Unsafe, default);
             program.End();
         }));

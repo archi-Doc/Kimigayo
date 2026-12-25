@@ -250,7 +250,8 @@ internal readonly record struct MirProjection(int Prefix, MirProjectionKind Kind
 internal readonly record struct MirSwitchCase(long Value, int Target);
 
 /// <summary>A static the body's Places root at: its slot (<see cref="TyCtxt.StaticSlot"/>), which its storage and its initialization are keyed
-/// by, its Type (none where Binding failed it, as a <see cref="MirLocal"/>'s) and whether it is mutable. Whether its Type is Transferable is
+/// by, its Type in the occurrence a name selects the slot in, with that occurrence's Origins, so one slot has an entry per Type (none where
+/// Binding failed it, as a <see cref="MirLocal"/>'s) and whether it is mutable. Whether its Type is Transferable is
 /// <see cref="TyCtxt.Transferable"/>'s answer, never kept here.</summary>
 internal readonly record struct MirStatic(Subst Slot, BoundType? Type, bool Mutable)
 {

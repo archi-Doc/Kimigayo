@@ -245,6 +245,11 @@ internal sealed partial class TyCtxt
     internal Subst StaticSlot(BindingSymbol field, BoundType? container)
         => this.Settled(this.Intern(field, null, this.Instantiates(field) ? container : null, [], [], [], []));
 
+    // SPEC 22.4.4, 8.2.3: a static's Type in the occurrence of its container that a name selects its slot in, as a stored part's under an
+    // instance (Binding.StoredType), with the occurrence's Origins; its declared Type where it has one slot. Null where Binding failed it.
+    internal BoundType? StaticType(BindingSymbol field, BoundType? container)
+        => container is null ? field.Type : binding.StoredType(field.Declaration, container);
+
     // Whether a Type's own Origin erases: a reference's or a Slice's, written or inferred, or any written one.
     private static bool HasOwnOrigin(BoundType type) => type.Origin is not null || type.Kind == BoundTypeKind.Slice ||
         (type.Kind == BoundTypeKind.Semantics && type.Semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq);

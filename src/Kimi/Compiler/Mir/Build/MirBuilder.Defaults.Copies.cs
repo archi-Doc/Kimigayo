@@ -19,15 +19,16 @@ internal sealed partial class MirBuilder
     private readonly Dictionary<Subst, Subst> compositions = []; // Each callee substitution and static slot a copy holds, composed (Instantiates).
 
     // SPEC 7.2.3, 23.1.1 (DECISIONS R4-M127; PLAN G396 (3)): whether the call's substitution forms a copy of the template, decided before
-    // any of it is written: each Type Inline folds (a local's other than the result's and the parameters', a constant's, an rvalue's), each
-    // Length constant's term (TyCtxt.InstanceLength), each callee's substitution and each static's slot (settled again: the instance may
+    // any of it is written: each Type Inline folds (a local's other than the result's and the parameters', a constant's, an rvalue's, a
+    // static's), each Length constant's term (TyCtxt.InstanceLength), each callee's substitution and each static's slot (settled again: the instance may
     // name Origins, SPEC 22.4.4), in the call's instance as the written call forms it
     // (the collector's formation, R7-M54: TyCtxt.Apply's Type, TyCtxt.Compose's Subst, whatever the instance's storage verdict, Rejected or
     // past Binding's storage bound), each kept for Inline, which folds by them. A Type's and a callee substitution's formation is
     // TyCtxt.Answered's (PLAN G651 U2b R1, K1): after Binding's run a Type past IMPL A.4's height is the formation's HeightLimit, which the
     // innermost site records (AnswerSite) and Defaults rests on; a Length constant's term is a bare TyCtxt.InstanceLength read, whose null
     // is the copy's Incomplete. The first failing read gives the cause, in this order: locals, each constant's Type then its term,
-    // rvalues, callee substitutions, slots; locals come before constants since the terms' dominance (TyCtxt.InterpolationHint) needs the write's
+    // rvalues, callee substitutions, each static's slot then its Type; locals come before constants since the terms' dominance
+    // (TyCtxt.InterpolationHint) needs the write's
     // borrow formed before its term (PLAN G651 U2c). Incomplete is BU-36's contract substitution or a length that does not complete (no
     // reproducer), which Defaults reads as the collector does (R5-M151).
     private TyCtxt.Formation Instantiates(MirBody template, Subst subst)
@@ -87,6 +88,10 @@ internal sealed partial class MirBuilder
             }
 
             this.compositions[entry.Slot] = compilation.Types.Settled(composed);
+            if (this.Instance(entry.Type, subst) is var formation && formation != TyCtxt.Formation.Formed)
+            {
+                return formation;
+            }
         }
 
         return TyCtxt.Formation.Formed;
@@ -297,7 +302,9 @@ internal sealed partial class MirBuilder
             if (place is { Projection: 0, IsStatic: true })
             {
                 var entry = template.Statics[~place.Root];
-                return this.body.Static(subst is null ? entry : entry with { Slot = this.compositions[entry.Slot] });
+                return this.body.Static(
+                    compilation.Types,
+                    subst is null ? entry : entry with { Slot = this.compositions[entry.Slot], Type = this.FoldType(entry.Type, subst) });
             }
 
             if (place.Projection == 0)

@@ -222,7 +222,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         _ = TyCtxt.Layer(types.Pair, out var payload, out _);
         var value = MirModelTest.Local(c.Types, body, payload!);
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
-        var shared = body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
+        var shared = body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
         var (ensure, entry, abort, drop, exit) = (body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock(), body.AddBlock()); // The ensure first.
         var result = new MirPlace(0);
         void Assign(MirPlace place, MirRvalue rvalue) => body.Push(entry, MirStatement.Assign(place, rvalue, At));
@@ -776,7 +776,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         (BindingSymbol Symbol, BoundType? Container)[] broken = [(hits.Symbol, null), (hits.Symbol, deep.Slot.Declaring), (plain.Symbol, hits.Slot.Declaring)];
         for (var i = 0; i < broken.Length; i++)
         {
-            body.Static(hits with { Slot = c.Types.Synthesized(broken[i].Symbol, broken[i].Container, [], []) });
+            body.Static(c.Types, hits with { Slot = c.Types.Synthesized(broken[i].Symbol, broken[i].Container, [], []) });
             Assert.Equal(Enumerable.Repeat(MirViolation.StaticSlot, i + 1), Validate(body, c.Types).Select(static x => x.Rule));
         }
     }
@@ -899,7 +899,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
             { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.StaticEnsure } });
         if (broken)
         {
-            var root = use.Static(new(c.Types.StaticSlot(plain, null), BoundType.Unit, false)).Root;
+            var root = use.Static(c.Types, new(c.Types.StaticSlot(plain, null), BoundType.Unit, false)).Root;
             var operand = use.AddOperand(MirOperand.Const(use.Const(new(MirConstKind.Integer, BoundType.ISize, ~root))));
             use.Terminate(block, use.Blocks[block].Terminator with { Start = operand });
         }
@@ -2599,7 +2599,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
 
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         var scope = body.AddScope(0, MirScopeKind.Unsafe, default);
-        var shared = body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
+        var shared = body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.I32, false));
         if (broken == MirViolation.NoBlocks)
         {
             return body;
@@ -2694,7 +2694,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
                 Assign(input.Place, MirRvalue.Ref(MirRefKind.Uniq, x, exclusive));
                 break;
             case MirViolation.Unensured: // G191: a static no staticEnsure of the body names.
-                Push(MirStatementKind.FakeRead, body.Static(new(c.Types.StaticSlot(types.Function, null), BoundType.Boolean, false)), Broken);
+                Push(MirStatementKind.FakeRead, body.Static(c.Types, new(c.Types.StaticSlot(types.Function, null), BoundType.Boolean, false)), Broken);
                 break;
             case MirViolation.SharedPath: // W1 rule 1: a write through the shared reference.
                 Assign(body.Project(c.Types, reference, MirProjectionKind.Deref, 0), MirRvalue.Use(Operands(one)), Broken);

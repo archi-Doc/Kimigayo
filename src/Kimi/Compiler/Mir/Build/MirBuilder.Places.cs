@@ -178,10 +178,14 @@ internal sealed partial class MirBuilder
         return place;
     }
 
-    // The root of the slot a name selects (SPEC 22.4.4), in the occurrence of its container that the HIR publishes at the name, of the
-    // static's Type, none where Binding failed it (PLAN G1073).
+    // The root of the slot a name selects (SPEC 22.4.4), in the occurrence of its container that the HIR publishes at the name, and of the
+    // static's Type there, none where Binding failed it (PLAN G1073).
     private MirPlace StaticRoot(BindingSymbol symbol, Koto name)
-        => this.body.Static(new(compilation.Types.StaticSlot(symbol, HirTables.StaticOwner(name)), symbol.Type, Binding.Reassignable(symbol)));
+    {
+        var types = compilation.Types;
+        var container = HirTables.StaticOwner(name);
+        return this.body.Static(types, new(types.StaticSlot(symbol, container), types.StaticType(symbol, container), Binding.Reassignable(symbol)));
+    }
 
     // SPEC 6.2.2, 3.2: a stored Field or a Tuple element of the receiver's Place, which the receiver's Layers follow; a Tuple element at
     // the position its own plan row keeps (Folded).

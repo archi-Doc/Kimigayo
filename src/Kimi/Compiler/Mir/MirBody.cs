@@ -413,11 +413,14 @@ internal sealed class MirBody
         return place with { Projection = id };
     }
 
-    /// <summary>Gets the root Place of a static's slot at a Type, adding it at its first use.</summary>
-    /// <param name="entry">The static's slot, its Type and whether it is mutable.</param>
+    /// <summary>Gets the root Place of a static's slot at a Type, which the body's scope makes as a local's (<see cref="AddLocal"/>), adding it
+    /// at its first use.</summary>
+    /// <param name="types">The Type context.</param>
+    /// <param name="written">The static's slot, its Type and whether it is mutable.</param>
     /// <returns>The slot's Place.</returns>
-    internal MirPlace Static(in MirStatic entry)
+    internal MirPlace Static(TyCtxt types, in MirStatic written)
     {
+        var entry = written with { Type = MirTypes.Premised(types, this, written.Type) };
         var field = this.staticCount;
         for (var i = this.staticCount - 1; i >= 0; i--)
         {
