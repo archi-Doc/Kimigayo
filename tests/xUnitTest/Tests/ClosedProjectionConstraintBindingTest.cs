@@ -55,7 +55,7 @@ public class ClosedProjectionConstraintBindingTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LateInvalidConformanceRevokesOwnerAndProperty(bool reverse)
+    public void LateInvalidConformanceRevokesOwner(bool reverse)
     {
         const string source = "public struct Source\n    string is Copy\n    Self is Origin\n    associate Origin.Item is i32\n";
         const string target = "public struct Target\n    Source.(Origin).Item is i32\n    public computed value: i32\n" +

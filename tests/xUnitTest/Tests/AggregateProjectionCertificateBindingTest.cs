@@ -73,7 +73,7 @@ public class AggregateProjectionCertificateBindingTest
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void InvalidProjectedBasePropagatesToDescendants(int form)
+    public void InvalidProjectedBaseWithADescendantIsRejected(int form)
     {
         var c = MinimalEmissionTest.Analyze(Source(form, false, "internal").Replace("struct S:", "open struct S:", StringComparison.Ordinal) + "contract D\nstruct Child: S\n    Self is D");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
