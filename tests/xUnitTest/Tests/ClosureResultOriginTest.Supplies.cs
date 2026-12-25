@@ -153,6 +153,30 @@ public partial class ClosureResultOriginTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", CalleeProgram("    origin b outlives o\n", call), string.Empty);
     }
 
+    // The same where the input that relates the two is a pair's layer over an abstract P, `s/P during t.s` (SPEC 8.1.2, 15.6.1; PLAN G2134): the callable may store v, P's Origins, in y,
+    // so P's Origins are a source of t.s, as by its twin `ref/P during t.s`: where a Closure is handed to a callee that may call it (handed; Binding.Owe), and where a made Function
+    // value is (handed-uncalled; SupplyHanded). Fail-before: both `s/P` rows were accepted without the clause.
+    [Theory]
+    [InlineData("handed", "let h = func [] (x: ref/P, a: uniq/(ref/i32 during t.s), w: Option<LAYER during t.s>) -> () => $abort(\"no\")\n            let y2 = y@uniq\n            _ = hold(h@ref, v@ref, y2@ref, g@ref)")]
+    [InlineData("handed-uncalled", "_ = len(made<BINDERS>(.None, y)@ref)")]
+    public void WhatACalleeMayStoreByAPairLayerIsSupplied(string form, string call)
+    {
+        foreach (var (layer, binders, clause) in new[] { ("s/P", "s/P", "    s is ref\n"), ("ref/P", "P", string.Empty) })
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}-v", Program("    origin b outlives o\n"), string.Empty);
+
+            string Program(string premise)
+                => (SupplyTypes + "func hold<F, A, B, W>(f: ref/F, x: ref/A, s: ref/B, w: ref/W) -> i32\n    F is Callable<(A, B, W) -> ()>\n    return 0\nfunc len<F>(f: ref/F) -> i32 => 0\n" +
+                "func made<BINDERS>(a: Option<LAYER during p>, c: ref/i32 during q) -> ((ref/P, uniq/(ref/i32 during q), Option<LAYER during q>) -> ())\nCLAUSE    $abort(\"no\")\n" +
+                "func k<BINDERS>(v: ref/P during b, b: ref/i32, o: ref/i32) -> ref/i32 during o\nCLAUSE" + premise + "    let f = func [o, b, v] ()\n        var hh: Option<C{h}> = .None\n" +
+                "        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during (h.s and o)> = .None\n" +
+                "        let w = func [e, o, v] (z: ref/i32 during b) -> ref/i32 during (h.s and o)\n            var tt: Option<C{t}> = .None\n            var y: ref/i32 during t.s = o\n" +
+                "            let g: Option<LAYER during t.s> = .None\n            " + call + "\n            return y\n        return w(b)\n    return f@move()\npublic func main() => ()\n")
+                    .Replace("LAYER", layer, StringComparison.Ordinal).Replace("BINDERS", binders, StringComparison.Ordinal).Replace("CLAUSE", clause, StringComparison.Ordinal);
+        }
+    }
+
     // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). The -v forms are
     // VALID (PLAN G3229), refused since landing II; the record owed for -i is the relation at the return.
     [Theory]
