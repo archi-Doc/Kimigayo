@@ -745,7 +745,7 @@ struct First
         return other                       // Valid: where s is ref, q is the requirement's q; where s is owner, nothing bounds q from above, and q is other.
 ```
 
-Origins have no run-time representation: they add no runtime arguments or lifetime tags.
+Origins add no runtime arguments or lifetime tags; the only ones that show at run time are the per-call Origins in a runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)).
 
 ## 15.4. Origin completion and elision
 
@@ -774,7 +774,7 @@ After aliases, grouping and redundant owner prefixes are normalized, an omitted 
 | Type in a Constraint, outside a Function Type | Must be complete from explicit information |
 | Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and aggregate slots default to `static`; an exclusive layer is an error |
 | Accessor, specialization or override | The inherited contract first, for a stored accessor its storage Type ([§11.3](11-properties.md#113-accessor-functions)); otherwise a getter's result uses its receiver |
-| Adaptation Target, test or cast target | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) |
+| Adaptation Target, test or cast target, except the per-call Origins of a Function Type in it | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) |
 
 Input completion recurses through Type arguments, Tuple and array elements and Semantics targets, not through Fields, complete Types or callable boundaries; distinct inputs, slots and layers stay independent. Constructors keep the Type's result contract. An original `s/T` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)) keeps its bindings, and a reconstructed `s/U` keeps conditional slots ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)).
 
