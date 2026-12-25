@@ -1041,6 +1041,20 @@ public sealed partial class Binding
     // RowBinders; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
     private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
+    // Whether `origin` is of a followed kind, or a meet that holds one.
+    private static bool NamesFollowed(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (NamesFollowed(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return FollowedKind(origin);
+    }
+
     // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a shared raw Borrow gives the published Origin
     // no bound and is not judged against it"): SourcesAbove's test of what it keeps.
     private static bool RawFormedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Anchor && FormedIn(origin, body);

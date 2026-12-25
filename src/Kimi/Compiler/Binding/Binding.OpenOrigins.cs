@@ -216,6 +216,20 @@ public sealed partial class Binding
         return origin.Open && ReferenceEquals(origin.Binder, source);
     }
 
+    // Whether `type` names an open region that `source` supplied.
+    private bool HasOpenOriginOf(BoundType type, Koto source)
+    {
+        foreach (var node in this.SummaryOf(type).Nodes)
+        {
+            if (HoldsOpenFrom(node, source))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Whether `type` holds the call's variable for a per-call Origin of the known call signature of `source` (EvidenceVariable), itself or
     // as an operand of a meet.
     private bool HasOpenOriginFrom(BoundType type, Koto source)

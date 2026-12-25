@@ -644,7 +644,8 @@ public sealed partial class Binding
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
     //   Open;
     // - each `origin` relation of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7).
+    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). One that names a region or an anchor of
+    //   a body is the row that each site that forms the member owes there (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -682,6 +683,11 @@ public sealed partial class Binding
         {
             var longer = this.SubstituteStoredOrigin(relation.Longer, declaration, arguments);
             var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
+            if (NamesFollowed(longer) || NamesFollowed(shorter))
+            {
+                continue;
+            }
+
             var provisional = false;
             if (!this.OriginOutlivesAt(longer, shorter, view.Owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, view.Owner, ref provisional)))
             {

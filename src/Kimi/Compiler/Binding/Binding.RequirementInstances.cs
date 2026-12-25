@@ -20,9 +20,11 @@ public sealed partial class Binding
             return recorded;
         }
 
-        // A conformance of a generic Type states its reference in the Type's own parameters (`Self is Indexable<K>`): read at Self.
+        // A conformance of a generic Type states its reference in the Type's own parameters (`Self is Indexable<K>`): read at Self. It is named with
+        // every Origin erased: no two conformances of a Type to one Contract differ in Origins alone (SPEC 8.9.1), and an instance may name a region of
+        // the call that made it (OpenOccurrence), whose value the call's proof read.
         return reference is not null && self.Symbol is { } owner &&
-            this.SelectConformance(self, reference, this.ConstraintScope(owner.Declaration), site, out _) is { } identity ? this.ReferenceAt(identity.Contract, self, self) : null;
+            this.SelectConformance(this.types.Erase(self), this.types.Erase(reference), this.ConstraintScope(owner.Declaration), site, out _) is { } identity ? this.ReferenceAt(identity.Contract, self, self) : null;
     }
 
     // SPEC 21.3.1, 8.6.1: a witness's Origin in its requirement call's terms. Its comparison solved it over the requirement's binder and the

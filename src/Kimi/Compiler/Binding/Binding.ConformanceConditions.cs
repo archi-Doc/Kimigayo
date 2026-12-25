@@ -985,6 +985,20 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4 step 3, 10.8 (the owner's O-983): the conditions of the conformances that the formation of `occurrence`, the Type that `call` opened for its
+    // receiver (OpenOccurrence), uses. They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its own clauses.
+    // A Type that keeps the receiver's Origins owes nothing: the receiver has it.
+    private void OweOccurrence(BoundType? occurrence, Koto call)
+    {
+        if (this.publishesConditions != false && occurrence is not null && this.HasOpenOriginOf(occurrence, call))
+        {
+            foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
+            {
+                this.FormEvidence(this.OwedEvidence(part, call, default) ?? [], call, stated: false);
+            }
+        }
+    }
+
     private BoundConstraint Proposition(BoundType type, BindingSymbol contract) => this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract));
 
     // Those of the conformance that proves `type is contract`.
