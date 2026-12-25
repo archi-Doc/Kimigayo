@@ -85,7 +85,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     /// <summary>An atom's kind: a published requirement on its Type (SPEC 4.9.6).</summary>
     internal const byte Requires = byte.MaxValue;
 
-    /// <summary>An atom's kind: the first-access initialization of a slot whose key has an abstract part (SPEC 15.6.4, 22.4.4), its
+    /// <summary>An atom's kind: the first-access initialization of an open slot, which an instance makes another (SPEC 15.6.4, 22.4.4), its
     /// <see cref="Atom.Call"/>.</summary>
     internal const byte Initializes = byte.MaxValue - 1;
 

@@ -90,7 +90,8 @@ public sealed partial class MirEffectsTest
             $"group W\n    public func peek<T>() -> i32\n        {premises}\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
 
     // SPEC 15.6.4 (V16): what the solve costs. One node per closed key, whoever reads it; an open slot is an atom of each summary on its way
-    // to the caller that closes it, so a chain of N calls below K statics keeps N × K atoms, and its evaluations stay linear in N.
+    // to the caller that closes it, so a chain of N calls below K statics keeps N × K atoms, and its evaluations stay linear in N. R keys
+    // whose initializers each reach ever larger ones cost R times the bound of one chain, each slot evaluated once.
     [Fact]
     public void ASlotIsOneNodePerKey()
     {
@@ -104,17 +105,24 @@ public sealed partial class MirEffectsTest
             string.Concat(Enumerable.Range(1, n).Select(static i => string.Create(CultureInfo.InvariantCulture, $"    public func c{i}<T>() -> i32 => c{i - 1}<T>()\n"))))).ToArray();
         Assert.Equal((160, 320), (chains[1].Atoms - chains[0].Atoms, chains[2].Atoms - chains[1].Atoms));
         Assert.True(chains[2].Evaluations - chains[1].Evaluations <= 2 * (chains[1].Evaluations - chains[0].Evaluations), string.Join(", ", chains));
+        var roots = new[] { 4, 8, 16 }.Select(static n => Measured(
+            "struct Cache<A, B>\n    public group S\n        public let n: i32 = Cache<Option<A>, B>.S.n + Cache<A, Option<B>>.S.n\nfunc user() -> i32\n    var n = 0\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static i => string.Create(CultureInfo.InvariantCulture, $"    n += Cache<[{i} of i32], i32>.S.n\n"))) + "    return n\n").Evaluations).ToArray();
+        Assert.Equal((4 * (TyCtxt.KeyCountLimit + 1), 8 * (TyCtxt.KeyCountLimit + 1)), (roots[1] - roots[0], roots[2] - roots[1]));
     }
 
     // SPEC 8.15.3: a recursion that enlarges its key ends at the bound of a key's height, one that also branches at the count of one Field's
-    // slots in a summary.
+    // slots in a summary. A key open in lengths alone is an atom as well (SPEC 4.4): two that a recursion swaps are two; one that a length
+    // enlarges grows with its Type.
     [Theory]
-    [InlineData("down<Option<T>>()", 1, 128)]
-    [InlineData("down<Option<T>>() + down<(T, i32)>()", 1000, 1024)]
-    [InlineData("down<(T, T)>()", 1, 128)]
-    public void ARecursionsSlotsAreBounded(string calls, int least, int most)
+    [InlineData("<T>() -> i32 => Cache<T>.S.n + down<Option<T>>()", 1, 128)]
+    [InlineData("<T>() -> i32 => Cache<T>.S.n + down<Option<T>>() + down<(T, i32)>()", 1000, 1024)]
+    [InlineData("<T>() -> i32 => Cache<T>.S.n + down<(T, T)>()", 1, 128)]
+    [InlineData("<length N, length M>() -> i32 => Cache<([N of i32], [M of i32])>.S.n + down<M, N>()", 2, 2)]
+    [InlineData("<length N, T>() -> i32 => Cache<([N of i32], T)>.S.n + down<N, [N of T]>()", 100, 128)]
+    public void ARecursionsSlotsAreBounded(string down, int least, int most)
     {
-        var (_, atoms) = Measured(Chained.Replace("Cache<Option<T>>.S.n + 1", "1", StringComparison.Ordinal) + $"func down<T>() -> i32 => Cache<T>.S.n + {calls}\n");
+        var (_, atoms) = Measured(Chained.Replace("Cache<Option<T>>.S.n + 1", "1", StringComparison.Ordinal) + $"func down{down}\n");
         Assert.InRange(atoms, least, most);
     }
 

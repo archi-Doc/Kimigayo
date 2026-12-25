@@ -8,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 // may access through what it runs, its first-access initializations included. Under the owner's P5 every key of one Field is one key, so
 // keys are Fields, never substituted; an initialization is its slot's (TyCtxt.StaticSlot), which a call's substitution makes. A
 // staticEnsure and a composed atom reach a slot by one member (Initialize): a node of the read graph after the bodies' nodes, one for a
-// slot without an abstract part and one per definition, whose premises resolve its atoms, for an open slot, which the body's summary also
+// closed slot and one per definition, whose premises resolve its atoms, for one an instance makes another (Known), which the body's summary also
 // keeps as an atom (Initializes) for its callers to map. A slot's node runs its initializer through the slot, once (Slots), after the fixed
 // point of the bodies: no body's summary reads a slot's, so a node's classes are its own.
 // What a node runs is stated once, as its successors in the read graph (Join): every body view and slot evaluated for it. Spread joins, once
@@ -19,7 +19,8 @@ namespace Kimi.Compiler.Mir;
 // operation's body within its row, SPEC 4.9.6); Field numbers a Field's bits and Initialization a slot's.
 // Invariants (SPEC 8.15.3, 15.6.4: a recursion that enlarges a key is valid and may reach a limit): a slot is at most
 // TyCtxt.KeyHeightLimit high, and one evaluation of a body, or of a slot with the slots that its chain of initializers adds, meets at most
-// TyCtxt.KeyCountLimit slots of one Field; past either it is Deep, so what no body calls limits no other.
+// TyCtxt.KeyCountLimit slots of one Field; past either it is Deep, so what no body calls limits no other. An open length adds no height of
+// its own, and none grows without its Type: Binding forms no recursion whose length argument is a larger term (SPEC 4.4.2).
 internal sealed partial class MirEffects
 {
     private readonly Dictionary<BindingSymbol, int> fieldIds = new(ReferenceEqualityComparer.Instance); // Each mutable static Field's number (P5).
@@ -133,16 +134,17 @@ internal sealed partial class MirEffects
     }
 
     // SPEC 22.4.4, 8.15.2, 8.2, 8.4: a slot as the selected view and a definition's premises make it, settled again (a projection they close has
-    // the slot of its Item), with the definition whose node it is: none for a slot without an abstract part, which every definition shares.
+    // the slot of its Item), with the definition whose node it is: none for a closed slot, which every definition shares. A slot is open while
+    // an instance may make its container another, by a Type or by a length alone (BoundType.VariesByInstance).
     private (Subst Slot, BindingSymbol? Definition) Known(Subst slot, BindingSymbol? definition)
     {
-        if (slot.Declaring is { HasAbstractPart: true } container)
+        if (slot.Declaring is { VariesByInstance: true } container)
         {
             var viewed = cases.Type(container);
             slot = types.StaticSlot(slot.Target, definition is null ? viewed : types.Premised(definition, viewed));
         }
 
-        return (slot, slot.Declaring is { HasAbstractPart: true } ? definition : null);
+        return (slot, slot.Declaring is { VariesByInstance: true } ? definition : null);
     }
 
     // SPEC 15.6.4, 22.4.3, 22.4.4: the first-access initialization of a slot, a staticEnsure's or a composed atom's (null where the call's

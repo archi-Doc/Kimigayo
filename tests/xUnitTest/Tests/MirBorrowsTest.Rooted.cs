@@ -619,6 +619,47 @@ public sealed partial class MirBorrowsTest
             ["mixI: S.bothI()", "onlyQ: S.onlyI()"], RootedEffects(string.Empty, Mixed));
     }
 
+    // SPEC 15.6.4, 4.1, 22.4.4: a Borrow proves the slot of its own key, whose lengths tell slots apart as its Types do. f proves the slot at
+    // a key and, with the Loan on Log.n live, calls what reaches one: another length's initializer writes Log.n, the same length's is proved.
+    // The key may be open in lengths alone, also beside a Type, or closed where the callee's is open (fail-before: the first row no record,
+    // the fifth a false one, as one node stood for every length).
+    [Theory]
+    [InlineData("[N of i32]", "f([M of 0], [N of 0], t, true)", "22:13")]
+    [InlineData("[N of i32]", "f([N of 0], [M of 0], t, true)", "")]
+    [InlineData("([N of i32], T)", "f([M of 0], [N of 0], t, true)", "22:13")]
+    [InlineData("([N of i32], T)", "f([N of 0], [M of 0], t, true)", "")]
+    [InlineData("[4 of i32]", "read([4 of 0])", "")]
+    [InlineData("[4 of i32]", "read([5 of 0])", "22:13")]
+    public void ABorrowProvesTheSlotOfItsLength(string key, string call, string expected)
+        => Assert.Equal(expected, string.Join("; ", Cells($$"""
+            func use<T>(value: ref/T) => ()
+            group Log
+                public var n: Option<i32> = .Some(0)
+            struct Cache<T>
+                public group S
+                    public var x: Option<i32> = S.start()
+                    func start() -> Option<i32>
+                        Log.n = .Some(1)
+                        return .Some(1)
+            func read<length N>(a: [N of i32])
+                let w = Cache<[N of i32]>.S.x
+            func f<length N, length M, T>(a: [N of i32], b: [M of i32], t: Option<T>, k: bool)
+                T is Copy
+                if k
+                    let w = Cache<{{key}}>.S.x
+                    return
+                match Cache<{{key}}>.S.x
+                    .Some(let a) => use(a)
+                    .None => ()
+                match Log.n
+                    .Some(let l)
+                        {{call}}
+                        use(l)
+                    .None => ()
+            public func main() => ()
+
+            """).Split("; ").Where(static x => !x.Contains(' ', StringComparison.Ordinal))));
+
     // Where a proved initializer's kind decided and another conflicting kind outside Q remains, the error stays and its fact changes
     // (Z7b, the fact-change class; SPEC 15.6.4's revision, af6410d81): at fcA x is passed though its Loan has ended, so g's unknown effects
     // decide (fail-before 3b692162b: EffectWrite, makeX's write); at fcB x's Loan is live on one path only, so x is not proved and makeX's
