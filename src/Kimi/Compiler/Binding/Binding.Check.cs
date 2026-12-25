@@ -169,18 +169,23 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.9.2, 15.2.3, 15.6.1 (PLAN G2658, G2794): what each use of undecidedUses that the Final check accepted owes beyond what it owed at once: the ways that are
-    // available are read as that check read them, every region closed and no body entered, and what they leave bounds none (OwesClosed); where that can be said to
-    // hold no more than to fail, the use is a limit.
+    // SPEC 8.9.2, 15.2.3, 15.3.6, 15.6.1 (PLAN G2658, G2794): what each use of undecidedUses that the Final check accepted owes beyond what it owed at once: the ways that
+    // are available are read as that check read them, every region closed and no body entered. What they leave are ordinary relations of the use's body, which its judge
+    // follows with every other; they only check its regions, whose candidates are what they closed with (completedBody; LocalRegion.OnlyChecked).
     private void JudgeOpenUses()
     {
         foreach (var (formed, constraint, at, owed) in this.undecidedUses)
         {
-            if (this.VerdictUse(at.Use) is var use && !this.Refused(use) &&
-                this.OwingRows(formed, constraint, at).Exists(x => !owed.Exists(y => y == x with { Syntax = y.Syntax, OnOpenPath = y.OnOpenPath }) && !this.OwesClosed(x, at)))
+            if (this.Refused(this.VerdictUse(at.Use)))
             {
-                this.RecordPending(use, BindingRequirement.Unsupported, []);
+                continue;
             }
+
+            var rows = this.OwingRows(formed, constraint, at).FindAll(row => !owed.Exists(x => x == row with { Syntax = x.Syntax, OnOpenPath = x.OnOpenPath }));
+            var (saved, completed) = (this.EnterBody(at.Closed), this.completedBody);
+            this.completedBody = at.Closed;
+            this.FormEvidence(rows, at.Use, stated: true); // What they supply the use supplied (OwingRows).
+            (this.formingBody, this.completedBody) = (saved, completed);
         }
     }
 

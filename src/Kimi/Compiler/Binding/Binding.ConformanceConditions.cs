@@ -80,6 +80,9 @@ public sealed partial class Binding
     // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows): what each owes is judged once they are known (JudgeOpenUses).
     private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, List<OriginRelation> Owed)> undecidedUses = new();
 
+    // What the open paths of the use being read may leave (AddEvidenceRows).
+    private List<OriginRelation> openRows = [];
+
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
 
@@ -1345,19 +1348,24 @@ public sealed partial class Binding
     }
 
     // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose paths leave different ones by what is open is kept for
-    // the Final check (undecidedUses), but for a trial's, which owes nothing.
+    // the Final check (undecidedUses), but for a trial's, which owes nothing; what a relation of any of them may supply (SPEC 15.8.2) it supplies here, since the Type
+    // that a nested body publishes reads it (RecordSupply).
     private List<OriginRelation> OwingRows(BoundType? formed, BoundConstraint? constraint, in EvidenceUse at)
     {
-        var enclosing = this.evidenceAwaits;
-        this.evidenceAwaits = [];
+        var (enclosing, open) = (this.evidenceAwaits, this.openRows);
+        (this.evidenceAwaits, this.openRows) = ([], []);
         var rows = formed is null ? this.EvidenceOf([constraint!], at) : this.FormationEvidence(formed, at);
         if (this.evidenceAwaits.Remove(new(Undecided: true)) && this.RecordsFacts)
         {
             this.undecidedUses.Add((formed, constraint, at with { Late = false, Supplies = false, Closed = this.formingBody }, rows));
+            for (var i = 0; i < this.openRows.Count && !at.Stated; i++)
+            {
+                this.FormBodyRelation(EvidenceRow(this.openRows[i], at.Use) with { SupplyOnly = true });
+            }
         }
 
         enclosing.UnionWith(this.evidenceAwaits);
-        this.evidenceAwaits = enclosing;
+        (this.evidenceAwaits, this.openRows) = (enclosing, open);
         return rows;
     }
 
@@ -1392,9 +1400,13 @@ public sealed partial class Binding
     {
         foreach (var row in rows)
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax) { Cases = Required(row.Cases), OnOpenPath = row.OnOpenPath, Stated = stated });
+            this.FormBodyRelation(EvidenceRow(row, use) with { Stated = stated });
         }
     }
+
+    // The relation of a body that `row`, a condition of the evidence at `use`, is there.
+    private static BindingObligation EvidenceRow(OriginRelation row, Koto use)
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax) { Cases = Required(row.Cases), OnOpenPath = row.OnOpenPath };
 
     // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names; a Callable
     // one supplies where the use does.
@@ -1602,6 +1614,7 @@ public sealed partial class Binding
             var owed = ways.Select(static way => way.Open ?? []).Distinct(HashSet<BoundConstraint>.CreateSetComparer()).ToList()
                 .ConvertAll(held => this.Owed(ways.FindAll(way => way.Open is null || way.Open.IsSubsetOf(held)), reader));
             var relations = owed.ConvertAll(x => x.Rows.Select(row => row with { Syntax = reader.Use }).ToHashSet());
+            Join(this.openRows, [.. ways.SelectMany(static way => way.Rows)]);
             Join(rows, owed[0].Rows.FindAll(row => relations.TrueForAll(x => x.Contains(row with { Syntax = reader.Use }))));
             awaits.UnionWith(relations.TrueForAll(x => x.SetEquals(relations[0])) && owed.TrueForAll(x => x.Awaits.SetEquals(owed[0].Awaits)) ? owed[0].Awaits : [new(Undecided: true)]);
         }
@@ -1758,43 +1771,6 @@ public sealed partial class Binding
         var (longer, shorter) = (this.RegionValueAtUse(row.Longer, use, new(cases.Fixed)), this.RegionValueAtUse(row.Shorter, use, new(cases.Fixed)));
         return !HeldAlone(longer, shorter) && longer.Kind != OriginKind.Static && !(FixedIn(longer, body) && BodyLocalIn(shorter, body)) &&
             (ConstrainsRegions(longer, shorter, body) || !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, body, at.Comparison, cases, OriginPremiseRules.Of(OriginPremiseRule.Evidence)));
-    }
-
-    // SPEC 15.2.3, 15.3.6, 15.6.1, 15.6.5 (PLAN G2658): what a use of `at.Closed` owes by a relation that it learns of once every region has closed. It bounds none, so each
-    // is read as its candidate (BoundValue). Where the relation holds so, the use owes nothing. Where it fails however a region of the body may still be bounded, its ends
-    // fixed or a source of its longer end refused, its row is the one between those candidates, for the body's judge to record. Of any other neither can be said: false.
-    private bool OwesClosed(in OriginRelation row, in EvidenceUse at)
-    {
-        var (use, body, cases, comparison) = (at.Use, at.Closed, row.Cases, at.Comparison);
-        var (longer, shorter) = (Fixed(row.Longer), Fixed(row.Shorter));
-        var closed = row with { Longer = Candidate(longer), Shorter = Candidate(shorter) };
-        var back = closed with { Longer = closed.Shorter, Shorter = closed.Longer };
-        var (holds, holdsBack) = (!this.Remains(closed, at), !row.Equality || !this.Remains(back, at));
-        if (holds && holdsBack)
-        {
-            return true;
-        }
-
-        if ((!holds && !Fails(longer, shorter)) || (!holdsBack && !Fails(shorter, longer)))
-        {
-            return false;
-        }
-
-        var saved = this.EnterBody(body);
-        this.FormEvidence([closed], use, at.Stated);
-        this.formingBody = saved;
-        return true;
-
-        // An end with each region that a declaration or a call fixed as its value.
-        BoundOrigin Fixed(BoundOrigin origin)
-            => this.RegionValueAtUse(origin, use, new(cases.Fixed)) is var read && this.CarriedRead(read, cases) is { } called ? called : read;
-
-        BoundOrigin Candidate(BoundOrigin origin) => this.BoundValue(origin, body) is ({ } value, true, false) ? value : origin;
-
-        bool Fails(BoundOrigin from, BoundOrigin to)
-            => (!Bounded(from) && !Bounded(to)) || this.JudgeOriginRelation(from, to, use, body, cases.Fixed, comparison) is OriginJudgment.Refuted or OriginJudgment.Unknown;
-
-        bool Bounded(BoundOrigin origin) => RegionIn(origin, body) || origin.Operands.Any(Bounded);
     }
 
     // SPEC 15.6.5: whether a row of cases where some binder is `owner` (RegionCases.Absent) holds at `use` by the premises there, the evidence of

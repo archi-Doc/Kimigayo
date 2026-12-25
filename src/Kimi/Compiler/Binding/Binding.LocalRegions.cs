@@ -5865,7 +5865,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place) = (null, null, 0, null, null);
+            (region.Solved, region.StaticClause, region.Taken, region.OnlyChecked, region.AtCall, region.Place) = (null, null, 0, false, null, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -6197,6 +6197,11 @@ public sealed partial class Binding
             }
 
             var completed = body == this.completedBody;
+            if (completed)
+            {
+                this.MarkChecked(target);
+            }
+
             if (!completed && !Omitted(source))
             {
                 this.RecordRowParent(row, bound with { Origin = source }, target, named);
@@ -6225,6 +6230,24 @@ public sealed partial class Binding
             }
 
             return end is { Kind: OriginKind.Inference, Open: false } && end.Body == body && this.OpenInitializer(end, row.Use) is not null;
+        }
+    }
+
+    // SPEC 15.3.6 ("What is only checked"): a relation that gives no bound has `target` at its shorter end: a region, and each that a slot's value names there.
+    private void MarkChecked(BoundOrigin target)
+    {
+        for (var i = 0; i < target.Operands.Count; i++)
+        {
+            this.MarkChecked(target.Operands[i]);
+        }
+
+        if (this.Region(target) is { OnlyChecked: false } row)
+        {
+            row.OnlyChecked = true;
+            foreach (var entry in row.Published)
+            {
+                this.MarkChecked(entry.Origin);
+            }
         }
     }
 
@@ -6963,9 +6986,15 @@ public sealed partial class Binding
         internal LocalRegion? AtCall { get; set; }
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
-        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which a body carries the region
-        // or a proof reads it, in turn included (MarkTaken; a proof's own regions from its judgment on, Take). Read by A5 (ReadsShorter).
+        // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which its candidate was used, in turn included. The one record of
+        // that use, by each reader of a candidate: a proof of Owned (StaticOrigin: a Constraint, a conformance's condition, a late use's too, an erasure, a capture, a runtime
+        // test) and a Constraint over a reference's slot (ReferenceSlots) from the judgment on (Take), a nested body that carries the region (MarkTaken). No other judgment uses one:
+        // an identity proof reads published values alone (IdentityProven), and applicability only structural parts (15.6.1). Read by A5 (ReadsShorter).
         internal ulong Taken { get; set; }
+
+        // SPEC 15.3.6 ("What is only checked"), 15.6.5 (PLAN G2658): whether a relation of its body that gives it no bound, as every region there had closed
+        // (completedBody), has it at its shorter end: no candidate read that relation, so A5 checks it against the region's value (ReadsShorter).
+        internal bool OnlyChecked { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
         // and OneValueInEveryCase by `every`, the numbers that can move it (MovingCases), for one entry with no Condition alone (Value).

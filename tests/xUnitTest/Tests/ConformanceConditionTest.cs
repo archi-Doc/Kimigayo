@@ -17,6 +17,10 @@ public class ConformanceConditionTest
     private const string Late = "contract Kz\n    associate W\n    func mk(self: ref/Self) -> ref/i32 during static\nfunc up<N>(n: ref/N) -> ref/i32 during static\n    N is Kz\n    return n.mk()\n" +
         "struct QQ<T> {a}\n    Self is Kz when T is Owned\n        associate Kz.W is Option<ref/(ref/i32 during a) during static>\n        public func mk(self: ref/Self) -> ref/i32 during a => self.r\n    public let n: Option<T>\n    public let r: ref/i32 during a\n    public init(n: Option<T>, r: ref/i32 during a)\n        self.n = n@move\n        self.r = r\n";
 
+    // Two late uses of a D over w: S{a, w's region} and S{w's region, b}.
+    private const string ToW = "    let z1 = D.init(p, q, S.init(xa, w))\n    let n1 = need(z1@ref)\n";
+    private const string FromW = "    let z2 = D.init(p, q, S.init(w, xb))\n    let n2 = need(z2@ref)\n";
+
     private const string Open = "    let o: Option<ref/i32 during static> = .None\n    var p = o\n";
 
     private const string K = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n    func num(self: ref/Self) -> i32\n";
@@ -481,6 +485,79 @@ public class ConformanceConditionTest
                 "func need<D>(d: ref/D) -> i32\n    D is P<i32>\n    return 0\nfunc go(xa: ref/i32 during a, xb: ref/i32 during b, xc: ref/i32 during c, xd: ref/i32 during d) -> i32\n" +
                 $"    let o: Option<ref/i32 during {t}> = .None\n    var p = o\n    let q: Option<ref/i32 during {u}> = .None\n    var r = q\n    let v: Option<i32> = .None\n    let z = Op.init(p, r, S.init(xa, xb), S.init(xc, xd), v, v)\n    return need(z@ref)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{first} / {second} at {t}, {u}", source, records, null);
+        }
+    }
+
+    // SPEC 8.9.2, 15.6.1, 15.6.5 (PLAN G2658; `rp-inst/{am,an,lr,rv1}/*`): what a use owes by a path that the Final check alone proves is an ordinary relation of its body. p's
+    // region is `static` and q's is a, so CA alone holds and leaves `a outlives b` of S{a, b}. w's candidate is `static`: w may still end at xa, but not where xa outlives it and it
+    // outlives xb, nor where a proof took the candidate or a nested body reads it.
+    [Theory]
+    [InlineData("to a region", "    var w = hs\n" + ToW + "    return n1\n", "")]
+    [InlineData("from a region", "    var w = hs\n" + FromW + "    return n2\n", "")]
+    [InlineData("to a region and from it", "    var w = hs\n" + ToW + FromW + "    return n1 + n2\n", "UnprovenOriginRelation_Kd need(z2@ref)")]
+    [InlineData("from a region and to it", "    var w = hs\n" + FromW + ToW + "    return n1 + n2\n", "UnprovenOriginRelation_Kd need(z2@ref)")]
+    [InlineData("to a region that a proof took", "    var w = hs\n    let t = own(w)\n" + ToW + "    return n1\n", "UnprovenOriginRelation_Kd need(z1@ref)")]
+    [InlineData("a chain to a region that a proof took", "    var w = hs\n    var v = hs\n    let t = own(v)\n" + ToW + "    let z2 = D.init(p, q, S.init(w, v))\n    let n2 = need(z2@ref)\n    return n1 + n2\n", "UnprovenOriginRelation_Kd need(z2@ref)")]
+    [InlineData("to a region that a reference's Constraint took", "    var v = hs\n    var w = hs\n    let g: (Inv<ref/i32 during v>, Inv<ref/i32 during w>) -> i32 = one\n" + ToW + "    return n1\n", "UnprovenOriginRelation_Kd need(z1@ref)")]
+    [InlineData("a nested body, to static", "    var w = hs\n    let f = func [p, q, xa, w] () -> i32\n        let z = D.init(p, q, S.init(xa, w))\n        return need(z@ref)\n    return f()\n", "UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("a nested body, to a", "    var w = xa\n    let f = func [p, q, xa, w] () -> i32\n        let z = D.init(p, q, S.init(xa, w))\n        return need(z@ref)\n    return f()\n", "")]
+    [InlineData("a formation", "    let z = D.init(p, q, S.init(xa, xb))\n    let h = Held.init(z@move)\n    return 0\n", "UnprovenOriginRelation_Kd Held.init(z@move)")]
+    [InlineData("a formation that owes nothing", "    let z = D.init(p, q, S.init(xa, xa))\n    let h = Held.init(z@move)\n    return 0\n", "")]
+    [InlineData("a Closure that captures it", "    let z = D.init(p, q, S.init(xa, xb))\n    let f = func [z@move] () -> i32 => need(z@ref)\n    return f()\n", "UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("a Closure that captures what owes nothing", "    let z = D.init(p, q, S.init(xa, xa))\n    let f = func [z@move] () -> i32 => need(z@ref)\n    return f()\n", "")]
+    [InlineData("two Loans of locals", "    let n = 5\n    let m = 6\n    let z = D.init(p, q, S.init(n@ref, m@ref))\n    return need(z@ref)\n", "")]
+    [InlineData("a Loan of a local, to b", "    let n = 5\n    let z = D.init(p, q, S.init(n@ref, xb))\n    return need(z@ref)\n", "UnsatisfiedOriginRelation_Kd need(z@ref)")]
+    [InlineData("a written Type", "    var r = hs\n    var k = xa\n    let h: Option<Held<D<ref/i32 during r, ref/i32 during k, S{s}>>> = .None\n        origin s.a == a\n        origin s.b == b\n    return 0\n", "UnprovenOriginRelation_Kd Option<Held<D<ref/i32 during r, ref/i32 during k, S{s}>>>")]
+    [InlineData("a written Type that owes nothing", "    var r = hs\n    var k = xa\n    let h: Option<Held<D<ref/i32 during r, ref/i32 during k, S{s}>>> = .None\n        origin s.a == a\n        origin s.b == a\n    return 0\n", "")]
+    [InlineData("two paths, one free", "    var w = hs\n    let t = own(w)\n    let z = D.init(p, p, S.init(xa, w))\n    return need(z@ref)\n", "")]
+    [InlineData("two paths that owe it", "    var w = hs\n    let t = own(w)\n    let z = D.init(p, p, S.init(xa, w))\n    return need(z@ref)\n", "UnprovenConstraint_Kd own(w)", "U is Owned, Y is K")] // owed at the use, so it bounds w
+    [InlineData("two paths that owe it to a region", "    var w = hs\n    let z = D.init(p, p, S.init(xa, w))\n    return need(z@ref)\n", "", "U is Owned, Y is K")]
+    public void WhatALateUseOwesIsARelationOfItsBody(string form, string body, string records, string second = "U is Owned")
+    {
+        string[] clauses = ["    Self is CA when T is Owned, Y is K\n", $"    Self is CB when {second}\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = "contract K\n    associate Item\nstruct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n" + Fields + $"contract PA\ncontract CA: PA\ncontract CB: PA\nstruct D<T, U, Y>\n{paths}" +
+                "    public let t: Option<T>\n    public let u: Option<U>\n    public let y: Y\n    public init(t: Option<T>, u: Option<U>, y: Y)\n        self.t = t@move\n        self.u = u@move\n        self.y = y@move\nfunc need<E>(d: ref/E) -> i32\n    E is PA\n    return 0\n" +
+                "func own<T>(x: T) -> i32\n    T is Owned\n    return 0\nstruct Held<E>\n    E is PA\n    public let e: E\n    public init(e: E) => self.e = e@move\n" +
+                "struct Inv<T>\n    public let f: Option<(T) -> T>\nfunc one<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 1\nfunc one<A, B>(a: Inv<ref/A during x>, b: Inv<ref/B during y>) -> i32 => 2\n" +
+                $"func go(xa: ref/i32 during a, xb: ref/i32 during b, hs: ref/i32 during static) -> i32\n{Open}    let o2: Option<ref/i32 during a> = .Some(xa)\n    var q = o2\n{body}";
+            OriginRelationDiagnosticTest.AssertRecords($"{form}: {paths}", source, records, null);
+        }
+    }
+
+    // The same where the relation carries a Loan (`rp-inst/ln/ln-late-ref-let-*`): `a outlives k`, which either path's evidence needs, lets the result that lives during k keep n's Loan. In a `for`
+    // (`rp-inst/rv1/lk-loop-*`) it is what the iterator of the path needs.
+    [Theory]
+    [InlineData("    n = [1, 2, 3, 4]\n    return r@follow\n", "ComparisonLoanConflict_Kd n = [1, 2, 3, 4]")]
+    [InlineData("    let c = r@follow\n    n = [1, 2, 3, 4]\n    return c\n", "")]
+    public void WhatALateUseOwesKeepsALoan(string end, string records)
+    {
+        string[] clauses = ["    Self is KA when T is Owned\n", "    Self is KB when U is Owned, T is K\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            Assert.Equal((paths, records), (paths, MirBorrowsTest.Records(
+                $"contract K\ncontract Kz\n    associate W\n    associate V\n    func mk(self: ref/Self) -> Self.V\ncontract KA: Kz\ncontract KB: Kz\nfunc up<N>(n: ref/N) -> N.V\n    N is Kz\n    return n.mk()\nstruct QQ<T, U> {{a, k}}\n{paths}" +
+                "    associate Kz.W is Option<ref/(ref/i32 during a) during k>\n    associate Kz.V is ref/i32 during k\n    public let t: Option<T>\n    public let u: Option<U>\n    public let r: ref/i32 during a\n    public let w: ref/i32 during k\n" +
+                "    public init(t: Option<T>, u: Option<U>, r: ref/i32 during a, w: ref/i32 during k)\n        self.t = t@move\n        self.u = u@move\n        self.r = r\n        self.w = w\n    public func mk(self: ref/Self) -> ref/i32 during a => self.r\n" +
+                $"func go(x: ref/i32 during q) -> i32\n{Open}    let o2: Option<ref/i32 during q> = .Some(x)\n    var p2 = o2\n    var n: Array<i32> = [7, 8, 9]\n    let m: i32 = 5\n    let w = QQ.init(p, p2, n[0]@ref, m@ref)\n    let r = up(w@ref)\n{end}")));
+        }
+    }
+
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd for e in z@move")]
+    [InlineData("    origin q outlives b\n", "")]
+    public void ALoopOwesWhatALatePathLeaves(string given, string records)
+    {
+        string[] clauses = ["    Self is IA when T is Owned\n", "    Self is IB when U is Owned, T is Copy\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = "contract IA: IntoIterable\ncontract IB: IntoIterable\nstruct It {a, b}\n    origin a outlives b\n    Self is Iterator\n    associate Iterator.Item is ref/i32 during b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n    public init()\n        self.x = .None\n        self.y = .None\n" +
+                $"    public func next(self: uniq/Self) -> Option<ref/i32 during b> => .None\nstruct Q<T, U> {{a, b}}\n{paths}    associate IntoIterable.IteratorType is It{{i}}\n        origin i.a == a\n        origin i.b == b\n    public let t: Option<T>\n    public let u: Option<U>\n" +
+                "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(t: Option<T>, u: Option<U>, x: ref/i32 during a, y: ref/i32 during b)\n        self.t = t@move\n        self.u = u@move\n        self.x = x\n        self.y = y\n" +
+                "    public func intoIterator(self: Self) -> It{i}\n        origin i.a == a\n        origin i.b == b\n        return It.init()\n" +
+                $"func go(x: ref/i32 during q, y: ref/i32 during b) -> ref/i32 during b\n{given}{Open}    let o2: Option<ref/i32 during q> = .Some(x)\n    var p2 = o2\n    let z = Q.init(p, p2, x, y)\n    var r = y\n    for e in z@move\n        r = e\n    return r\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{given}{paths}", source, records, null);
         }
     }
 
