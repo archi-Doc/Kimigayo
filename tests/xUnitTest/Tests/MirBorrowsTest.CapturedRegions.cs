@@ -1025,10 +1025,10 @@ public sealed partial class MirBorrowsTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 15.2.3, 7.7.4, 8.3.3 (PLAN G2931): the same where only a held Closure's signature names t's region, so that no Type in the value
-    // states an Origin (MayNameOrigin): the environment of an erasure, its handle's payload and a function reference's bound argument.
+    // states an Origin (MayNameOrigin): a Closure inside a captured Tuple or object, whose complete Type is asked, and a function
+    // reference's bound argument. A Closure that is itself the capture brings only its own captures.
     [Theory]
-    [InlineData("captured", "    let e: () -> i32 = func [g@move] () -> i32 => 0\n", "UnsatisfiedConstraint_Kd: let e: () -> i32 = func [g@move] () -> i32 => 0")]
-    [InlineData("argument", "    let e = takeFn(func [g@move] () -> i32 => 0)\n", "UnsatisfiedConstraint_Kd: let e = takeFn(func [g@move] () -> i32 => 0)")]
+    [InlineData("tuple", "    let k = (g@move, 1)\n    let e: () -> i32 = func [k@move] () -> i32 => 0\n", "UnsatisfiedConstraint_Kd: let e: () -> i32 = func [k@move] () -> i32 => 0")]
     [InlineData("handle", "    let h = g@move@obj\n    let e: () -> i32 = func [h@move] () -> i32 => 0\n", "UnsatisfiedConstraint_Kd: let e: () -> i32 = func [h@move] () -> i32 => 0")]
     [InlineData("reference", "    let e = apply(g@move, need)\n", "UnprovenConstraint_Kd: let e = apply(g@move, need)")]
     public void ARegionThatOnlyAHeldClosuresSignatureNamesIsReadOnceItsBodyIsBound(string form, string erasure, string records)
