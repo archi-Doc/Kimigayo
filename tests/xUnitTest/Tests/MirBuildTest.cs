@@ -722,25 +722,6 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         Assert.Equal(deciders, string.Join(", ", found.Select(x => body.Consts[x.Terminator.Operand.Arg].Type.ToString())));
     }
 
-    // A body's TestRecordValue calls, in block order.
-    internal static MirTerminator[] Records(MirBody body) => [.. body.Blocks.ToArray().Select(static x => x.Terminator)
-        .Where(static x => x is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.TestRecordValue } })];
-
-    // PLAN G308's DAG family P_n with a form: D1 to Dn, D_k<T>'s Field x a D_{k+1}<(T, T)> and Dn's the pair (T, T), so a.x…x (n steps)
-    // of a D1<i32> is a Tuple of 2^n leaves but n distinct composite Types; each init builds its value from one leaf.
-    internal static string Dag(int n, string form)
-    {
-        var text = new StringBuilder();
-        for (var k = 1; k <= n; k++)
-        {
-            var (field, value) = k < n ? ($"D{k + 1}<(T, T)>", $"D{k + 1}<(T, T)>.init((value, value))") : ("(T, T)", "(value, value)");
-            text.Append($"struct D{k}<T>\n    T is Copy\n    public var x: {field}\n    public init(value: T) => self.x = {value}\n");
-        }
-
-        var steps = string.Concat(Enumerable.Repeat(".x", n));
-        return text.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, form, "a" + steps, "b" + steps)).ToString();
-    }
-
     // SPEC 22.4.4 (PLAN Q-1616): each producer of a static's Place roots it at the slot its name selects: a qualified name, an alias's, an
     // unqualified one, an accessor's storage and a default's copy, in the call's instance; two names that differ in Origins alone select one.
     [Fact]
@@ -806,6 +787,25 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
             MirBorrowsTest.Records(
                 "struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
                 "public func main()\n    let a = Cache<i32>.S.item\n"));
+    }
+
+    // A body's TestRecordValue calls, in block order.
+    internal static MirTerminator[] Records(MirBody body) => [.. body.Blocks.ToArray().Select(static x => x.Terminator)
+        .Where(static x => x is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.TestRecordValue } })];
+
+    // PLAN G308's DAG family P_n with a form: D1 to Dn, D_k<T>'s Field x a D_{k+1}<(T, T)> and Dn's the pair (T, T), so a.x…x (n steps)
+    // of a D1<i32> is a Tuple of 2^n leaves but n distinct composite Types; each init builds its value from one leaf.
+    internal static string Dag(int n, string form)
+    {
+        var text = new StringBuilder();
+        for (var k = 1; k <= n; k++)
+        {
+            var (field, value) = k < n ? ($"D{k + 1}<(T, T)>", $"D{k + 1}<(T, T)>.init((value, value))") : ("(T, T)", "(value, value)");
+            text.Append($"struct D{k}<T>\n    T is Copy\n    public var x: {field}\n    public init(value: T) => self.x = {value}\n");
+        }
+
+        var steps = string.Concat(Enumerable.Repeat(".x", n));
+        return text.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, form, "a" + steps, "b" + steps)).ToString();
     }
 
     internal static Compilation Compile(string source, bool test = false)
