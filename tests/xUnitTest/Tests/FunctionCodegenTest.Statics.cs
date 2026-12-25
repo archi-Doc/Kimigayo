@@ -60,9 +60,9 @@ public sealed partial class FunctionCodegenTest
         },
         {
             // SPEC 11.8, 12.2, 13.7.1, 22.4.3: aggregates without destruction: a `var` a call writes in a loop, read by its parts; each part of a
-            // nested one its own bytes, by a constant and a checked position, also after a write of the second alone; an argument's Copy before the callee writes the static; a value
-            // rebuilt from its own parts; operands secured before a later one's initializer writes them; an enum a call writes after its
-            // binding's last use; a raw pointer followed; a zero-sized one, initialized once.
+            // nested one its own bytes, by a constant and a checked position, also after a write of the second alone; an argument's Copy before
+            // the callee writes the static; a value rebuilt from its own parts; operands secured before a later one's initializer writes them; an
+            // enum a call writes after its binding's last use; a raw pointer followed; a zero-sized one, initialized once.
             "StaticAggregateRows",
             "struct Cell\n    Self is Copy\n    public var tag: u8\n    public var at: (i64, [2 of i32])\n    public init(tag: u8, a: i64, b: i32, c: i32)\n" +
             "        self.tag = tag\n        self.at = (a, [b, c])\nstruct Mark\n    Self is Copy\n    public init() => Console.writeLine(\"mark\")\n" +
