@@ -745,7 +745,7 @@ struct First
         return other                       // Valid: where s is ref, q is the requirement's q; where s is owner, nothing bounds q from above, and q is other.
 ```
 
-Origins add no runtime arguments or lifetime tags; the only ones that show at run time are the per-call Origins in a runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)).
+Origins add no runtime arguments or lifetime tags; the only ones that show at run time are the per-call Origins in a runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) or a static storage key ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)).
 
 ## 15.4. Origin completion and elision
 

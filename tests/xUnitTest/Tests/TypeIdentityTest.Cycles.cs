@@ -606,8 +606,6 @@ public partial class TypeIdentityTest
         { "d1v-np", Pq + "func need<U, T>(u: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>(o: ref/Option<T.(Pq).Up>) -> i32\n    T is Pq\n    return need<Option<T.(Pq).Up>, T>(o)\npublic func main() => ()\n", string.Empty },
         { "p2-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is T.(Pq).Up\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<T.(Pq).Up, T>()\npublic func main() => ()\n", string.Empty },
         { "p5-na", Pq + "func need<U, T>() -> i32\n    T is Pq\n    U is Option<T.(Pq).Up>\n    return 0\nfunc f<T>() -> i32\n    T is Pq\n    return need<Option<T.(Pq).Next.(Pq).Next.(Pq).Up>, T>()\npublic func main() => ()\n", string.Empty },
-        { "g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
-        { "g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd" },
         { "g-int", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1\n    return 0\npublic func main() => ()\n", string.Empty },
     };
 
@@ -618,6 +616,15 @@ public partial class TypeIdentityTest
         var c = MinimalEmissionTest.Analyze(source);
         var found = string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
         Assert.True(codes == found, row + ": " + found);
+    }
+
+    // The theory's two longest rows in a class, so a collection, of their own: they run beside the others. They go back once PLAN G3277 makes them short.
+    public sealed class FractionLiteralTests
+    {
+        [Theory]
+        [InlineData("g-flt", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = 1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
+        [InlineData("g-neg", Gq + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let r: T.(Pq).Up = -1.5\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd")]
+        public void ARoundBoundProgramHasItsRecords(string row, string source, string codes) => new TypeIdentityTest().ARoundBoundProgramHasItsRecords(row, source, codes);
     }
 
     // R7-C2c2 c2-4b commit (2) (design R3.5, R4.12; SPEC 8.2.3 Cycles and Identity premises): Triage8's rows, a parameter identical
@@ -645,6 +652,22 @@ public partial class TypeIdentityTest
     [InlineData("t8.t17-rv", "contract C\n    associate X\nfunc f<T>(x: T) -> T\n    T is C\n    T is T.(C).X\n    return x@move\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
     [InlineData("t8.t18-ownret", "contract C\n    associate X\nfunc f<T>(x: T) -> T\n    T is C\n    return x@move\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
     [InlineData("t8.t19-refret", "contract C\n    associate X\nfunc f<T>(x: ref/T) -> ref/T\n    T is C\n    T is T.(C).X\n    return x\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]
+    // A class whose Member writes a projection of a constructed Type (`Op<U>.(K).A` beside a borrow): the projection is its binding there too
+    // (SPEC 8.2.3 Projections), so the class has one form, which a use at another Origin meets (before: InternalInvariant_Kd at a call,
+    // TypeMismatch_Kd at a relation). A projection that no path selects stays unresolved, with its premise's record.
+    [InlineData("selected.levels", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref/U during v\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    return p.1(v).0\npublic func main() => ()\n", "")]
+    [InlineData("selected.levels-i", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref/U during u\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    return p.1(v).0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return p.1(v).0")]
+    [InlineData("selected.three", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U, w: ref/U) -> ref/U during w\n    T is Lv<U, Lv<U, Lv<U, i32>.(K).A>.(K).A>.(K).A\n    let p = x(u)\n    let q = p.1(v)\n    return q.1(w).0\npublic func main() => ()\n", "")]
+    [InlineData("selected.nominal", "struct Two<X, Y>\n    public let a: X\n    public let b: Y\n    public init(a: X, b: Y)\n        self.a = a@move\n        self.b = b@move\ncontract K\n    associate A\nstruct Ln<E, G>\n    Self is K\n    associate K.A is (ref/E) -> Two<ref/E, G>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, v: ref/U) -> ref/U during v\n    T is Ln<U, Ln<U, i32>.(K).A>.(K).A\n    let p = x(u)\n    let h = p.b@ref\n    let q = h(v)\n    return q.a\npublic func main() => ()\n", "")]
+    [InlineData("selected.written", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nstruct Op<E>\n    Self is K\n    associate K.A is Option<E>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U) -> Option<U>\n    T is (ref/U) -> (ref/U, Op<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "")]
+    [InlineData("selected.unselected-i", "contract K\n    associate A\ncontract Mark\nstruct Cn<E>\n    Self is K when E is Mark\n        associate K.A is Option<E>\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U) -> Option<U>\n    T is (ref/U) -> (ref/U, Cn<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "UnprovenConstraint_Kd: T is (ref/U) -> (ref/U, Cn<U>.(K).A)")]
+    [InlineData("selected.abstract", "contract K\n    associate A\nstruct Id<E>\n    Self is K\n    associate K.A is E\n    public init() => ()\nfunc f<T, U>(x: ref/T, u: ref/U, w: U) -> U\n    T is (ref/U) -> (ref/U, Id<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "")]
+    [InlineData("selected.abstract-i", "contract K\n    associate A\nstruct Id<E>\n    Self is K\n    associate K.A is E\n    public init() => ()\nfunc f<T, U, V>(x: ref/T, u: ref/U) -> V\n    T is (ref/U) -> (ref/U, Id<U>.(K).A)\n    let p = x(u)\n    return p.1@move\npublic func main() => ()\n", "TypeMismatch_Kd: return p.1@move")]
+    [InlineData("selected.related", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: T) -> ()\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let g: (ref/U) -> (ref/U, (ref/U) -> (ref/U, i32)) = x@move\n    ()\npublic func main() => ()\n", "")]
+    [InlineData("selected.related-i", "contract K\n    associate A\nstruct Lv<E, G>\n    Self is K\n    associate K.A is (ref/E) -> (ref/E, G)\n    public init() => ()\nfunc f<T, U>(x: T) -> ()\n    T is Lv<U, Lv<U, i32>.(K).A>.(K).A\n    let g: (ref/U) -> (ref/U, (ref/U) -> (ref/U, i64)) = x@move\n    ()\npublic func main() => ()\n", "TypeMismatch_Kd: let g: (ref/U) -> (ref/U, (ref/U) -> (ref/U, i64)) = x@move")]
+    [InlineData("selected.fixed", "contract K\n    associate A\nstruct Pr<E, G>\n    Self is K\n    associate K.A is (E, G)\n    public init() => ()\nfunc f<T, U>(u: ref/U during b, w: (U, i32), z: ref/U during a) -> T\n    T is Pr<ref/U during a, Pr<U, i32>.(K).A>.(K).A\n    origin b outlives a\n    let t = (u, w@move)\n    return t@move\npublic func main() => ()\n", "")]
+    [InlineData("selected.fixed-i", "contract K\n    associate A\nstruct Pr<E, G>\n    Self is K\n    associate K.A is (E, G)\n    public init() => ()\nfunc f<T, U>(u: ref/U during b, w: (U, i32), z: ref/U during a) -> T\n    T is Pr<ref/U during a, Pr<U, i32>.(K).A>.(K).A\n    let t = (u, w@move)\n    return t@move\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return t@move")]
+    [InlineData("selected.family", "contract K\n    associate A\nstruct Op<E>\n    Self is K\n    associate K.A is Option<E>\n    public init() => ()\ncontract L\n    associate Lent(a)\ncontract Lb<U>: L\n    U is Owned\n    associate L.Lent(a) is (ref/U during a, Op<U>.(K).A)\nfunc f<T, U>(u: ref/U, w: Option<U>) -> T.(L).Lent(u)\n    T is Lb<U>\n    U is Owned\n    return (u, w@move)\npublic func main() => ()\n", "")]
     public void ATriage8UseReadsItsClassesForm(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c2-4b]", program, records);
 
