@@ -5406,15 +5406,21 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (O-799 (P): "the choice and publication may wait until the body's relations are complete"): the closes
-    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete, after the calls that wait (SolveWaitedCalls)
-    // and between the two settlings of its nested signatures' rows (SettleSignatureRows; SPEC 15.3.4, 15.6.5):
-    // called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
+    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete.
+    // The order at a body's end: its waiting calls (SolveWaitedCalls), then its waiting closes, with its nested signatures' rows settled before each of the two, as a row that
+    // is the body's bounds a region that they read, and after the closes, as a value that these publish can move another region's (SettleSignatureRows; SPEC 15.3.4, 15.6.5).
+    // Called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
     // reader takes it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
     // `var` regions have answers here (completedBody, RegionBounded), so the pass admits them (ReadThrough) and none waits again.
     private void CompletePendingCloses()
     {
-        this.SolveWaitedCalls();
-        this.SettleSignatureRows(); // Before the closes, as a row that is the body's bounds a region that they read.
+        if (this.waitedRegions.ContainsKey(this.formingBody))
+        {
+            _ = this.SettleSignatureRows();
+            this.SolveWaitedCalls();
+        }
+
+        var settled = this.SettleSignatureRows();
         var (start, count) = (0, this.pendingCloses.Count);
         for (var i = 0; i < count; i++)
         {
@@ -5453,10 +5459,13 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
             }
 
-            this.SettleSignatureRows(); // Again, as a value that the closes published can move another region's.
+            settled = this.SettleSignatureRows();
         }
 
-        this.signatureRows.Remove(this.formingBody); // What is left the signatures prove.
+        if (settled)
+        {
+            this.signatureRows.Remove(this.formingBody); // The signatures prove what is left. A row without an answer stays, for CheckPendingCloses.
+        }
     }
 
     // One waiting variable's visit in a close's reading-cycle pass (ClosePending; Tarjan's strongly connected sets over the

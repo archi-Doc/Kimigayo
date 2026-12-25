@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -645,21 +646,23 @@ public sealed partial class Binding
 
     // SPEC 15.3.4 ("under that declaration's premises and the nested signature's own well-formed inputs"; "never a premise of the containing body"), 15.6.5
     // (PLAN G2918): decides the waiting rows of the body that ends (signatureRows; CompletePendingCloses). One that the premises of its signature prove at its
-    // region's value (ProvenAtValue) is that signature's, neither a row nor a bound, and stays among those that wait, to be asked again; any other is the
-    // body's, with its bound. A row that is added can change another region's value, so a round judges every row that is left in one state, that of the body
-    // with its relations complete (completedBody), and adds all that fail together: the order of declaration takes no part. Each round adds a row or is the
-    // last, so n rows take n + 1 rounds at most, and one where all are proven.
-    private void SettleSignatureRows()
+    // region's value (ProvenAtValue) is that signature's, neither a row nor a bound, and stays among those that wait, to be asked again; so does one whose
+    // region waits for a call of the body, which has no answer yet (the result: whether every row has one); any other is the body's, with its bound. A row
+    // that is added can change another region's value, so a round judges every row that is left in one state, that of the body with its relations complete
+    // (completedBody), and adds all that fail together: the order of declaration takes no part. Each round adds a row or is the last, so n rows take n + 1
+    // rounds at most, and one where all are proven.
+    private bool SettleSignatureRows()
     {
         if (!this.signatureRows.TryGetValue(this.formingBody, out var rows))
         {
-            return;
+            return true;
         }
 
-        var (saved, failing) = (this.completedBody, new List<BindingObligation>());
+        var (saved, settled, failing) = (this.completedBody, true, new List<BindingObligation>());
         do
         {
             var kept = 0;
+            settled = true;
             failing.Clear();
             this.completedBody = this.formingBody;
             this.regionSteps++; // The body's `var` regions have answers from here to the restore alone: no region row of before is read there, nor one of it after.
@@ -667,7 +670,9 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < rows.Count; i++)
                 {
-                    if (this.ProvenAtValue(rows[i]))
+                    var proven = this.ProvenAtValue(rows[i]);
+                    settled &= proven is not null;
+                    if (proven is not false)
                     {
                         rows[kept++] = rows[i];
                     }
@@ -687,12 +692,15 @@ public sealed partial class Binding
             failing.ForEach(row => this.KeepRow(row)); // As a later relation of the body: a completed body's rows bound no region (RecordLocalRegionBound).
         }
         while (failing.Count != 0 && rows.Count != 0);
+        Debug.Assert(settled || this.waitedRegions.ContainsKey(this.formingBody), "A nested signature's row has no answer though no call of its body waits (InternalInvariant).");
+        return settled;
     }
 
     // SPEC 15.6.5, 15.6.4 step 3 (DECISIONS R4-M162): whether the premises where `row` is judged prove it at the value of its region, which is what a nested body
     // reads the region as, in every Semantics case that has the row. No call of the signature proves its result again, so a region without a value there, or
     // with one that they do not prove, leaves the row to the body. What the region must outlive needs no question of its own: the body judges it from the value.
-    private bool ProvenAtValue(in BindingObligation row)
+    // Null, no answer yet: the region has no value and reads to a region of a call of the body that waits for its end (LocalRegion.AtCall, SolveWaitedCalls).
+    private bool? ProvenAtValue(in BindingObligation row)
     {
         var (use, longer, shorter) = (JudgedAt(row.Use), this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
         if (!RegionIn(shorter, row.Body) || this.FixedAtCall(shorter))
@@ -700,15 +708,22 @@ public sealed partial class Binding
             return this.ProvenInSignature(row); // Its declaration or its call has given it a value since.
         }
 
-        var (free, step, proven) = (this.RequestBinders(shorter, row.Cases), BorrowPattern.None, true);
+        var (free, step) = (this.RequestBinders(shorter, row.Cases), BorrowPattern.None);
         do
         {
             var borrows = row.Cases.Fixed | step;
-            proven = this.OperandAt(shorter, borrows) is { } value &&
-                this.ProvesOriginOutlives(longer, this.LongerRead(value, shorter, this.RegionBody(shorter), borrows), use, row.Body, row.Cases.And(RegionCases.Exact(borrows, free)));
+            if (this.OperandAt(shorter, borrows) is not { } value)
+            {
+                return this.ReadTarget(shorter, this.RegionBody(shorter), borrows) is var read && RegionIn(read, row.Body) && this.Region(read) is { AtCall: not null } ? null : false;
+            }
+
+            if (!this.ProvesOriginOutlives(longer, this.LongerRead(value, shorter, this.RegionBody(shorter), borrows), use, row.Body, row.Cases.And(RegionCases.Exact(borrows, free))))
+            {
+                return false;
+            }
         }
-        while (proven && !(step = step.Next(free)).IsNone);
-        return proven;
+        while (!(step = step.Next(free)).IsNone);
+        return true;
     }
 
     // Whether the published premises where the row is judged entail its relation, both ways for an equality.
