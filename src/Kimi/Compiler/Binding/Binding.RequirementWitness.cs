@@ -170,23 +170,30 @@ public sealed partial class Binding
     private (BoundConformancePath Path, BoundType? Type) ConformancePathAt(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
     {
         var reference = this.ConformanceInstance(conformance.Contract.Type!, self);
-        List<BoundConformancePath> paths = [];
-        foreach (var identity in new ConformancesTo(this, self, conformance.Contract.Declaration))
+        BoundConformancePath? found = null;
+        var stands = false;
+        foreach (var own in (ReadOnlySpan<bool>)[true, false])
         {
-            if (ReferenceEquals(identity, conformance) || (reference is not null && this.NamesReference(identity.Contract.Type!, self, reference, scope, site)))
+            foreach (var identity in new ConformancesTo(this, self, conformance.Contract.Declaration))
             {
-                paths.AddRange(this.impls.PathsOf(identity));
+                if (stands || !(ReferenceEquals(identity, conformance) || (reference is not null && this.NamesReference(identity.Contract.Type!, self, reference, scope, site))))
+                {
+                    continue;
+                }
+
+                var paths = this.impls.PathsOf(identity);
+                for (var i = 0; i < paths.Count && !stands; i++)
+                {
+                    if (paths[i].InheritedFrom is null == own)
+                    {
+                        found = paths[i];
+                        stands = this.ProveConformanceConditions(found, self, scope, site) != ConstraintProof.Refuted;
+                    }
+                }
             }
         }
 
-        paths = [.. paths.OrderBy(static x => x.InheritedFrom is not null)];
-        var p = 0;
-        while (p < paths.Count - 1 && this.ProveConformanceConditions(paths[p], self, scope, site) == ConstraintProof.Refuted)
-        {
-            p++;
-        }
-
-        return this.DeclaredPathAt(paths[p], self) is var (path, type) ? (path, type) : (paths[p], null);
+        return this.DeclaredPathAt(found!, self) is var (path, type) ? (path, type) : (found!, null);
     }
 
     // SPEC 4.7.1 step 3, 8.6.1: the member `conformance` maps a function requirement of its Contract to (IdentifyRequirement), for a form of

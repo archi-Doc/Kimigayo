@@ -1581,7 +1581,7 @@ public sealed partial class Binding
         var ways = this.PathsLeave(this.WaysTo(type, contract.Type!, known, at), type, at);
         open |= at.Late && ways.TrueForAll(static way => way.Open.Count != 0);
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> owed = [];
-        foreach (var held in ways.Select(static way => way.Open).Distinct(HashSet<BoundConstraint>.CreateSetComparer()))
+        foreach (var held in ways.Select(static way => way.Open).Distinct(HashSet<BoundConstraint>.CreateSetComparer()).ToList())
         {
             owed.Add(this.Owed(ways.FindAll(way => way.Open.IsSubsetOf(held)), at));
         }
@@ -1623,7 +1623,7 @@ public sealed partial class Binding
             _ when at.Given && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),
             _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
         };
-        return (owed, [.. alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits)]);
+        return (owed, alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits).ToHashSet());
     }
 
     // SPEC 8.6.1, 8.9.2, 15.6.1 (PLAN G2658, G3186): the conformances whose paths are the ways to `type is reference`: for a use, and for what is available in a verification
