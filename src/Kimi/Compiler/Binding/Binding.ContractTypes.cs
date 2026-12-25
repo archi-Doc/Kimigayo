@@ -26,14 +26,13 @@ public sealed partial class Binding
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag and
     // normalizingAssociated's set fixed, so each distinct part is rewritten once per query; the held Type and a length's values continue
     // the query (ContractPart). The set changes only by a push after a part's components are rewritten, popped before that part returns,
-    // and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its own frame. Keyed as the associated
-    // collection's batch, without the guard set (R7-C2e2 e2-5b), so a requirement's evidence (BeginEvidence) keeps an entry in its evidence
-    // query's frame (evidenceQuery, the base) where its formation made no unkeyed read (unkeyedReads), and any other in its call's frame; a
+    // and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its own frame. Keyed without the guard
+    // set (R7-C2e2 e2-5b), so a requirement's evidence (BeginEvidence) keeps an entry in its evidence query's frame (evidenceQuery, the base) where its formation made no unkeyed read (unkeyedReads), and any other in its call's frame; a
     // read looks in the base first, then in the call's own frame (TypeMemo's base read). This rests on the table's contract (DECISIONS BU-285), not on
     // equality with a recomputation: the evidence's entry answers every call of its evidence, and an entry kept for its call answers that
     // call. A hit on an entry an evidence kept for its call counts as an unkeyed read, as its formation did, so an image formed over it is
-    // kept for its call too (CC-53 B1); the batch's entries likewise (BatchedContractType). A hit on one it kept for itself is that
-    // evidence's read (evidenceReads).
+    // kept for its call too (CC-53 B1). A hit on one it kept for itself is that evidence's read (evidenceReads). A run of the associated
+    // inference keeps no images of its own: each of its answers is Provisional (AssociatedEvidencePending).
     private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize), (BoundType Image, Completion Completion)> contractParts = new();
 
     // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2, A4-2; DECISIONS R7-M271, R7-M275; the owner's O-691 (a)): the images ContractTypeCore
@@ -195,8 +194,8 @@ public sealed partial class Binding
         }
     }
 
-    // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's; the
-    // associated collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs.
+    // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's.
+    // The outer entry: a query of its own over the given inputs.
     private (BoundType Image, Completion Completion) ContractTypeAnswer(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0));
 
@@ -214,8 +213,7 @@ public sealed partial class Binding
         var query = this.contractParts.Begin(this.storageVersion);
         try
         {
-            var q = running with { Parts = query };
-            return this.Batched ? this.BatchedContractType(type, in q) : this.ContractTypeCore(type, in q);
+            return this.ContractTypeCore(type, running with { Parts = query });
         }
         finally
         {
@@ -288,18 +286,13 @@ public sealed partial class Binding
         => !HasArguments(written) ? written
             : this.StoredType(written.Type!, occurrence, IsContractSelf(self) ? null : self) is { } reference ? this.BoundContractReference(reference) : null;
 
-    // A component of a query: the associated collection's batch answers it where one is open (unchanged); otherwise a component with
-    // components is recorded, a leaf being cheaper to rewrite again than to record and a query's root met once (DECISIONS BU-55).
+    // A component of a query: one with components is recorded, a leaf being cheaper to rewrite again than to record and a query's root met
+    // once (DECISIONS BU-55).
     private (BoundType Image, Completion Completion) ContractPart(BoundType type, in ContractQuery q)
     {
         if (!type.HasAbstractPart && !type.CarriesOrigin)
         {
             return (type, Completion.Complete);
-        }
-
-        if (this.Batched)
-        {
-            return this.BatchedContractType(type, in q);
         }
 
         if (type.Components.Count == 0)
@@ -324,32 +317,6 @@ public sealed partial class Binding
         }
 
         return answer;
-    }
-
-    // Whether the associated collection's batch answers: one is open, and no requirement's evidence holds obligations pending, an input
-    // its key does not carry (FormationRead; R7-C2e2 e2-3b Revision 4).
-    private bool Batched => this.collectingAssociated is not null && this.FormationRead;
-
-    // The associated collection's answer, by every input including the open hold (Binding.AssociatedInference's batch; a held fact
-    // evaluated inside the run reads under its own hold, O-639 (e) A1c); Provisional (W4) whatever the batch stored, as the batch is open.
-    // An entry whose formation made an unkeyed read (unkeyedReads) keeps its call's query and answers that call only (design R3.1.1), a hit
-    // on it counting as that read (CC-53 B1); any other (Query 0) answers the batch.
-    private (BoundType Image, Completion Completion) BatchedContractType(BoundType type, in ContractQuery q)
-    {
-        var batch = this.collectingAssociated!;
-        var key = (type, q.Scope, q.Self, q.Normalize, this.inferenceOpen.Hold);
-        if (!batch.Normalized.TryGetValue(key, out var known) || (known.Query != 0 && known.Query != q.Parts))
-        {
-            var reads = this.unkeyedReads;
-            var result = this.ContractTypeCore(type, in q);
-            batch.Normalized[key] = known = (result.Image, reads == this.unkeyedReads ? 0 : q.Parts);
-        }
-        else if (known.Query != 0)
-        {
-            this.unkeyedReads++; // An entry kept for its call: its formation's unkeyed read.
-        }
-
-        return (known.Image, Completion.Provisional);
     }
 
     // The image of one part of a query. W4: the meet of the parts', the held Type's, the length's and the projection's specification
