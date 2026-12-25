@@ -21,8 +21,9 @@ namespace Kimi.Compiler;
 // selected row's (SelectedBindings, R7-M245 as amended by O-639 (e) A4; R7-M216 superseded by A4); an abstract argument's owner reading
 // where its Type is declared (IsAbstractBinding, PremiseScope; R7-M224).
 // Output: Summary; SummaryCapability, K of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's storage
-// writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which Binding.Check
-// publishes (FailNeededSites, PublishSites); SummaryWalks, the scaling rows' measure.
+// writes and names, judged once per declaration in its formals (InstanceFormation); OwnsOrigin, whether a closed Type's OwnedOrigins has an
+// Origin; the sites a settled proof needed, which Binding.Check publishes (FailNeededSites, PublishSites); SummaryWalks, the scaling rows'
+// measure.
 // Invariants: storage and bindings are walked in their node's formals and never instantiated; a node is read by its parts mapped through
 // its instance or Subject (a declaration's instance also walks every argument); a node's summary reads its own scope's premises only (a
 // declaration node D's, a binding node its path's D + P as its proofs' scope) and no capability work's verdict for an abstract subject (an
@@ -146,6 +147,84 @@ public sealed partial class Binding
 
         return summary.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
             ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
+    }
+
+    // SPEC 15.2.3, 22.4.3: whether OwnedOrigins of a closed Type, whose every Origin is `static`, has one: one that the Type stores (StoredOrigins,
+    // a callable by its own form, so by its signature and never by an argument that it binds), or one that the storage of a declaration it
+    // names adds (Owned's summary: a written one, and its parts mapped to the instance, but for those that an argument answers).
+    internal bool OwnsOrigin(BoundType type)
+    {
+        var query = this.scannedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.OwnsOrigin(type, query);
+        }
+        finally
+        {
+            this.scannedParts.End(query);
+        }
+    }
+
+    private bool OwnsOrigin(BoundType type, uint query)
+    {
+        var use = default(UseScope); // Of a pair layer alone, which no closed Type has.
+        return this.StoresStatic(type, ref use) || this.StorageOwnsOrigin(type, query);
+    }
+
+    private bool StorageOwnsOrigin(BoundType type, uint query)
+    {
+        // The Type around a Function Item or a Closure does not say that its signature writes `static` (CarriesOriginOrSlot), so each asks its own.
+        var callable = type.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure;
+        type = this.StoredSignature(type);
+        if (this.scannedParts.TryGet(type, query, out _))
+        {
+            return false;
+        }
+
+        var use = default(UseScope);
+        if (callable && this.StoresStatic(type, ref use))
+        {
+            return true;
+        }
+
+        this.scannedParts.Set(type, query, true);
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (this.StorageOwnsOrigin(type.Components[i], query))
+            {
+                return true;
+            }
+        }
+
+        if (!JudgedByDeclaration(type) || type.Symbol!.Adt is null)
+        {
+            return false;
+        }
+
+        var summary = this.Summary(new(IntrinsicKind.Owned, type.Symbol, null, default, null));
+        for (var i = 0; i < summary.Parts.Count; i++)
+        {
+            if (!AnsweredByArgument(summary, summary.Parts[i]) && this.StoredType(summary.Parts[i].Type, type) is { } mapped && this.OwnsOrigin(this.types.Settled(mapped), query))
+            {
+                return true;
+            }
+        }
+
+        return summary.WritesStatic;
+    }
+
+    // Whether a Type stores `static` (StoredOrigins).
+    private bool StoresStatic(BoundType type, ref UseScope use)
+    {
+        foreach (var stored in new StoredOrigins(this, type, ref use, default))
+        {
+            if (stored.Origin is { Kind: OriginKind.Static })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // K's derivation work of a declaration, as Copy's is its declaration's (ComputeCapability): the formation of each constrained
@@ -437,7 +516,7 @@ public sealed partial class Binding
     private void WalkSummary(ComponentSummary summary)
     {
         this.solveWalks++;
-        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Parts.Count, summary.Limits.Count);
+        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.WritesStatic, summary.Parts.Count, summary.Limits.Count);
         var reader = this.walkingSummary;
         this.walkingSummary = summary;
         var query = this.summaryParts.Begin(this.storageVersion);
@@ -459,7 +538,7 @@ public sealed partial class Binding
         {
             this.summaryParts.End(query);
             this.walkingSummary = reader;
-            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Parts.Count, summary.Limits.Count))
+            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.WritesStatic, summary.Parts.Count, summary.Limits.Count))
             {
                 this.summaryGrowth++;
             }
@@ -483,8 +562,21 @@ public sealed partial class Binding
         }
         else
         {
-            this.Walk(summary, stored, summary.Key.Intrinsic, site, query);
+            this.Enter(summary, stored, summary.Key.Intrinsic, site, query, false);
         }
+    }
+
+    // A Type that a node's walk enters: a stored Type, a part mapped through its Subject or what a projection reads. Owned's summary also has
+    // whether one stores a written `static`, which no judgment asks (each passes) and OwnsOrigin does.
+    private void Enter(ComponentSummary summary, BoundType type, IntrinsicKind intrinsic, int stored, uint query, bool signature)
+    {
+        if (intrinsic == IntrinsicKind.Owned && !summary.WritesStatic)
+        {
+            var use = new UseScope(summary.Path is { } path ? JudgedAt(path.Scope) : summary.Declaration!.Declaration);
+            summary.WritesStatic = this.StoresStatic(type, ref use);
+        }
+
+        this.Walk(summary, type, intrinsic, stored, query, signature);
     }
 
     // `type is intrinsic` for a component of the node's storage or Type, as the capability engine decomposes it (StructuralCapability), in
@@ -628,6 +720,7 @@ public sealed partial class Binding
         var node = this.Summary(key);
         summary.Excludes |= node.Excludes;
         summary.Unresolved |= node.Unresolved;
+        summary.WritesStatic |= node.WritesStatic;
         if (node.Error)
         {
             summary.Fail(node.Use);
@@ -695,7 +788,7 @@ public sealed partial class Binding
         (this.splitOpen, this.unformedWrites) = trial;
         if (mapped is not null)
         {
-            this.Walk(summary, mapped, part.Intrinsic, stored, query, signature || part.Signature);
+            this.Enter(summary, mapped, part.Intrinsic, stored, query, signature || part.Signature);
         }
         else
         {
@@ -744,7 +837,7 @@ public sealed partial class Binding
         }
         else if (outcome.Subject is null)
         {
-            this.Walk(summary, this.WithInnermost(projection, later, type), intrinsic, stored, query, signature);
+            this.Enter(summary, this.WithInnermost(projection, later, type), intrinsic, stored, query, signature);
         }
         else
         {
@@ -956,6 +1049,9 @@ public sealed partial class Binding
         // A projection family member (F5 (a)) or past the bound: its parts are not mapped by its readers.
         internal bool Family { get; set; }
 
+        // Whether its storage or Type names an Origin of its own, a written `static` (SPEC 15.2.3; Owned's node alone, OwnsOrigin).
+        internal bool WritesStatic { get; set; }
+
         // The propositions `Type is Intrinsic` that its walk leaves to its reader: of the formals, pair targets, formals' targets,
         // projections based at one and binders' layers (AddPairLayer) that it reaches by value; Signature: a projection met in a callable's
         // call signature, whose reader has the signature's one more proof of it (SPEC 15.2.3); one met outside too is a part of its own.
@@ -1040,6 +1136,7 @@ public sealed partial class Binding
             this.Error = false;
             this.Unresolved = false;
             this.Family = false;
+            this.WritesStatic = false;
             (this.Index, this.Low, this.OnStack, this.SelfEdge) = (0, 0, false, false);
             this.Parts.Clear();
             this.Instances.Clear();

@@ -235,6 +235,26 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal(["store i8 3, ptr @, align 1", "ret void"], ir.Function(slot + "_finish").Instructions.Select(static x => x.Shape));
     }
 
+    // SPEC 22.4.3, 15.2.3: shutdown passes over a slot of plain values exactly when OwnedOrigins of its Type is empty: every argument counts, an
+    // unused one, a call signature's and what a declaration that it names stores (S) too.
+    [Theory]
+    [InlineData("ref/i32 during static", true)]
+    [InlineData("S", true)]
+    [InlineData("(ref/i32 during static) -> ()", true)]
+    [InlineData("P<Option<S>>", true)]
+    [InlineData("i32", false)]
+    [InlineData("P<string>", false)]
+    [InlineData("(i32) -> ()", false)]
+    public void ShutdownAsksOwnedOriginsOfASlotsType(string argument, bool registered)
+    {
+        var c = Analyze(
+            "struct P<T>\n    public init() => ()\nstruct S\n    public let r: ref/i32 during static\n    public init(r: ref/i32 during static) => self.r = r\n" +
+            $"group G\n    public let h: P<{argument}> = P<{argument}>.init()\n",
+            OutputKind.Library);
+        Assert.Empty(Records(c));
+        Assert.Equal(registered, Assert.Single(ItemTexts(c, "h")).Contains("_finish", StringComparison.Ordinal));
+    }
+
     // SPEC 22.4.3, IMPL 21.4.2: every entry runs shutdown once, after its root's call and before it ends the process, where the module holds a
     // slot shutdown concerns (Windows, Linux and its C path, whose main returns 0), and none otherwise; a Library with such a slot
     // defines the part and calls it nowhere.
