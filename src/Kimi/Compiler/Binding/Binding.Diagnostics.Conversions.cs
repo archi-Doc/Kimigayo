@@ -53,28 +53,14 @@ public sealed partial class Binding
         => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
-    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends as the compared image
+    // the member from the nearest comparison (ContractMember; a clause's or a premise's has no path), with both ends as the compared image
     // names them, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet
     // is named by its first operand that does not outlive the other end (SPEC 15.3.6), and naming it leaves the body no row; a member's and
     // a well-formedness' is named whole, as the compared Types write it.
     private OriginContractFact ContractFact(Koto at, in ComparisonFailure failure, Koto use)
     {
-        var member = string.Empty;
-        for (var depth = failure.Depth - 1; depth >= 0; depth--)
-        {
-            var step = (byte)(failure.Path >> (8 * depth));
-            member += (member.Length == 0 ? "the " : "'s ") + (step == ComparisonFailure.ResultStep ? "result" : $"{Ordinal(step)} parameter");
-        }
-
-        member = failure.Kind switch
-        {
-            ComparisonFailureKind.Clause => $"the clause '{failure.Clause}'",
-            ComparisonFailureKind.ResultPremise => "the result's well-formedness",
-            ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
-            ComparisonFailureKind.WellFormedness => (member.Length == 0 ? "the " : member + "'s ") + (failure.Part < 0 ? "result" : $"{Ordinal(failure.Part + 1)} parameter") + "'s well-formedness",
-            _ => member,
-        };
-
+        ContractMember member = failure.Kind is ComparisonFailureKind.Clause or ComparisonFailureKind.ResultPremise or ComparisonFailureKind.WhereType
+            ? new(failure.Kind, Clause: failure.Clause) : new(failure.Kind, failure.Part, failure.Path, failure.Depth);
         var (longer, shorter, instance) = (failure.Longer!, failure.Shorter!, failure.Instance);
         if (!failure.Equality && failure.Kind is (ComparisonFailureKind.Clause or ComparisonFailureKind.ResultPremise))
         {

@@ -12,12 +12,16 @@ namespace Kimi.Compiler;
 // runs on the nodes when a walk reads them), so an entry never goes stale and the table is never cleared, as interning is not; a Type
 // carrying no Origin has the empty summary and no entry; an array equal element by element to a component's is that component's; a
 // warm pass reads its Types' entries and allocates nothing.
-// Must not: hold a fact that depends on a query, a pass or a binding state, or be read outside Binding: it is no shared representation.
+// Must not: hold a fact that depends on a query, a pass or a binding state, or be read outside Binding: it is no shared representation. A Type's names
+// alone are (TyCtxt.NamedOrigins): MirBorrows asks what a hidden part's Type names.
 public sealed partial class Binding
 {
     private readonly Dictionary<BoundType, OriginSummary> originSummaries = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundOrigin> summaryNodes = new(); // A summary's Nodes while it is formed.
     private readonly List<BoundOrigin> summaryRawNodes = new(); // A summary's RawNodes while it is formed.
+
+    // What a Type names: its summary's Nodes (TyCtxt.NamedOrigins).
+    internal ReadOnlySpan<BoundOrigin> NamedOrigins(BoundType? type) => type is null ? [] : this.SummaryOf(type).Nodes;
 
     // A Type's Origin summary: the table's entry, formed on the first read.
     private OriginSummary SummaryOf(BoundType type)

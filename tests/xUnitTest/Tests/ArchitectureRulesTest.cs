@@ -286,7 +286,7 @@ public class ArchitectureRulesTest
         "Binding.BaseLayers.cs:Moved=1 unchanged", // DECISIONS Q38: one clause's or alias target's Type of this run against the kept Type, the run before's (interned): "unchanged" is the run's input here; the same Type written otherwise counts as a move, a false limit at worst, no acceptance
         "Binding.BoundContracts.cs:BoundContractReference=1 declared",
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
-        "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: InferExpectedResult's `ref/U` read, moved
+        "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: the trial's `ref/U` read, moved
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
         "Binding.CallSlots.cs:Infer=3 formed",
@@ -519,6 +519,7 @@ public class ArchitectureRulesTest
         "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeArities.cs:AddTypeCandidates=1 declared",
         "Binding.TypeHeight.cs:Mark=1 key",
+        "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Walk.cs:Discharged=1 formed",
         "Binding.TypeRelations.Walk.cs:FunctionFits=1 formed",
@@ -613,6 +614,8 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R9's deleted components", "src", "*.cs", DeletedByR9, 0)]
     [InlineData("Test references to R9's deleted components", "tests", "*.cs", DeletedByR9, 0)]
     [InlineData("Structure-limit exemptions", "src", "*.cs", @"\[CodeRuleException\b", 0)]
+    // The same plan item (DECISIONS Q41): a mark names the row of PLAN that removes it, so none names a stage of R0 to R9.
+    [InlineData("Transitional marks that name no PLAN row", "src", "*.cs", @"\bTransitional(?:Attribute)?\s*\((?!string row|""PLAN [GP]\d+"")", 0)]
     // The same for R7's deleted names already at 0 (R7-X1a), over the sources, the project file and the tests as R8's rows.
     [InlineData("Source references to R7's deleted components", "src", "*.cs", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
     [InlineData("Project references to R7's deleted components", "src/Kimi", "*.csproj", DeletedByR7 + "|" + DeletedByR7InSources, 0)]
@@ -947,6 +950,9 @@ public class ArchitectureRulesTest
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
     // The R7-R9 plan's §10.1 item 2 (the owner's O-617 (a)): the gap's one report is a group-static Closure's, until P42 keys that storage.
     [InlineData("Uses of P42's capability gap", "src/Kimi/Compiler", @"\bCapabilityGap\.EnclosingInstance\b", "Backend/Capability.cs=1;Backend/Instances/InstanceCollector.Admit.cs=1")]
+    // The same plan's §10.3 item 1 (DECISIONS Q41): the marks that outlive R9, one a file, for PLAN P42, G2705, G1589, G2962,
+    // G262 and G3360. A unit that removes or adds one edits this row; review checks that the row of PLAN which it names is open.
+    [InlineData("Transitional marks", "src", @"\bTransitional(?:Attribute)?\s*\((?!string row)", "Kimi/Compiler/Backend/Capability.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.Chains.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.cs=1;Kimi/Compiler/Binding/Binding.OriginInference.Comparisons.cs=1;Kimi/Compiler/Binding/Binding.Problems.cs=1;Kimi/Compiler/Mir/Analysis/MirBorrows.Solve.cs=1")]
     public void SourcePatternStaysAtItsSites(string rule, string directory, string regex, string sites)
     {
         var expression = new Regex(regex);

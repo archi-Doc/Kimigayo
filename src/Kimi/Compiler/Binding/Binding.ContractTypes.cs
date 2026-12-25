@@ -68,8 +68,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.2.3 (design-t 13.3, PLAN G2301): the Contract reference that the declared conformance of `self` which `reference`
     // selects states, at `self` (KnownConformance), with the conformance's associated-Type bindings in it; null where `self` declares none.
-    // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf) and the relation of its Contract arguments
-    // (Binding.ConformanceArguments).
+    // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf), its clauses (AddEvidence) and the relation of
+    // its Contract arguments (Binding.ConformanceArguments); and of a projection of one in a call's contract (KnownForm).
     internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, out _)?.Reference;
 
     // Whether `type`'s form as its contract states it (StatedType) can give another row than `type` as written: it names a projection, and an Origin or
