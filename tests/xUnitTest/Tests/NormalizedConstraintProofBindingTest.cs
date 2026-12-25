@@ -359,6 +359,18 @@ public class NormalizedConstraintProofBindingTest
     public void AKnownDifferenceRefutesAnIdentityWithUnboundInputs(string premises, string other, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Head + "func need<X>()\n    X is not " + other + "\n    ()\nfunc f<T, U>(x: ref/i32)\n    " + premises + "\n    need<T>()\n"));
 
+    // SPEC 8.2.3 (Projections), 8.3.2 (PLAN G3390 over G3452): J is Opt<T> and K is Arr<T>, two subjects that differ, and at T = i64 both bind B
+    // to i32. So their projections may be one Type, at a position of a Function Type as anywhere else, and only what stands beside them differs.
+    [Theory]
+    [InlineData("(i32) -> J.(Q).B", "(i32) -> K.(Q).B", "1*UnprovenConstraint_Kd")]
+    [InlineData("(J.(Q).B) -> i32", "(K.(Q).B) -> i32", "1*UnprovenConstraint_Kd")]
+    [InlineData("Option<J.(Q).B>", "Option<K.(Q).B>", "1*UnprovenConstraint_Kd")]
+    [InlineData("(i32) -> (J.(Q).B, i32)", "(i32) -> (K.(Q).B, string)", "clean")]
+    public void ProjectionsOfTwoSubjectsAreNoKnownDifference(string first, string second, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Q\n    associate B\nstruct Opt<A>\n    Self is Q when A is i64\n        associate Q.B is i32\n" +
+            "struct Arr<A>\n    Self is Q when A is i64\n        associate Q.B is i32\nfunc need<F, G>(f: ref/F) -> i32\n    F is not G\n    return 1\n" +
+            $"func f<J, K, T>(f: ref/({first})) -> i32\n    J is Q\n    J is Opt<T>\n    K is Q\n    K is Arr<T>\n    return need<{first}, {second}>(f)\n"));
+
     // SPEC 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
     // refuses, and the call is an error. Binding still completes the slot with an Origin from outside the signature (PLAN G2974, G3422), so a
     // difference in Origins alone is left unproven until then; the last row, VALID, waits for it too.
