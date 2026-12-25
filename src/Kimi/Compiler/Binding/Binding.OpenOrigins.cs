@@ -594,8 +594,9 @@ public sealed partial class Binding
             minted.Add((signature, key, origin));
             this.slotVariables++;
         }
-        else if (minted[index].Signature is { Result: null } part) // A written header's: its parts are read one by one, its result last (InferClosureHeader).
+        else if (minted[index].Signature is { Result: null } part)
         {
+            // A written header's: its parts are read one by one, its result last (InferClosureHeader).
             minted[index] = minted[index] with { Signature = part with { Result = signature.Result } };
         }
 

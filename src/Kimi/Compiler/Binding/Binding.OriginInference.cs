@@ -187,6 +187,10 @@ public sealed partial class Binding
     private static bool IsOwnVariable(BoundOrigin origin, Koto binder)
         => origin is { Kind: OriginKind.Parameter or OriginKind.Input, IsRigid: false, Slot: >= 0 } && ReferenceEquals(origin.Binder, binder);
 
+    // SPEC 15.3.6: the row of a per-call Origin's position at `place` of an input as it stands, or of a result, which reverses the bound: a
+    // contravariant place is covariant there, and a covariant one, whose lower bound makes no variable contravariant, none.
+    private static RegionRow PositionAt(RegionRow place, bool result) => result ? new(place.Contravariant, default) : place;
+
     // An own variable's index in its solve's span (IsOwnVariable admits a slot of 0 and up), which the caller makes as wide as the binder's
     // Origins (CallOriginCount) or per-call inputs (InputOriginCount), so a slot past either end is a broken contract (PLAN G2758), as a
     // slot variable's is (SlotVariableIndex).
@@ -857,8 +861,6 @@ public sealed partial class Binding
 
         rows.Clear(); // A call's scratch ends with it: the rows may name a library function's Origins.
     }
-
-    private static RegionRow PositionAt(RegionRow place, bool result) => result ? new(place.Contravariant, default) : place;
 
     // SPEC 15.3.6, 15.6.4 step 3: the declared relations of the solve's binder (a callee's clauses, an enum's, an implementation's) as
     // bounds of its solve (OriginInference.Bounds), each with its clause as its source, a constructor's owner Type's stored Origins
