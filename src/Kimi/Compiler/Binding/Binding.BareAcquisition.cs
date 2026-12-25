@@ -128,12 +128,12 @@ public sealed partial class Binding
             return this.Shortened(stored, stored.Origin!, reach ?? this.ReachOf(node, cases));
         }
 
-        if (!TryAdaptationSelector(stored, out var whole))
+        if (!TryAdaptationSelector(stored, out _))
         {
             return null;
         }
 
-        var mask = PairCase.Cases(cases, whole.Symbol!, SemanticsMask.All);
+        var mask = PairCase.Cases(cases, stored.Symbol!, SemanticsMask.All);
         if ((this.BareAcquisition(stored, node, cases, out var reborrow) & mask) != SemanticsMask.None || (reborrow & mask) == SemanticsMask.None)
         {
             return null;
@@ -155,7 +155,7 @@ public sealed partial class Binding
         {
             var extended = scratch.AsSpan(0, cases.Length + 1);
             cases.CopyTo(extended);
-            extended[^1] = new(whole.Symbol!, SemanticsKind.Owner);
+            extended[^1] = new(stored.Symbol!, SemanticsKind.Owner);
             inner = this.ReborrowedType(target, node, reach, extended, out limit);
         }
         finally
@@ -164,7 +164,7 @@ public sealed partial class Binding
         }
 
         var outer = result ?? stored;
-        var invariant = inner is not null && PairCase.Of(cases, whole.Symbol!) is null && this.InvariantAdmitted(stored, node, default);
+        var invariant = inner is not null && PairCase.Of(cases, stored.Symbol!) is null && this.InvariantAdmitted(stored, node, default);
         if (inner is null || ReferenceEquals(inner, target))
         {
             limit = invariant && limit == ReborrowLimit.None ? ReborrowLimit.Possible : limit;
