@@ -22,6 +22,7 @@
 //   (1)): a body around the Closure relates no region of it. A source with no Origin is never fitted.
 // - Prohibitions: no record but a fit's; no judgment of a relation outside a fit; no second resolution of local regions.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -49,13 +50,10 @@ public sealed partial class Binding
     {
         using var carried = this.BindCarried(function, body);
         var resolved = this.ResolveLocalResultOrigins(inferred, body, inferred);
-        if (this.resultContexts.TryGetValue(function, out var context))
+        this.fittedSources.Clear();
+        foreach (var source in this.resultContexts.TryGetValue(function, out var context) ? context.Sources : [])
         {
-            context.Fitted.Clear();
-            foreach (var source in context.Sources)
-            {
-                context.Fitted.Add(source is { CarriesAnyOrigin: true } ? this.FittedSource(source, body, inferred) : null);
-            }
+            this.fittedSources.Add(source is { CarriesAnyOrigin: true } ? this.FittedSource(source, body, inferred) : null);
         }
 
         var (type, query) = (resolved, this.rewrittenParts.Begin(this.storageVersion));
@@ -292,7 +290,7 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local
     // regions as its Type names them (FittedSource), fitted to the published result in the Closure's body, as an annotated result's
     // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body. Every value's Type is
-    // formed with the published result, before the first fit (ResultContext.Fitted). The fits ask their relations and bound no region of the body, whose relations
+    // formed with the published result, before the first fit (fittedSources). The fits ask their relations and bound no region of the body, whose relations
     // are complete (completedBody; RecordLocalRegionBound; PLAN G1971).
     private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published)
     {
@@ -334,9 +332,10 @@ public sealed partial class Binding
                     BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value)) { Cases = new(supply.Cases.Fixed) });
             }
 
-            for (var i = 0; i < context.Fitted.Count; i++)
+            Debug.Assert(this.fittedSources.Count == context.Sources.Count, "The sources are read with the result that they are fitted to (PublishedResult; InternalInvariant).");
+            for (var i = 0; i < this.fittedSources.Count; i++)
             {
-                if (context.Fitted[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, out var failure))
+                if (this.fittedSources[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, out var failure))
                 {
                     this.FailMismatch(node.Parent is JumpKoto jump ? jump : node, node, actual, published, failure);
                 }

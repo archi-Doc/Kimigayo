@@ -51,13 +51,19 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> endMembers = new();
 
     // SPEC 15.8.2, 15.3.6: whether `region` reads its lower bounds in the case whose borrows are `borrows`, has some (RegionEnds) and a candidate by them
-    // (LowersExist), so a published position with no value there is undecided (ReadPublishedEnd, LowerWithoutCandidate).
-    internal bool HasLowerEnds(BoundOrigin region, BorrowPattern borrows)
+    // (LowersExist), so a published position with no value there is undecided (ReadPublishedEnd, LowerWithoutCandidate); and whether one of them is open around its
+    // body (15.6.5; OpenAround), so that which of them outlives each other is not known yet.
+    internal (bool Any, bool Open) LowerEnds(BoundOrigin region, BorrowPattern borrows)
     {
-        var start = this.valueAtoms.Count;
-        var ends = this.RegionEnds(region, borrows, this.valueAtoms);
-        this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
-        return ends && this.LowersExist(region, this.RegionBody(region), borrows & this.PairMask(region));
+        var (entries, start, open) = (this.valueAtoms, this.valueAtoms.Count, false);
+        var any = this.RegionEnds(region, borrows, entries);
+        for (var i = start; !open && i < entries.Count; i++)
+        {
+            open = this.OpenAround(entries[i].Origin, region.Body);
+        }
+
+        entries.RemoveRange(start, entries.Count - start);
+        return (any && this.LowersExist(region, this.RegionBody(region), borrows & this.PairMask(region)), open);
     }
 
     // SPEC 15.3.6, 15.6.5, 8.15.2: the ends of `region`, a region variable on the `var` path, in the case whose borrows are `borrows`, appended
@@ -1052,21 +1058,6 @@ public sealed partial class Binding
         }
 
         return IsLocalRegion(end) && end.Body != body && this.NoAnswerYet(end);
-    }
-
-    // SPEC 15.8.2, 15.6.5: whether an end of `region`, or of the region that is its whole value in turn, in the case is open around the body: whether that end is
-    // the one that outlives each other is not known yet, so that `region` without a candidate is no "region without a candidate" (PositionValue).
-    private bool EndsOpenAround(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
-    {
-        var (entries, start, open) = (this.valueAtoms, this.valueAtoms.Count, false);
-        this.RegionEnds(this.LastInTurn(region, borrows, body).Region ?? region, borrows, entries);
-        for (var i = start; !open && i < entries.Count; i++)
-        {
-            open = this.OpenAround(entries[i].Origin, body);
-        }
-
-        entries.RemoveRange(start, entries.Count - start);
-        return open;
     }
 
     // `end`, an end of `region`, with its read in the case (LongerRead).
