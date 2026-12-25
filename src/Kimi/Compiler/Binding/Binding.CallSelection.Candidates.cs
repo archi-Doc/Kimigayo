@@ -917,7 +917,7 @@ public sealed partial class Binding
         solution.BeginDeclaredInference();
         for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
         {
-            if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
+            if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } pattern &&
                 solution.FrameType(pattern) is { } instantiated)
             {
                 DiscoverPremiseOrigins(inference, instantiated);

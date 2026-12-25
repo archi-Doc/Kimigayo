@@ -177,7 +177,7 @@ public sealed partial class Binding
         private (BoundOrigin? Outer, BoundOrigin Substituted, BorrowPattern Condition, BindingSymbol? Pair, uint Query) layer;
 
         internal WellFormedPremises(
-            Binding binding, BoundType pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
+            Binding binding, BoundType? pattern, in CallSubstitution pairs, BoundType type, BoundType? argument, WellFormedSubject subject, Koto? definition, Koto use, in CallableInstance comparison)
         {
             this.binding = binding;
             this.subject = subject;

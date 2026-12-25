@@ -118,13 +118,13 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out childStart, out childEnd);
             }
 
-            // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
-            var pattern = i < argumentCount ? solution.Rows[i].Pattern : receiver.Source is null ? null : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
+            // The parameter's Type as the callee writes it, the receiver's too (DECISIONS BU-99).
+            var pattern = i < argumentCount ? solution.Rows[i].Pattern : receiver.Source is null ? null : this.ParameterOf(solution.Signature, receiver.ParameterIndex);
 
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
+                this.RequireInputPremises(at, pattern, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -136,7 +136,7 @@ public sealed partial class Binding
                     root = root with { Pattern = IsBorrow(root.Pattern!.Semantics) ? root.Pattern.Components[0] : root.Pattern, Type = value };
                 }
 
-                this.JudgePositionRows(whole, root, solution, solved);
+                this.JudgePositionRows(whole, root, solution, solution.Pairs, solved);
             }
 
             if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
@@ -147,7 +147,7 @@ public sealed partial class Binding
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
+            this.RequireInputPremises(call, argument.Parameter.Type!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
         }
 
         this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solved);

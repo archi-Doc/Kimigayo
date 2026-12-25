@@ -20,9 +20,9 @@ namespace Kimi.Compiler;
 // - Outputs: PositionRow; SlotSolution.Rows, the candidate's root rows, a slice of CallEvaluation.Rows (rowScratch); childRows, the
 //   retained child rows, each candidate's slice (SlotSolution.ChildSlice: start and count, count -1 until composed); positionRows, a
 //   judgment's reading of one argument's rows with their Types.
-// - Invariants: a row's Pattern is the parameter pattern at its position as the candidate reads it; a retained row holds only structure
-//   (Argument, Parent relative to its slice, Index under its parent, Part), Pattern and Contribution, and a reading derives Types: a solve
-//   instantiates Pattern under its own solution, the judgment top-down from the operation's Type by Index. Rows are in pre-order with a
+// - Invariants: a row's Pattern is the parameter's Type at its position as the callee writes it (a value call's, as formed); a retained
+//   row holds only structure (Argument, Parent relative to its slice, Index under its parent, Part), Pattern and Contribution, and a
+//   reading derives Types: a solve instantiates Pattern under its own solution, the judgment top-down from the operation's Type by Index. Rows are in pre-order with a
 //   row's children right after it (IsLeaf), grouped by argument; a slice is written once, by its candidate's first solve, and a re-run
 //   or the judgment composes nothing; a part's failure is read at the reading (rule W, SPEC 23.1.2). A position whose pattern is not
 //   shaped like its Type, a slot's (R1), has no child rows, since its solution's parts are its contributor's (the premise visits stop
@@ -42,8 +42,9 @@ public sealed partial class Binding
     // A position of a call's argument: Argument, the call argument's index; Parent, the index in its slice of the enclosing position's
     // row, -1 for a root row and for a child of one (Rows[Argument]); Index, the child position's index under its parent (a Tuple or
     // array element's, a join's results 0); Part, the position's part (the argument for a root row; a Tuple or array element or a join's
-    // result part for a child row); Pattern, the parameter Type there as the candidate reads it (SlotSolution.Pattern; a payload's
-    // declared Type; a property update's operation Type), a child row's its parent's sub-pattern; Type, the reading's instantiation of
+    // result part for a child row); Pattern, the parameter's Type there as the callee writes it, a payload's declared Type included,
+    // which a reader maps to the call (FrameType, CallBound); a value call's is its formed Type, beside which its judgment reads the
+    // written one (WrittenInput); a child row's its parent's sub-pattern; Type, the reading's instantiation of
     // Pattern (null in a retained child row and where the substitution fails: no bound); Contribution, what the position contributes to
     // its call: Evidence where the position has a Type of its own (a typed part, an independently typed join), else Signature.
     private readonly record struct PositionRow(int Argument, int Parent, int Index, ArgumentPart Part, BoundType? Pattern, BoundType? Type, Contribution Contribution);
@@ -178,7 +179,7 @@ public sealed partial class Binding
         var symbol = solution.Binder is FunctionKoto binder ? HirTables.Symbol(binder) : null;
         if (symbol is { ReceiverIndex: >= 0 and var index } &&
             solution.Receiver is { } receiver &&
-            this.ParameterOf(solution.Signature, index) is { } parameter && solution.Pattern(parameter) is { } receiverPattern)
+            this.ParameterOf(solution.Signature, index) is { } receiverPattern)
         {
             var receiverType = solution.FrameType(receiverPattern);
             this.CollectLeafPremises(ref solution, new(-1, -1, 0, receiver, receiverPattern, receiverType, Contribution.Evidence));
@@ -413,8 +414,9 @@ public sealed partial class Binding
     // its own sub-Type by what it contributes, and the argument's own position by its root row when it has no child rows (`[]`, a
     // completed waiting part). No aggregate of the leaves is formed. Every record is at the argument (S1; the sites are U4's). A failed
     // part is a wildcard (rule W, SPEC 23.1.2). A child whose Type is not derivable fails the argument once, after the rows before it.
-    // `solved` is the call's solve, whose published Marked fact a leaf's premises read (RequireInputPremises).
-    private void JudgePositionRows(Koto at, in PositionRow root, in SlotSolution solution, OriginInference? solved)
+    // `solved` is the call's solve, whose published Marked fact a leaf's premises read (RequireInputPremises); `pairs` is the binding of the
+    // callee that writes root.Pattern, off which each child's sub-pattern is read as its Type is: none below a slot, whose solution is the call's.
+    private void JudgePositionRows(Koto at, in PositionRow root, in SlotSolution solution, in CallSubstitution pairs, OriginInference? solved)
     {
         if (this.PartFailed(KotoHelper.UnwrapParentheses(at)))
         {
@@ -424,7 +426,7 @@ public sealed partial class Binding
         this.ChildGroup(solution, root.Argument, out var start, out var end);
         if (start == end)
         {
-            this.JudgeLeafPosition(at, root, solution, solved);
+            this.JudgeLeafPosition(at, root, solution, pairs, solved);
             return;
         }
 
@@ -435,8 +437,9 @@ public sealed partial class Binding
         {
             var row = this.childRows[j];
             var parent = row.Parent < 0 ? root : this.positionRows[first + (row.Parent - (start - sliceStart))];
-            var type = ExpectedChild(Core(parent.Part).Node!, row.Index, parent.Type);
-            this.positionRows.Add(row with { Type = type });
+            var node = Core(parent.Part).Node!;
+            var type = ExpectedChild(node, row.Index, parent.Type);
+            this.positionRows.Add(row with { Pattern = ExpectedChild(node, row.Index, parent.Pattern), Type = type });
             derived = type is not null;
         }
 
@@ -444,7 +447,7 @@ public sealed partial class Binding
         {
             if (this.IsLeaf(sliceStart, j, end) && this.positionRows[first + (j - start)] is { Type: not null } leaf)
             {
-                this.JudgeLeafPosition(at, leaf, solution, solved);
+                this.JudgeLeafPosition(at, leaf, solution, pairs, solved);
             }
         }
 
@@ -505,15 +508,15 @@ public sealed partial class Binding
 
     // A leaf position's well-formedness at its parameter Type (SPEC 15.6.4 step 3), by its part's own Type (OwnContribution): a typed
     // part only where its fit replaced an Origin; any other part, and an aggregate whose positions no part fills (`[]`), at every
-    // position (RequireInputPremises), its pairs under the call's binding (SlotSolution.Pairs). A part that failed after the composition,
+    // position (RequireInputPremises), its pairs under the call's binding (`pairs`). A part that failed after the composition,
     // in its completion, is a wildcard (rule W).
-    private void JudgeLeafPosition(Koto at, in PositionRow row, in SlotSolution solution, OriginInference? solved)
+    private void JudgeLeafPosition(Koto at, in PositionRow row, in SlotSolution solution, in CallSubstitution pairs, OriginInference? solved)
     {
         var core = Core(row.Part);
         var own = this.OwnContribution(core);
         if (!this.PartFailed(core) && (own == Contribution.Signature || BoundTypeOf(core) is not null))
         {
-            this.RequireInputPremises(at, row.Pattern!, solution.Pairs, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solution.Binder, solved);
+            this.RequireInputPremises(at, row.Pattern, pairs, row.Type!, own == Contribution.Evidence ? BoundTypeOf(core) : null, own, solution.Binder, solved);
         }
     }
 }

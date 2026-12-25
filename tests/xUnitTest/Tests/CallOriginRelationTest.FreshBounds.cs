@@ -121,4 +121,24 @@ public partial class CallOriginRelationTest
             $"{parameter}) -> i32\n{clause}    return 0\nfunc k(r: ref/i32, e: ref/i32, ur: uniq/(ref/i32 during r), ue: uniq/(ref/i32 during e)) -> i32 => mk(.None, ur, .None, ue, r{argument})\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
     }
+
+    // The callee's own text alone decides: an Origin of the declaring Type, or a Type argument, that is `static` at the call bounds q by it, whichever way the
+    // callee is named (`during c`, `V`); `static` in that text gives q nothing, so the result is not Owned.
+    [Theory]
+    [InlineData("method", "struct B {c}\n    public let v: ref/i32 during c\n    public func g(self: ref/Self, *) -> Option<ref/i32 during q>\n        return .None\n", "b: ref/(B during static)", "", "b.g(.None)", "ref/i32 during c")]
+    [InlineData("generic-method", "struct B<V>\n    public let v: Option<V>\n    public func g(self: ref/Self, *) -> Option<ref/i32 during q>\n        return .None\n", "b: ref/B<ref/i32 during static>", "", "b.g(.None)", "V")]
+    [InlineData("requirement", "contract Mk<V>\n    func g(self: ref/Self, *) -> Option<ref/i32 during q>\n", "b: ref/T", "    T is Mk<ref/i32 during static>\n", "b.g(.None)", "V")]
+    [InlineData("function", "func g<V>(*) -> Option<ref/i32 during q>\n    return .None\n", "b: i32", "", "g<ref/i32 during static>(.None)", "V")]
+    [InlineData("value-call", "func g<V>(*) -> Option<ref/i32 during q>\n    return .None\n", "b: i32", "    let h = g<ref/i32 during static>\n", "h(.None)", "V")]
+    [InlineData("constructor", "struct C<V> {q}\n    public let v: Option<ref/i32 during q>\n    public init(*) => self.v = .None\n", "b: i32", "", "C<ref/i32 during static>.init(.None)", "V")]
+    [InlineData("case", "enum N<V> {q}\n    One(Option<ref/V during q>)\n    Two(Option<ref/i32 during q>)\n", "b: i32", "", "N<ref/i32 during static>.One(.None)", "V")]
+    public void AnOriginThatTheCallMakesStaticStaysABound(string form, string callee, string parameter, string before, string call, string referent)
+    {
+        foreach (var written in (string[])[referent, "ref/i32 during static"])
+        {
+            var program = "func needOwned<T>(value: T) -> ()\n    T is Owned\n" + callee.Replace("*", $"u: Option<ref/({written}) during q>").Replace("Option<ref/V during q>", $"Option<ref/({written}) during q>") +
+                $"func k<T>({parameter}) -> ()\n{before}    let t = {call}\n    needOwned(t@move)\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {written}", program, written == referent ? string.Empty : "UnprovenConstraint_Kd: needOwned(t@move)");
+        }
+    }
 }

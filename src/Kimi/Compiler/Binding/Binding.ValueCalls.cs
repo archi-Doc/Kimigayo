@@ -661,16 +661,16 @@ public sealed partial class Binding
                 this.ChildGroup(solution, i, out var childStart, out var childEnd);
                 if (childStart != childEnd && operations[i] is { Source: { } whole, ParameterType: { } type })
                 {
-                    this.JudgePositionRows(whole, rows[i] with { Type = type }, solution, solved); // R4: by its rows.
+                    this.JudgePositionRows(whole, rows[i] with { Pattern = this.WrittenInput(ownBinder, pairs, i) ?? type, Type = type }, solution, pairs, solved); // R4: by its rows.
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, parameter, default, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
+                    this.RequireInputPremises(at, this.WrittenInput(ownBinder, pairs, i) ?? parameter, pairs, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
                 }
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
                 {
-                    this.SupplyInput(input, default, input, source, ownBinder as FunctionKoto, solved); // The whole input's, however its argument is judged.
+                    this.SupplyInput(this.WrittenInput(ownBinder, pairs, i) ?? input, pairs, input, source, ownBinder as FunctionKoto, solved); // The whole input's, however its argument is judged.
                 }
             }
 

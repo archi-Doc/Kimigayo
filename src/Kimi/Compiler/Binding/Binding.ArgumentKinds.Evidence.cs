@@ -117,8 +117,8 @@ public sealed partial class Binding
             }
         }
 
-        // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
-        // (Pattern), the pattern's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
+        // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter's Type as the
+        // callee writes it, that Type's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
         // function of the part, so every run of the candidate writes the same contribution (DECISIONS BU-99). A literal's temporary is a
         // checked argument's fit, as a waiting part's (SPEC 10.8 Solving; PLAN G2789, the owner's O-1038 (B)). A Case construction's row
         // is the same rule (FnSig(BoundEnumCase)).
@@ -127,7 +127,7 @@ public sealed partial class Binding
             for (var i = 0; i < this.Mapping.Length; i++)
             {
                 var part = PartAt(this.Call, i);
-                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
+                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]);
                 var type = pattern is null ? null : this.FrameType(pattern);
                 this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.OwnContribution(part));
             }

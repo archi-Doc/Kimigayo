@@ -761,9 +761,9 @@ public sealed partial class Binding
         inference.NamePositions();
         for (var i = 0; inference.Positions.Count != 0 && i < solution.Signature.InputCount; i++)
         {
-            // An argument's row holds its parameter's pattern and Type over the frame of this solve (Contribute); a receiver and a default have none.
+            // An argument's row holds its parameter's Type as written and over the frame of this solve (Contribute); a receiver and a default have none.
             var row = solution.Mapping.IndexOf(i) is >= 0 and var argument ? solution.Rows[argument] : default;
-            if ((row.Pattern ?? (this.ParameterOf(solution.Signature, i) is { } parameter ? solution.Pattern(parameter) : null)) is { } pattern)
+            if ((row.Pattern ?? this.ParameterOf(solution.Signature, i)) is { } pattern)
             {
                 this.PlacePositions(inference, row.Type ?? solution.FrameType(pattern) ?? pattern, result: false);
             }
