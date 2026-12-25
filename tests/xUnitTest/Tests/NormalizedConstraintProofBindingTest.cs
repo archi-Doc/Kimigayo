@@ -359,6 +359,20 @@ public class NormalizedConstraintProofBindingTest
     public void AKnownDifferenceRefutesAnIdentityWithUnboundInputs(string premises, string other, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Head + "func need<X>()\n    X is not " + other + "\n    ()\nfunc f<T, U>(x: ref/i32)\n    " + premises + "\n    need<T>()\n"));
 
+    // SPEC 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
+    // refuses, and the call is an error. Binding still completes the slot with an Origin from outside the signature (PLAN G2974, G3422), so a
+    // difference in Origins alone is left unproven until then; the last row, VALID, waits for it too.
+    [Theory]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*MissingOriginBinding_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
+    [InlineData("func f(g: ref/((ref/i32 during static) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
+    public void ADifferenceInOriginsAloneIsLeftUnproven(string use, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {a}\n    Self is K\n    associate K.A is ref/i32 during a\n" +
+            "func any(x: ref/i32) -> i32 => 0\nfunc need<X>(v: ref/X)\n    X is not (ref/i32) -> i32\n    ()\n" + use + "\n"));
+
     // SPEC 10.1 (step 5): a candidate whose Constraint is refuted is not applicable, where an unproven one still takes part.
     [Theory]
     [InlineData("[2 of U]", "clean")]

@@ -181,6 +181,18 @@ public class ConditionalConformanceBindingTest
     public void AgreeingPathsOverANestedSignatureExecute()
         => ScalarEmissionTest.EmitFixture("ConditionalPathsNestedSignature", PathsOverANestedSignature("ref/i32", "Fake", "v.x"), "4096\n");
 
+    // SPEC 8.2.3 ("Other contradictory evidence is an Error only for a proposition obtained directly or queried"), 8.3.2: the Type's own
+    // Constraint is obtained directly, and a path's condition refutes each of its alternatives, whatever D is. That 8.8.2 verifies a path
+    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold.
+    [Theory]
+    [InlineData("string or bool", "i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "Option<D>", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> i32", "(D) -> i32", "clean")]
+    public void APathThatRefutesItsTypesConstraintIsAnError(string constraint, string condition, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Base\n    associate A\ncontract L: Base\n    func make(self: ref/Self) -> Self.A\n" +
+            $"struct P<E, D>\n    E is {constraint}\n    public init() => ()\n    Self is L when E is {condition}\n        associate Base.A is i32\n        public func make(self: ref/Self) -> i32 => 7\n"));
+
     // SPEC 8.9.2: two pairs of one Type ask one question, each in its own view: `T is Copy` where T is V and V is Option<W>, W string or i32; `T.E is
     // i32` where T is V and V is Es or Ei. A pair's scopes are lent (Binding.LendScope), and two stores answer by the scope alone: a capability
     // work (`Option<W> is Copy`) and a closed root (T's identities). So a pair that asked one keeps its scopes for the pass: lent again, they gave
