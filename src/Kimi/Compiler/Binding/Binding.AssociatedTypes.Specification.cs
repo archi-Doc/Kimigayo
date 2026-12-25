@@ -501,7 +501,7 @@ public sealed partial class Binding
             if (exact && unifies && !this.collisionExact)
             {
                 var left = this.leftPairs.Count;
-                this.collisionExact = read.Classes.Same(asked, stated, this.leftPairs, out var provisional);
+                this.collisionExact = read.Classes.Same(this.ReadPartForm(asked) ?? asked, this.ReadPartForm(stated) ?? stated, this.leftPairs, out var provisional);
                 this.leftPairs.RemoveRange(left, this.leftPairs.Count - left); // Kept, as an `origin` relation is (HeadConditions): each site that forms the member owes it.
                 pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
             }

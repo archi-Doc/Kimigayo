@@ -277,7 +277,7 @@ public sealed partial class Binding
     // Whether every part of `type` has its Origin slots' images, each distinct part read once (a query of visitedParts). One with a slot left
     // open (an omitted Origin that a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing: its atoms are owed where it
     // is bound (StatesClauses' rule for its clauses). A call's written Type argument leaves none open: an Origin that it omits is an inference
-    // variable, whose rows it owes where it is written (FormWrittenClauses).
+    // variable, whose rows it owes where it is written (FormWrittenClauses). The Origins of a Function Item's own declaration are quantified there (SPEC 15.3.4), no slots.
     private bool SlotsBound(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -288,7 +288,7 @@ public sealed partial class Binding
         bool Bound(BoundType part)
         {
             var origins = OccurrenceOrigins(part, [BoundOrigin.Static]);
-            var all = origins.Length == (part.Symbol?.Schema?.Origins.Count ?? origins.Length) && !origins.Contains(null!);
+            var all = (part.Kind == BoundTypeKind.FunctionItem || origins.Length == (part.Symbol?.Schema?.Origins.Count ?? origins.Length)) && !origins.Contains(null!);
             for (var i = 0; all && i < part.Components.Count; i++)
             {
                 all = !FirstVisit(this.visitedParts, part.Components[i], query, 1) || Bound(part.Components[i]);
