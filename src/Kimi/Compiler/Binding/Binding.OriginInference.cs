@@ -99,7 +99,7 @@ public sealed partial class Binding
     // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
     private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
     {
-        if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static))
+        if (premise.Clause is not null && premise.Cases.IsEvery && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static || inference.NamesSlotVariable(bound.Shorter)))
         {
             AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
         }
@@ -132,6 +132,14 @@ public sealed partial class Binding
     // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, a struct's and an enum's construction:
     // JoinOwnerBounds, Enums).
     private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
+
+    // SPEC 15.3.6 ("What a bound gives"; the owner's O-948 (2); PLAN G2513): whether a relation of a callee's contract, over its ends as declared (null for an
+    // end that the call's own Type gives), holds for every value of its Origins, such as `static outlives a`: it gives a solve no bound. Never
+    // asked of an end as the call reads it: `x outlives a` where the call makes x `static` is a's upper bound (HeldAlone, PLAN G1944). Its
+    // readers: a binder's clauses (CollectDeclaredRelations), the relations of a signature's Types (WellFormedSubject.Bounds) and the selected
+    // call's checks of both, whose rows bound the body's regions (OweOverMarks).
+    private static bool HoldsAsDeclared(BoundOrigin? longer, BoundOrigin? shorter, bool equality)
+        => longer is not null && shorter is not null && OriginOutlives(longer, shorter) && (!equality || OriginOutlives(shorter, longer));
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
     // the use (BoundOrigins, the solves, CallBound).
@@ -753,9 +761,9 @@ public sealed partial class Binding
         inference.NamePositions();
         for (var i = 0; inference.Positions.Count != 0 && i < solution.Signature.InputCount; i++)
         {
-            // An argument's row holds its parameter's pattern and Type over the frame of this solve (Contribute); a receiver and a default have none.
+            // An argument's row holds its parameter's Type as written and over the frame of this solve (Contribute); a receiver and a default have none.
             var row = solution.Mapping.IndexOf(i) is >= 0 and var argument ? solution.Rows[argument] : default;
-            if ((row.Pattern ?? (this.ParameterOf(solution.Signature, i) is { } parameter ? solution.Pattern(parameter) : null)) is { } pattern)
+            if ((row.Pattern ?? this.ParameterOf(solution.Signature, i)) is { } pattern)
             {
                 this.PlacePositions(inference, row.Type ?? solution.FrameType(pattern) ?? pattern, result: false);
             }
@@ -834,9 +842,9 @@ public sealed partial class Binding
 
         foreach (var relation in declaration.Relations)
         {
-            if (relation.Rule == OriginPremiseRule.Evidence)
+            if (relation.Rule == OriginPremiseRule.Evidence || HoldsAsDeclared(relation.Longer, relation.Shorter, relation.Equality))
             {
-                continue; // It bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
+                continue; // A conformance's condition bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);

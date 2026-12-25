@@ -598,7 +598,8 @@ public sealed partial class Binding
     // The one walk of a written Type: the positions of `part`, which stands at `at` in the stored part, over `written`, any Type that the declaration writes over
     // its own parameters, of which `part` is the Type in the instance. An own parameter's are its argument's, or behind the argument's layer for a pair's
     // target; a pair layer's own position is its argument's layer's, where the instance has that layer (a pair slot keeps one in every case, which its
-    // part has as the case gives it, unless that is a pair slot's too: Binding.CaseType); a constructor both sides share is walked part by part. Else the
+    // part has as the case gives it, unless that is a pair slot's too: Binding.CaseType), so an own pair whose argument is a layer goes layer by layer
+    // too: in the owner case its part is the target alone; a constructor both sides share is walked part by part. Else the
     // instance gives the written part a form of its own, a projection's or an identity premise's: each position stands for every one of what it names.
     private void MapWritten(in MappedInstance whole, BoundType written, BoundType part, in AbovePart at)
     {
@@ -609,10 +610,11 @@ public sealed partial class Binding
 
         this.PairingWork++;
         var argument = ArgumentOf(whole.Self, written);
-        if (argument < 0 && TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
+        if ((argument < 0 || whole.Type.Components[argument].IsPairLayer) &&
+            TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
         {
             var filled = whole.Type.Components[layered];
-            var cased = filled.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, filled.Symbol!) : null;
+            var cased = filled.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, filled.Symbol!)?.Semantics : null;
             if (cased is { } semantics ? IsBorrow(semantics) : HasBorrowLayer(filled))
             {
                 this.MapOrigin(whole, written.Origin ?? this.OuterOrigin(whole.Self.Components[layered]), this.Stand(this.takers, part, at, 0));

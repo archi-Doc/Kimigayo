@@ -434,10 +434,10 @@ public sealed partial class Binding
                 if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
                 {
                     // PLAN G2342 (SPEC 15.6.4 step 3): a slot whose one binding names an evidence variable is a solution of the same solve,
-                    // well formed as a skeleton is.
+                    // well formed as a skeleton is; no callee writes it, so no end of it is a declared one, and no condition of a conformance bounds it (10.8).
                     if (this.OriginInference is { SlotVariableCount: > 0 } solve && this.Types[g] is { } held && binding.NamesSlotVariable(held, solve))
                     {
-                        binding.CollectInputPremises(held, held, null, solve, this.Call, default);
+                        binding.CollectInputPremises(null, held, null, solve, this.Call, default, null);
                     }
 
                     continue;
@@ -463,7 +463,7 @@ public sealed partial class Binding
                     binding.slotCollectTable.Clear();
                 }
 
-                binding.CollectInputPremises(skeleton, skeleton, null, inference, this.Call, default); // SPEC 15.6.4 step 3: the solution is well formed.
+                binding.CollectInputPremises(skeleton, skeleton, null, inference, this.Call, default, null); // SPEC 15.6.4 step 3: the solution is well formed.
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
@@ -608,7 +608,7 @@ public sealed partial class Binding
             }
 
             var count = OriginNameCount(this.Binder);
-            var (waiting, covariant, blocked) = (this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(count));
+            var (waiting, covariant, blocked) = (this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(CallSlotCount(this.Binder)), this.Binding.RentSlotSet(count));
             this.Binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
             return new(waiting, covariant, blocked);
         }

@@ -920,11 +920,11 @@ public sealed partial class Binding
         solution.BeginDeclaredInference();
         for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
         {
-            if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
+            if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } pattern &&
                 solution.FrameType(pattern) is { } instantiated)
             {
                 DiscoverPremiseOrigins(inference, instantiated);
-                this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
+                this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs, null); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
             }
         }
 
