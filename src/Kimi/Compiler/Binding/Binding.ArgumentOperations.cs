@@ -60,8 +60,9 @@ public readonly record struct BoundAdaptation(ExpectedAdaptationKind Kind, Bound
 /// by their classes, 10.4 step 1), a range of the candidate evaluation's positionOperations; Adaptation is then the literal's own fit.
 /// ValueAtParameter marks a SourceType and AdaptedType its fit derived from ParameterType (a composite checked against its expected
 /// Type, ExpectedValueType: its value Type and, at `ref/U`, its owner temporary's borrow), which the call's completion derives again
-/// from the completed ParameterType (SPEC 10.2 row 2, 15.6.4 step 1); every other SourceType is the source's own Type and is never
-/// rewritten.</summary>
+/// from the completed ParameterType (SPEC 10.2 row 2, 15.6.4 step 1), until the call completes its arguments: from there the AdaptedType of
+/// one bound before its call is what it presents by its own Type (CompleteArguments); every other SourceType is the source's own Type and
+/// is never rewritten.</summary>
 public readonly record struct BoundArgumentOperation(Koto? Source, BoundType? SourceType, BoundType? ParameterType, ArgumentOperationKind Kind, ArgumentAdaptation Adaptation, BoundMemberPath? BasePath = null, int ParameterIndex = -1, ConstraintProof ObjectCompatibility = ConstraintProof.Proven, BoundType? AdaptedType = null, bool MissingOrigin = false, Range Positions = default, bool ValueAtParameter = false)
 {
     // Whether a fit made the operation at its parameter: every made operation names its Source or its parameter Type (a prepared
