@@ -717,7 +717,7 @@ public sealed partial class Binding
     {
         var (own, start) = (this.ConstraintScope(requirement.Target.Declaration), premises.Count);
         var substitution = this.SubstitutionOf(requirement) with { Self = requirement.Self };
-        foreach (var fact in ReferenceEquals(own.Owner, requirement.Target.Declaration) ? own.Constraints!.DeclaredFacts : [])
+        foreach (var fact in ReferenceEquals(own.Owner, requirement.Target.Declaration) && own.Constraints is { } stated ? stated.DeclaredFacts : [])
         {
             premises.Add(this.ContractConstraint(this.SubstituteConstraint(fact, substitution), scope, null));
         }
