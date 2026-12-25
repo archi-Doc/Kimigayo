@@ -889,7 +889,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Reason: a plan's units stood among some hundred open issues, so no plan ended; the folder shows the stage and the order to the owner and to every session.
   - Amends Q40's order of the phase of repairs: its three steps go on in the seats left. Rejected: no seat kept for leaks, since leaks in safe code are still found.
 - **Q43 Nobody waits for a long check** (2026-12-26, the owner in Front's dialog, verbatim 「決まりを明文化して、抜けないようにする必要がある。担当エージェントと、各セッションの管理エージェント、Coordinatorすべてが対象です。」; the text in K's dialog, O-1241 (A)). [WORKFLOW](WORKFLOW.md#long-checks), Long checks, holds the rule.
-  - **Why.** Each wait beyond five minutes makes the one who waits read the whole conversation again: five waits of one unit's agent (Q-1637) cost about two of its eight million tokens. The rule stood for agents alone, in a file outside the repository, with five minutes in one place and ten in another.
+  - **Why.** Each wait beyond five minutes makes the one who waits read the whole conversation again: five waits of one unit's agent (Q-1637) cost about two of its eight million tokens. The rule did not name the Coordinator and stood in a file outside the repository, with five minutes in one place and ten in another.
   - **What stays:** every check, and the attack by another agent, which found a worse leak in the same unit.
 
 ## Code rules (2026-10-12)

@@ -153,7 +153,7 @@ long when what is left takes more than five minutes in all; each longer wait mak
 - **A managing session** (Front, Middle, Back) runs the script in the background, goes on with other work, is woken once by its end and
   reads the summary. It resumes the agent only for a failed row, with that row alone.
 - **The Coordinator** runs a window's checks the same way and asks nobody to wait for them.
-- **Reminder.** Every brief names this section, and the run guard, through which every build and test goes, prints it when a run took
+- **Reminder.** Every brief names this section, and the [run guard](VERIFICATION.md#shared-heavy-runs-and-bases), through which every build and test goes, prints it when a run took
   more than five minutes.
 - No check is dropped or shortened for this, and an attack by another agent stays.
 
