@@ -11,10 +11,10 @@ namespace Kimi.Compiler.Mir;
 //   none where one non-Fixed operand is left alone (what outlives a meet bounds no operand of it: SPEC 15.3.6, a variable left out of a
 //   candidate "stays an operand of a meet that names it"; M's g2267 m-q13 8); and likewise each in-edge into a region whose value left a bound out
 //   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are related to it; and
-//   before both, the other way round, each out-edge of a region read by its lower bounds (ReadsLower; SPEC 15.6.5; PLAN G3212): its value ->
-//   that edge's head, by MeetNode's rule, but not into a meet of the region, nor to a node with that same reading, whose own out-edges are
-//   related to it, so that no region becomes its value by the law's own edges (MirOrigins.Causes' Pin); such an edge into a meet goes on to
-//   the meet read only where a reader takes one of the meet's regions (ReadsMeet), as no one else reads both ends as their values.
+//   before both, each relation that a nested body forms and may prove by the value of a region read by its lower bounds (Formed; SPEC
+//   15.6.5; PLAN G3212), at the callable whose Type it belongs to, as no edge of the class leads from that value to the relation's head;
+//   such an edge into a meet goes on to the meet read only where a reader takes one of the meet's regions (ReadsMeet), as no one else
+//   reads both ends as their values.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
 //   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
 //   TyCtxt.ReadMeet, in the class's borrow binders.
@@ -66,6 +66,7 @@ internal sealed partial class MirOrigins
     private int[] choiceStart = [];
     private int[] digits = [];
     private readonly List<(BoundOrigin Source, BoundOrigin Target, SourceRef Site)> formed = []; // What nested bodies form into the class's regions (Formed), reused.
+    private int[] ledStamps = []; // Per node: the last walk of a region read from below that reached it (Formed; Lead).
     private long meetWords;
 
     // The meet law over the class's edges formed so far (ClassEdges), in the class's borrow binders; false when its words are over the
@@ -181,12 +182,12 @@ internal sealed partial class MirOrigins
             }
 
             var value = types.ReadMeet(this.key, k, borrows, BorrowPattern.All, this.formed[0].Site);
-            var stamp = this.Lead(k, nodes);
+            var stamp = this.Lead(k, nodes, ref this.ledStamps);
             foreach (var (source, target, site) in this.formed)
             {
                 var tail = this.CaseRead(types.OriginAtom(this.key, source, site), site, borrows);
                 var head = this.CaseRead(types.OriginAtom(this.key, target, site), site, borrows);
-                if (tail == k || head >= nodes || this.reachStamps[head] != stamp || !this.OutlivesValue(tail, value, borrows, site))
+                if (tail == k || head >= nodes || this.ledStamps[head] != stamp || !this.OutlivesValue(tail, value, nodes, borrows, site))
                 {
                     continue;
                 }
@@ -224,22 +225,22 @@ internal sealed partial class MirOrigins
         TyCtxt.OriginChains.Index(this.lawHeads.AsSpan(0, count), nodes, ref this.lawInStart, ref this.lawIn, ref this.cursors);
     }
 
-    // Stamps `from` and each node that the indexed edges lead to from it; returns the stamp.
-    private int Lead(int from, int nodes)
+    // Stamps `from` and each node that the indexed edges lead to from it in `stamps`; returns the stamp.
+    private int Lead(int from, int nodes, ref int[] stamps)
     {
-        MirDataflow.Grow(ref this.reachStamps, this.slice.Atoms.Count);
+        MirDataflow.Grow(ref stamps, this.slice.Atoms.Count);
         MirDataflow.Grow(ref this.reachQueue, nodes);
         var (stamp, depth) = (++this.reachStamp, 0);
-        (this.reachStamps[from], this.reachQueue[depth++]) = (stamp, from);
+        (stamps[from], this.reachQueue[depth++]) = (stamp, from);
         while (depth > 0)
         {
             var v = this.reachQueue[--depth];
             for (var i = this.lawOutStart[v]; i < this.lawOutStart[v + 1]; i++)
             {
                 this.work++;
-                if (this.classEdges[this.lawOut[i]].Head is var head && this.reachStamps[head] != stamp)
+                if (this.classEdges[this.lawOut[i]].Head is var head && stamps[head] != stamp)
                 {
-                    (this.reachStamps[head], this.reachQueue[depth++]) = (stamp, head);
+                    (stamps[head], this.reachQueue[depth++]) = (stamp, head);
                 }
             }
         }
@@ -247,13 +248,18 @@ internal sealed partial class MirOrigins
         return stamp;
     }
 
-    // Whether a node, as a reader of its value takes it, outlives the Fixed node `value` by the body's premises in the case; a region without a value outlives none.
-    private bool OutlivesValue(int node, int value, BorrowPattern borrows, SourceRef site)
+    // Whether a node, as a reader of its value takes it, outlives `value` in the case: by the body's premises, or, a region without a value, by the edges that lead from it.
+    private bool OutlivesValue(int node, int value, int nodes, BorrowPattern borrows, SourceRef site)
     {
         var read = types.ReadMeet(this.key, node, borrows, BorrowPattern.All, site);
-        if (read == value || this.ClassKind(read, this.formedClass) != OriginAtomKind.Fixed)
+        if (read == value)
         {
-            return read == value;
+            return true;
+        }
+
+        if (this.ClassKind(read, this.formedClass) != OriginAtomKind.Fixed)
+        {
+            return read < nodes && this.Lead(read, nodes, ref this.reachStamps) is var stamp && value < nodes && this.reachStamps[value] == stamp;
         }
 
         var oracle = this.Oracle(this.InLayer(read, value, -1));

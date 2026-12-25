@@ -208,7 +208,8 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included, .. belongs to the Type of its callable as an `origin`
     // clause"; PLAN G3212): c.s, contravariant, is read from below, as b, and w proves `b outlives h.s` by it. h.s bounds r, which a reader takes as o, so h.s leads to o, which c.s's lower bounds
-    // could not see, and k owes `b outlives o` (native leaks at O0 and O2: 99 for 7); with that clause each is valid. Labels: blind INVALID .85 to .90, VALID .84 to .92, set 1225-m-tm.
+    // could not see, and k owes `b outlives o` (native leaks at O0 and O2: 99 for 7); with that clause each is valid. What w forms counts, and not what it captures: with w unused, or handing out
+    // o's value alone, nothing is owed (captured-only; ClosureResultOriginTest's stated rows). Labels: blind INVALID .85 to .90, VALID .84 to .92, set 1225-m-tm.
     [Theory]
     [InlineData("call", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
     [InlineData("assigned", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = o\n    r = q\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "r = q")]
@@ -217,6 +218,9 @@ public partial class LocalRegionInferenceTest
     [InlineData("callable", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let cv: (ref/i32 during c.s) -> ref/i32 during h.s = func (x: ref/i32 during c.s) -> ref/i32 during c.s => x\n    let w = func [cv@move] (z: ref/i32 during b) -> ref/i32 during h.s => cv(z)\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
     [InlineData("through", "var mm: Option<C{m}> = .None\n    let e1: Option<ref/(ref/i32 during c.s) during m.s> = .None\n    let e2: Option<ref/(ref/i32 during m.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
     [InlineData("nested", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s\n        let w2 = func [e4] (y: ref/i32 during b) -> ref/i32 during h.s => y\n        return w2(z)\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
+    [InlineData("source-without-a-value", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let d2: Option<D{h2}> = .None\n    let e5: Option<ref/(ref/i32 during h2.s) during b> = .None\n    let w = func [e4, e5] (z: ref/i32 during h2.s) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
+    [InlineData("reborrow", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z@follow@ref\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
+    [InlineData("stored", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b, t: uniq/(ref/i32 during h.s)) => t@follow = z\n    var q: ref/i32 during h.s = o\n    w(b, q@uniq)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
     public void WhatARegionReadFromBelowLeadsToIsOutlivedByItsValue(string form, string evidence, string body, string line)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), $"UnprovenOriginRelation_Kd: {line}");
@@ -224,6 +228,12 @@ public partial class LocalRegionInferenceTest
 
         string Program(string premise) => FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}", $"    {evidence}\n    {body}\n");
     }
+
+    [Fact]
+    public void WhatANestedBodyOnlyCapturesFormsNoRelation()
+        => CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow(
+            "func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref/i32 during o\n    origin q outlives o\n",
+            "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] () -> i32 => 1\n    let g: ref/i32 during h.s = q\n    var r = pk(o, .Some(g))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()\n"), string.Empty);
 
     // As above for a Constraint proof (15.2.3): the erased Closure is Owned, so r is read as `static`, and h.s leads there.
     [Theory]
