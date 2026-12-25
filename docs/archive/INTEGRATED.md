@@ -1788,6 +1788,19 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
     Post-Reduction Work Items.md` and in `Sketches/R5 Step 0/deep-dives/q4-evidence-metrics.md` reads this file.
   - No SPEC or IMPL text came from it.
 
+## 2026-11-15 — Expected Types and argument temporaries (O-331)
+
+(Entered 2026-12-25; the intake was not recorded when it happened.)
+
+- `Proposals/2026-11-15 Expected Types and Argument Temporaries.md`: 一部取り込み. The owner's direction on O-331: (A) an argument is
+  checked against its parameter's Type as its expected Type, which flows by one rule into join sources, literal parts and generic call
+  results; (B) a value given at `ref/U` or `objref/U` is one temporary at its position, borrowed once. Readings R2 (a), R3 (a), R5 (a),
+  R6 (b) (O-333) and R9 (a) (O-339).
+  - Integrated with the units' landing (2026-11-18, SPEC revisions 10-12; DECISIONS BU-224): §1 and §6 into SPEC 3.4.1, 3.6, 4.3.1, 4.6.2,
+    6.5.2, 8.3.4, 10.1, 10.2, 10.2.2, 10.4, 10.5.1, 10.5.4, 10.8, 10.8.1, 12.3.1, 14.9.2 and 23.1.2. SPEC 10.5.1 was amended after it by
+    the owner's O-492 (a).
+  - Open 2026-12-25: ranges, fills that hold a reference, and parts of different reference depth (PLAN G3385 to G3387, G924). The integrated text is frozen.
+
 ## 2026-11-19 — R5 and R6 implementation plan closed
 
 - `Changes/2026-10-17 R5 and R6 Implementation Plan.md`: 取り込み済み. It moved from `Proposals/` on the owner's instruction (verbatim
