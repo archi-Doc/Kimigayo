@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 // the Semantics cases it holds in (Condition).
 // Consumers: AddTypePremises (a premise environment's edges; a slot names no Origin the premise graph holds) and the premise scan
 // (declaration variance, SPEC 15.3.5, Input premises; Binding.SlotProperties.Premises.cs). Beside it, what the Constraints of a scope give
-// a body (ConstraintPremises: SPEC 15.2.3, 8.2.3), read by the premise environment and by the variance of a virtual slot.
+// a body (ConstraintPremises: SPEC 15.2.3, 8.2.3), read by the premise environment and by a call's retention.
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. A relation
 // that holds by itself is an item too, and a stored part met again may repeat its items: each consumer applies its own contract to them,
 // its joins idempotent, and may leave out what a nested layer's own walk states (SkipNestedLayer). One stored walk at a time, begun at
@@ -53,8 +53,8 @@ public sealed partial class Binding
     // them: `P is C` gives (P, static) where C implies Owned, and (C's reference, P) where C declares or inherits an associated Type:
     // OwnedOrigins of each Type argument and each Origin argument of C, unused and inherited ones included, outlives the meet of
     // OwnedOrigins(P); `P is Y` gives (P, Y) and (Y, P). Any other fact, a Callable bound (SPEC 8.10) or one under `or` or `not`, gives none; what
-    // a Contract supplies (SPEC 8.3.2) is a fact of its own. Readers: a body's edges (AddConstraintPremise) and the variance of a virtual slot
-    // (JoinConstraintPremises), so what a body may believe is what the variance counts. At most two premises a fact.
+    // a Contract supplies (SPEC 8.3.2) is a fact of its own. Readers: a body's edges (AddConstraintPremise) and a call's retention (AddInstancePremises); the
+    // variance of a virtual slot reads what a Constraint names instead (JoinNamed). At most two premises a fact.
     private ref struct ConstraintPremises(ConstraintEnvironment constraints)
     {
         private HashSet<BoundConstraint>.Enumerator facts = constraints.Facts.GetEnumerator();

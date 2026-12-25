@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // polarity, never at F's; a result supplies none. Two premises contribute none (the owner's O-797): one that a Type argument of the
 // declaration guarantees at its instance's formation (OwnLayer), and one that the solver rules prove from no premises (OriginOutlives,
 // SPEC 15.3.6). A struct's virtual original counts as such an F at +1 (SPEC 15.3.5, Virtual slots; PLAN G2278): its inputs but the
-// receiver, and also its result's well-formedness, its `origin` clauses and its Constraints' premises (JoinVirtualPremises).
+// receiver, and also its result's well-formedness, its `origin` clauses and what its Constraints name (JoinVirtualPremises).
 // Inputs: the Type and its polarity; the use whose constraint scope gives a pair layer's cases (the declaration, or a Closure's literal).
 // Outputs: joins through IPremiseJoin: the slot fixed point's (SchemaPremises: OriginParameter.Variance, GenericSlot.OriginVariance;
 // at Virtual also the Occurrence), or one target's position (TargetPremises: a Closure Type's argument, a held slot; PremisePosition), each occurrence
@@ -91,8 +91,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, Virtual slots (the owner's O-839 (A); PLAN G2278): the premises a virtual original's body is given, joined at +1 and
     // Virtual as a stored Function Type's (SchemaPremises): its inputs' but the receiver's and its result's well-formedness (InputPremises;
-    // SPEC 15.6.1: a definition assumes its result well formed), its `origin` clauses (JoinRelation, an equality both ways) and the
-    // premises its Constraints give (JoinConstraintPremises). Each input and the result as the original's scope reads it (StoredForm), each
+    // SPEC 15.6.1: a definition assumes its result well formed) and its `origin` clauses (JoinRelation, an equality both ways); and what its
+    // Constraints name (JoinNamed). Each input and the result as the original's scope reads it (StoredForm), each
     // Type entered once (premiseScanTypes, emptied once per original as PremisePart empties it per Function Type). Whether a join changed
     // the schema.
     private bool JoinVirtualPremises(FunctionKoto original, DeclarationSchema schema)
@@ -125,109 +125,79 @@ public sealed partial class Binding
             }
         }
 
-        // Its own Constraints: its struct's and its conditional Block's (SPEC 6.4.3) name no Origin that a call chooses.
-        this.JoinConstraintPremises(scope.Constraints, original, ref join);
+        // PLAN G3447: a Constraint is evidence, not its premises alone (a member's signature, a well-formed argument, a conformance's condition
+        // relate what it names as well), so one that names an Origin which a call chooses fixes all that it names. Any other counts for
+        // nothing: an object seen through a base view was Owned at its upcast (SPEC 15.8.1), and what the view proves of its Types holds with
+        // `static` for each Origin. The struct's Constraints and a conditional Block's (SPEC 6.4.3) name no such Origin.
+        if (scope.Constraints is { } constraints)
+        {
+            foreach (var constraint in constraints.DirectFacts)
+            {
+                var named = new CallNames(original);
+                this.JoinNamed(constraint, ref named);
+                if (named.Found)
+                {
+                    this.JoinNamed(constraint, ref join);
+                }
+            }
+        }
+
         return join.Changed;
     }
 
-    // SPEC 15.3.5, Virtual slots; 15.2.3, 8.2.3 (PLAN G2278, G3447): what the premises that the facts of `environment` give a body
-    // (ConstraintPremises) join. Only a premise by which an Origin that a call chooses outlives something counts, and only its shorter end does
-    // (JoinShorter): an object seen through a view was certified Owned when it was upcast (SPEC 15.8.1), so there every Origin of the slot's own
-    // declaration, and of an argument of its Type parameters, is `static`, and a premise about those alone holds however short the view states
-    // them; a call proves the others at the view's. An Origin that outlives an operand of a Contract premise's shorter end by the solver rules
-    // alone (HoldsAbove) bounds nothing; an identity relates its sides place by place (SPEC 8.2.3), so no operand of it holds by itself.
-    private void JoinConstraintPremises(ConstraintEnvironment? environment, FunctionKoto original, ref SchemaPremises join)
+    // SPEC 15.3.5, Virtual slots (PLAN G3447): each Origin and each Type slot that `constraint` names, anywhere in its Types (PartsOf: below a
+    // projection, in a Contract's arguments, in a Callable's signature), at 0: into the schema, or as the question which it names (CallNames).
+    private void JoinNamed<TJoin>(BoundConstraint? constraint, ref TJoin join)
+        where TJoin : struct, IPremiseJoin
     {
-        if (environment is null)
+        if (constraint is null)
         {
             return;
         }
 
-        var at = new UseScope(original);
-        foreach (var premise in new ConstraintPremises(environment))
+        this.JoinNamed(constraint.Left, ref join);
+        this.JoinNamed(constraint.Right, ref join);
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
         {
-            if (premise.Shorter is { } shorter && this.BoundsCall(premise, shorter, original, ref at))
-            {
-                foreach (var item in new StoredOrigins(this, shorter, ref at, default))
-                {
-                    this.JoinShorter(item, ref join, ref at);
-                }
-            }
+            this.JoinNamed(constraint.Subject, ref join, query);
+            this.JoinNamed(constraint.RequiredType, ref join, query);
+            this.JoinNamed(constraint.Contract?.Type, ref join, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
         }
     }
 
-    // Whether the longer end of `premise` names an Origin that a call of `original` chooses, itself or as an operand of a meet, and that the
-    // premise bounds (JoinConstraintPremises).
-    private bool BoundsCall(in ConstraintPremise premise, BoundType shorter, FunctionKoto original, ref UseScope at)
+    private void JoinNamed<TJoin>(BoundType? type, ref TJoin join, uint query)
+        where TJoin : struct, IPremiseJoin
     {
-        foreach (var item in new StoredOrigins(this, premise.Longer, ref at, default))
+        if (type is not { CarriesOriginOrSlot: true } || !this.FirstVisit(type, query))
         {
-            for (var i = 0; item.Origin is { } origin && i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
-            {
-                var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-                if (this.ChosenByCall(operand, original, ref at) && (premise.Identity || !this.HoldsAbove(operand, shorter, ref at)))
-                {
-                    return true;
-                }
-            }
+            return;
         }
 
-        return false;
-    }
-
-    // Whether `origin` names a per-call Origin of `original` (NamesPerCall), an unresolved projection's atom through a part of it (AtomParts).
-    private bool ChosenByCall(BoundOrigin origin, FunctionKoto original, ref UseScope at)
-    {
-        if (origin.Projection is not { } projection)
+        if (type.Symbol is { } symbol)
         {
-            return NamesPerCall(origin, original);
+            join.Slot(symbol.Root, 0);
         }
 
-        foreach (var part in new AtomParts(this, projection, ref at))
+        if (type.Origin is { } own)
         {
-            if (part.Origin is { } named && this.ChosenByCall(named, original, ref at))
-            {
-                return true;
-            }
+            join.Origin(own, own, 0);
         }
 
-        return false;
-    }
-
-    // An item of a premise's shorter end: an Origin at -1; a Type slot at 0, since OwnedOrigins reads the Origins of its argument whatever their
-    // variance there, so that neither variance of the slot keeps a view from shortening one; an unresolved projection's atom as each part
-    // whose Origins it outlives the meet of (AtomParts; SPEC 15.2.3), so a view that shortens a part shortens the atom.
-    private void JoinShorter(in StoredOrigin item, ref SchemaPremises join, ref UseScope at)
-    {
-        if (item.Origin is not { } origin)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            join.Slot(item.Type.Symbol!.Root, 0);
-        }
-        else if (origin.Projection is not { } projection)
-        {
-            join.Origin(origin, origin, -1);
-        }
-        else
-        {
-            foreach (var part in new AtomParts(this, projection, ref at))
-            {
-                this.JoinShorter(part, ref join, ref at);
-            }
-        }
-    }
-
-    // Whether `origin outlives meet(OwnedOrigins(shorter))` holds by the solver rules alone (SPEC 15.3.6): it outlives one operand.
-    private bool HoldsAbove(BoundOrigin origin, BoundType shorter, ref UseScope at)
-    {
-        foreach (var item in new StoredOrigins(this, shorter, ref at, default))
-        {
-            if (item.Origin is { } operand && OriginOutlives(origin, operand))
-            {
-                return true;
-            }
+            join.Origin(parts.Origins[i], parts.Origins[i], 0);
         }
 
-        return false;
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            this.JoinNamed(parts.Types[i], ref join, query);
+        }
     }
 
     // The position the premises of `signature` (a Closure's call signature, met covariantly) give the Origin `atom` or the Type slot
@@ -361,6 +331,21 @@ public sealed partial class Binding
                     this.Changed = true;
                 }
             }
+        }
+    }
+
+    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), the slot of a set of its own Constraint included.
+    private struct CallNames(FunctionKoto original) : IPremiseJoin
+    {
+        internal bool Found;
+
+        public void Origin(BoundOrigin origin, BoundOrigin by, int polarity)
+        {
+            this.Found |= NamesPerCall(origin, original) || (origin is { Kind: OriginKind.ConstraintSet, Binder: { } set } && IsWithin(set, original));
+        }
+
+        public readonly void Slot(BindingSymbol slot, int polarity)
+        {
         }
     }
 
