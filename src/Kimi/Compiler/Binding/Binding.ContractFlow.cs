@@ -318,6 +318,32 @@ public sealed partial class Binding
     internal BoundOrigin ChoiceOf(BoundOrigin origin, Koto? binder, Koto? inner)
         => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, binder, inner))! : origin;
 
+    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
+    // in its Self or its Contract's arguments. The signature may name `static` itself.
+    internal bool Quantifies(Subst? member, BoundOrigin origin)
+    {
+        var own = false;
+        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
+        {
+            own = StandsIn(member!.Types[i]);
+        }
+
+        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
+
+        bool StandsIn(BoundType? type)
+        {
+            foreach (ref readonly var place in this.Positions(type))
+            {
+                if (ReferenceEquals(this.PlaceOrigin(place), origin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // An Origin that a callee declares, as a call's Subst gives it.
     internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
@@ -557,32 +583,6 @@ public sealed partial class Binding
         }
 
         return false;
-    }
-
-    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
-    // in its Self or its Contract's arguments. The signature may name `static` itself.
-    internal bool Quantifies(Subst? member, BoundOrigin origin)
-    {
-        var own = false;
-        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
-        {
-            own = StandsIn(member!.Types[i]);
-        }
-
-        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
-
-        bool StandsIn(BoundType? type)
-        {
-            foreach (ref readonly var place in this.Positions(type))
-            {
-                if (ReferenceEquals(this.PlaceOrigin(place), origin))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // Whether each call of a callable chooses an Origin of its signature: one that `binder` or the Function Type `inner` binds, or an abstract part that names one.

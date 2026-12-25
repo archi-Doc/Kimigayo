@@ -703,6 +703,30 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(0, AllocationMeasurement.Measure(Run));
     }
 
+    // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses stands in the contract at some choice, `K.Pl(some)`, a part of its
+    // own beside `K.Pl(static)`: it outlives what each part does that differs from it there alone, at whatever depth, and nothing but `static` leads back. So
+    // the callable leaves at `q` where the part, or the one that it names, outlives `q`; with a second one above that does not, at none, for a hidden part is no
+    // Origin that it may choose. What another callable names (`hd` of `K.Pl(e)`) is no part of the contract's own.
+    [Theory]
+    [InlineData("ref/K.Pl(e) during d", "ref/K.Pl(e) during q", "K.Pl(some)>Input K.Pl(some)>K K.Pl(some)>q K.Pl(some)>K.Pl(e) | q")]
+    [InlineData("ref/K.Pl(e) during d", "(ref/K.Pl(static) during q, ref/K.Pl(e) during w)", "static>K.Pl(some) K.Pl(some)>Input K.Pl(some)>K K.Pl(some)>q K.Pl(some)>K.Pl(static) K.Pl(some)>w K.Pl(some)>K.Pl(e) | q w")]
+    [InlineData("ref/K.Pl(e) during d, more: ref/K.Ql(e) during d", "ref/K.Pl(e) during q", "K.Pl(some)>Input K.Pl(some)>K K.Pl(some)>q K.Pl(some)>K.Pl(e) K.Ql(some)>Input K.Ql(some)>K | ")]
+    [InlineData("Box<K.Pl(e)> during d", "Box<K.Pl(e)> during q", "K.Pl(some)>Input K.Pl(some)>K K.Pl(some)>q K.Pl(some)>K.Pl(e) K.Pl(some)>K.Pl(e).It K.Pl(some)>K.Pl(some).It K.Pl(some).It>Input K.Pl(some).It>K K.Pl(some).It>q K.Pl(some).It>K.Pl(e) K.Pl(some).It>K.Pl(e).It K.Pl(some).It>K.Pl(some) | q")]
+    public void AHiddenPartOfAHandedSignatureStandsAtSomeChoice(string asked, string given, string row)
+    {
+        var (c, body) = Built(
+            "contract Hd\n    associate It\n    func hd(self: ref/Self) -> Self.It\nstruct Box<V> {d}\n    V is Hd\n    public let at: ref/V.It during d\n    public init(at: ref/V.It during d) => self.at = at\n" +
+            $"contract Lay\n    associate Pl(a) is Hd\n    associate Ql(a)\ncontract Vw<K, S>\n    K is Lay\n    func vw(self: ref/Self, i: ref/i32 during e, p: {asked}, s: S) -> ref/i32 during d\n" +
+            $"func g<C, K, S>(c: ref/C, k: ref/K, i: ref/i32 during e, p: {given}, h: ref/i32 during q, s: S) -> ref/i32 during q\n    K is Lay\n    C is Vw<K, S>\n    return h\n" +
+            $"func f<C, K, S>(c: ref/C, k: ref/K, i: ref/i32 during e, p: {given}, h: ref/i32 during q, s: S)\n    K is Lay\n    C is Vw<K, S>\n    _ = g(c, k, i, p@move, h, s@move)\n");
+        var flow = Called(c, body);
+        var some = Enumerable.Range(0, flow.Origins.Length).Where(x => Name(flow, x).Contains("(some)", StringComparison.Ordinal)).ToHashSet();
+        var edges = Edges(flow, (from, to) => (from < flow.Shown || some.Contains(from)) && (to < flow.Shown || some.Contains(to)) && (some.Contains(from) || some.Contains(to)) && flow.Proven(from, to));
+        var into = new MirContracts(c.Types).Flow(c.BuildMir(), flow).Unseen.ToArray().Chunk(flow.GroupWords).Select(x => x[(2 * flow.Words)..]).ToArray();
+        var leaves = Enumerable.Range(0, flow.Shown).Where(x => Name(flow, x) is "q" or "w" && Array.Exists(into, y => (y[x >> 6] & (1UL << x)) != 0)).Select(x => Name(flow, x));
+        Assert.Equal(row, $"{edges} | {string.Join(" ", leaves)}");
+    }
+
     // The stage-1 row of the one call of `g`.
     private static ContractFlow Called(Compilation c, MirBody body)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "g") is { } bound
