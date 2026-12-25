@@ -109,9 +109,13 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.4, 15.6.4: an Origin that a clause of a requirement names is one of its contract, as those of its inputs and its result are.
-        var clauses = callee is { IsRequirement: true } ? this.ClauseTypes(types, view) : [];
+        // What it hands on in turn is a group in it: each clause of that one leads where it names an Origin that a call of it chooses (LinkedOrigins), so no
+        // contract is asked for one that its own clauses hand, which may be larger each time.
+        var own = callee is { IsRequirement: true };
+        var clauses = own ? this.ClauseTypes(types, view) : [];
         this.ClauseOrigins(clauses).ForEach(x => Node(x, adds: true));
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, ReferenceEquals(callable.Member, types) ? clauses : this.ClauseTypes(callable.Member, view)));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, !own ? this.ClauseOrigins(this.ClauseTypes(callable.Member, view))
+            : ReferenceEquals(callable.Member, types) ? this.ClauseOrigins(clauses) : this.LinkedOrigins(callable, this.ClauseTypes(callable.Member, view))));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -127,7 +131,7 @@ public sealed partial class Binding
         var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
-            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (!StatesClauses(handed[i].Member) || ReferenceEquals(handed[i].Member, types)))
+            if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !StatesClauses(handed[i].Member)))
             {
                 callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i].Nodes, taker.Above, taker.Into));
                 unseen.Add((handed[i], callables[i]));
@@ -489,9 +493,9 @@ public sealed partial class Binding
     // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
     // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
     // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
-    // `clauses`: the Types that its own clauses name (ClauseTypes), at whose Origins it has nodes and takes, since a clause may make one of them the Origin
-    // that a call chooses.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets, BoundType[] clauses)
+    // `clauses`: the Origins that its own clauses name (ClauseOrigins), at which it has nodes and takes, since a clause may make one of them the Origin that a
+    // call chooses.
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets, List<BoundOrigin> clauses)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -554,7 +558,7 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var origin in this.ClauseOrigins(clauses))
+        foreach (var origin in clauses)
         {
             if (!this.Quantifies(callable.Member, origin) && !this.Chooses(origin, callable.Binder, null) && node(origin, true) is var at && !nodes.Contains(at))
             {
@@ -568,7 +572,7 @@ public sealed partial class Binding
     }
 
     // The Origins at the places of the Types that a member's clauses name (ClauseTypes), each once.
-    private List<BoundOrigin> ClauseOrigins(BoundType[] clauses)
+    private List<BoundOrigin> ClauseOrigins(ReadOnlySpan<BoundType> clauses)
     {
         var origins = new List<BoundOrigin>();
         foreach (var type in clauses)
@@ -583,6 +587,27 @@ public sealed partial class Binding
         }
 
         return origins;
+    }
+
+    // Those of them to which a clause leads from an Origin that a call of the member chooses, or gives for a Type parameter of its own: the ones of each clause
+    // that names such a one, or one of another such clause.
+    private List<BoundOrigin> LinkedOrigins(HandedCallable callable, BoundType[] clauses)
+    {
+        var linked = new List<BoundOrigin>();
+        for (var count = -1; count != linked.Count;)
+        {
+            count = linked.Count;
+            for (var i = 0; i < clauses.Length; i += 2)
+            {
+                var named = this.ClauseOrigins(clauses.AsSpan(i, 2));
+                if (named.Exists(x => linked.Contains(x) || this.Quantifies(callable.Member, x) || this.Chooses(x, callable.Binder, null)))
+                {
+                    linked.AddRange(named.Except(linked).ToArray());
+                }
+            }
+        }
+
+        return linked;
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
