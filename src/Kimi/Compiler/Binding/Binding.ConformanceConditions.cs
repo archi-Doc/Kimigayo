@@ -106,6 +106,9 @@ public sealed partial class Binding
     // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
     private HashSet<EvidenceRest> evidenceHeld = [];
 
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
+    private readonly HashSet<BoundConformancePath> refusedWays = [];
+
     // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
     // publishes (HoldConformanceConditions). The library's do neither (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
@@ -301,6 +304,7 @@ public sealed partial class Binding
         this.earlyEvidence.Clear();
         this.boundInBody.Clear();
         this.writtenProjections.Clear();
+        this.refusedWays.Clear();
     }
 
     // BindDeclarations' end (SPEC 8.6.1): the pass has published its columns and owed every atom it held; else a held owe would be owed
@@ -403,10 +407,10 @@ public sealed partial class Binding
         }
         else
         {
-            this.originStateVersion++; // From here what is published is a premise (GivenEvidence), of the published fact too (PremisesProveStatic).
-            this.staticPremises.Clear();
+            this.PublishFor(true);
             this.ComputeSlotProperties(); // SPEC 15.3.5, Input premises: a stored signature's inputs give them too, before any body reads a variance.
             this.ProvePlaced();
+            this.SettlePublishedConformances(); // Before the atoms held are owed, which read its verdicts (StandsAtItsType).
         }
 
         for (var i = 0; publishes && i < this.earlyEvidence.Count; i++)
@@ -568,7 +572,7 @@ public sealed partial class Binding
         var saved = this.EnterBody(ExecutableBody.Declarations);
         try
         {
-            this.PublishColumns();
+            this.PublishColumns([.. this.evidenceParts]);
             foreach (var node in this.nodes)
             {
                 if (IsNamedSignature(node) && this.Stated(node))
@@ -599,11 +603,11 @@ public sealed partial class Binding
     // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other is a circle: its paths stand, each as read with its
     // own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from no row until nothing changes. No order
     // of the declarations decides.
-    private void PublishColumns()
+    private void PublishColumns(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> evidence)
     {
         // A path's bound reference, as written and as formed, and its Contract's clauses ask one atom, whose walk may be as long as the program's
         // conformances, so the parts of one use are read together (PartRows).
-        var parts = this.evidenceParts.GroupBy(static x => (x.Path, x.Owner, x.Use, x.Inputs)).GroupBy(static x => new EvidenceRest(x.Key.Path, x.Key.Path is null ? HirTables.Symbol(x.Key.Owner) : null))
+        var parts = evidence.GroupBy(static x => (x.Path, x.Owner, x.Use, x.Inputs)).GroupBy(static x => new EvidenceRest(x.Key.Path, x.Key.Path is null ? HirTables.Symbol(x.Key.Owner) : null))
             .ToDictionary(static x => x.Key, static x => x.Select(static y => y.ToList()).ToList());
         foreach (var path in this.impls.InPass.Paths)
         {
@@ -615,6 +619,7 @@ public sealed partial class Binding
 
         Dictionary<EvidenceRest, HashSet<EvidenceRest>> awaits = [];
         HashSet<EvidenceRest> grown = []; // Those that grow together.
+        var written = parts.Keys.ToDictionary(static x => x, x => Column(x).Count); // The rows that a path has already, by the Types it writes.
         this.evidenceForming = [.. parts.Keys];
         Settle(parts.Keys.OrderBy(static x => x.Path?.Contract.Contract!.Ancestors.Count ?? int.MaxValue).Where(Read).ToHashSet()); // Parents first, so that a chain of Contracts is read once.
         while (this.evidenceForming.Count != 0)
@@ -637,6 +642,12 @@ public sealed partial class Binding
             Settle(circle);
         }
 
+        if (this.RefusesWay())
+        {
+            Restore(written);
+            this.PublishColumns(evidence);
+        }
+
         // SPEC 8.3.3, 8.9.2: what `held` of `circle` owes where its verification is held pending: another column that has no way left is held too
         // (evidenceHeld), one that waits for nothing stands, and frees where it owes nothing. The rest grow together: a circle of its own frees nothing, and
         // takes nothing away that rests on what is held (AddEvidenceRows). Every column is left as it was.
@@ -647,13 +658,17 @@ public sealed partial class Binding
             Settle([held]);
             Grow([.. this.evidenceForming]);
             List<OriginRelation> own = [.. Column(held).Skip(counts[held])];
+            Restore(counts);
+            (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
+            return (held.Path!, own, held.Path!.PlacedConditions);
+        }
+
+        void Restore(Dictionary<EvidenceRest, int> counts)
+        {
             foreach (var (column, count) in counts)
             {
                 Column(column).RemoveRange(count, Column(column).Count - count);
             }
-
-            (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
-            return (held.Path!, own, held.Path!.PlacedConditions);
         }
 
         HashSet<EvidenceRest> Grow(HashSet<EvidenceRest> columns)
@@ -716,6 +731,40 @@ public sealed partial class Binding
 
             return reached;
         }
+    }
+
+    // SPEC 8.6.2, 8.8.2, 8.9.2 (PLAN G3127): whether the verification that knows the columns just read, and what each path placed, refuses an inherited path that they
+    // counted as a way: then they are read again without it. Each that is refused stays so; one that is proven later is the pass's limit (SettlePublishedConformances).
+    private bool RefusesWay()
+    {
+        List<BoundConformancePath> inherited = [];
+        foreach (var path in this.impls.InPass.Paths)
+        {
+            if (path.InheritedFrom is not null)
+            {
+                inherited.Add(path);
+            }
+        }
+
+        if (inherited.Count == 0)
+        {
+            return false;
+        }
+
+        var saved = this.EnterBody(default);
+        this.PublishFor(true);
+        this.VerifyPublishedConformances();
+        this.PublishFor(null);
+        this.formingBody = saved;
+        return inherited.FindAll(static x => !x.IsVerified).Count(this.refusedWays.Add) != 0;
+    }
+
+    // What the pass publishes is a premise from here on (GivenEvidence), of the published fact too (PremisesProveStatic), or is none yet.
+    private void PublishFor(bool? publishes)
+    {
+        this.publishesConditions = publishes;
+        this.originStateVersion++;
+        this.staticPremises.Clear();
     }
 
     // SPEC 8.6.1, 8.8.3: the parents' paths that the verification of `path` rests on, for each ancestor of its reference the path of the same clause, which

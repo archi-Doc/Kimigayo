@@ -734,14 +734,24 @@ public sealed partial class Binding
 
     // SPEC 8.5.4, 8.6.1, 8.6.2 (PLAN G3096): a pass that publishes conditions judges every program path again with them, before anything reads a verdict:
     // its first verification knew none, so an inherited path was proven whatever its mapping owes at its placed conditions.
+    // An inherited path whose verdict is not the one that the columns were read by (RefusesWay) is a limit: they may owe less than it.
     private void SettlePublishedConformances()
     {
-        if (this.publishesConditions == true)
+        this.VerifyPublishedConformances();
+        foreach (var path in this.impls.InPass.Paths)
         {
-            this.WithdrawConformances();
-            this.ClearCapabilityResults();
-            this.VerifyConformances();
+            if (path.InheritedFrom is { IsVerified: true } && path.IsVerified == this.refusedWays.Contains(path))
+            {
+                this.Record(path.Use, BindingRequirement.Unsupported, []);
+            }
         }
+    }
+
+    private void VerifyPublishedConformances()
+    {
+        this.WithdrawConformances();
+        this.ClearCapabilityResults();
+        this.VerifyConformances();
     }
 
     private void WithdrawConformances()

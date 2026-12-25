@@ -1997,6 +1997,56 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1, 8.6.2, 8.9.2 (PLAN G3127; `rp-g3186/rv/p/{aw,pl}-*`): a column counts an inherited path by the verdict that knows the columns and what the path placed, whatever
+    // the order of the declarations: D's to C waits for B's own condition and is Q's one way, so Q publishes it, and so does Box, whose reader assumes it.
+    [Theory]
+    [InlineData("D")]
+    [InlineData("D2")]
+    public void AColumnReadsAnInheritedPathThatWaitsForItsOwnCondition(string heir)
+    {
+        string[] declarations =
+        [
+            "contract Kz\n    associate Wz\n", "struct Nm {a}\n    Self is Kz\n    associate Kz.Wz is Option<ref/(ref/i32 during a) during static>\n    public let u: ref/i32 during a\n",
+            "struct Pz<X>\n    X is Kz\n    public let x: Option<X>\n", "contract C\n    associate El\n    func get(self: ref/Self) -> ref/i32 during static\n",
+            "open struct B {a}\n    Self is C\n    associate C.El is Pz<Nm during a>\n    public let r: ref/i32 during a\n    public func get(self: ref/Self) -> ref/i32 during static\n        origin a outlives static\n        return self.r\n",
+            "open struct D {a}: B during a\n", "struct D2 {a}: D during a\n", "contract W<X>\n    X is C\n", $"struct Q {{a}}\n    Self is W<{heir} during a>\n    public let r: ref/i32 during a\n",
+            "struct Page<X>\n    X is C\n    public let x: Option<X>\n", $"struct Box {{a}}\n    public let p: Option<Page<{heir} during a>>\n", "func read(h: Option<Box during p>, y: ref/i32 during p) -> ref/i32 during static => y\n",
+            "func us<T, X>(t: ref/T, e: Option<X>) -> i32\n    T is W<X>\n    return 0\n",
+        ];
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+        {
+            var uses = $"func go(t: ref/(Q during q), x: ref/i32 during q) -> i32\n{given}    let e: Option<{heir} during q> = .None\n    return us(t, e@move)\nfunc page(x: ref/i32 during q) -> ref/i32 during static\n{given}    return read(.None, x)\n";
+            foreach (var source in new[] { string.Concat(declarations) + uses, uses + string.Concat(declarations.Reverse()) })
+            {
+                OriginRelationDiagnosticTest.AssertRecords(heir + given, source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd us(t, e@move)", null);
+            }
+        }
+    }
+
+    // The same: D's inherited path to C fails by a condition that it places at the family alone (8.5.4), so it is no way, and Q owes what D's own path needs.
+    [Fact]
+    public void AColumnReadsNoInheritedPathThatItsPlacedConditionRefuses()
+    {
+        string[] declarations =
+        [
+            "contract Ke<Q>\n    associate W\n",
+            "struct X {s, t}\n    Self is Ke<B during t>\n    associate Ke<B during t>.W is i32\n    Self is Ke<D during t>\n    associate Ke<D during t>.W is Option<ref/(ref/i32 during s) during static>\n    public let x: Option<ref/i32 during s>\n    public let y: Option<ref/i32 during t>\n",
+            "struct Z {s, t}\n    Self is Ke<D during t>\n    associate Ke<D during t>.W is Option<ref/(ref/i32 during t) during static>\n    public let x: Option<ref/i32 during s>\n    public let y: Option<ref/i32 during t>\n",
+            "contract C\n    associate El(step) is Ke<Self>\n", "contract C2: C\n",
+            "open struct B {t}\n    Self is C\n    associate C.El(step) is X{v}\n        origin v.s == step\n        origin v.t == t\n    public let b: Option<ref/i32 during t>\n",
+            "struct D {a}: B during a\n    Self is C2\n    associate C.El(step) is Z{v}\n        origin v.s == step\n        origin v.t == a\n    public let p: ref/i32 during a\n",
+            "contract W<X>\n    X is C\n", "struct Q {a}\n    Self is W<D during a>\n    public let r: ref/i32 during a\n", "func us<T, X>(t: ref/T, e: Option<X>) -> i32\n    T is W<X>\n    return 0\n",
+        ];
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+        {
+            var use = $"func go(t: ref/(Q during q), x: ref/i32 during q) -> i32\n{given}    let e: Option<D during q> = .None\n    return us(t, e@move)\n";
+            foreach (var source in new[] { string.Concat(declarations) + use, use + string.Concat(declarations.Reverse()) })
+            {
+                OriginRelationDiagnosticTest.AssertRecords(given, source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd us(t, e@move)", null);
+            }
+        }
+    }
+
     // SPEC 8.6.2, 8.9.2 (PLAN G3127; `rp-g3186/p/pt-*`): D is C by its own clause, whose binding Z needs `a outlives static`. Its base's X is no Ke<D>, so D does not inherit that path,
     // and a use of D owes what its own needs, as where the base is no C at all; in any order of the declarations. Accepted before, and `mk` gave freed storage natively.
     [Theory]

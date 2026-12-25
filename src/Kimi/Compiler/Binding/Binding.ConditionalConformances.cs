@@ -469,8 +469,14 @@ public sealed partial class Binding
 
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): whether a use can rest on the path at all, by the question of the use's own proof (ResolveConformance): an inherited one that
     // the heir cannot have gives it no evidence, so it frees none. A definition still counts it (Unavailable) and assumes less. It leaves what is read as it is, too.
+    // A column is read before any verification can know it, so its answer is that of the one that knew the columns as last read (RefusesWay): what waits for them is a way.
     private bool StandsAtItsType(BoundConformancePath path)
     {
+        if (this.publishesConditions is null)
+        {
+            return !this.refusedWays.Contains(path);
+        }
+
         if (path.InheritedFrom is null || path.IsVerified)
         {
             return true;
