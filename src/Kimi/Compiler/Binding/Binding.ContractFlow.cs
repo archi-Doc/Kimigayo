@@ -377,10 +377,15 @@ public sealed partial class Binding
             return;
         }
 
-        var (parts, standing) = (environment.Choices.ToLookup(static x => x.Some, static x => x.One), new Dictionary<int, ulong[]>());
+        var (parts, standing) = (new Dictionary<int, List<int>>(), new Dictionary<int, ulong[]>());
+        foreach (var (some, one) in environment.Choices)
+        {
+            (CollectionsMarshal.GetValueRefOrAddDefault(parts, some, out _) ??= []).Add(one);
+        }
+
         for (var some = 0; some < at.Length; some++)
         {
-            foreach (var one in parts[at[some]])
+            foreach (var one in parts.GetValueOrDefault(at[some]) ?? [])
             {
                 flow.Choose(some, Standing(one));
             }
