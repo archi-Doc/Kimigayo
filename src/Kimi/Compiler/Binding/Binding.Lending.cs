@@ -357,7 +357,7 @@ public sealed partial class Binding
             foreach (var place in this.heldWalks[input + 1].Places)
             {
                 if (place.At is { Shared: false, Cased: false } && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, referent, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
-                    this.PathLasts(at, input == output ? place.At with { Layer = place.At.Layer?.Outermost } : place.At, own))
+                    this.PathLasts(at, input == output ? place.At with { Layer = place.At.Outer } : place.At, own))
                 {
                     return true;
                 }

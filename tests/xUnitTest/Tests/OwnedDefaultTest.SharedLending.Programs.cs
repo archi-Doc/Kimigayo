@@ -226,15 +226,19 @@ public partial class OwnedDefaultTest
         Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work[1..], 2.2), string.Join(", ", work));
     }
 
-    // Eight structs that refer to each other through exclusive layers: a value's path is told by its outermost and its last one, whatever lies
-    // between them, or the walk takes the limit.
-    [Fact]
-    public void TheWalkOfStructsThatReferToEachOtherEnds()
+    // Eight structs that refer to each other through exclusive layers, the asked Place six layers behind the last: a path is told by its outermost and
+    // its last one, of an input and of what a callable gives, or the walk takes the limit. Fail-before: a callable's walk named each layer on the way.
+    [Theory]
+    [InlineData("x: uniq/(N0<T> during q) during u")]
+    [InlineData("y: uniq/i64 during u, f: (uniq/i64 during u) -> uniq/(N0<T> during q) during u")]
+    public void TheWalkOfStructsThatReferToEachOtherEnds(string lender)
     {
-        var names = Enumerable.Range(0, 8).ToArray();
-        var structs = string.Concat(names.Select(i => $"struct N{i}<T> {{q}}\n" + string.Concat(names.Select(static j => $"    internal var n{j}: Option<uniq/(N{j}<T> during q) during q>\n")) + "    internal var v: T\n"));
-        const string Pick = "func pick<T>(k: ref/Shelf<T> during u, x: uniq/(N0<T> during q) during u) -> uniq/T during u\n    origin q outlives u\n    return $abort(\"unused\")\n";
-        CompilationTestHelper.AssertRecordsAtLines("ring", "struct Shelf<T>\n    internal let cellar: raw/T during self\n" + structs + Pick + "public func main() => ()\n", string.Empty);
+        static string Field(string name) => $"    internal var {name}: Option<uniq/({name}<T> during q) during q>\n";
+        var fields = string.Concat(Enumerable.Range(0, 8).Select(static i => Field($"N{i}")));
+        var structs = string.Concat(Enumerable.Range(0, 8).Select(i => $"struct N{i}<T> {{q}}\n{fields}")) + Field("Z0") +
+            string.Concat(Enumerable.Range(0, 6).Select(static i => $"struct Z{i}<T> {{q}}\n{Field($"Z{i + 1}")}")) + "struct Z6<T> {q}\n    internal var v: uniq/T during q\n";
+        var pick = $"func pick<T>(k: ref/Shelf<T> during u, w: ref/(ref/(N0<T> during q) during u), {lender}) -> uniq/T during u\n    origin q outlives u\n    return $abort(\"unused\")\n";
+        CompilationTestHelper.AssertRecordsAtLines("ring", "struct Shelf<T>\n    internal let cellar: raw/T during self\n" + structs + pick + "public func main() => ()\n", string.Empty);
     }
 
     // Each case is walked once, and the lender that every case has is one record: at six parameters the steps are linear in the cases.

@@ -9,10 +9,10 @@ namespace Kimi.Compiler;
 //   Place that a borrow of it may be formed of, each exclusive layer, and until when a borrow formed on the path may last (HeldAt).
 // Inputs: Holdings, one level at a time, each Type read in the view as it enters (InView); a Closure as its body sees it (BodySees).
 // Outputs: the value's places (HeldPlace), the callables that it holds and the pointees of its raw layers, each in the order met.
-// Invariants: a worklist read first in, first out, so a Place at a small depth is met whatever grows beside it, and an exclusive layer before
-//   what it refers to; each (Type, HeldAt) once per value and case; at most PlacesBound steps through no shared layer and as many past one, and
-//   each one left then is a place that says so (Left). What lies past a shared layer waits until a reader asks for it. No storage verdict is
-//   asked (HeldRun), so a part past the height limit is a place too (Undecided).
+// Invariants: a worklist read first in, first out, so a Place at a small depth is met whatever grows beside it; each (Type, HeldAt) once per
+//   value and case; at most PlacesBound steps through no shared layer and as many past one, and each one left then is a place that says so
+//   (Left). What lies past a shared layer waits until a reader asks for it. No storage verdict is asked (HeldRun), so a part past the height
+//   limit is a place too (Undecided).
 // Must not: decide a fit, a relation between two Origins, a row or a record; read a raw layer that states no Origin (O-970 (A)), a pun
 //   (O-1062 (C)), or what an open View Target hides, which is Owned (15.8.1).
 public sealed partial class Binding
@@ -100,13 +100,11 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, new(null, own, Shared: true, Raw: false, Stored: false, at.Cased), placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Cased = at.Cased }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
-                    var layer = new HeldLayer(part, own, null);
-                    var past = at.Shared ? at with { Origin = at.Origin ?? own }
-                        : at with { Layer = at.Layer?.Holds(layer) == true ? at.Layer : layer with { Outside = held.Handed ? at.Layer : at.Layer?.Outermost }, Stored = true };
+                    var past = at.Shared ? at with { Origin = at.Origin ?? own } : at with { Layer = new(part, own), Outer = at.Outer ?? new(part, own), Stored = true };
                     if (part is not null && ReceiverClosure(own, part) is { } literal)
                     {
                         this.EnterReceiver(held, literal, part, past, view);
@@ -127,7 +125,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, new(null, at.Bound, Shared: true, Raw: false, Stored: false, at.Cased), placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Cased = at.Cased }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -270,17 +268,17 @@ public sealed partial class Binding
 
         var held = this.heldWalks[index];
         held.Begin(handed, split);
-        this.Enter(held, type, new(null, null, Shared: false, Raw: false, stored, Cased: false), placed: false); // A root's own Place is the body's.
+        this.Enter(held, type, default(HeldAt) with { Stored = stored }, placed: false); // A root's own Place is the body's.
         return held;
     }
 
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: the call may
     // store a value there (the result; below an exclusive layer). Cased: below a pair layer that no case splits, so in some of its cases alone.
-    // Layer: the last exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.
+    // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.
     // Bound: how long a borrow formed there may last (SPEC 15.6.3): `exchange` hands the last layer out (15.7), so for its own Origin, the
     // longest of the path by well-formedness. Null: a Place of the body, which lasts no Origin of the contract (15.6.5), or, past a shared layer,
     // the payload of an rc or arc handle, which other handles keep past the call.
-    private readonly record struct HeldAt(HeldLayer? Layer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased)
+    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased)
     {
         internal BoundOrigin? Bound => this.Shared ? this.Origin : this.Layer?.Own;
     }
@@ -290,15 +288,8 @@ public sealed partial class Binding
     // Placed: the step is itself a Place (not a root, nor a Type argument).
     private readonly record struct HeldStep(BoundType? Type, HeldAt At, bool Placed);
 
-    // An exclusive layer of a path, by what it is: its referent, its Origin and the one outside it (null: none). A handed callable's names the
-    // next one, since each on the way is asked (Gifts), and is not added where the path holds it (Holds), so a Type that refers to itself ends;
-    // one of the contract's own values names the outermost alone.
-    private sealed record HeldLayer(BoundType? Referent, BoundOrigin? Own, HeldLayer? Outside)
-    {
-        internal HeldLayer Outermost => this.Outside?.Outermost ?? this;
-
-        internal bool Holds(HeldLayer alone) => this with { Outside = null } == alone || this.Outside?.Holds(alone) == true;
-    }
+    // An exclusive layer: its referent and its Origin, null where Binding did not bind them. Two of one Type and Origin are one.
+    private readonly record struct HeldLayer(BoundType? Referent, BoundOrigin? Own);
 
     // One value's walk (Places): its steps, those past a shared layer until a reader asks for them (Waiting), and what it met.
     private sealed class HeldWalk
