@@ -77,6 +77,15 @@ public sealed partial class Binding
     private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
         => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
 
+    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot that a position reached, once every way to it is
+    // known: a Phantom one is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
+    private static bool CloseReached(OriginParameter origin)
+    {
+        var (variance, layers) = (origin.Variance, origin.Layers);
+        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | PositionLayers.Exclusive | PositionLayers.Inline) : (variance, Unshown(layers));
+        return origin.Variance != variance || origin.Layers != layers;
+    }
+
     // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
     // admitted set, a family in a case Type, a concrete Type by its own Semantics; a Type parameter or projection, which never passes
     // formation, selects no case.
@@ -276,15 +285,6 @@ public sealed partial class Binding
                 }
             }
         }
-    }
-
-    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot that a position reached, once every way to it is
-    // known: a Phantom one is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
-    private static bool CloseReached(OriginParameter origin)
-    {
-        var (variance, layers) = (origin.Variance, origin.Layers);
-        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | PositionLayers.Exclusive | PositionLayers.Inline) : (variance, Unshown(layers));
-        return origin.Variance != variance || origin.Layers != layers;
     }
 
     // Queues each consumer of `work` (its Dependents) not yet queued, after a change to `work`'s schema.
