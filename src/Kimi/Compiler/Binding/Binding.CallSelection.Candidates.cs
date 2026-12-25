@@ -810,8 +810,9 @@ public sealed partial class Binding
 
             var failure = ClauseFailure(this.TakeTrialClause(call), HirTables.Symbol(function)); // The trial's clause fact, before a later proof's.
             // This decides no selection (SPEC 10.1, 15.6.1; PLAN G379 (b)): a Callable's Origin part is Unknown, never Refuted (JudgeConstraintAtom),
-            // and Unknown applies. The stand-in gives the selected call its record: a slot of it misses an Origin.
-            if (proof is ConstraintProof.Refuted or ConstraintProof.Unknown && !waitingCallables && solution.PerCallCallables(operations))
+            // and Unknown applies. The stand-in gives the selected call its record: a slot of it misses an Origin. The view asks no Origin, so there
+            // the trial in the scope of the use says whether it does (LeaveView).
+            if ((scope.ReadsNoOrigin || proof is ConstraintProof.Refuted or ConstraintProof.Unknown) && !waitingCallables && solution.PerCallCallables(operations))
             {
                 proof = ConstraintProof.Proven;
             }

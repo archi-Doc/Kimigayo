@@ -84,10 +84,17 @@ public sealed partial class Binding
     // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. The selected row was judged in the view; it goes back to the scope of
     // its use and is to be tried once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It never
     // reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). False: the view changed no Type of it (no premise
-    // says what a projection is), so only relations and heads are open, which the relation of the use and the clauses owe anyway.
-    private bool LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope)
+    // says what a projection is) and none of its `operations` may miss an Origin (PerCallCallables), so only relations and heads are open,
+    // which the relation of the use and the clauses owe anyway.
+    private bool LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope, ReadOnlySpan<BoundArgumentOperation> operations = default)
     {
-        if (!HasTypeIdentity(scope) && !this.querying)
+        var again = HasTypeIdentity(scope) || this.querying;
+        foreach (ref readonly var operation in operations)
+        {
+            again |= operation.MissingOrigin;
+        }
+
+        if (!again)
         {
             return false;
         }

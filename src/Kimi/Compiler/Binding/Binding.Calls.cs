@@ -414,7 +414,7 @@ public sealed partial class Binding
         var call = evaluation.Call;
         var symbol = evaluation.Evaluated[winner].Symbol!;
         var selected = (FunctionKoto)symbol.Declaration;
-        if (this.LeaveView(ref evaluation.Evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope))
+        if (this.LeaveView(ref evaluation.Evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope, evaluation.OperationsOf(winner)))
         {
             var again = this.SolutionAgain(evaluation, winner);
             if (!this.CheckDefaulted(ref evaluation, winner, again, evaluation.OperationsOf(winner)))
