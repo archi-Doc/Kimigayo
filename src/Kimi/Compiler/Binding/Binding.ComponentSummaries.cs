@@ -332,7 +332,7 @@ public sealed partial class Binding
                 }
 
                 if (root.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection && root.Symbol is { } formal &&
-                    ContainerSlot(summary.Declaration!.Declaration, formal) is >= 0 and var slot)
+                    ContainerSlot(summary.Declaration!.Declaration, formal.Root) is >= 0 and var slot)
                 {
                     summary.Links.Add(new(slot, named, j, argument.Kind == BoundTypeKind.AssociatedProjection, stored));
                 }
@@ -678,7 +678,7 @@ public sealed partial class Binding
         for (var pair = part.Type; ; pair = pair.Components[0])
         {
             if (pair is { Kind: BoundTypeKind.TargetProjection, Symbol.Kind: BindingSymbolKind.SemanticsTarget } or { Kind: BoundTypeKind.SemanticsApplication } &&
-                ContainerSlot(subject.Symbol!.Declaration, pair.Symbol!) is >= 0 and var slot && slot < subject.Components.Count &&
+                ContainerSlot(subject.Symbol!.Declaration, pair.Symbol!.Root) is >= 0 and var slot && slot < subject.Components.Count &&
                 !OwnFormal(summary, subject.Components[slot]) && this.OuterSemanticsUnknown(subject.Components[slot]))
             {
                 this.AddSite(summary, stored);

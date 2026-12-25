@@ -126,7 +126,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return TryPairLayer(type, out var whole, out _) && whole.Symbol is { } binder &&
+        return TryPairLayer(type, out var whole, out _) && type.Symbol is { } binder &&
             (this.AdmittedSemantics(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & InvariantTargets) != 0;
     }
 
@@ -159,7 +159,7 @@ public sealed partial class Binding
     /// <param name="type">A Type.</param>
     /// <returns>The admitted Semantics.</returns>
     internal SemanticsMask LayerAdmitted(BoundType type)
-        => TryPairLayer(type, out var whole, out _) && whole.Symbol is { Scope: { } scope } ? this.AdmittedSemantics(whole, scope) : SemanticsMask.None;
+        => TryPairLayer(type, out var whole, out _) && type.Symbol is { Scope: { } scope } ? this.AdmittedSemantics(whole, scope) : SemanticsMask.None;
 
     /// <summary>Tests whether a Type has a borrow value's outer Semantics (SPEC 3.4.1, 10.2.2 item 2): <c>ref</c>, <c>uniq</c>,
     /// <c>objref</c> or <c>objuniq</c>, or a pair layer whose binder's admitted set lies within <c>borrow</c> (SPEC 8.3.4,
@@ -297,7 +297,7 @@ public sealed partial class Binding
             return SlotPresence.Unsettled;
         }
 
-        var scope = AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison));
+        var scope = AdmittedScope(layer.Symbol!, this.RelationScope(ref use, comparison));
         var admitted = this.AdmittedSemantics(whole, scope);
         return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
             : !this.ClausesOpen || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
@@ -359,7 +359,8 @@ public sealed partial class Binding
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
     /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
-    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is.</summary>
+    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is. The target of an
+    /// original <c>s/T</c>, which the declared Type does not show, is the case's own (<see cref="PairCase"/>).</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -372,13 +373,13 @@ public sealed partial class Binding
 
         if (type.Kind == BoundTypeKind.Parameter)
         {
-            return type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget, Type: { } projection } target && PairCase.Of(cases, target) is { } semantics
-                ? this.Form(semantics, projection, this.OuterOrigin(type)) : type;
+            return type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget, Type: { } projection } target && PairCase.Of(cases, target) is { } at
+                ? this.Form(at.Semantics, this.CaseType(at.Stored ?? projection, cases), this.OuterOrigin(type)) : type;
         }
 
         if (type.Kind == BoundTypeKind.SemanticsAdaptation && PairCase.Of(cases, type.Symbol!) is { } selected)
         {
-            return FamilyCase(type, selected) is { } child ? this.CaseType(child, cases) : type;
+            return FamilyCase(type, selected.Semantics) is { } child ? this.CaseType(child, cases) : type;
         }
 
         // DECISIONS BU-60: the Type instance a closure's context holds takes the cases with the Closure Type.
@@ -404,7 +405,7 @@ public sealed partial class Binding
 
             if (type.Kind == BoundTypeKind.SemanticsApplication && type.Symbol is { } selector && PairCase.Of(cases, selector) is { } applied)
             {
-                return this.Form(applied, scratch[0], type.Origin);
+                return this.Form(applied.Semantics, scratch[0], type.Origin);
             }
 
             return this.WithContext(
@@ -609,7 +610,7 @@ public sealed partial class Binding
             return type.Kind == BoundTypeKind.SemanticsAdaptation ? BorrowPattern.All : type.Semantics == SemanticsKind.Owner ? BorrowPattern.None : null;
         }
 
-        var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
+        var admitted = this.AdmittedSemantics(whole, AdmittedScope(type.Symbol!, this.RelationScope(ref use, comparison)));
         return !admitted.Contains(SemanticsKind.Owner) ? null : !MixesOwner(admitted) ? BorrowPattern.None : this.Numbered(whole, ref use, comparison)?.NotOwner(admitted) ?? BorrowPattern.All;
     }
 
@@ -787,7 +788,7 @@ public sealed partial class Binding
             return argument.IsAbstractType ? BorrowPattern.All : this.TakesBorrow(argument) ? BorrowPattern.None : null;
         }
 
-        var admitted = argument.Kind == BoundTypeKind.SemanticsApplication ? this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref at, comparison))) : SemanticsMask.None;
+        var admitted = argument.Kind == BoundTypeKind.SemanticsApplication ? this.AdmittedSemantics(whole, AdmittedScope(argument.Symbol!, this.RelationScope(ref at, comparison))) : SemanticsMask.None;
         var owned = admitted.Contains(SemanticsKind.Owner) ? this.SplitCase(ref target, ref at, comparison) : null;
         argument = admitted == SemanticsMask.Owner && !target.IsAbstractType ? target : argument;
         return admitted == SemanticsMask.Owner ? owned : this.PairSlotCondition(argument, ref at, comparison) ?? (owned | BorrowPattern.All);
@@ -1020,7 +1021,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                cases[^1] = new(whole.Symbol!, SemanticsOrder[i]);
+                cases[^1] = new(type.Symbol!, SemanticsOrder[i]);
                 var plan = this.BareAcquire(this.CaseType(type, cases), node, cases, out _, out var inner);
                 var reborrows = plan == HirAcquire.Reborrow || (plan == HirAcquire.ByCase && inner != SemanticsMask.None);
                 reborrow |= reborrows ? mode : SemanticsMask.None;
@@ -1296,7 +1297,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if ((ReferenceEquals(type.Symbol, slot) && !IsWhole(type, slot)) || this.HoldsSlotSplit(type.Origin, slot))
+        if ((ReferenceEquals(type.Symbol?.Root, slot) && !IsWhole(type, slot)) || this.HoldsSlotSplit(type.Origin, slot))
         {
             return true;
         }
