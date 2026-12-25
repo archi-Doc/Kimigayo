@@ -177,7 +177,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var use = binding.Take(capture.Source.Type, nested, capture.Adjust);
+                var use = binding.Take(capture.Acquired, nested, capture.Adjust);
                 if (use == PlaceUse.Consuming)
                 {
                     this.plan.CaseFreeReceiver = SemanticsKind.Owner;
