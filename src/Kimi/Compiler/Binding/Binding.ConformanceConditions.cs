@@ -159,8 +159,9 @@ public sealed partial class Binding
     // Callable condition that it rests on supplies there (SupplyCallable). Available: Given, by the paths available there: in a verification (Verified) the conditions that a use would
     // owe (TakenEvidence), else what each of them gives (GivenEvidence, Assumed); without it, what each path gives that a use may take (ByEach).
     // Closed: the body of a use that the Final check judges, whose regions have closed and which is entered no more (JudgeOpenUses).
+    // Placed: the reader passes Loans, so a condition relates the places of the reference that the evidence was asked by too (RelatePlaces).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default)
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false, ExecutableBody Closed = default, bool Placed = false)
     {
         internal bool ByEach => this.Given && !this.Available;
 
@@ -1183,8 +1184,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.9.2 (the owner's O-1214 (A); PLAN G2658): those of the conformance that proves a callee's Constraint `self is asked`, as its call instantiates it:
     // by the paths that hold at `scope`, which the use that proved it chose from, or, where only its body knows them, by each that it may have chosen. It is
-    // asked at the reference that the conformance states, so nothing that only a Type argument of the call joins is among them: `T is Pair<A, B>` at a `Same<V>` that is
-    // `Pair<V, V>` relates neither A nor B.
+    // proven at the reference that the conformance states and asked at the call's own, at whose places the conditions relate too (RelatePlaces). Nothing that only a Type
+    // argument of the call joins is among them: `T is Pair<A, B>` at a `Same<V>` that is `Pair<V, V>`, two places at one V, relates neither A nor B.
     private List<OriginRelation>? GivenEvidence(BoundType self, BoundType asked, BindingScope scope, Koto use, in CallableInstance comparison)
     {
         if (this.publishesConditions != true || this.readsGiven)
@@ -1195,14 +1196,15 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            var atom = this.Proposition(self, this.BoundContractReference(this.ConformanceReference(self, asked) ?? asked));
-            var holds = this.ProveConstraint(atom, scope, QuerySite.AfterPass) == ConstraintProof.Proven;
-            return this.EvidenceOf([atom], new(scope, use, comparison, Given: true, Available: holds));
+            var holds = this.ProveConstraint(Atom(this.ConformanceReference(self, asked) ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
+            return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, Placed: true));
         }
         finally
         {
             this.readsGiven = false;
         }
+
+        BoundConstraint Atom(BoundType reference) => this.Proposition(self, this.BoundContractReference(reference));
     }
 
     // SPEC 15.6.4 step 3, 15.3.6, 10.8 (M's ruling of 12-19; O-831 (B)): those that bound a solve at `use`, in the terms of `pattern`, a part that
@@ -1665,7 +1667,7 @@ public sealed partial class Binding
 
         var (awaits, reader) = (this.evidenceAwaits, at);
         var members = this.WaysTo(type, contract.Type!, known, at);
-        var ways = this.PathsLeave(members, type, at);
+        var ways = this.PathsLeave(members, type, contract.Type!, at);
         if (ways.Count == 0 && at.Closed.IsBody && !members.Exists(member => this.impls.PathsOf(member).Any(static path => FailedPath(path) is not null)))
         {
             this.RecordPending(this.VerdictUse(at.Use), BindingRequirement.Internal, []); // The Final check accepted the use by one of them.
@@ -1732,7 +1734,7 @@ public sealed partial class Binding
 
     // What each path of `members` that a reader of `at` may have at `type` leaves, what that rests on, and which of its conditions are open: one whose conditions are Proven, at a
     // late use one that has open ones; of what each way gives (EvidenceUse.ByEach), each that a use may have.
-    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> PathsLeave(List<BoundConformance> members, BoundType type, in EvidenceUse at)
+    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> PathsLeave(List<BoundConformance> members, BoundType type, BoundType asked, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways = [];
         foreach (var member in members)
@@ -1752,7 +1754,8 @@ public sealed partial class Binding
                 }
 
                 this.evidenceAwaits = [];
-                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits, open));
+                var rows = this.PathRows(path, type, at);
+                ways.Add((at.Placed ? this.RelatePlaces(rows, member, type, asked) : rows, this.evidenceAwaits, open));
             }
         }
 
@@ -1798,6 +1801,24 @@ public sealed partial class Binding
             .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
         Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Cases = RegionCases.Every, Layer = null })]);
         return common;
+    }
+
+    // SPEC 15.6.4 (the owner's O-1214 (A); PLAN G3471): `rows`, what the conditions of `member` relate at `type`, and what they so relate at the places of `asked`: where the
+    // conformance's own reference has an Origin above a condition's longer end, or below its shorter one, the Origin that `asked` has there stands for that end too. No condition
+    // relates two places at one Origin of the conformance, nor a place with that Origin itself, so neither is among them.
+    private List<OriginRelation> RelatePlaces(List<OriginRelation> rows, BoundConformance member, BoundType type, BoundType asked)
+    {
+        List<(BoundOrigin Asked, BoundOrigin Stated)> places = [];
+        if (rows.Count != 0)
+        {
+            ConformanceArguments(places, asked, this.ContractType(this.ConformanceInstance(member.Contract.Type!, type)!, this.ConstraintScope(type.Symbol!.Declaration)));
+        }
+
+        Join(rows, [.. rows.SelectMany(static x => x.Equality ? new[] { x, x with { Longer = x.Shorter, Shorter = x.Longer } } : [x]).SelectMany(row =>
+            places.Where(x => HeldAlone(x.Stated, row.Longer)).Select(static x => x.Asked).Append(row.Longer).SelectMany(longer =>
+                places.Where(x => HeldAlone(row.Shorter, x.Stated)).Select(static x => x.Asked).Append(row.Shorter)
+                    .Where(shorter => !HeldAlone(longer, shorter)).Select(shorter => row with { Longer = longer, Shorter = shorter, Equality = false })))]);
+        return rows;
     }
 
     // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence
