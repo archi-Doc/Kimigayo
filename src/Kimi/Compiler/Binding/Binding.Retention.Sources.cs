@@ -122,7 +122,7 @@ public sealed partial class Binding
     // pointer's or object's own authority: an abstract part, raw storage a value owns, and the object behind a view of an open struct
     // (HoldContent.Owned). The object holds no value beyond those it shows (15.6.4: an erased payload retains no argument), so Holds counts it
     // only for a borrow ask and only where its storage holds the object by value or leads to it; Lent, which walks what any read
-    // reaches, counts each. A library Loan's argument (LoanArgument) is none: Lent publishes it for SPEC 15.5's reader alone.
+    // reaches, counts each. A library Loan's argument (LoanArgument) is none: SPEC 15.5's lenders read the layers a Type shows.
     private static bool OwnLender(in Hold entry) => entry.Step == HoldStep.Abstract || RawStorage(entry) || (entry.Holds == HoldContent.Owned && !LoanArgument(entry));
 
     // Whether an entry is a library Loan's argument (Binding.Holdings.TypeArguments): the one entry that holds more than its part shows and
@@ -384,15 +384,14 @@ public sealed partial class Binding
     }
 
     // Whether a run of retentionLentLayers met what lends to any position: an own-authority lender met with any authority, or an undecided
-    // part; never a crossing (15.6.4 reaches through no raw layer) nor a library Loan's argument, whose holder's borrow Lends asks for
-    // (Lender.Whole). Read once per run (LentRun, Resume keep it: LentRuns.Any, PastAny),
+    // part; never a crossing (15.6.4 reaches through no raw layer). Read once per run (LentRun, Resume keep it: LentRuns.Any, PastAny),
     // never per Lends query.
     private bool AnyLends(int start, int end)
     {
         var any = false;
         for (var i = start; !any && i < end; i++)
         {
-            any = this.retentionLentLayers[i] is { Kind: LenderKind.Authority or LenderKind.Shared or LenderKind.Undecided } lender && !LoanArgument(lender.Layer);
+            any = this.retentionLentLayers[i].Kind is LenderKind.Authority or LenderKind.Shared or LenderKind.Undecided;
         }
 
         return any;
@@ -559,8 +558,7 @@ public sealed partial class Binding
     // own-authority lender and an erased environment (a common Function Type's: Owned, its results depending on no receiver, SPEC 7.7.4,
     // 15.6.4), which hold nothing that lends; past a Type argument too (HoldStep.Loan): it has no Places and grants no access (SPEC
     // 15.3.5), but a `Loan<… during s>` part holds its Loan and keeps its source in use, so a read kept through it is kept where the
-    // Loan's Type lends (an iterator's `next`, G2375's revision 1). A library Loan's own argument (LoanArgument) is published too, as an own
-    // lender is and for 15.5 alone (AnyLends leaves it out): a Loan Field shows Places of any Type (SPEC 15.5, 15.3.5; PLAN G3373).
+    // Loan's Type lends (an iterator's `next`, G2375's revision 1).
     private void Lent(int input, BoundType type, bool written, BoundType? life, bool loan, bool raw)
     {
         if (!this.retentionLent.Add((input, type, written, life, loan, raw)))
@@ -586,11 +584,6 @@ public sealed partial class Binding
                 }
 
                 continue;
-            }
-
-            if (LoanArgument(entry))
-            {
-                this.retentionLentLayers.Add(new(written ? LenderKind.Authority : LenderKind.Shared, entry, life, loan, raw)); // SPEC 15.5: Places of any Type.
             }
 
             if (entry.Step is HoldStep.Address)
@@ -793,8 +786,7 @@ public sealed partial class Binding
     private readonly record struct LentRuns(bool Walked, int Start, int End, bool Any, bool Resumed, int PastStart, int PastEnd, bool PastAny, bool Crossed, int CrossStart, int CrossEnd, bool PastCrossed, int PastCrossStart, int PastCrossEnd);
 
     // How Lent met a lender: an exclusive layer with write authority (Exclusive); the input's own exclusive layer (Own); an own-authority
-    // lender (OwnLender; for 15.5 a library Loan's argument, LoanArgument) with write authority (Authority) or only without it (Shared); a
-    // shared step it does not go past (Past: its entry,
+    // lender (OwnLender) with write authority (Authority) or only without it (Shared); a shared step it does not go past (Past: its entry,
     // and the Life, Type argument and Raw marks of what lies past it); a raw layer, owning or not, it does not go past (Cross, SPEC 15.5
     // with O-874 (I)+(R), O-876 (A): past an owning one the bound kept and the Raw mark as met, past one stating no Origin the pointee
     // Type's own Origins, O-878 (R4), and the Raw mark), which only 15.5's reader resumes (Crossings, PastCrossings); a raw layer stating
