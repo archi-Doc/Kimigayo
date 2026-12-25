@@ -272,7 +272,22 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.Function && current.Components.Count == 2)
             {
-                Emit(current.Components[0], " -> ", current.Components[1]);
+                if (current.Length == 0)
+                {
+                    Emit(current.Components[0]);
+                }
+                else
+                {
+                    Emit("(task;"); // SPEC 24.2.4: the identity holds the slot (TaskSlots).
+                    for (var i = 0; i < current.Components[0].Components.Count; i++)
+                    {
+                        Emit(i == 0 ? " " : ", ", current.Components[0].Components[i]);
+                    }
+
+                    Emit(")");
+                }
+
+                Emit(" -> ", current.Components[1]);
                 return;
             }
 

@@ -314,6 +314,14 @@ public sealed partial class Binding
             this.EnterIndexBody(node, scope, new(this.symbols[template], index));
         }
 
+        if (node.Akind == KotoKind.TaskSlot)
+        {
+            // SPEC 24.2: tasks are not implemented (STATUS, Async). The slot is no parameter and distinguishes no overload (24.2.3), so every
+            // other rule judges its list without it; only a call signature's Type states it (TaskSlots).
+            this.RecordPending(node, BindingRequirement.Unsupported, []);
+            return;
+        }
+
         if (context == IndexEntryKind.Pattern)
         {
             this.indexedPatterns.AddPattern(node);
@@ -488,11 +496,6 @@ public sealed partial class Binding
                 break;
             case AliasKoto alias:
                 this.aliases.Add(alias);
-                break;
-            case SyntaxFormKoto { Akind: KotoKind.TaskSlot }:
-                // SPEC 24.2: tasks are not implemented (Appendix D.5.2). The slot is no parameter and distinguishes no overload (24.2.3),
-                // so every other rule judges its list without it; only a call signature's Type states it (TaskSlots).
-                this.RecordPending(node, BindingRequirement.Unsupported, []);
                 break;
         }
 

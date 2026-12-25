@@ -497,6 +497,11 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
+            if (node.Akind == KotoKind.TaskSlot)
+            {
+                return; // Its record is the index walk's: nothing binds a slot again.
+            }
+
             this.Snapshots.Add(new(node, HirTables.Meaning(node), HirTables.Symbol(node), HirTables.State(node), binding.UnlinkProblems(node)));
             HirTables.WriteMeaning(node, null);
             HirTables.WriteState(node, BindingState.Unvisited);

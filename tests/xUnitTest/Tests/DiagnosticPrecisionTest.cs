@@ -118,6 +118,15 @@ public class DiagnosticPrecisionTest
         Assert.Equal(label, error.Label);
     }
 
+    // SPEC 24.2.4: two Function Types that differ in the task slot alone are written apart.
+    [Fact]
+    public void AMismatchShowsTheTaskSlot()
+        => Assert.Equal(
+            ["expected (i32) -> i32, found (task; i32) -> i32", "expected (task;) -> (), found () -> ()"],
+            CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(
+                "func run(a: (task; i32) -> i32, b: () -> ())\n    let k: (i32) -> i32 = a@move\n    let l: (task;) -> () = b@move\npublic func main() => ()"))
+                .Select(static x => x.Label).Where(static x => x?.StartsWith("expected", StringComparison.Ordinal) == true));
+
     // SPEC 23.3: a failed selection counts and relates the candidates it considered.
     [Fact]
     public void AFailedSelectionRelatesItsCandidates()
