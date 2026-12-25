@@ -1762,11 +1762,95 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(1, record.Span.Length);
     }
 
+    // SPEC 8.3.2, 8.6.1, 8.8.2 (PLAN G2658; `rp-inst/p/{or,fo}-*`): several conformances of a Type may name one Contract reference, each under its own
+    // condition, and all of them answer whether the Type has it, whatever their order: one whose condition holds proves it, one whose reference or
+    // condition is undecided leaves it open, and it is refuted where each is. The first alone answered.
+    [Theory]
+    [InlineData("a call", "func u(d: ref/D<i32, i32, i32, i32>) -> i32 => go(d, 5)\n", "")]
+    [InlineData("an item", "func u() -> i32\n    let n: D<i32, i32, i32, i32>.(P<i32>).Item = 7\n    return n\n", "")]
+    [InlineData("a negation", "func u(d: ref/D<i32, i32, i32, i32>) -> i32 => no(d)\n", "NoApplicableOverload_Kd no(d)")]
+    [InlineData("the overload that applies", "func u(d: ref/D<i32, i32, i32, i32>) -> i32 => k(d, 5)\n", "")]
+    [InlineData("a definition whose instance has both references one", "func u<X, Y>(d: ref/D<i32, X, Y, i32>, y: ref/Y) -> i32 => go(d, y)\n", "")]
+    [InlineData("undecided, a negation", "func u<Y>(d: ref/D<i32, i32, Y, i32>) -> i32 => no(d)\n", "UnprovenConstraint_Kd no(d)")]
+    [InlineData("undecided, an overload", "func u<Y>(d: ref/D<i32, i32, Y, i32>, n: i32) -> i32 => k(d, n)\n", "AmbiguousBinding_Kd k(d, n)")]
+    [InlineData("another reference, a negation", "func u(d: ref/D<i32, i32, bool, i32>) -> i32 => no(d)\n", "")]
+    [InlineData("no condition holds, a negation", "func u(d: ref/D<f64, i32, i32, i32>) -> i32 => no(d)\n", "")]
+    public void EveryConformanceThatMayNameAReferenceAnswers(string form, string use, string records)
+    {
+        foreach (var clauses in new[] { "AB", "BA", "AEB", "ABE", "BAE", "BEA", "EAB", "EBA" })
+        {
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {clauses}", EveryWay(clauses) + use, records, null);
+        }
+    }
+
+    // The same (`fo-day-und-i`): a conformance without a condition whose reference a parameter decides, beside one that is refuted.
+    [Theory]
+    [InlineData("U", "UnprovenConstraint_Kd no(d)")]
+    [InlineData("i32", "NoApplicableOverload_Kd no(d)")]
+    [InlineData("bool", "")]
+    public void AnUndecidedReferenceIsNotRuledOutBesideARefutedOne(string argument, string records)
+    {
+        foreach (var clauses in new[] { "    Self is A<i32> when T is string\n    Self is P<U>\n", "    Self is P<U>\n    Self is A<i32> when T is string\n" })
+        {
+            var source = $"contract P<U>\ncontract A<U>: P<U>\nstruct S<T, U>\n{clauses}    public init() => ()\nfunc no<V>(x: ref/V) -> i32\n    V is not P<i32>\n    return 4\n" +
+                $"func h{(argument == "U" ? "<U>" : string.Empty)}(d: ref/S<i32, {argument}>) -> i32 => no(d)\n";
+            OriginRelationDiagnosticTest.AssertRecords(argument + clauses, source, records, null);
+        }
+    }
+
+    // SPEC 8.9.2, 8.11.3 (PLAN G2658): what runs is the member of the conformance that holds, `B`'s, also where an instance alone makes the references one
+    // (`show`: InternalInvariant_Kd before), and the overload whose Constraint it proves (2 for 1 before).
+    [Theory]
+    [InlineData("AB")]
+    [InlineData("BA")]
+    public void TheConformanceThatHoldsRuns(string clauses)
+    {
+        const string Uses = "func show<X, Y>(d: ref/D<i32, X, Y, i32>, y: ref/Y) -> i32 => go(d, y)\nlet d = D<i32, i32, i32, i32>.init()\nlet n: i32 = 5\n" +
+            "Console.writeLine(\"\\(go(d@ref, 5)) \\(show(d@ref, 5)) \\(k(d@ref, n))\")\n";
+        ScalarEmissionTest.EmitFixture("ConformanceThatHolds" + clauses, EveryWay(clauses).Replace("-> string", "-> i32", StringComparison.Ordinal).Replace("\"other\"", "9", StringComparison.Ordinal) + Uses, "2 2 1\n");
+    }
+
+    // PLAN G2658: a question asks each of n conformances whether it names the reference a bounded number of times: proven by the last alone, refuted by
+    // each, and undecided.
+    [Theory]
+    [InlineData("i32", "i32", "is")]
+    [InlineData("bool", "i32", "is not")]
+    [InlineData("i32", "bool", "is not")]
+    public void AQuestionAsksEachConformanceABoundedNumberOfTimes(string condition, string argument, string relation)
+    {
+        var (eight, sixteen, thirtyTwo) = (Work(8), Work(16), Work(32));
+        Assert.InRange(eight, 8, 64);
+        Assert.InRange(sixteen, 0, (2 * eight) + 8);
+        Assert.InRange(thirtyTwo, 0, (2 * sixteen) + 8);
+
+        int Work(int count) => Asked(count, true) - Asked(count, false);
+
+        int Asked(int count, bool asks)
+        {
+            var c = MinimalEmissionTest.Analyze("contract P<U>\n" + string.Concat(Enumerable.Range(0, count).Select(static i => $"contract A{i}<U>: P<U>\n")) +
+                $"struct D<T, {string.Join(", ", Enumerable.Range(0, count).Select(static i => $"X{i}"))}>\n" +
+                string.Concat(Enumerable.Range(0, count).Select(i => $"    Self is A{i}<X{i}> when T is {(i == count - 1 ? "i32" : "string")}\n")) +
+                $"    public init() => ()\nfunc ask<V>(x: ref/V) -> i32\n    V {relation} P<i32>\n    return 0\n" +
+                $"func u(d: ref/D<{condition}, {string.Join(", ", Enumerable.Repeat(argument, count))}>) -> i32 => {(asks ? "ask(d)" : "0")}\npublic func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, Describe(c));
+            return c.Binding.ReferenceWork;
+        }
+    }
+
     // The parent Contract's member in its block under `T is Copy`, the child's under `child`; `own` the Type's own lines.
     private static string ParentBlockMember(string own, string child)
         => "contract Named\n    func name(self: ref/Self) -> i32\ncontract Tagged: Named\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" + own +
             "    Self is Named when T is Copy\n        public func name(self: ref/Self) -> i32 => 5\n" +
             $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\n";
+
+    // D has `P<X>` by A where T is string, `P<Y>` by B where T is i32 and `P<Z>` by E where T is bool, in the order of `clauses`; X's member gives 1, Y's 2, Z's 3.
+    private static string EveryWay(string clauses)
+        => "contract P<U>\n    associate Item\n    func get(self: ref/Self, u: ref/U) -> i32\ncontract A<U>: P<U>\ncontract B<U>: P<U>\ncontract E<U>: P<U>\nstruct D<T, X, Y, Z>\n" +
+            string.Concat(clauses.Select(static x => $"    Self is {(x == 'A' ? "A<X> when T is string" : x == 'B' ? "B<Y> when T is i32" : "E<Z> when T is bool")}\n")) +
+            "    associate P<X>.Item is i32\n    associate P<Y>.Item is i32\n    associate P<Z>.Item is i32\n    public init() => ()\n" +
+            "    public func get(self: ref/Self, u: ref/X) -> i32 => 1\n    public func get(self: ref/Self, u: ref/Y) -> i32 => 2\n    public func get(self: ref/Self, u: ref/Z) -> i32 => 3\n" +
+            "func go<V, U>(x: ref/V, u: ref/U) -> i32\n    V is P<U>\n    return x.get(u)\nfunc no<V>(x: ref/V) -> i32\n    V is not P<i32>\n    return 4\n" +
+            "func k<V>(x: ref/V, u: i32) -> i32\n    V is P<i32>\n    return 1\nfunc k<V, W>(x: ref/V, u: W) -> string\n    V is not P<i32>\n    return \"other\"\n";
 
     private static string PairBinders(int count) => string.Concat(Enumerable.Range(0, count).Select(static i => $"x{i}/X{i}, "));
 

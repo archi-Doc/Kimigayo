@@ -1912,6 +1912,37 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.6.1, 8.9.2 (PLAN G2658; `rp-inst/p/fo-owe-*`): what a use owes is read over the paths of every conformance that names the reference: the condition
+    // of the one that holds, whatever their order, and nothing where another that holds is free.
+    [Theory]
+    [InlineData("i32", "UnsatisfiedOriginRelation_Kd us(d@ref)")]
+    [InlineData("string", "")]
+    public void AUseOwesByEveryConformanceThatNamesTheReference(string argument, string records)
+    {
+        foreach (var clauses in new[] { "    Self is A<X> when T is string\n    Self is B<Y> when K is Mx\n", "    Self is B<Y> when K is Mx\n    Self is A<X> when T is string\n" })
+        {
+            var source = "contract Mx\n    associate W\nstruct S {a}\n    Self is Mx\n    associate Mx.W is Option<ref/(ref/i32 during a) during static>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+                $"contract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, K, X, Y>\n{clauses}    public let k: K\n    public init(k: K) => self.k = k@move\n" +
+                $"func us<V>(d: ref/V) -> i32\n    V is P<i32>\n    return 1\nfunc go() -> i32\n    let n: i32 = 5\n    let d = D<{argument}, S, i32, i32>.init(S.init(n@ref))\n    return us(d@ref)\n";
+            OriginRelationDiagnosticTest.AssertRecords(argument + clauses, source, records, null);
+        }
+    }
+
+    // The same (`rp-g3186/p/gp-{xz,zx}-{0,1}`): two parents of one conformance give the reference, one of them through a condition that is not met; the other is free.
+    [Theory]
+    [InlineData("Pr<X>, Pr<Z>", "contract Pr<X>\n    associate E is Kq<X>\n", "Pr")]
+    [InlineData("Pr<Z>, Pr<X>", "contract Pr<X>\n    associate E is Kq<X>\n", "Pr")]
+    [InlineData("Pr<X>, Pr<Z>", "contract Pr<X>: Gp<X>\ncontract Gp<X>\n    associate E is Kq<X>\n", "Gp")]
+    [InlineData("Pr<Z>, Pr<X>", "contract Pr<X>: Gp<X>\ncontract Gp<X>\n    associate E is Kq<X>\n", "Gp")]
+    public void AFreeParentFreesTheUseInEitherOrder(string parents, string contracts, string bound)
+    {
+        var source = "contract Mx\n    associate W\nstruct S {a}\n    Self is Mx\n    associate Mx.W is Option<ref/(ref/i32 during a) during static>\n    public let r: ref/i32 during a\n" +
+            $"contract Kq<X>\ncontract Ka<X>: Kq<X>\ncontract Kb<X>: Kq<X>\n{contracts}contract Ch<X, Z>: {parents}\nstruct Et<Y, X, Z>\n    Self is Ka<X>\n    Self is Kb<Z> when Y is Mx\n    public let y: Option<Y>\n" +
+            $"open struct Bs<X, Z> {{a}}\n    Self is Ch<X, Z>\n    associate {bound}<X>.E is Et<S during a, X, Z>\n    associate {bound}<Z>.E is Et<S during a, X, Z>\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+            "func us<D>(d: ref/D) -> i32\n    D is Pr<i32>\n    return 0\nfunc go(d: ref/(Bs<i32, i32> during q)) -> i32 => us(d)\n";
+        OriginRelationDiagnosticTest.AssertRecords(parents + bound, source, string.Empty, null);
+    }
+
     // A use of the heir D's Kid owes `x outlives static`: refused over h, accepted over static.
     private static void AssertOwedAtTheHeir(string form, string declarations)
     {

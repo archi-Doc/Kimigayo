@@ -36,6 +36,9 @@ public sealed partial class Binding
     // and ResetContracts; read only through HeldPending.
     private int heldObligations;
 
+    // The scaling rows' measure: the times that a conformance was asked whether it names a reference (NamesReference) in this compilation.
+    internal int ReferenceWork { get; private set; }
+
     // An open obligation's key: an instance's (Type, Contract), or a declaration path being verified.
     private readonly record struct Obligation(BoundType? Type, BindingSymbol? Contract, BoundConformancePath? Path);
 
@@ -78,8 +81,11 @@ public sealed partial class Binding
     // (`Iter<S.(HasItem).Item>` of `B<SrcI>` is `Iter<i32>`), or a premise of `scope` names one, so the substituted form's reference
     // decides no identity.
     private bool NamesReference(BoundType formal, BoundType receiver, BoundType required, BindingScope scope, QuerySite site)
-        => ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
+    {
+        this.ReferenceWork++;
+        return ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
             this.SameConformanceType(instance, required, scope, site);
+    }
 
     // SPEC 8.8.1: the premises of each conditional conformance, in its own scope, after its head was registered or recorded
     // (RegisterConditionalConformances); a condition is a positive requirement on a parameter of the Type.
