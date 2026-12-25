@@ -79,6 +79,11 @@ public sealed partial class Binding
     private void PlacesAt(HeldWalk held, in HeldStep step, RetentionView view)
     {
         var at = step.At;
+        if (step is { Placed: true, Type: { } } && (!at.Shared || at.Raw))
+        {
+            held.Places.Add(new(HeldPlaceKind.Shown, step.Type, at, null, step.Outer)); // Past a shared layer a part held by value is no Place of this check (O-1059).
+        }
+
         if (step.Type is not { } type || (held.Split && TryPairLayer(type, out _, out _)) || this.BodySees(type) is not { } sees)
         {
             held.Places.Add(new(HeldPlaceKind.Undecided, step.Type, at, null, step.Outer));
@@ -86,11 +91,6 @@ public sealed partial class Binding
         }
 
         at = at with { Cased = at.Cased || TryPairLayer(type, out _, out _) };
-        if (step.Placed && (!at.Shared || at.Raw))
-        {
-            held.Places.Add(new(HeldPlaceKind.Shown, type, at, null, step.Outer)); // Past a shared layer a part held by value is no Place of this check (O-1059).
-        }
-
         if (TyCtxt.StatesCallable(type))
         {
             held.Callables.Add(type);
@@ -113,7 +113,7 @@ public sealed partial class Binding
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own, step.Outer));
                     var outer = step.Outer < 0 ? held.Places.Count - 1 : step.Outer;
-                    var past = (at.Bound == HeldBound.Borrow ? at : at with { Bound = HeldBound.Borrow, Origin = own }) with { Stored = !at.Shared };
+                    var past = (at.Bound == HeldBound.Borrow ? at with { Whole = at.Shared ? null : own } : at with { Bound = HeldBound.Borrow, Origin = own }) with { Stored = !at.Shared };
                     if (part is not null && ReceiverClosure(own, part) is { } literal)
                     {
                         this.EnterReceiver(held, literal, part, past, outer, view);
@@ -134,7 +134,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, new(at.Bound == HeldBound.Body ? HeldBound.Handle : at.Bound, at.Origin, Shared: true, Raw: false, Stored: false, at.Cased), step.Outer, placed: true);
+                    this.Enter(held, part, new(at.Bound == HeldBound.Body ? HeldBound.Handle : at.Bound, at.Longest, Shared: true, Raw: false, Stored: false, at.Cased), step.Outer, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, step.Outer, placed: true);
@@ -285,7 +285,12 @@ public sealed partial class Binding
 
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: the call may
     // store a value there (the result; below an exclusive layer). Cased: below a pair layer that no case splits, so in some of its cases alone.
-    private readonly record struct HeldAt(HeldBound Bound, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased);
+    // Whole: the own Origin of the last exclusive layer of the path, below another and past no shared one: `exchange` hands that layer out
+    // (SPEC 15.7), so what it refers to may be lent for so long, the longest of the path by well-formedness.
+    private readonly record struct HeldAt(HeldBound Bound, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, BoundOrigin? Whole = null)
+    {
+        internal BoundOrigin? Longest => this.Whole ?? this.Origin;
+    }
 
     // Outer: the outermost exclusive layer of the path, by its number in Places; -1 where there is none.
     private readonly record struct HeldPlace(HeldPlaceKind Kind, BoundType? Type, HeldAt At, BoundOrigin? Own, int Outer);

@@ -27,6 +27,21 @@ public sealed partial class Binding
     private readonly List<(Koto Held, Koto Asked)> lendingBinders = new(); // The Function Types that a comparison is inside of, by their Binders.
     private readonly HashSet<(BoundType Held, BoundType Asked)> lendingSame = new(); // The pairs that one comparison has read, a shared pair once.
 
+    // Who asks whether a place lends a layer (Lends).
+    private enum LendingSide : byte
+    {
+        Excuses, // An input through no shared layer, and what a callable gives: whether it lends it for sure.
+        Accuses, // An input past a shared layer: whether it may.
+        Takes, // A handed callable's own parameter: whether it may, in that callable's terms.
+    }
+
+    private enum LendingAnswer : byte
+    {
+        No,
+        Open,
+        Yes,
+    }
+
     // Whether a Place's Type is the asked one: under no binding, under one that the premises leave open, or always.
     private enum LendingFit : byte
     {
@@ -310,9 +325,13 @@ public sealed partial class Binding
             for (var p = 0; lender < 0 && input != output && p < this.heldWalks[input + 1].Places.Count; p++)
             {
                 var place = this.heldWalks[input + 1].Places[p];
-                lender = place.At.Shared && this.Accuses(at, place, referent, own, out limit) ? input : -1;
-                rests |= place.At.Shared && place.Kind == HeldPlaceKind.Undecided && this.PathLasts(at, place.At, own);
                 left = left < 0 && place.Kind == HeldPlaceKind.Left ? input : left;
+                if (place is { At.Shared: true, Kind: not (HeldPlaceKind.Layer or HeldPlaceKind.Left) } && this.PathLasts(at, place.At, own))
+                {
+                    rests |= place.Kind == HeldPlaceKind.Undecided;
+                    var answer = this.Lends(at, place, referent, LendingSide.Accuses, null);
+                    (lender, limit) = (answer == LendingAnswer.No ? -1 : input, answer == LendingAnswer.Open);
+                }
             }
         }
 
@@ -329,13 +348,16 @@ public sealed partial class Binding
     }
 
     // Whether an input lends a layer of `output` through no shared layer, or shows there, on a path that lasts it, a part that decides nothing.
+    // The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5). The layer may be one that a callable takes, with
+    // names of its own (Given).
     private bool LentThrough(in LendingCase at, int output, BoundType referent, BoundOrigin own)
     {
         for (var input = 0; input < at.Contract.Inputs.Length; input++)
         {
             foreach (var place in this.heldWalks[input + 1].Places)
             {
-                if (!place.At.Shared && !place.At.Cased && (this.Excuses(at, place, referent, own, input == output) || (place.Kind == HeldPlaceKind.Undecided && this.PathLasts(at, place.At, own))))
+                if (place.At is { Shared: false, Cased: false } && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, referent, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
+                    this.PathLasts(at, place.At, own, whole: input != output))
                 {
                     return true;
                 }
@@ -347,52 +369,25 @@ public sealed partial class Binding
 
     // Whether the walk's bound left a step of some input through no shared layer waiting: it might excuse any layer.
     private bool LeftUnshared(in LendingCase at)
-    {
-        for (var input = 0; input < at.Contract.Inputs.Length; input++)
-        {
-            if (this.heldWalks[input + 1].Places.Exists(static x => x is { Kind: HeldPlaceKind.Left, At.Shared: false }))
-            {
-                return true;
-            }
-        }
+        => this.heldWalks[1..(at.Contract.Inputs.Length + 1)].Exists(static held => held.Places.Exists(static x => x is { Kind: HeldPlaceKind.Left, At.Shared: false }));
 
-        return false;
-    }
-
-    // Whether a place that an input reaches through no shared layer lends an asked layer. `holder`: the input is the one that holds the layer,
-    // whose exclusive borrows lend it nothing (SPEC 15.5), while a Place of it may. What an abstract part holds a body does not know; one of a
-    // contract with no body does. The layer may be one that a callable takes, with names of its own (Given).
-    private bool Excuses(in LendingCase at, in HeldPlace place, BoundType referent, BoundOrigin own, bool holder) => place.Kind switch
+    // SPEC 15.5's one table: whether a place that a value reaches lends a layer of `referent`, for the side that asks; for how long is
+    // PathLasts'. An exclusive layer lends what it refers to, which has its own place, so the layer itself has no row; a part that nothing
+    // read has none either, and each reader rests on it or takes the limit. What an abstract part holds a body does not know, one of a contract
+    // with no body does, past a shared layer of its Self alone (O-1112, question 3); there it lends too where the contract hands the body a
+    // callable that shows a raw layer (O-1121; Open: that list was cut). In a callable's parameter it is the caller's to fix. `images`: FitOf's.
+    private LendingAnswer Lends(in LendingCase at, in HeldPlace place, BoundType referent, LendingSide side, LendingImages? images)
     {
-        HeldPlaceKind.Shown => this.FitOf(at, place.Type!, referent, this.lendingFree) == LendingFit.Is && this.PathLasts(at, place.At, own),
-        HeldPlaceKind.Layer => !holder && place is { Type: { } held, Own: { } layer } && this.FitOf(at, held, referent, this.lendingFree) == LendingFit.Is && this.Outlasts(at, layer, own),
-        HeldPlaceKind.Any => this.PathLasts(at, place.At, own),
-        HeldPlaceKind.Possible => at.Contract.Bodyless && this.PathLasts(at, place.At, own),
-        HeldPlaceKind.Undecided or HeldPlaceKind.Left => false, // LendingRowOf reads them.
-        _ => throw new InvalidOperationException($"No lending row for {place.Kind} (InternalInvariant)."),
-    };
-
-    // Whether a place that an input reaches past a shared layer lends an asked layer. An abstract part lends where it is the Self of a contract
-    // with no body, or where the contract hands the body a callable that shows a raw layer (HandsRaw); `limit`: that list was left open.
-    private bool Accuses(in LendingCase at, in HeldPlace place, BoundType referent, BoundOrigin own, out bool limit)
-    {
-        limit = false;
         switch (place.Kind)
         {
-            case HeldPlaceKind.Shown:
-                return this.PathLasts(at, place.At, own) && this.MayLend(at, place.Type!, referent);
+            case HeldPlaceKind.Layer or HeldPlaceKind.Undecided or HeldPlaceKind.Left:
+                return LendingAnswer.No;
             case HeldPlaceKind.Any:
-                return this.PathLasts(at, place.At, own);
-            case HeldPlaceKind.Possible when !this.PathLasts(at, place.At, own):
-                return false;
-            case HeldPlaceKind.Possible when at.Contract.Bodyless && IsContractSelf(place.Type):
-                return true;
+                return LendingAnswer.Yes;
+            case HeldPlaceKind.Shown:
+                return (side == LendingSide.Excuses ? this.FitOf(at, place.Type!, referent, images) == LendingFit.Is : this.MayLend(at, place.Type!, referent)) ? LendingAnswer.Yes : LendingAnswer.No;
             case HeldPlaceKind.Possible:
-                var shows = this.HandsRaw(at);
-                limit = shows == LendingAnswer.Open;
-                return shows != LendingAnswer.No;
-            case HeldPlaceKind.Layer or HeldPlaceKind.Undecided or HeldPlaceKind.Left: // An exclusive borrow behind a shared one lends nothing; LendingRowOf reads the others.
-                return false;
+                return side == LendingSide.Takes || (at.Contract.Bodyless && (side == LendingSide.Excuses || IsContractSelf(place.Type))) ? LendingAnswer.Yes : side == LendingSide.Accuses ? this.HandsRaw(at) : LendingAnswer.No;
             default:
                 throw new InvalidOperationException($"No lending row for {place.Kind} (InternalInvariant).");
         }
@@ -403,12 +398,12 @@ public sealed partial class Binding
     private bool MayLend(in LendingCase at, BoundType held, BoundType referent)
         => this.FitOf(at, held, referent, null) is var fit && (fit == LendingFit.Is || (fit == LendingFit.May && this.MayBeOne(held, referent, at.View.Premises) && this.ProveOwned(held, at.Contract.Owner) != ConstraintProof.Proven));
 
-    // Whether a borrow formed on a path may last an Origin of the contract (SPEC 15.6.3, 15.6.5).
-    private bool PathLasts(in LendingCase at, in HeldAt path, BoundOrigin own) => path.Bound switch
+    // Whether a borrow formed on a path may last an Origin of the contract (SPEC 15.6.3, 15.6.5); `whole`: or its last layer, lent whole.
+    private bool PathLasts(in LendingCase at, in HeldAt path, BoundOrigin own, bool whole = true) => path.Bound switch
     {
         HeldBound.Body => false,
         HeldBound.Handle => true,
-        HeldBound.Borrow => path.Origin is { } origin && this.Outlasts(at, origin, own),
+        HeldBound.Borrow => (whole ? path.Longest : path.Origin) is { } origin && this.Outlasts(at, origin, own),
         _ => throw new InvalidOperationException($"No lending bound {path.Bound} (InternalInvariant)."),
     };
 
@@ -440,7 +435,7 @@ public sealed partial class Binding
     {
         if (images is not null && this.HandedName(asked))
         {
-            return LendingFit.Is;
+            return TryPairLayer(asked, out _, out var some) && this.DirectTarget(held) is { } own ? this.PartFit(at, own, some, images) : LendingFit.Is;
         }
 
         if (images is not null && this.HandedName(held))
