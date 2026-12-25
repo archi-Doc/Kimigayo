@@ -336,23 +336,35 @@ public class IntrinsicCapabilityTest
         Assert.Equal(ConstraintProof.Refuted, c.Binding.ProveCopy(f.Parameters[1].Type.TypeOf()!, f));
     }
 
-    [Fact]
-    public void EnumPayloadsParticipateInStaticStorageValidation()
+    // SPEC 11.8, 15.2.3 (PLAN G1765): a static's complete storage Type is Owned, and nothing more is asked of it: one that stores a Borrow of
+    // `static`, itself, in a payload or a Field, behind a pointer or two layers of one declaration down, binds and has its certificate; the
+    // same Type with a finite Origin is not Owned.
+    [Theory]
+    [InlineData("ref/i32 during {o}")]
+    [InlineData("E<ref/i32 during {o}>")]
+    [InlineData("(Box<ref/i32 during {o}>, i32)")]
+    [InlineData("Box<Box<ref/i32 during {o}>>")]
+    [InlineData("PointerBox<ref/i32 during {o}>")]
+    [InlineData("View during {o}")]
+    public void AStaticStoresABorrowOfStaticAlone(string type)
     {
-        var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\ngroup Globals\n    var value: E<ref/i32 during static> = make()\n    func make() -> E<ref/i32 during static> => $abort(\"unused\")");
-        Assert.False(c.Bind().IsComplete);
-        // Owned is a language capability; retained static-borrow initialization remains an implementation boundary.
-        c.Binding.ReportDiagnostics();
-        var record = Assert.Single(TestDiagnostics.Of(c));
-        Assert.Equal("Unsupported_Kd", record.Code);
-        Assert.Equal("var value: E<ref/i32 during static> = make()", record.Text);
+        foreach (var (origin, valid) in new[] { ("static", true), ("a", false) })
+        {
+            var stored = type.Replace("{o}", origin, StringComparison.Ordinal);
+            var c = CompilationTestHelper.ParseSuccess("enum E<T>\n    Value(T)\nstruct Box<T>\n    let value: T\nstruct PointerBox<T>\n    let value: raw/T\nstruct View {source}\n    let value: ref/i32 during source\n" +
+                $"struct S {{a}}\n    public group G\n        public var kept: {stored} = make()\n        func make() -> {stored} => $abort(\"unused\")");
+            c.Bind();
+            var kept = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.SymbolOf()?.Name == "kept");
+            Assert.Equal(valid ? [] : [(DiagnosticCode.UnprovenConstraint_Kd, kept)], c.Binding.Issues.Select(static x => (x.Code, x.Node)));
+            Assert.Equal((valid, valid), (c.Binding.Result.IsComplete, kept.SymbolOf()!.Property!.IsVerified));
+        }
     }
 
     [Fact]
-    public void OwnedDoesNotPermitStoredStaticBorrowsInGlobalStorage()
+    public void AnOriginEqualToStaticIsOwned()
     {
         var c = CompilationTestHelper.ParseSuccess("struct View {source}\n    let value: ref/i32 during source\nfunc inspect(x: View)\n    origin x.source == static\n    ()\ngroup Globals\n    var value: View{v} = make()\n        origin v.source == static\n    func make() -> View during static => $abort(\"unused\")");
-        Assert.False(c.Bind().IsComplete);
+        Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
     }

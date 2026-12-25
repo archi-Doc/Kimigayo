@@ -47,7 +47,7 @@ public partial class EffectBoundImplementationTest
     private const string Write = "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64";
     private const string Clock = "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func clock(self: uniq/Self) -> i64";
     private const string Start = "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd public func start(boot: Boot) -> Self";
-    private const string CountedRecords = "Binding Unsupported_Kd Metrics.writes@ref | Collection Unsupported_Kd public var writes: i64 = 0";
+    private const string CountedRecords = "Binding Unsupported_Kd Metrics.writes@ref";
 
     // ASuppliedContractsBoundIsReadAtEveryDepth's conformances: the call's conforming Type is a requirement's result, or a Type an
     // identity premise makes one with a projection at depth 2.
@@ -55,11 +55,6 @@ public partial class EffectBoundImplementationTest
 
     private const string IdentityMeter = "struct Meter<T>\n    T is Node\n    T.(Node).Other is T.(Node).Next.(Node).Item\n    Self is Report\n    var reading: T.(Node).Other\n" +
         "    public func report(self: ref/Self) -> i32\n        return self.reading.ping()\n";
-
-    // P42's StaticStorage record at Sink's settable static, Metrics.puts (DECISIONS R5-M82; STATUS Static members): a MIR row of every
-    // program with Sink.
-    private static readonly (DiagnosticCode Code, SyntaxLocation At) PutsStorage =
-        (DiagnosticCode.Unsupported_Kd, MirTargetSide.At(Sink, "var puts: isize = 0"));
 
     // The freestanding row, whose program supplies the platform (TargetProfile.ProgramPlatform).
     private static readonly TargetProfile Freestanding = TargetProfile.Find("x86_64-unknown-none")!;
@@ -71,7 +66,7 @@ public partial class EffectBoundImplementationTest
     [InlineData("struct ConsoleSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Console.writeLine(\"put\")\n        return .Ok(())\n", false)]
     [InlineData("contract Plain\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\nstruct Loose<W>\n    W is Plain\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n", false)]
     public void ConfinedRejectsEnvironmentEffects(string declarations, bool valid)
-        => AssertBound(MinimalEmissionTest.Analyze(Sink + declarations + Main), valid, "Self is Sink", PutsStorage);
+        => AssertBound(MinimalEmissionTest.Analyze(Sink + declarations + Main), valid, "Self is Sink");
 
     // SPEC 8.11.2: an environment effect obtains authority over mutable state from the environment; accesses made with
     // authority from the inputs are none, even through a raw pointer or a borrow of static storage.
@@ -84,7 +79,7 @@ public partial class EffectBoundImplementationTest
     [InlineData("contract Maker\n    func make(self: ref/Self) -> Array<i32>\n        effect confined\nstruct M\n    Self is Maker\n    var n: i32 = 4\n    public func make(self: ref/Self) -> Array<i32>\n        let values: [2 of i32] = [self.n, self.n]\n        return values.slice().toArray()\n", true)]
     [InlineData("contract Filler\n    func fill(self: ref/Self, values: uniq/Array<i32>)\n        effect confined\nstruct F\n    Self is Filler\n    public func fill(self: ref/Self, values: uniq/Array<i32>)\n        var view = values.sliceUniq()\n        view[0] = 7\n", true)]
     public void ConfinedClassifiesAuthorityByItsSource(string declarations, bool valid)
-        => AssertBound(MinimalEmissionTest.Analyze(Sink + declarations + Main), valid, "Self is Sink", PutsStorage);
+        => AssertBound(MinimalEmissionTest.Analyze(Sink + declarations + Main), valid, "Self is Sink");
 
     // SPEC 8.11.2: reading an immutable static of a Transferable Type (`i32`) is no environment effect; its initializer (`2 + 3`) enters
     // the summary and has none, so the confined witness keeps its bound. Binding refused the initializer's destructions with one
@@ -394,9 +389,8 @@ public partial class EffectBoundImplementationTest
     // Rows 31-36 and C-586's twins (SPEC 22.4.5 ¶2, the Tatara plan's decision 45: a platform member whose effect summary, SPEC 15.6.4,
     // lists a static Field, a first-access initialization included, or has unknown effects is an error at the member), checked as a
     // build checks them (CheckStartup before Analyze) on the freestanding row unless named: A4's UnsatisfiedEffectBound_Kd under
-    // Ownership.PlatformStatic at each failing member, each judged alone (SPEC 23.1.2), beside the program's other records (P42's
-    // StaticStorage record at a settable static, DECISIONS R5-M82, and Binding's located Unsupported_Kd at a static's Borrow; STATUS
-    // Static members). The rule reads no startup record, so a hosted row's Unsupported_Kd stands beside it (35); a failed conformance
+    // Ownership.PlatformStatic at each failing member, each judged alone (SPEC 23.1.2), beside the program's other records (Binding's
+    // located Unsupported_Kd at a static's Borrow; STATUS Static members). The rule reads no startup record, so a hosted row's Unsupported_Kd stands beside it (35); a failed conformance
     // owes nothing (36, SPEC 8.6.3); an environment effect alone accesses no static storage (the Console twin, SPEC 22.4.5 ¶3); a
     // callee's static access and a destruction's are the member's (34, E2, E3). A requirement call that takes its effects from a
     // `confined` bound may read an immutable static, so it fails as an unbounded one does (C-591's R4c and R4d, R4, and R4cf through a
@@ -406,15 +400,15 @@ public partial class EffectBoundImplementationTest
     [InlineData("32", "")]
     [InlineData("33", Write)]
     [InlineData("33v", "")]
-    [InlineData("34", "Collection Unsupported_Kd public var count: i64 = 0 | " + Clock)]
+    [InlineData("34", Clock)]
     [InlineData("35", CountedRecords + " | " + Write + " | Startup Unsupported_Kd Self is Platform")]
     [InlineData("36", "Binding MissingContractImplementation_Kd Self is Platform | " + CountedRecords)]
     [InlineData("console", "")]
     [InlineData("E1", Write)]
     [InlineData("E1v", "")]
-    [InlineData("E2", "Collection Unsupported_Kd public var ticks: i64 = 0 | " + Clock + " | " + Write)]
+    [InlineData("E2", Clock + " | " + Write)]
     [InlineData("E2v", "")]
-    [InlineData("E3", "Collection Unsupported_Kd public var count: i64 = 0 | " + Write)]
+    [InlineData("E3", Write)]
     [InlineData("E3v", "")]
     [InlineData("E4", Start)]
     [InlineData("E4v", "")]
@@ -437,22 +431,19 @@ public partial class EffectBoundImplementationTest
         var c = ModuleBindingTest.Create(StartupBindingTest.Forwarding, StartupBindingTest.ForwardedLibrary, row: Freestanding);
         c.Check();
         Assert.Equal(
-            "Collection Unsupported_Kd public var writes: i64 = 0 | Ownership.PlatformStatic UnsatisfiedEffectBound_Kd " +
+            "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd " +
             "public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64 => self.inner.write(stream, text)",
             PlatformRecords(c));
     }
 
     // R6-check H3b T40: since the MIR decides acceptance (H5, DECISIONS R5-M185), A4 judges an effect bound where Binding did. Binding
     // completes; a violated bound refuses the program with A4's IncompatibleContractImplementation_Kd at the conformance's `Self is C`
-    // clause, and a kept one leaves no record. The MIR side is compared exactly (MirTargetSide): beside the bound's record it holds the
-    // program's other records, such as P42's StaticStorage record, which the collector reports at a settable static such as Metrics.puts
-    // (DECISIONS R5-M82; STATUS Static members).
-    internal static void AssertBound(Compilation c, bool valid, string conformance, params (DiagnosticCode Code, SyntaxLocation At)[] others)
+    // clause, and a kept one leaves no record. The MIR side is compared exactly (MirTargetSide).
+    internal static void AssertBound(Compilation c, bool valid, string conformance)
     {
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(valid || !c.Accepts, MinimalEmissionTest.Describe(c));
-        (DiagnosticCode, SyntaxLocation)[] bound = valid ? [] : [(DiagnosticCode.IncompatibleContractImplementation_Kd, MirTargetSide.At(conformance))];
-        MirTargetSide.Check(c, [.. bound, .. others]);
+        MirTargetSide.Check(c, valid ? [] : [(DiagnosticCode.IncompatibleContractImplementation_Kd, MirTargetSide.At(conformance))]);
     }
 
     // StorageBindingRejectedKeepsItsRepairsRecords's program of a form: Holder's reset over its item, Bad's Field m of the given Type.
