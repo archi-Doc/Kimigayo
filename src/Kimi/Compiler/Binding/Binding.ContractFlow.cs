@@ -70,7 +70,8 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // may read it before one is built.
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
 // retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
-// sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it.
+// sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it. So has a
+// hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone.
 // A requirement's clauses are a part of its contract: the Origins that they name are nodes of it, and of one that is handed it (HandedPlace.Through).
 // An edge holds in some Semantics case of the view. `static` is a node like any other (SPEC 15.6): a premise may place an Origin of the caller there.
 // Must not: decide a verdict, read what a callable that is handed over may do (the graph of a call, stage 2, composes those), or relate the
@@ -99,7 +100,7 @@ public sealed partial class Binding
                     exclusive.Add(((short)(i < inputs.Length ? i : ContractFlow.Result), (short)(nodes.Count - starts[i]), place.Many));
                 }
 
-                exits.Add(i == inputs.Length || place.Written);
+                exits.Add(i == inputs.Length || place.Takes);
                 unread |= place.Hidden is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] }; // SPEC 8.2.3: a Type that its Self's conformance states, which no form gives here (KnownForm).
                 nodes.Add(this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
             }
@@ -118,13 +119,14 @@ public sealed partial class Binding
         var own = callee is { IsRequirement: true };
         var clauses = own ? Stated(this.ClauseTypes(types, view)) : [];
         this.ClauseOrigins(clauses).ForEach(x => Node(x, adds: true));
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets, own ? Stated(this.LinkedOrigins(callable, view)) : this.ClauseOrigins(Stated(this.ClauseTypes(callable.Member, view)))));
+        var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, own ? Stated(this.LinkedOrigins(callable, view)) : this.ClauseOrigins(Stated(this.ClauseTypes(callable.Member, view)))));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
         }
 
-        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Meets = [.. meets], Clauses = [.. clauses] };
+        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Shown = shown, Meets = [.. meets], Clauses = [.. clauses] };
         if (origins.Count < 2)
         {
             return flow; // One node relates to itself alone: no premise and no callable is asked.
@@ -171,13 +173,13 @@ public sealed partial class Binding
             }
 
             // SPEC 15.6: a part that a Type stores is read with the Loans of each slot that it stands at, also where a call only reads the Type (lent). A meet
-            // has them by its own relations; a projection outlives its slots, which says the reverse.
+            // has them by its own relations; a projection outlives its slots, which says the reverse, so the edge back is no premise.
             lent.AddRange(meets);
             foreach (var (part, slots) in lent)
             {
                 for (var i = 0; i < slots.Length && origins[part].Projection is not null; i++)
                 {
-                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Associated, RegionCases.Every);
+                    AddPremiseEdge(environment.Closure, at[slots[i]], at[part], OriginPremiseRule.Way, RegionCases.Every);
                 }
             }
 
@@ -198,6 +200,7 @@ public sealed partial class Binding
             }
 
             this.AddFormPremises(environment);
+            this.AddProjectionPremises(environment); // A signature's too, which no declaration's walk ends with it.
             for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
             {
                 // SPEC 15.2.3 (rule R, T1): what a projection that is placed at `static` stores is no Borrow at any Origin it names, so none of
@@ -215,14 +218,9 @@ public sealed partial class Binding
 
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
             flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
-            Relate(environment.Closure, at, default, flow.Relate);
-            if (clauses.Count > 0)
-            {
-                // SPEC 15.6.4: a clause passes a Loan as far as what it gives relates its Types; what its evidence owes beyond that is no such relation.
-                flow.Links = new ulong[flow.Rows.Length];
-                Relate(environment.Closure, at, OriginPremiseRules.Of(OriginPremiseRule.Evidence), flow.Link);
-            }
-
+            // SPEC 15.6.4: a clause passes a Loan as far as what it gives relates its Types; what its evidence owes beyond that is no such relation.
+            flow.Links = clauses.Count > 0 ? new ulong[flow.Rows.Length] : null;
+            this.Relate(environment.Closure, at, flow);
             return flow;
         }
         finally
@@ -272,22 +270,6 @@ public sealed partial class Binding
         }
 
         return types;
-    }
-
-    // The two Types of a clause as `member` instantiates them, in `view`, into `types`; whether both substitute.
-    private bool AddClause(ConstraintEnvironment clauses, BoundType subject, BoundType required, Subst member, RetentionView view, List<BoundType> types)
-    {
-        foreach (var named in (ReadOnlySpan<BoundType>)[subject, required])
-        {
-            if (this.Instantiated(clauses.Stated(named), member) is not { } type)
-            {
-                return false;
-            }
-
-            types.Add(this.InView(type, view));
-        }
-
-        return true;
     }
 
     // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
@@ -372,30 +354,76 @@ public sealed partial class Binding
     // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.
     internal BoundOrigin? PlaceOrigin(in OriginPlace place) => place.Origin ?? (place.Hidden is { } hidden ? this.OwnedOrigin(hidden) : null);
 
-    // An Origin that a callee declares, as a call's Subst gives it.
-    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
+    // The Origin that a contract shows for one of the signature of a callable that it hands its body (SPEC 15.6.4): the same one, but for a hidden part
+    // that names Origins which each call of the callable chooses, by `binder` or `inner`, the part at some choice (AtChoice).
+    internal BoundOrigin ChoiceOf(BoundOrigin origin, Koto? binder, Koto? inner)
+        => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, this.SummaryOf(hidden).Nodes, binder, inner))! : origin;
 
-    // The closure of the premises between the nodes `at`, into the graph's rows.
-    private static void Relate(OriginPremiseClosure closure, ReadOnlySpan<int> at, OriginPremiseRules excluded, Action<int, int> relate)
+    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
+    // in its Self or its Contract's arguments. The signature may name `static` itself.
+    internal bool Quantifies(Subst? member, BoundOrigin origin)
     {
-        var some = new RegionCases(BorrowPattern.All);
-        for (var to = 0; to < at.Length; to++)
+        var own = false;
+        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
         {
-            closure.Close(at[to], -1, some, excluded);
-            for (var from = 0; from < at.Length; from++)
+            own = StandsIn(member!.Types[i]);
+        }
+
+        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
+
+        bool StandsIn(BoundType? type)
+        {
+            foreach (ref readonly var place in this.Positions(type))
             {
-                if (closure.Reached(at[from]))
+                if (ReferenceEquals(this.PlaceOrigin(place), origin))
                 {
-                    relate(from, to);
+                    return true;
                 }
             }
+
+            return false;
         }
     }
+
+    // An Origin that a callee declares, as a call's Subst gives it.
+    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
+    // The closure of the edges between the nodes `at`, into the graph's rows; and that of the premises alone, where an edge is none.
+    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow)
+    {
+        var way = OriginPremiseRules.Of(OriginPremiseRule.Way);
+        Close(default, flow.Relate);
+        if (closure.HasEdges(way))
+        {
+            Close(way, flow.Prove);
+        }
+
+        if (flow.Links is not null)
+        {
+            Close(OriginPremiseRules.Of(OriginPremiseRule.Evidence), flow.Link);
+        }
+
+        void Close(OriginPremiseRules excluded, Action<int, int> relate)
+        {
+            for (var to = 0; to < at.Length; to++)
+            {
+                closure.Close(at[to], -1, new(BorrowPattern.All), excluded);
+                this.OriginProofMetrics?.ContractClosure();
+                for (var from = 0; from < at.Length; from++)
+                {
+                    if (closure.Reached(at[from]))
+                    {
+                        relate(from, to);
+                    }
+                }
+            }
+        }
+    }
 
     // Pair by the places that the two Types share (PairPositions): a position of either may be with several of the other.
     private void PairPlaces(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
@@ -508,16 +536,17 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
-    // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters
-    // (Quantifies). An Origin of it that is no node becomes one; an abstract part that names a per-call Origin is one only where the contract names
-    // it. What the body gives the callable may have a part at a meet too. Takers: where a Loan may be left. SPEC 15.6: the
-    // environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what it takes comes out again only by its result or by what it
-    // may write; what a callable inside the signature gives goes to the function called and is neither. Any other callable may keep what it is given, but nothing
-    // past a shared layer. At a meet that a Type stores a part at it takes where it does at a slot of the meet, for the part stands where the slots do;
-    // the slot may be such a meet itself, of the part around it. A signature past the position limit shows no place, so each node takes what any has.
-    // `clauses`: the Origins that its own clauses name (ClauseOrigins), at which it has nodes and takes, since a clause may make one of them the Origin that a
-    // call chooses.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets, List<BoundOrigin> clauses)
+    // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters (Quantifies). An
+    // Origin of it that is no node becomes one; an abstract part that names a per-call Origin does at some choice (ChoiceOf), unless the contract's own
+    // Types name that very part, one of its first `shown` nodes: it is the callable's. What the body gives the callable may have a part at a meet too.
+    // Takers: where a Loan may be left. SPEC 15.6: the environment of a Function Type is Owned (7.7.4), so its signature is no place of its own, and what
+    // it takes comes out again only by its result or by what it may write; what a callable inside the signature gives goes to the function called and is
+    // neither. Any other callable may keep what it is given, but nothing past a shared layer. At a meet that a Type stores a part at it takes where it does
+    // at a slot of the meet, for the part stands where the slots do; the slot may be such a meet itself, of the part around it. A signature past the
+    // position limit shows no place, so each node takes what any has.
+    // `clauses`: the Origins that its own clauses name (ClauseOrigins, LinkedOrigins), at which it has nodes and takes, since a clause may make one of them the
+    // Origin that a call chooses.
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
@@ -546,7 +575,7 @@ public sealed partial class Binding
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
                     var taken = leaves || (keeps && (inner || !place.PastShared));
-                    if (leaves && this.Chooses(origin, callable.Binder, function.Binder) && !chosen.Contains(origin))
+                    if (at < 0 && leaves && !chosen.Contains(origin))
                     {
                         chosen.Add(origin);
                     }
@@ -573,16 +602,12 @@ public sealed partial class Binding
                 takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
             }
 
-            short Stated(BoundOrigin origin)
-            {
-                var chosen = this.Chooses(origin, callable.Binder, function.Binder);
-                return chosen && origin.OwnedType is null ? (short)-1 : node(origin, !chosen);
-            }
+            short Stated(BoundOrigin origin) => Chosen(origin, callable.Binder, function.Binder) ? (short)-1 : Shown(origin, function.Binder);
         }
 
         foreach (var origin in clauses)
         {
-            if (!this.Quantifies(callable.Member, origin) && !this.Chooses(origin, callable.Binder, null) && node(origin, true) is var at && !nodes.Contains(at))
+            if (!this.Quantifies(callable.Member, origin) && !Chosen(origin, callable.Binder, null) && Shown(origin, null) is var at && !nodes.Contains(at))
             {
                 nodes.Add(at);
                 takers.Add(([at], [at]));
@@ -591,6 +616,25 @@ public sealed partial class Binding
 
         takers.AddRange(past ? [([], [.. nodes])] : []);
         return new([.. nodes], takers, chosen);
+
+        short Shown(BoundOrigin origin, Koto? inner)
+            => node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
+    }
+
+    // The two Types of a clause as `member` instantiates them, in `view`, into `types`; whether both substitute.
+    private bool AddClause(ConstraintEnvironment clauses, BoundType subject, BoundType required, Subst member, RetentionView view, List<BoundType> types)
+    {
+        foreach (var named in (ReadOnlySpan<BoundType>)[subject, required])
+        {
+            if (this.Instantiated(clauses.Stated(named), member) is not { } type)
+            {
+                return false;
+            }
+
+            types.Add(this.InView(type, view));
+        }
+
+        return true;
     }
 
     // The Origins of the Types that a member's clauses name (ClauseTypes), each once, those of a Callable bound's signature among them (CallableOrigins).
@@ -644,7 +688,7 @@ public sealed partial class Binding
                 own.Add(this.ClauseOrigins(named.GetRange(i, 2)));
             }
 
-            if (this.CallableNodes(handed, Node, [], this.Linked(handed, own)).Takers.Count > 0)
+            if (this.CallableNodes(handed, Node, 0, [], this.Linked(handed, own)).Takers.Count > 0)
             {
                 steps.Add(origins);
             }
@@ -707,32 +751,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
-    // in its Self or its Contract's arguments. The signature may name `static` itself.
-    private bool Quantifies(Subst? member, BoundOrigin origin)
-    {
-        var own = false;
-        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
-        {
-            own = StandsIn(member!.Types[i]);
-        }
-
-        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
-
-        bool StandsIn(BoundType? type)
-        {
-            foreach (ref readonly var place in this.Positions(type))
-            {
-                if (ReferenceEquals(this.PlaceOrigin(place), origin))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
-
     // Whether each call of a callable chooses an Origin of its signature: one that `binder` or the Function Type `inner` binds, or an abstract part that names one.
     private bool Chooses(BoundOrigin origin, Koto? binder, Koto? inner)
         => origin.OwnedType is { } hidden ? this.ChoosesIn(hidden, binder, inner) : Chosen(origin, binder, inner);
@@ -748,6 +766,16 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.6.4: a part with a choice (TyCtxt.Choice) in the place of each Origin that names one which a call chooses, at any depth: a projection of a
+    // projection names those of its subject too. Its number is its place among those that the whole part names (`named`), so one Origin has one there.
+    private BoundType AtChoice(BoundType part, BoundOrigin[] named, Koto? binder, Koto? inner)
+    {
+        return this.ChoosesIn(part, binder, inner)
+            ? this.types.Rebuild(part, [.. part.Components.Select(x => this.AtChoice(x, named, binder, inner))], At(part.Origin), [.. part.OriginArguments.Select(x => At(x)!)]) : part;
+
+        BoundOrigin? At(BoundOrigin? origin) => Chosen(origin, binder, inner) ? this.types.Choice(Array.IndexOf(named, origin) + 1) : origin;
     }
 
     // SPEC 8.2.3, 15.2.3 (PLAN G2447): the stored parts of the contract's Types that the view gives a form, for AddFormPremises, with the node of
@@ -827,8 +855,8 @@ public sealed partial class Binding
 }
 
 /// <summary>What the declarations alone say of a call's contract (SPEC 15.6.4, stage 1 of a call's graph; PLAN G3008): its nodes, the Origins
-/// at the positions of its inputs and its result, `static` among them, and which of them outlives which, so that a Loan at the one may stand at the
-/// other after the call (<see cref="Proven"/>).</summary>
+/// at the positions of its inputs and its result, `static` among them, which of them outlives which (<see cref="Proven"/>), and where a Loan at the one
+/// may stand at the other after the call, there and by what the Types store (<see cref="Rows"/>).</summary>
 internal sealed class ContractFlow
 {
     /// <summary>The result, beside the inputs.</summary>
@@ -850,9 +878,10 @@ internal sealed class ContractFlow
     private readonly bool[] exits;
     private readonly int[] starts;
     private readonly int words;
-    private readonly ulong[] outlives;
+    private readonly ulong[] ways; // Rows.
     private readonly (short Input, short Position, bool Many)[] exclusive;
     private readonly List<ulong> unseen = new(); // StatedUnseen.
+    private ulong[] proofs; // Proven's rows: `ways` where every edge is a premise.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="types">The Type of each input, then the result's.</param>
@@ -867,7 +896,7 @@ internal sealed class ContractFlow
     {
         (this.types, this.origins, this.index, this.nodes, this.exits, this.starts, this.exclusive) = (types, origins, index, nodes, exits, starts, exclusive);
         this.words = (origins.Length + 63) >> 6;
-        this.outlives = new ulong[this.words * origins.Length];
+        this.ways = this.proofs = new ulong[this.words * origins.Length];
         for (var node = 0; node < origins.Length; node++)
         {
             this.Relate(node, node);
@@ -880,8 +909,9 @@ internal sealed class ContractFlow
     /// <summary>Gets the number of inputs.</summary>
     internal int Inputs => Math.Max(this.starts.Length - 2, 0);
 
-    /// <summary>Gets the rows of <see cref="Proven"/>, for <see cref="Tie"/>.</summary>
-    internal ReadOnlySpan<ulong> Rows => this.outlives;
+    /// <summary>Gets, for each node, those at which a Loan at it may stand by the declarations alone: what it is proven to outlive, and what a Type stores at it
+    /// (<see cref="OriginPremiseRule.Way"/>).</summary>
+    internal ReadOnlySpan<ulong> Rows => this.ways;
 
     /// <summary>Gets the number of words that an entry of <see cref="StatedUnseen"/> has, three times a bit for each node.</summary>
     internal int GroupWords => 3 * this.words;
@@ -912,6 +942,9 @@ internal sealed class ContractFlow
 
     /// <summary>Gets the Types that the requirement's own clauses name, in the terms of the nodes (<see cref="Binding.ClauseTypes"/>); none of any other contract.</summary>
     internal BoundType[] Clauses { get; init; } = [];
+
+    /// <summary>Gets the number of nodes that the contract's own Types show, the first ones; each other one is of an Origin that only a handed callable names.</summary>
+    internal int Shown { get; init; }
 
     /// <summary>Gets the meets at which its Types store a part.</summary>
     internal StoredMeet[] Meets { get; init; } = [];
@@ -968,6 +1001,11 @@ internal sealed class ContractFlow
     /// <returns>The node, or -1.</returns>
     internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
 
+    /// <summary>Gets whether the contract's own Types show an Origin (<see cref="Shown"/>).</summary>
+    /// <param name="origin">The Origin.</param>
+    /// <returns>Whether one of them does.</returns>
+    internal bool Shows(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) && node < this.Shown;
+
     /// <summary>Gets the node at each position of an input's Type or the result's, in <see cref="Binding.Positions"/>' order.</summary>
     /// <param name="input">The input, a Closure's or a bounded value's call receiver the first; <see cref="Result"/> for the result.</param>
     /// <returns>The nodes; -1 where the Type names no Origin, so that no Loan stands there. None for a graph without
@@ -984,19 +1022,19 @@ internal sealed class ContractFlow
     }
 
     /// <summary>Gets whether a call may leave a Loan at a position (SPEC 15.6.4): each one of the result, and of an input an exclusive one that a
-    /// write through the input reaches (<see cref="OriginPlace.Written"/>). What the callee's operation or body stores is not asked: an Array's `append`
+    /// write through the input reaches (<see cref="OriginPlace.Takes"/>). What the callee's operation or body stores is not asked: an Array's `append`
     /// makes its value's Origins the elements', so the value has their Loans too.</summary>
     /// <param name="input">The input, or <see cref="Result"/>.</param>
     /// <param name="position">The position in its Type.</param>
     /// <returns>Whether it may.</returns>
     internal bool Exit(int input, int position) => this.exits[this.starts[this.Run(input)] + position];
 
-    /// <summary>Gets whether the declarations prove that one node outlives another, so that a Loan at the first may stand at the second; each does
-    /// itself.</summary>
+    /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which
+    /// is not all that <see cref="Rows"/> say.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
     /// <returns>Whether they do.</returns>
-    internal bool Proven(int from, int to) => this.Has(this.outlives, from, to);
+    internal bool Proven(int from, int to) => this.Has(this.proofs, from, to);
 
     /// <summary>Gets whether an edge is one that a stored meet gives back to a slot of it (<see cref="Meets"/>).</summary>
     /// <param name="from">The node it begins at.</param>
@@ -1020,10 +1058,19 @@ internal sealed class ContractFlow
     /// <returns>Whether they have it.</returns>
     internal bool Has(ReadOnlySpan<ulong> rows, int from, int to) => (rows[(from * this.words) + (to >> 6)] & (1UL << to)) != 0;
 
-    /// <summary>Relates one node to another: it outlives it.</summary>
+    /// <summary>Relates one node to another: a Loan at it may stand at the other, and it outlives the other, unless <see cref="Prove"/> says what does.</summary>
+    /// <param name="from">The node with the Loan.</param>
+    /// <param name="to">The other node.</param>
+    internal void Relate(int from, int to) => this.ways[(from * this.words) + (to >> 6)] |= 1UL << to;
+
+    /// <summary>Says that one node outlives another, of a graph with an edge that is no premise: every such pair is said so then, a node and itself too.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
-    internal void Relate(int from, int to) => this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
+    internal void Prove(int from, int to)
+    {
+        this.proofs = ReferenceEquals(this.proofs, this.ways) ? new ulong[this.ways.Length] : this.proofs;
+        this.proofs[(from * this.words) + (to >> 6)] |= 1UL << to;
+    }
 
     /// <summary>Gets or sets the rows by which a clause leads from one node to another (<see cref="HandedPlace.Through"/>): those of the declarations without
     /// what evidence owes; null for a contract whose clauses name no Type.</summary>

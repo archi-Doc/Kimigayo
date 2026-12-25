@@ -206,6 +206,105 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
+    // SPEC 15.3.6 ("Lower bounds in an executable body"), 15.6.5 (PLAN G3212): c.s, contravariant, is read from below, with b among its lower bounds, and w proves its relation by `b == c.s`. But h.s
+    // bounds r, which a reader takes as o, so c.s leads to o as well: no premise orders b and o, so c.s has no candidate and w no such premise (native leaks at O0 and O2: 99 for 7). With
+    // `b outlives o` each is valid. What w proves counts, and not what it captures: with w unused, or handing out o's value alone, nothing is asked (captured-only; ClosureResultOriginTest's stated
+    // rows). The end may be reached behind w, by w's target or beside it, through a second such region, or named by w's own input. Labels: blind INVALID .85 to .96, VALID .84 to .92, sets
+    // 1225-m-tm and 1225-m-tt; own-, nested- and meet-of-two on the author's.
+    [Theory]
+    [InlineData("call", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    [InlineData("callable", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let cv: (ref/i32 during c.s) -> ref/i32 during h.s = func (x: ref/i32 during c.s) -> ref/i32 during c.s => x\n    let w = func [cv@move] (z: ref/i32 during b) -> ref/i32 during h.s => cv(z)\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [cv@move] (z: ref/i32 during b) -> ref/i32 during h.s => cv(z)")]
+    [InlineData("through", "var mm: Option<C{m}> = .None\n    let e1: Option<ref/(ref/i32 during c.s) during m.s> = .None\n    let e2: Option<ref/(ref/i32 during m.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    [InlineData("nested", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s\n        let w2 = func [e4] (y: ref/i32 during b) -> ref/i32 during h.s => y\n        return w2(z)\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w2 = func [e4] (y: ref/i32 during b) -> ref/i32 during h.s => y")]
+    [InlineData("source-without-a-value", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let d2: Option<D{h2}> = .None\n    let e5: Option<ref/(ref/i32 during h2.s) during b> = .None\n    let w = func [e4, e5] (z: ref/i32 during h2.s) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4, e5] (z: ref/i32 during h2.s) -> ref/i32 during h.s => z")]
+    [InlineData("stored", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b, t: uniq/(ref/i32 during h.s)) => t@follow = z\n    var q: ref/i32 during h.s = o\n    w(b, q@uniq)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4] (z: ref/i32 during b, t: uniq/(ref/i32 during h.s)) => t@follow = z")]
+    [InlineData("nested-meet-twice", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let f = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s\n        var ii: Option<C{i}> = .None\n        let g = func [e4] (y: ref/i32 during b) -> ref/i32 during (i.s and h.s)\n            var jj: Option<C{j}> = .None\n            let w = func [e4] (x: ref/i32 during b) -> ref/i32 during (i.s and j.s and h.s) => x\n            return w(y)\n        return g(z)\n    let q = f(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4] (x: ref/i32 during b) -> ref/i32 during (i.s and j.s and h.s) => x")]
+    [InlineData("meet-of-two", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var hx: Option<D{h2}> = .None\n    let e9: Option<ref/(ref/i32 during h2.s) during o> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during (h.s and h2.s) => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during (h.s and h2.s) => z")]
+    [InlineData("fixed-target", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var rr: Option<D{r}> = .Some(D.init(o))\n    let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None\n    let w = func [e4, e7] (z: ref/i32 during b) -> ref/i32 during o => z", "return w(b)", "let w = func [e4, e7] (z: ref/i32 during b) -> ref/i32 during o => z")]
+    [InlineData("source-read-from-above", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var h2: Option<C{g}> = .None\n    var r2: Option<D{t}> = .Some(D.init(b))\n    let e5: Option<ref/(ref/i32 during g.s) during t.s> = .None\n    let w = func [e4, e5] (z: ref/i32 during g.s) -> ref/i32 during h.s => z\n    let zz: ref/i32 during g.s = b\n    let q = w(zz)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "let w = func [e4, e5] (z: ref/i32 during g.s) -> ref/i32 during h.s => z")]
+    [InlineData("own-input", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var rr: Option<D{r}> = .Some(D.init(o))\n    let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None\n    let dr: D during r.s = D.init(o)\n    let w = func [e4] (z: ref/i32 during b, d: ref/D, e: Option<ref/(ref/i32 during h.s) during d.s>) -> ref/i32 during d.s => z\n    rr = .Some(D.init(w(b, dr@ref, e7)))", "let get = func [rr@move] () -> ref/i32 during o\n        match rr\n            .Some(let d) => return d.v\n            .None => return $abort(\"no\")\n    return get()", "let w = func [e4] (z: ref/i32 during b, d: ref/D, e: Option<ref/(ref/i32 during h.s) during d.s>) -> ref/i32 during d.s => z")]
+    [InlineData("behind", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = o\n    let get = func [r] () -> ref/i32 during o => r\n    var r3 = o\n    r3 = q\n    let get3 = func [r3] () -> ref/i32 during o => r3\n    return get3()", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    [InlineData("loop", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z", "var r = o\n    var t = o\n    var i = 0\n    while i < 3\n        let get = func [t] () -> ref/i32 during o => t\n        r = get()\n        t = w(b)\n        i += 1\n    return r", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    public void WhatARegionReadFromBelowLeadsToIsOutlivedByItsValue(string form, string evidence, string body, string line)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), $"UnprovenOriginRelation_Kd: {line}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+
+        string Program(string premise) => FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}", $"    {evidence}\n    {body}\n");
+    }
+
+    // Two such regions in a row: d.s has p and o, c.s has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.
+    [Theory]
+    [InlineData("two-steps", "", "UnprovenOriginRelation_Kd: let w = func [e4, e7, f4] (z: ref/i32 during b) -> ref/i32 during g.s => z")]
+    [InlineData("two-steps-v", "    origin b outlives p\n    origin p outlives o\n", "")]
+    public void TwoRegionsReadFromBelowInARowEachHaveACandidate(string form, string premises, string records)
+    {
+        var body = "    var h2: Option<C{g}> = .None\n    var c2: Option<C{d}> = .None\n    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var rr: Option<D{r}> = .Some(D.init(p))\n" +
+            "    let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None\n    let f0: Option<ref/(ref/i32 during d.s) during p> = .None\n    let f4: Option<ref/(ref/i32 during d.s) during g.s> = .None\n    let w = func [e4, e7, f4] (z: ref/i32 during b) -> ref/i32 during g.s => z\n" +
+            "    let q = w(b)\n    var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, FromBelow($"func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref/i32 during o\n{premises}", body), records);
+    }
+
+    // A body further out: f reads d.s of k as b only where k shows it, and without that f does not show `b outlives g.s` for its own c.s, so w's relation in f falls too. Labels: the author's.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd: let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    [InlineData("    origin b outlives o\n", "")]
+    public void ABodyShowsARegionsCandidateByWhatTheBodiesAroundItShow(string premise, string records)
+    {
+        var body = "    var gg: Option<C{g}> = .None\n    var dd: Option<C{d}> = .None\n    let u0: Option<ref/(ref/i32 during d.s) during b> = .None\n    let u4: Option<ref/(ref/i32 during d.s) during g.s> = .None\n    let m: ref/i32 during g.s = o\n" +
+            "    let f = func [u4, b, m] () -> ref/i32 during g.s\n        var hh: Option<C{h}> = .None\n        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n" +
+            "        let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n        let q = w(b)\n        var r = pk(m, .Some(q))\n        let get = func [r] () -> ref/i32 during g.s => r\n        return get()\n" +
+            "    var r2 = pk(o, .Some(f()))\n    let get2 = func [r2] () -> ref/i32 during o => r2\n    return get2()\n";
+        CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}", body, string.Empty), records);
+    }
+
+    // A meet gives a lower bound once for each choice of an end per operand, and h.s reaches none, so (h.s and o) and (h.s and p) give c.s none; an inferred result's Origin is none either.
+    // Label: blind VALID .84, set 1225-m-tt.
+    [Fact]
+    public void AMeetWithAnOperandThatReachesNoEndIsNoLowerBound()
+    {
+        var body = "    let f = func [o, b, p] ()\n        var hh: Option<C{h}> = .None\n        let tt: Option<C{t}> = .None\n            origin t.s outlives h.s\n        var cc: Option<C{c}> = .None\n" +
+            "        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e4: Option<ref/(ref/i32 during c.s) during t.s> = .None\n        let w = func [e4] (z: ref/i32 during b) -> ref/i32 during t.s => z\n        let r = w(b)\n" +
+            "        let r2: ref/i32 during (h.s and o) = r\n        return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2\n" +
+            "    let g = f@move()\n    var x: ref/i32 = o\n    var y: ref/i32 = p\n    g(x@uniq, y@uniq)\n    return x\n";
+        CompilationTestHelper.AssertRecordsAtLines("choices", FromBelow("func k(b: ref/i32, o: ref/i32, p: ref/i32) -> ref/i32 during o\n    origin b outlives o\n    origin b outlives p\n", body, string.Empty), string.Empty);
+    }
+
+    [Fact]
+    public void WhatANestedBodyOnlyCapturesFormsNoRelation()
+    {
+        var body = "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] () -> i32 => 1\n    let g: ref/i32 during h.s = q\n    var r = pk(o, .Some(g))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()\n";
+        CompilationTestHelper.AssertRecordsAtLines("captured-only", FromBelow("func k(b: ref/i32, o: ref/i32, q: ref/i32) -> ref/i32 during o\n    origin q outlives o\n", body), string.Empty);
+    }
+
+    // As above for a Constraint proof (15.2.3): the erased Closure is Owned, so r is read as `static`, and h.s leads there.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd: let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    [InlineData("    origin b outlives static\n", "")]
+    public void WhatARegionReadFromBelowLeadsToByAProofIsOutlivedByItsValue(string premise, string records)
+    {
+        var body = "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)\n    var r = o\n    r = .Some(q)\n" +
+            "    return func [r] () -> i32\n        match r\n            .Some(let x) => return x@follow\n            .None => return 0\n";
+        CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: Option<ref/i32 during static>) -> () -> i32\n{premise}", body), records);
+    }
+
+    // d reads x.s as k, and x.s leads to (o.s and t) as well; nothing reads o.s as its candidate q, so o.s reaches no end and the meet gives none. Label: blind VALID .79 (hcown-v).
+    [Fact]
+    public void AMeetWithARegionThatNoReaderTakesIsNoLowerBound()
+    {
+        var body = "    var h: Option<C{x}> = .None\n    var g: (Option<C{w}>, Option<ref/(ref/i32 during w.s) during q>) = (.None, .None)\n    var m: Option<D{o}> = .None\n" +
+            "    let e0: Option<ref/(ref/i32 during w.s) during o.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (o.s and t)> = .None\n" +
+            "    let e2: Option<ref/(ref/i32 during x.s) during k> = .None\n    let d = func [h@move] (w1: ref/i32 during k) -> ref/i32 during x.s => w1\n    return 0\n";
+        CompilationTestHelper.AssertRecordsAtLines("untaken-meet", FromBelow("func f(q: ref/i32, t: ref/i32, k: ref/i32) -> i32\n", body, string.Empty), string.Empty);
+    }
+
+    // A program over C, contravariant, and D, covariant, with the regions h.s and c.s of two `.None` locals.
+    private static string FromBelow(string head, string body, string regions = "    var hh: Option<C{h}> = .None\n    var cc: Option<C{c}> = .None\n")
+        => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "func pk(own: ref/i32 during a, other: Option<ref/i32 during c>) -> ref/i32 during (a and c)\n    match other\n        .Some(let x) => return x\n        .None => return own\n" +
+            $"{head}{regions}{body}public func main() => ()\n";
+
     // A generic f that calls sink, whose a0 bounds its w0 and is outlived by its m.input, with y's borrow, which outlives a alone.
     private static string FoldedVariable(bool turn, string input, string result, string relations, string premise, string body)
         => $"{ToldTypes}struct Cell {{r}}\n    public var v: Option<ref/i32 during r>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{j}}, wt: uniq/Cell{{t}}) -> i32\n    origin j.i outlives t.r\n    return 1\n" +

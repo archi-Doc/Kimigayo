@@ -241,26 +241,9 @@ public sealed partial class Binding
         }
     }
 
-    // Late witness/Effect failures invalidate declarations even when normalization already erased
-    // their projections. Reuse the ordinary validation until declaration states stop changing. The closed clauses are judged before
-    // the environments in each round (the condition's order): a source state published since (PublishSourceStates) reaches a walk's
-    // Error only through the failure ValidateClosedTypeConstraints records first (invalidations).
-    private void InvalidateProjectionCertificates(BindingMode mode)
-    {
-        while (this.ValidateClosedTypeConstraints(mode) | this.ValidateDeclarationProjectionInputs(mode) | this.ValidateConstraintEnvironments(mode, DeclarationRank, BodyRank))
-        {
-            this.ClearCapabilityResults();
-            this.ValidateBaseDeclarations(mode);
-            this.ValidateProperties(mode);
-            this.ValidateConformances(mode);
-        }
-
-        this.ClearCapabilityResults();
-    }
-
-    // The running pass's environments, its own modules' scopes (In, PLAN G949 S1-r2), judged at the validation step and again in a
-    // certificate round only when a judgment's inputs may have changed since the last walk: a judgment acts on an Error, which rests on a
-    // failed input or on contradictory evidence that only a failure changes (the rounds' contract), and every write of either advances
+    // The running pass's environments, its own modules' scopes (In, PLAN G949 S1-r2), judged before the bodies and again after them only
+    // when a judgment's inputs may have changed since the last walk: a judgment acts on an Error, which rests on a failed input or on
+    // contradictory evidence that only a failure changes, and every write of either advances
     // the change signal (invalidations), the walk's own included, so the walk runs again when the signal moved since the last one began.
     // The scopes of the declarations of the ranks lowest to highest (InRanks).
     private bool ValidateConstraintEnvironments(BindingMode mode, int lowest, int highest)
@@ -295,8 +278,8 @@ public sealed partial class Binding
         }
 
         var changed = false;
-        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass,
-        // so the certificate rounds terminate: the direction's record, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
+        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass:
+        // the direction's record, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
         // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
         // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
         // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
@@ -305,7 +288,7 @@ public sealed partial class Binding
         var state = HirTables.State(scope.Owner);
         var contradictions = this.ValidateArithmeticDirections(scope);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
-        // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
+        // is open, so a Type past the limit formed there is refused at it.
         var site = this.OpenQuerySite(scope.Owner);
         changed |= this.RecordIdentityPremiseError(scope, mode);
         this.CloseQuerySite(site);
@@ -396,9 +379,8 @@ public sealed partial class Binding
         return owner;
     }
 
-    private bool ValidateDeclarationProjectionInputs(BindingMode mode)
+    private void ValidateDeclarationProjectionInputs(BindingMode mode)
     {
-        var changed = false;
         foreach (var use in this.projectionUses)
         {
             if (ProjectionDeclarationOwner(use.Use) is { } declaration)
@@ -408,12 +390,10 @@ public sealed partial class Binding
                 var proof = this.CheckProjectionInputs(use, declaration);
                 if (!this.InputRestsOnLimit(proof, frame))
                 {
-                    changed |= this.RecordDeclarationInput(use, declaration, proof, mode, frame);
+                    this.RecordDeclarationInput(use, declaration, proof, mode, frame);
                 }
             }
         }
-
-        return changed;
     }
 
     // SPEC 8.3.3 Limits and Finality, 23.1.2 (O-639 (e) A4-2; ICheckCause's contract): a declaration's projection input is its own check:
@@ -580,15 +560,13 @@ public sealed partial class Binding
         return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConformance(use.Type, use.Contract, scope, site), true);
     }
 
-    private bool ValidateClosedTypeConstraints(BindingMode mode)
+    private void ValidateClosedTypeConstraints(BindingMode mode)
     {
-        var changed = false;
         for (var i = 0; i < this.nodes.Count; i++)
         {
             if (this.nodes[i] is IsKoto pending && HirTables.Constraint(pending) is { HasUnresolved: true } && PendingDeclaration(pending) is { } owner)
             {
                 // In the declaration's scope: a conditional target is bound in its Type's, never under the conformance's premises.
-                var previous = HirTables.State(owner);
                 var pendingFrame = this.BeginSite(pending);
                 var pendingProof = this.ProveConstraint(HirTables.Constraint(pending)!, this.ConstraintScope(owner), pending);
                 if (pendingProof == ConstraintProof.Proven)
@@ -602,8 +580,6 @@ public sealed partial class Binding
                 {
                     this.RequireOutcome(node, pendingProof, mode, pending);
                 }
-
-                changed |= previous != HirTables.State(owner);
             }
 
             var failed = this.nodes[i] is IsKoto clause && HirTables.State(clause) == BindingState.Invalid ? clause : null;
@@ -613,69 +589,65 @@ public sealed partial class Binding
                 // A path-local witness failure must preserve independent conformances.
                 // An owner over its failed part (ruling 16 B1 (a)): the Type records its invalid required declaration's code with that
                 // declaration, `failed`, as its one input (RecordCopy).
-                var previous = HirTables.State(implementation);
                 this.RecordCopy(implementation, failed);
-                changed |= previous != HirTables.State(implementation);
             }
 
+            this.ValidateClosedClause(this.nodes[i], mode);
+        }
+    }
+
+    // SPEC 8.4.3: a Contract over an ancestor (transitive) that failed or is pending is its dependent. After the declarations' own clauses, so
+    // that its state does not depend on the order of the declarations.
+    private void ValidateContractAncestors(BindingMode mode)
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
             if (this.nodes[i] is ContractKoto contract && HirTables.Symbol(contract) is { Contract: { } shape })
             {
                 if (shape.HasUnresolvedParents)
                 {
-                    var previous = HirTables.State(contract);
                     this.RequireUnproven(contract, mode);
-                    changed |= previous != HirTables.State(contract);
                 }
 
                 for (var a = 0; a < shape.Ancestors.Count; a++)
                 {
                     if (this.InvalidDeclarationContextCause(shape.Ancestors[a].Declaration) is { } read)
                     {
-                        var previous = HirTables.State(contract);
                         this.RecordConstraint(contract, ConstraintProof.Refuted, this.FailedInput(read) is { } input ? [input] : [], BindingState.Invalid);
-                        changed |= previous != HirTables.State(contract);
                         break;
                     }
 
                     if (UnresolvedTypeDeclarationContext(shape.Ancestors[a].Declaration))
                     {
-                        var previous = HirTables.State(contract);
                         this.RequireUnproven(contract, mode);
-                        changed |= previous != HirTables.State(contract);
                     }
                 }
             }
-
-            changed |= this.ValidateClosedClause(this.nodes[i], mode);
         }
-
-        return changed;
     }
 
     // Closed conditions are declaration obligations, never assumptions or new conformances (SPEC 6.1.4): the closed part (RolePart's
     // Closed column) of a struct's, enum's or Contract's own clause is proven in the container's scope, in the clause's frame, and the
     // container's outcome is its clause's. Validity's check for one clause of a declaration (R7-D2 R-a); any other node, or a clause
-    // with no closed part, is not judged. True when the container's state changed.
-    private bool ValidateClosedClause(Koto node, BindingMode mode)
+    // with no closed part, is not judged.
+    private void ValidateClosedClause(Koto node, BindingMode mode)
     {
         if (node is not IsKoto { Parent: DeclarationContainerKoto container, Left: { } left } clause || HirTables.TypeOf(left) is not { } subject)
         {
-            return false;
+            return;
         }
 
         if (HirTables.Constraint(clause) is not { } constraint ||
             container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
         {
-            return false;
+            return;
         }
 
         var scope = this.scopes[container];
         var frame = this.BeginSite(clause);
         var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
-        var state = HirTables.State(container);
         this.RequireConstraintInFrame(clause, proof, mode, frame);
         this.RequireOutcome(container, proof, mode, clause); // The owner's outcome is its clause's.
-        return state != HirTables.State(container);
     }
 
     private void ValidateConstraintUses(BindingMode mode)

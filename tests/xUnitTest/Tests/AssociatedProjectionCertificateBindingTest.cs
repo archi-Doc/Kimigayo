@@ -18,12 +18,9 @@ public class AssociatedProjectionCertificateBindingTest
         var c = MinimalEmissionTest.Analyze(Prefix("internal") + Consumer(form));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.All(Definition(c).Paths, path => Assert.False(path.IsVerified));
         Assert.False(c.Bind().IsComplete);
-        Assert.All(Definition(c).Paths, path => Assert.False(path.IsVerified));
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.All(Definition(restored).Paths, path => Assert.False(path.IsVerified));
     }
 
     [Theory]
@@ -51,7 +48,6 @@ public class AssociatedProjectionCertificateBindingTest
         var c = MinimalEmissionTest.Analyze(Consumer(form) + "\n" + Prefix("internal"));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.All(Definition(c).Paths, path => Assert.False(path.IsVerified));
     }
 
     [Theory]

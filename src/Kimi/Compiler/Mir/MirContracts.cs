@@ -263,12 +263,12 @@ internal sealed class MirContracts(TyCtxt types)
         return changed;
     }
 
-    // Whether a node stands at a slot of a meet already.
+    // Whether a Loan at a node stands at a slot of a meet already.
     private static bool AtSlot(ContractFlow premises, StoredMeet meet, int from)
     {
         foreach (var slot in meet.Slots)
         {
-            if (premises.Proven(from, slot))
+            if (premises.Has(premises.Rows, from, slot))
             {
                 return true;
             }
