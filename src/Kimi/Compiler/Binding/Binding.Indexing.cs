@@ -282,6 +282,11 @@ public sealed partial class Binding
             return;
         }
 
+        if (node.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } } && node.CodeContext.SourceDocument is { } source)
+        {
+            scope = this.DocumentScope(source, this.ModuleScope(node), node.Parent); // SPEC 6.1.1: a root node's, included or not.
+        }
+
         if (node is FunctionKoto test && TestDefinition.Marker(test) is { } marker && !TestDefinition.IsIncluded(this.compilation, test))
         {
             this.IndexExcludedTest(test, marker, scope);
@@ -324,11 +329,6 @@ public sealed partial class Binding
 
             stack.PushChildren(node, scope, IndexEntryKind.Pattern, IndexEntryKind.Pattern);
             return;
-        }
-
-        if (node.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } } && node.CodeContext.SourceDocument is { } source)
-        {
-            scope = this.DocumentScope(source, this.ModuleScope(node), node.Parent);
         }
 
         switch (node)

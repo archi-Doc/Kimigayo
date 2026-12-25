@@ -287,14 +287,11 @@ public sealed partial class Binding
             {
                 this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
             }
-            else if (selection.Path is not null && this.InvalidDeclarationContextCause(accessor.Declaration ?? (Koto)accessor.Property.Declaration) is { } failed)
+            else if ((proof != ConstraintProof.Proven ||
+                (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)) &&
+                this.InvalidDeclarationContextCause(accessor.Declaration ?? (Koto)accessor.Property.Declaration) is null)
             {
-                this.CompleteDependent(node, failed); // SPEC 23.1.2: the path's proof reads the accessor's declaration.
-                return false;
-            }
-            else if (proof != ConstraintProof.Proven ||
-                (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref))
-            {
+                // SPEC 23.1.2: a failed declaration silences this limit alone: the use goes on as its direct twin and rests on it at Check.
                 this.RecordPending(node, BindingRequirement.Unsupported, []);
                 return false;
             }
