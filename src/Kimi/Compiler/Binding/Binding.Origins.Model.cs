@@ -448,6 +448,7 @@ public sealed class BoundOrigin
         this.Name = name ?? kind.ToString();
         this.Operands = operands ?? [];
         this.InputIndex = this.IsRigid ? slot % RigidLevel : slot;
+        this.IsPerCall = kind is OriginKind.Input or OriginKind.Parameter ? binder is FunctionTypeKoto : operands is not null && Array.Exists(operands, static x => x.IsPerCall);
     }
 
     /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
@@ -477,6 +478,10 @@ public sealed class BoundOrigin
     // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
+    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
+    // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.
+    internal bool IsPerCall { get; }
 
     // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
     // holds in the place of an Origin that a call of it chooses, by the number of that Origin in the part (TyCtxt.Choice), its slot. It is `static` to every
