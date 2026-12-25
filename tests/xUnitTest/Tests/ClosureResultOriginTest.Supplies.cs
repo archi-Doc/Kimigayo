@@ -69,7 +69,6 @@ public partial class ClosureResultOriginTest
     [InlineData("before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("before-the-value-returned", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) -> ref/i32 during (h.s and o) => r2", "let g = f@move()|var x: ref/i32 = o|return g(x@uniq)", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) -> ref/i32 during (h.s and o) => r2 | UnprovenOriginRelation_Kd: return g(x@uniq)")]
     [InlineData("before-the-value-in-turn", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s|let qq: Option<C{q}> = .None|    origin q.s outlives t.s", "q.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during q.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|g(x@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
-    [InlineData("before-the-value-by-case", "s/T", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: s/T during b) -> s/T during t.s => z@move|return func [w] (y: s/T during b, s: uniq/(s/T during (h.s and o))) => s@follow = w(y@move)", "let g = f@move()|var x: s/T during o = v2@move|g(v@move, x@uniq)|return x@move", "UnprovenOriginRelation_Kd: return func [w] (y: s/T during b, s: uniq/(s/T during (h.s and o))) => s@follow = w(y@move) | UnprovenOriginRelation_Kd: return x@move")]
     [InlineData("two-meets", "ref/i32", "", "h.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during h.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|var y: ref/i32 = p|g(x@uniq, y@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("two-meets-before-the-value", "ref/i32", "let tt: Option<C{t}> = .None|    origin t.s outlives h.s", "t.s", "let w = func [e] (z: ref/i32 during b) -> ref/i32 during t.s => z|let r = w(b)|let r2: ref/i32 during (h.s and o) = r|return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2", "let g = f@move()|var x: ref/i32 = o|var y: ref/i32 = p|g(x@uniq, y@uniq)|return x", "UnprovenOriginRelation_Kd: return func [r2] (s: uniq/(ref/i32 during (h.s and o)), u: uniq/(ref/i32 during (h.s and p))) => s@follow = r2 | UnprovenOriginRelation_Kd: return x")]
     [InlineData("stated", "ref/i32", "", "(h.s and o)", "let x: ref/i32 during (h.s and o) = o|return x", "return f@move()", "")]
@@ -88,10 +87,26 @@ public partial class ClosureResultOriginTest
         string Program(string premise)
         {
             var before = bound.Length == 0 ? string.Empty : $"        {bound.Replace("|", "\n        ")}\n";
-            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, p: ref/i32, v: s/T during b, v2: s/T during o) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
+            return $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, p: ref/i32, v: s/T during b) -> {result} during o\n    s is owner or ref\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{h}}> = .None\n" +
                 $"{before}        var cc: Option<C{{c}}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n        let e: Option<ref/(ref/i32 during c.s) during {name}> = .None\n" +
                 $"        {lines.Replace("|", "\n        ")}\n    {use.Replace("|", "\n    ")}\npublic func main() => ()\n";
         }
+    }
+
+    // SPEC 15.8.2, 8.15.2 (PLAN G3429): the same supply where the value has b in the borrow case of `s` alone. The slot's value hands it on in that case, so f publishes b there, not the call's own Origin,
+    // which b was asked to outlive in f with and without the clause.
+    [Fact]
+    public void ASupplyBeforeTheValueIsHandedOnInEachCase()
+    {
+        const string Made = "return func [r2@move] (s: uniq/(ref/i32 during (h.s and o))) -> s/T during (h.s and o) => r2@move";
+        CompilationTestHelper.AssertRecordsAtLines("by-case-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {Made} | UnprovenOriginRelation_Kd: return g@move(x@uniq)");
+        CompilationTestHelper.AssertRecordsAtLines("by-case-v", Program("    origin b outlives o\n"), string.Empty);
+
+        static string Program(string premise)
+            => $"{SupplyTypes}func k<s/T>(b: ref/i32, o: ref/i32, v: s/T during b) -> s/T during o\n    s is owner or ref\n{premise}    let f = func [o, b, v@move] ()\n        var hh: Option<C{{h}}> = .None\n" +
+                "        let tt: Option<C{t}> = .None\n            origin t.s outlives h.s\n        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n" +
+                "        let e: Option<ref/(ref/i32 during c.s) during t.s> = .None\n        let w = func [e] (z: s/T during b) -> s/T during t.s => z@move\n        let r = w(v@move)\n" +
+                $"        let r2: s/T during (h.s and o) = r@move\n        {Made}\n    let g = f@move()\n    var x: ref/i32 = o\n    return g@move(x@uniq)\npublic func main() => ()\n";
     }
 
     // SPEC 15.6.4, 15.8.2 (PLAN G3130): what a call's result may hold is read from the callee's contract, which reads a returned Closure by the environment of its
