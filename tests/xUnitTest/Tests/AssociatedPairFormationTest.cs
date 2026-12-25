@@ -81,6 +81,7 @@ public class AssociatedPairFormationTest
     // (InvalidOriginBinding_Kd) and its owned-atom row (UnprovenOriginRelation_Kd, the Proof record at the specification's Type), as dev
     // records the concrete form; the copy leaves for the whole family in its own unit (PLAN G2192).
     [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
+    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/T during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
     // M's o757 ruling 31 (reading F; owner question O-782), O-774 (A), as O-820 (B') places it; SPEC 8.6.1, 8.5.4: the uniq case's
     // `U outlives static` names no Origin parameter of the family, so it is the conformance's condition, never H's formation: owed at each
     // use of the conformance and assumed by the specification's proof of 8.5.4's conditions. Valid.
@@ -96,8 +97,8 @@ public class AssociatedPairFormationTest
         Assert.Equal(codes.Order(), c.Binding.Issues.Select(static x => x.Code.ToString()).Order());
     }
 
-    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than
-    // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
+    // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A marker other
+    // than guard names the unit or PLAN row that the row came with; an Explicit row is Explicit until its PLAN row closes and its unit removes the marker.
     [Theory]
     // SPEC 8.2.1, 8.1.1, 8.5.2, 9.2: a pair target is a clause's subject and a projection's base; only a standalone value Type use is restricted, so a
     // premise on it proves its projection whatever `s` admits.

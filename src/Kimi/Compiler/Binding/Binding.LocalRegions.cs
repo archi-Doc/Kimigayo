@@ -246,8 +246,8 @@ public sealed partial class Binding
     // (RegionFixing.Pending: Unanswered, PublishRegionValue), in formation order, the slots of the declaration being fixed last while its
     // close runs, each with the count of the pass's obligations at its entry (Rows: the body's later relations, re-recorded once its value
     // is published). CompletePendingCloses closes a body's entries at its end, wherever they stand: a nested function's header, bound
-    // before every body, may name a slot of a body bound after others. An entry left once every body is bound is a broken contract
-    // (CheckPendingCloses): each body ends in LeaveBody. One entry per region, keyed by it (pendingIndex), so a test of membership is one
+    // before every body, may name a slot of a body bound after others, or of one that no binding enters (EndUnboundBodies). An entry left once
+    // every body has ended is a broken contract (CheckPendingCloses): each ends in LeaveBody. One entry per region, keyed by it (pendingIndex), so a test of membership is one
     // lookup; both change only through AddPendingMember, RemovePublishedMembers and CompletePendingCloses, which reorders them.
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
@@ -270,7 +270,7 @@ public sealed partial class Binding
     private BorrowPattern? cycleConditions; // the partition's followed Conditions in the running close (above).
     private int waitingStart; // the closing reading-cycle set's first index in waitingSet (CycleConditions)
     private int closeStart = -1; // the first entry of pendingCloses the running close fixes (Closing, DeclaredInput; not reentrant); -1: none
-    private ExecutableBody completedBody; // the body whose relations are complete while CompletePendingCloses closes it or FitResultSources fits its result (RegionBounded)
+    private ExecutableBody completedBody; // the body whose relations are complete while CompletePendingCloses closes it, SettleSignatureRows judges its rows or FitResultSources fits its result (RegionBounded)
 
     // The deferral fact (R7-O2 A1+A2; the owner's O-471 (a)): whether a ValueIn reading since its reader cleared it met a region with no
     // answer yet (NoAnswerYet: a deferred atom or a local region whose bounds are incomplete), which stays the region: the reader's
@@ -4990,7 +4990,7 @@ public sealed partial class Binding
             }
         }
 
-        var above = (record.AtCall ?? record).Parents;
+        var above = record.ForCandidate.Parents;
         for (var i = 0; i < above.Count; i++)
         {
             this.HandBound(region, values, above[i], this.formingBody);
@@ -5422,13 +5422,21 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (O-799 (P): "the choice and publication may wait until the body's relations are complete"): the closes
-    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete, after the calls that wait (SolveWaitedCalls):
-    // called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
+    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete.
+    // The order at a body's end: its waiting calls (SolveWaitedCalls), then its waiting closes, with its nested signatures' rows settled before each of the two, as a row that
+    // is the body's bounds a region that they read, and after the closes, as a value that these publish can move another region's (SettleSignatureRows; SPEC 15.3.4, 15.6.5).
+    // Called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
     // reader takes it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
     // `var` regions have answers here (completedBody, RegionBounded), so the pass admits them (ReadThrough) and none waits again.
     private void CompletePendingCloses()
     {
-        this.SolveWaitedCalls();
+        if (this.waitedRegions.ContainsKey(this.formingBody))
+        {
+            _ = this.SettleSignatureRows();
+            this.SolveWaitedCalls();
+        }
+
+        var settled = this.SettleSignatureRows();
         var (start, count) = (0, this.pendingCloses.Count);
         for (var i = 0; i < count; i++)
         {
@@ -5444,30 +5452,35 @@ public sealed partial class Binding
         }
 
         this.pendingCloses.RemoveRange(start, count - start);
-        if (start == this.pendingCloses.Count)
+        if (start != this.pendingCloses.Count)
         {
-            return;
+            for (var i = 0; i < this.pendingCloses.Count; i++)
+            {
+                this.pendingIndex[this.pendingCloses[i].Region] = i;
+            }
+
+            var saved = this.completedBody;
+            this.completedBody = this.formingBody;
+            try
+            {
+                this.ClosePending(start);
+            }
+            finally
+            {
+                this.completedBody = saved;
+            }
+
+            if (this.pendingCloses.Count != start)
+            {
+                throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
+            }
+
+            settled = this.SettleSignatureRows();
         }
 
-        for (var i = 0; i < this.pendingCloses.Count; i++)
+        if (settled)
         {
-            this.pendingIndex[this.pendingCloses[i].Region] = i;
-        }
-
-        var saved = this.completedBody;
-        this.completedBody = this.formingBody;
-        try
-        {
-            this.ClosePending(start);
-        }
-        finally
-        {
-            this.completedBody = saved;
-        }
-
-        if (this.pendingCloses.Count != start)
-        {
-            throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
+            this.signatureRows.Remove(this.formingBody); // The signatures prove what is left. A row without an answer stays, for CheckPendingCloses.
         }
     }
 
@@ -5913,12 +5926,17 @@ public sealed partial class Binding
         this.placeParts.Clear();
     }
 
-    // O-799 (P): once every body of the pass is bound, no `let` close waits, nor a call (SolveWaitedCalls): each body binder called CompletePendingCloses.
+    // Whether a `let` close waits for its body's end, a call (SolveWaitedCalls) or a nested signature's row (SettleSignatureRows).
+    private bool EntriesWait => this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0 || this.signatureRows.Count != 0;
+
+    // O-799 (P): once every body of the pass has ended (LeaveBody; EndUnboundBodies), nothing waits: each called CompletePendingCloses. Nor does anything once the
+    // pass's failures are produced: a row that what they owe forms then (OweCaptures, OweCopies) stands in the body, never in a nested signature, and
+    // one that waited would be judged by nobody.
     private void CheckPendingCloses()
     {
-        if (this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0)
+        if (this.EntriesWait)
         {
-            throw new InvalidOperationException("A `let` close or a call waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
+            throw new InvalidOperationException("A `let` close, a call or a nested signature's row waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
         }
     }
 
@@ -6975,6 +6993,9 @@ public sealed partial class Binding
         // that the call itself recorded and, as its Row, the place that the call's Types give it (AsRecorded, SolveCallRegions; RegionScratch.Placed), over which it is solved there
         // (SolveWaitedCalls); null for any other, and after that solve.
         internal LocalRegion? AtCall { get; set; }
+
+        // The row that a candidate reads the region by: while it waits, what its call recorded (AtCall), as what a later use gives a `let` slot that holds it takes no part there.
+        internal LocalRegion ForCandidate => this.AtCall ?? this;
 
         // SPEC 15.6.5 ("A region whose candidate a nested body or a Constraint proof takes as its value ... outlives that candidate in its own body"),
         // 8.15.2: the cases, patterns of its definition's varying binders (PatternsIn's bits), in which a body carries the region

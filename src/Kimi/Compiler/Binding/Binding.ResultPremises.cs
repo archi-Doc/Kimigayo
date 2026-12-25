@@ -510,8 +510,10 @@ public sealed partial class Binding
     // implementation's inputs too, under the comparison (OriginInference.Comparison: a pair layer's cases are read in its scope, PLAN G801),
     // so that its solve shortens the implementation's call Origins by them (the owner's O-802 (A)), and owes each after it (OweInput).
     // `evidence`, the input's own Type where it has one (a comparison's: its required input), is the walk's argument
-    // (WellFormedPremises.ArgumentIsEvidence).
-    private void CollectInputPremises(BoundType pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs)
+    // (WellFormedPremises.ArgumentIsEvidence). `pattern` is the parameter's Type as the callee writes it (null for a slot's solution), so that a relation is read as
+    // declared (HoldsAsDeclared), and `pairs` the callee's binding, whose declaring Type maps a member's ends (CallBound), as a result's.
+    // `known`: the argument whose known signature writes `pattern`, whose own Origins are the call's evidence variables (OpenKnownOrigin); none for the call's callee.
+    private void CollectInputPremises(BoundType? pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs, SignatureEvidence? known)
     {
         if (!instantiated.StoresOrigin)
         {
@@ -525,7 +527,12 @@ public sealed partial class Binding
             // ReadsTypeArguments, the Origins those hold, a formation row's owned image and pair slot, O-757 (A), O-866 (A)). A component's
             // key is a function of its parent's sub-Types, so the parent's clause holds alike at every position that shares that key, and
             // the variables one key shares have one solution (Release check); any other slot variable is a broken contract.
-            var bound = this.CallBound(premise, null); // An input pattern is already the call's (SlotSolution.Pattern): no member mapping.
+            var bound = this.CallBound(premise, pairs.Declaring);
+            if (known is { Binder: var binder, Source: var source })
+            {
+                (bound.Longer, bound.Shorter) = (this.OpenKnownOrigin(bound.Longer, binder, source, use), this.OpenKnownOrigin(bound.Shorter, binder, source, use));
+            }
+
             if (premise.Clause is not null && (Foreign(premise.Type, bound.Longer) || Foreign(premise.Type, bound.Shorter)))
             {
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
@@ -545,7 +552,8 @@ public sealed partial class Binding
     // default's Signature). Evidence, a written argument's or the receiver's own Type
     // `supplied`, is well formed, so only a position that the fit replaced, such as an Origin shared with another input, can fail. A
     // Signature position has every position of its Type judged: a default supplies no Type (SPEC 10.1.1) and is judged at the call (SPEC
-    // 7.2.3). The enumeration walks the parameter's pattern `pattern` beside `parameter`, a pair application or an annotated original as the
+    // 7.2.3). The enumeration walks the parameter's Type as the callee writes it, `pattern` (null inside a slot, whose solution is the
+    // call's own), beside `parameter`, a pair application or an annotated original as the
     // call's binding `pairs` forms it over the occurrence's own target (PLAN G2094, G2130), so a premise's pattern ends are the callee's
     // and one over a variable the solve marked is read as such (none inside a slot's solution): at a position that supplies no evidence
     // it stops at a slot of the pattern, whose solution its contributor proves, and at an Evidence position it goes on over the solution,
@@ -559,7 +567,7 @@ public sealed partial class Binding
     // what OweOverMarks gives in its place. `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
     // `call`: the selected call that may have opened the Origins of its receiver's Type (OpenOccurrence), whose Type arguments' no condition of a conformance
     // bounds (OpenedInArgument); null for any other.
-    private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved, Koto? call)
+    private void RequireInputPremises(Koto at, BoundType? pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved, Koto? call)
     {
         this.SupplyHanded(parameter, at);
         if (parameter.StoresOrigin && (supplied is null || this.RecordedFailure(at) == BindingRequirement.None))
@@ -694,7 +702,7 @@ public sealed partial class Binding
         {
             if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.DeclaredImage(type, substitution, scope) is { } instance)
             {
-                this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, instance, null, Contribution.Signature, callee, solved, call: null);
+                this.RequireInputPremises(use, type, substitution, instance, null, Contribution.Signature, callee, solved, call: null);
             }
         }
     }
@@ -810,6 +818,13 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4, 15.3.6: the input `i` of the callable value `binder`, its result after the last, as its declaration writes it, which
+    // `pairs`, its Item's binding (ItemSubstitution), instantiates; null for a Closure and for one known by its Function Type alone, whose
+    // formed part is the contract's own.
+    private BoundType? WrittenItemPart(Koto? binder, in CallSubstitution pairs, int i)
+        => pairs.Binder is null || binder is not FunctionKoto function ? null
+            : i < function.Parameters.Count ? this.ParameterOf(new(function), i) : HirTables.Symbol(function)!.Type;
+
     // A value call instantiates the same nested input/signature Origins and result premises as an ordinary call.
     // The selected contract supplies structure; Origin relations are checked after solving, at their supplying values. A waiting part,
     // which has no actual yet, and a failed one (rule W, DECISIONS BU-79) are no evidence (SPEC 10.5.1). An argument is read by its rows
@@ -865,7 +880,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.CollectInputPremises(parameters.Components[i], parameters.Components[i], actuals[i], inference, use, default);
+            this.CollectInputPremises(this.WrittenItemPart(binder, pairs, i) ?? parameters.Components[i], parameters.Components[i], actuals[i], inference, use, pairs, null);
         }
 
         if (expected is not null)

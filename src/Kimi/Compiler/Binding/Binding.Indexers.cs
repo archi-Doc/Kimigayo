@@ -316,10 +316,11 @@ public sealed partial class Binding
             this.FailMismatch(argument, argument, supplied, parameter, failure);
         }
 
-        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null, solved: null, call: null);
+        // The requirement writes only its slots Key and Element, so no end here is one of a declared relation (a null pattern).
+        this.RequireInputPremises(call, null, default, key, null, Contribution.Signature, null, solved: null, call: null);
         if (element is not null)
         {
-            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null, solved: null, call: null);
+            this.RequireInputPremises(call, null, default, element, null, Contribution.Signature, null, solved: null, call: null);
         }
     }
 
