@@ -641,8 +641,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, an input that `at` hands on,
-    // is the contract of a value that the callee may call, whoever converted it, so it supplies what a call of it supplies. Each distinct part once.
+    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, the Type of an input or
+    // of a place that `at` is given to, is the contract of a value that whoever takes it may call, whoever converted it, so it supplies what a call of it supplies: also an
+    // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.
     private void SupplyHanded(BoundType type, Koto at)
     {
         if (!type.CarriesOrigin || !this.formingBody.IsBody)
