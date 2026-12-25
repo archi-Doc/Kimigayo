@@ -178,25 +178,15 @@ public sealed partial class Binding
 
         for (var i = 0; i < plan.Storage.Count; i++)
         {
-            var (source, environment) = plan.Storage[i];
-            if (source.Type is not { } type)
-            {
-                continue;
-            }
-
+            var row = plan.Storage[i];
             this.failedCause = null;
-            if (this.ProveCopy(type, this.ConstraintScope(EvaluatedAt(function)), QuerySite.Owing(function, function)) == ConstraintProof.Proven)
+            if (this.ProveCopy(row.Acquired, this.ConstraintScope(EvaluatedAt(function)), QuerySite.Owing(function, function)) == ConstraintProof.Proven)
             {
-                environment.CaptureAcquisition = CaptureAcquisition.Copy;
+                row.Environment.CaptureAcquisition = CaptureAcquisition.Copy;
             }
             else
             {
-                var facts = this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, source);
-                if (this.TakeFailedCause().Use is { } input && !ReferenceEquals(input, function))
-                {
-                    facts.Add(this.Cause(input)); // The failed Type or the refused analysis (SPEC 8.3.3) the proof rests on.
-                }
-
+                this.AddCopyCause(this.CaptureFacts(function, CaptureProblem.Omitted, function.Span, i, row.Source));
                 this.RecordCapture(function, BindingRequirement.TransferRequired);
                 failed = true;
             }
