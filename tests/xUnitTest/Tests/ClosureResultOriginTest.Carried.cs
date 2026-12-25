@@ -58,12 +58,12 @@ public partial class ClosureResultOriginTest
     // With a source, no candidate and an exclusive input alone, 15.8.2 publishes the source, which no rule here reads yet: the located limit, never an error of the language (valid: b outlives o, l and p).
     [Fact]
     public void ASourceBesideLowerBoundsAtAnExclusiveInputIsTheLocatedLimit()
-        => CompilationTestHelper.AssertRecordsAtLines(
-            "source",
-            $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, l: ref/i32, p: ref/i32) -> ref/i32 during o\n    origin b outlives l\n    origin b outlives p\n    origin b outlives o\n    let f = func [b, l, p] ()\n" +
-                "        var cc: Option<C{c}> = .None\n        let e1: Option<ref/(ref/i32 during c.s) during l> = .None\n        let e2: Option<ref/(ref/i32 during c.s) during p> = .None\n        let r1: Option<ref/i32 during c.s> = .Some(b)\n" +
-                "        return func [r1] (t: uniq/(Option<ref/i32 during c.s>)) => t@follow = r1\n    let m = f@move()\n    var y: Option<ref/i32> = .None\n    m(y@uniq)\n    match y\n        .Some(let x) => return x\n        .None => return o\npublic func main() => ()\n",
-            "Unsupported_Kd: var cc: Option<C{c}> = .None");
+    {
+        var program = $"{SupplyTypes}func k(b: ref/i32, o: ref/i32, l: ref/i32, p: ref/i32) -> ref/i32 during o\n    origin b outlives l\n    origin b outlives p\n    origin b outlives o\n    let f = func [b, l, p] ()\n" +
+            "        var cc: Option<C{c}> = .None\n        let e1: Option<ref/(ref/i32 during c.s) during l> = .None\n        let e2: Option<ref/(ref/i32 during c.s) during p> = .None\n        let r1: Option<ref/i32 during c.s> = .Some(b)\n" +
+            "        return func [r1] (t: uniq/(Option<ref/i32 during c.s>)) => t@follow = r1\n    let m = f@move()\n    var y: Option<ref/i32> = .None\n    m(y@uniq)\n    match y\n        .Some(let x) => return x\n        .None => return o\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines("source", program, "Unsupported_Kd: var cc: Option<C{c}> = .None");
+    }
 
     // k returns at o; f's body has the regions h.s and c.s of two `.None` locals, c.s above b and h.s, and `lines`; m is f's result.
     private static string CarriedProgram(string premise, string lines, string use, string pair = "", string input = "")

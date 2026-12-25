@@ -252,6 +252,14 @@ public sealed partial class Binding
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
 
+    // The Closures formed in a body that carry a region (CarryRegions): the last one met, and the one met before each. BindCarried's scratch: the regions they carry and the values it gives them, each with its
+    // cases; and, while its scope is open, each row that it wrote with the lower bounds that the body recorded there.
+    private readonly Dictionary<ExecutableBody, FunctionKoto> carriers = [];
+    private readonly Dictionary<FunctionKoto, FunctionKoto?> nextCarriers = [];
+    private readonly Dictionary<BoundOrigin, ulong> carriedCases = [];
+    private readonly List<(BoundOrigin Region, BoundOrigin Value, ulong Cases)> carriedValues = [];
+    private readonly List<(LocalRegion Row, RegionEntry? Target)> unboundTargets = [];
+
     // The running pass's part of the call regions fixed at their calls, per body that formed them (PassPart.CallFixedRegions; FixAtCall,
     // CallRegionsFixedIn), beside its rows, so reset (ResetLocalRegions: its lists emptied, kept) and frozen with them (F's c1 review B2).
     private Dictionary<ExecutableBody, List<BoundOrigin>> callFixedRegions;
@@ -283,14 +291,6 @@ public sealed partial class Binding
 
     // The published inferred result of the body being resolved, until ArgumentOrigin has collected its regions; null where it has none yet.
     private BoundType? publishedType;
-
-    // The Closures formed in a body that carry a region (CarryRegions): the last one met, and the one met before each. BindCarried's scratch: the regions they carry and the values it gives them, each with its
-    // cases; and, while its scope is open, each row that it wrote with the lower bounds that the body recorded there.
-    private readonly Dictionary<ExecutableBody, FunctionKoto> carriers = [];
-    private readonly Dictionary<FunctionKoto, FunctionKoto?> nextCarriers = [];
-    private readonly Dictionary<BoundOrigin, ulong> carriedCases = [];
-    private readonly List<(BoundOrigin Region, BoundOrigin Value, ulong Cases)> carriedValues = [];
-    private readonly List<(LocalRegion Row, RegionEntry? Target)> unboundTargets = [];
 
     // Whether ArgumentOrigin's collection is open: a published position's read made meanwhile is not stored (DECISIONS R7-M524).
     private bool collectingArguments;
