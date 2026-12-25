@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), what a met node is (NodeOf, Stands: Chains.cs), a published value's entries, a
 //   call's region's answer while a body is being bound (CallRegionComplete).
 // - Outputs: the bounds that form a candidate, a meet above without the operands that give nothing; whether a region's reading in a case leaves a bound out
-//   or shortens it (ReadsShorter; leftRows); whether a region has a candidate (reachRows, with the walk that answered it, reachExists, which KeepTable
+//   or shortens it (ReadsShorter; leftRows), or is one of its lower bounds (ReadsLower); whether a region has a candidate (reachRows, with the walk that answered it, reachExists, which KeepTable
 //   clears with the rows where no question of it is open, reachOpen). They read a close's waiting only through Waiting, which says what they read
 //   (reachWaits, reachVisits; the rule: Table.cs's Validity).
 // - Invariants: a question reads rows alone, never a candidate and never a proof, so no answer depends on the order of reading or on the variable that is
@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 //   being bound, a region whose bounds are not all known gives something: the value keeps it, and its reader leaves it out once the body has ended.
 //   A variable all of whose bounds give nothing is read as those bounds as recorded, and still gives nothing to another ("No candidate"). Every bound, a
 //   meet whole, is checked against the candidate by its own row: where the variable is fixed as the candidate the row's shorter end is that; where it stays
-//   a node of the body's chains, A5 relates the row's longer end to it (ReadsShorter; 15.6.5).
+//   a node of the body's chains, A5 relates the row's longer end to it (ReadsShorter; 15.6.5), and one that is a lower bound to the row's shorter end (ReadsLower).
 // - Prohibitions: no bound is left out where the value may be held (LocalRegionSources, RegionContains, Loans: all sources). No other component decides
 //   whether a region has a candidate.
 public sealed partial class Binding
@@ -53,8 +53,32 @@ public sealed partial class Binding
     // candidate only where a reader takes that as the region's value (Taken). A function of the rows, so of no reader's order.
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
         => this.SourcesAreValue(origin) ? this.ValueSources(origin) != this.LocalRegionSources(origin)
-            : RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
-                (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0 && this.LeavesOut(origin, borrows);
+            : this.TakenIn(origin, borrows) && this.LeavesOut(origin, borrows);
+
+    // SPEC 15.6.5 ("A relation that a nested body forms between two Origins of the bodies around it, a region and its candidate included"; PLAN G3212):
+    // the other side of ReadsShorter: whether what a reader takes as the value of `origin` in the case whose borrows are `borrows` is the strongest of its
+    // lower bounds. The reader has that value outlive the region (UniversalRelations.ValueEdge), and the body may put the region above an Origin that came to
+    // it after its ends were gathered, or by no recorded relation (a containment, a fit), so A5 relates the value to each of the region's out-edges.
+    internal bool ReadsLower(BoundOrigin origin, BorrowPattern borrows)
+        => !this.SourcesAreValue(origin) && this.TakenIn(origin, borrows) && this.Table.Request(origin, RegionCases.Exact(borrows, BorrowPattern.All)).Lowers;
+
+    // SPEC 15.6.5 (PLAN G3212): whether a reader takes the value of a region that `meet` names in the case whose borrows are `borrows`: a call's fixed
+    // region is its value for each reader (15.6.4), a variable for those that take it.
+    internal bool ReadsMeet(BoundOrigin meet, BorrowPattern borrows)
+    {
+        var reads = false;
+        for (var i = 0; !reads && i < meet.Operands.Count; i++)
+        {
+            reads = this.SourcesAreValue(meet.Operands[i]) || this.TakenIn(meet.Operands[i], borrows);
+        }
+
+        return reads;
+    }
+
+    // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
+    private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
+        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
+            (taken & PatternAt(this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, borrows)) != 0;
 
     // SPEC 15.6.5: a Constraint proof takes the value of `origin`, or of a meet's operand, in the case whose borrows are `borrows` of `varying`: each region
     // of it is taken there (LocalRegion.Taken), and what is read with it is, once Final has judged (MarkTaken).

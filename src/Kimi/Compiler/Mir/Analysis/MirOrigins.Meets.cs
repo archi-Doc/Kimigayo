@@ -10,7 +10,11 @@ namespace Kimi.Compiler.Mir;
 //   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below,
 //   none where one non-Fixed operand is left alone (what outlives a meet bounds no operand of it: SPEC 15.3.6, a variable left out of a
 //   candidate "stays an operand of a meet that names it"; M's g2267 m-q13 8); and likewise each in-edge into a region whose value left a bound out
-//   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are related to it.
+//   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are related to it; and
+//   before both, the other way round, each out-edge of a region read by its lower bounds (ReadsLower; SPEC 15.6.5; PLAN G3212): its value ->
+//   that edge's head, by MeetNode's rule, but not into a meet of the region, nor to a node with that same reading, whose own out-edges are
+//   related to it, so that no region becomes its value by the law's own edges (MirOrigins.Causes' Pin); such an edge into a meet goes on to
+//   the meet read only where a reader takes one of the meet's regions (ReadsMeet), as no one else reads both ends as their values.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
 //   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
 //   TyCtxt.ReadMeet, in the class's borrow binders.
@@ -40,6 +44,7 @@ internal sealed partial class MirOrigins
     private int[] lawInStart = [];
     private int[] lawIn = [];
     private bool[] lawShorter = []; // Per node before the law: whether its value in the class's case may be no end of its in-edges (TyCtxt.ReadsShorter).
+    private bool[] lawLower = []; // Per node before the law: whether its value in the class's case is its strongest lower bound (TyCtxt.ReadsLower).
     private int lawNodes; // The nodes before the law; a canonical meet it adds is Fixed and on no edge it walks.
     private int[] operandAt = []; // Per meet: where its operand nodes start in operandNodes (-1: not named yet).
     private int[] operandNodes = [];
@@ -68,12 +73,15 @@ internal sealed partial class MirOrigins
     {
         var nodes = this.slice.Atoms.Count;
         (this.lawNodes, this.meetWords) = (nodes, 0);
-        var any = false;
+        var (any, lower) = (false, false);
         MirDataflow.Grow(ref this.lawShorter, nodes);
+        MirDataflow.Grow(ref this.lawLower, nodes);
         for (var v = 0; v < nodes; v++)
         {
-            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom, borrows);
-            any |= this.lawShorter[v] || this.IsMeet(v);
+            var (open, atom) = (this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed, this.slice.Atoms[v].Atom);
+            this.lawShorter[v] = open && types.ReadsShorter(atom, borrows);
+            lower |= this.lawLower[v] = open && types.ReadsLower(atom, borrows);
+            any |= this.lawShorter[v] || this.lawLower[v] || this.IsMeet(v);
         }
 
         if (!any)
@@ -81,14 +89,28 @@ internal sealed partial class MirOrigins
             return true;
         }
 
-        // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet; a read
-        // that is one of the meet's operands, not Fixed, relates nothing.
+        // The value of a region read by its lower bounds, in this case alone (a set of cases has one only where each of them has).
         this.ResetLaw(nodes);
+        var recorded = this.classEdgeCount;
+        for (var e = 0; lower && e < recorded; e++)
+        {
+            var edge = this.classEdges[e];
+            if (this.lawLower[edge.Tail] && !this.OperandEdge(edge) && Read(edge.Tail, edge.Site) is var read && read != edge.Tail && read != edge.Head &&
+                (!this.lawLower[edge.Head] || Read(edge.Head, edge.Site) != read))
+            {
+                var judge = new ChainJudge(this, edge.Site, edge.Row, edge.Back);
+                this.chains.Relate(ref judge, read, edge.Head);
+            }
+        }
+
+        // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet; a read
+        // that is one of the meet's operands, not Fixed, relates nothing. What a derived edge brings into a meet reaches its read where a reader takes one.
         for (int e = 0, formed = this.classEdgeCount; e < formed; e++)
         {
             var edge = this.classEdges[e];
             var meet = this.IsMeet(edge.Head);
-            if ((meet ? !this.OperandEdge(edge) : this.lawShorter[edge.Head]) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
+            if ((meet ? !this.OperandEdge(edge) && (e < recorded || types.ReadsMeet(this.slice.Atoms[edge.Head].Atom, borrows)) : this.lawShorter[edge.Head]) &&
+                types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
                 (meet ? this.ClassKind(read, this.formedClass) == OriginAtomKind.Fixed || !this.OperandOf(edge.Head, read, edge.Site)
                     : types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read))
             {
@@ -149,6 +171,8 @@ internal sealed partial class MirOrigins
         }
 
         return true;
+
+        int Read(int node, SourceRef site) => types.ReadMeet(this.key, node, borrows, BorrowPattern.All, site);
     }
 
     private void ResetLaw(int nodes)
