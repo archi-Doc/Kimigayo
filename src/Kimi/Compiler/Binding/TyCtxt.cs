@@ -227,8 +227,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal PlaceKey ErasedReceiverKey(BoundType part) => this.DestructionReceiverKey(part) with { ErasedPart = part };
 
     // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
-    // Type of its Semantics over its direct target, other Types' components mapped by the case, a Struct's or Enum's pair-slot component
-    // kept as formed; the MIR's case views give every Type by it.
+    // Type of its Semantics over its direct target, other Types' components mapped by the case, the outermost layer that a Struct's or
+    // Enum's pair slot holds kept; the MIR's case views give every Type by it.
     internal BoundType CaseType(BoundType type, ReadOnlySpan<PairCase> cases) => binding.CaseType(type, cases);
 
     // SPEC 8.15.2 (DECISIONS R4-M246, R4-M140, R7-M208): the key of a reading in a view, the view's cases of the pair binders the

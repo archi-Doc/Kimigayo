@@ -359,8 +359,8 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
-    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is.</summary>
+    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (the
+    /// outermost layer that a Struct's or Enum's pair slot holds stays, SlotCase), and a Type that mentions no such layer is returned as is.</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -390,7 +390,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
-        // Type (R4-M246), holds its component as formed (HeldCase); Component i holds the schema's slot i.
+        // Type (R4-M246), keeps that Type's own layer (SlotCase); Component i holds the schema's slot i.
         var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
         var scratch = this.RentTypes(type.Components.Count);
         try
@@ -399,7 +399,7 @@ public sealed partial class Binding
             for (var i = 0; i < type.Components.Count; i++)
             {
                 scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
-                    ? this.HeldCase(type.Components[i], cases) : this.CaseType(type.Components[i], cases);
+                    ? this.SlotCase(type.Components[i], cases) : this.CaseType(type.Components[i], cases);
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 
@@ -417,9 +417,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.15.2: a Type that a pair slot or a call's substitution holds, in the cases: as formed (R4-M246), since a pair layer there says which
-    // case its slot's binder has and its case form does not; but an adaptation family `x@s` is no layer, it is one complete Type per case,
-    // whose Semantics says the binder's case, and nothing reads its parts before the case is known. So a Type with one is read in its case.
+    // SPEC 8.15.2: a Type that a call's substitution holds, in the cases: as formed (R4-M246), since a pair layer there says which case its
+    // slot's binder has and its case form does not; but an adaptation family `x@s` is no layer, it is one complete Type per case, whose
+    // Semantics says the binder's case, and nothing reads its parts before the case is known. So a Type with one is read in its case.
     internal BoundType HeldCase(BoundType type, ReadOnlySpan<PairCase> cases) => type.ContainsFamily ? this.CaseType(type, cases) : type;
 
     // SPEC 3.5, 3.5.1, 8.14, 15.1.5: the bare acquisition of a Place storing the Type, taken by value without an operator: a Copy-proven
@@ -598,6 +598,13 @@ public sealed partial class Binding
 
     // The slot whole: its Parameter without an Origin of its own, the one Type its argument is in every case.
     private static bool IsWhole(BoundType type, BindingSymbol slot) => type is { Kind: BoundTypeKind.Parameter, Origin: null } && ReferenceEquals(type.Symbol, slot);
+
+    // The Type that a pair slot holds, in the cases: its own layer alone says which case the slot's binder has, so that layer stays as formed
+    // (HeldCase), and what stands below it, or a Type that is no layer, takes its case as any part does (PLAN G2467: a Place that keeps an
+    // owner layer there and a signature's end that is read, MirFlows.End, are one form).
+    private BoundType SlotCase(BoundType held, ReadOnlySpan<PairCase> cases)
+        => held.ContainsFamily || !held.IsPairLayer ? this.CaseType(held, cases)
+            : held.Components is [{ ContainsPairLayer: true } target] ? this.types.Rebuild(held, [this.CaseType(target, cases)], held.Origin, (BoundOrigin[])held.OriginArguments) : held;
 
     // SPEC 8.15.2: the cases in which a Type, a layer or an argument of a pair slot, is `owner`, as the numbers absent there (PairBinder.NotOwner): None for
     // every case, null for none, All where no number names them (a family, SPEC 13.5.5, or a binder without one), which a use owes in every

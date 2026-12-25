@@ -239,7 +239,7 @@ internal sealed class MirBody
 
     /// <summary>Gets whether a Place of a Type admits a projection, and the Type it selects (plan 5.4): the one projection rule, which the
     /// builder interns projections by (<see cref="Project"/>, through <see cref="ProjectedType"/>) and the validator checks them against;
-    /// the part as the body's scope makes it (SPEC 8.2.3, <see cref="MirTypes.Premised"/>), the one point a projection's Type enters a Place.</summary>
+    /// the part as the body's scope makes it (SPEC 8.2.3, <see cref="MirTypes.ValueForm"/>), the one point a projection's Type enters a Place.</summary>
     /// <param name="types">The reader's Type context, whose instances' stored Types a part's Type reads.</param>
     /// <param name="type">The Type of the Place projected.</param>
     /// <param name="kind">The projection.</param>
