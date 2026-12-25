@@ -1505,7 +1505,8 @@ public sealed partial class Binding
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
     // conditions of every available path of every conformance that may name the reference prove (Common, MayGive), since a use may have chosen any; a path that is
-    // Refuted there is none (Unavailable).
+    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far.
+    // A path that rests on the evidence itself is none for either (SPEC 8.3.3).
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
     // the use owes what the open ones leave, if they leave the same, and else its choice is undecided. Where the Final check refuses the use, it owes nothing
@@ -1593,7 +1594,7 @@ public sealed partial class Binding
         this.evidenceSupplies[identity] = enclosing;
 
         var members = at.Given ? this.MayGive(identity, known!, type, contract.Type!, at) : [identity];
-        var (awaits, verified) = (this.evidenceAwaits, at.Verified);
+        var (awaits, verified, gives) = (this.evidenceAwaits, at.Verified, at.ByEach);
         var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
         if (ways.Count == 0 && at.Late)
         {
@@ -1607,14 +1608,14 @@ public sealed partial class Binding
             ways.RemoveRange(Math.Min(ways.Count, 1), Math.Max(ways.Count - 1, 0));
         }
 
-        var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || x == verified || this.evidenceHeld.Contains(x)));
+        var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || (!gives && (x == verified || this.evidenceHeld.Contains(x)))));
         var owed = alone switch
         {
+            _ when gives => alone.Count > 1 ? this.Common(alone.ConvertAll(static way => way.Rows), at.Use) : [.. alone.SelectMany(static way => way.Rows)],
             // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
-            _ when !alone.Exists(static way => way.Awaits.Count == 0) => at.ByEach ? [] : [.. ways.SelectMany(static way => way.Rows)],
+            _ when !alone.Exists(static way => way.Awaits.Count == 0) => [.. ways.SelectMany(static way => way.Rows)],
             [var only] => only.Rows,
             _ when at.Every => [.. alone.SelectMany(static way => way.Rows)],
-            _ when at.ByEach && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),
             _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
         };
         Join(rows, owed);
