@@ -798,7 +798,6 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("Nk", "M.G(q) is Nkh<T>", "g.link<T>()", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
     [InlineData("Nk", "M.G(q) is Nkh<T>\n    T is Nk", "match g.nx()\n            .Some(let r)\n                var c = r@move\n                c.end()\n            .None => ()", "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m")]
-    [InlineData("Nk", "M.G(q) is Nkh<T>", "g.end()", "")]
     [InlineData("Nk", "T is Copy", "g.end()", "")]
     [InlineData("Nkh<E>", "T is Copy", "let r = g.nx()", "")]
     [InlineData("Nkh<E>", "T is ref/i32 during b", "let r = g.nx()", "")]

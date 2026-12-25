@@ -417,8 +417,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 15.6, 8.2.3: for each part at some choice of a callable, a node of the graph, the places of each other Type that the premises make one with a
     // part which it may be (AddProjectionPremises): its form, and each projection of that form. Such a part counts as that Type written out, so what the
-    // callable leaves at it, it leaves at each place of them, but none at `static`, where the choice is `static` too and nobody writes over what was lent (SPEC
-    // 15.2.3). The identity is no edge: it relates none of their Origins, and none of a part that no callable gives.
+    // callable leaves at it, it leaves at each place of them, but none at `static` or at an Origin that the premises prove equal to it (no callable's way is a
+    // proof), where the choice is `static` too and nobody writes over what was lent (SPEC 15.2.3). The identity is no edge: it relates none of their Origins, and none of a part that no callable gives.
     private (ChosenPart Part, int Place)[] FormPlaces(OriginPremiseEnvironment environment, Dictionary<int, ChosenPart> parts)
     {
         if (parts.Count == 0)
@@ -447,17 +447,15 @@ public sealed partial class Binding
             }
         }
 
-        return [.. left];
+        closure.Close(this.PremiseNode(environment, BoundOrigin.Static), -1, RegionCases.Every, OriginPremiseRules.Of(OriginPremiseRule.Way));
+        return [.. left.Where(x => !closure.Reached(x.Place))];
 
         void Leave(ChosenPart chosen, BoundType? type)
         {
             foreach (var origin in this.PlaceOrigins(type))
             {
                 this.OriginProofMetrics?.FormedPlace();
-                if (origin.Kind != OriginKind.Static)
-                {
-                    left.Add((chosen, this.PremiseNode(environment, origin)));
-                }
+                left.Add((chosen, this.PremiseNode(environment, origin)));
             }
         }
     }
@@ -561,20 +559,23 @@ public sealed partial class Binding
 
     // Whether a premise gives an associated Type that a requirement's signature or Constraints (Identities) name at one of the Origins `held` a form with a
     // place, `static` or an abstract part among them (SPEC 8.2.3): there or at any other Origin, for a call's instance has numbers, which no premise names,
-    // and the call may choose what a premise does. What the family states is the same at each, and no premise. A Type past the position limit shows no part.
+    // and the call may choose what a premise does. What the family states is the same at each, `static` too, and no premise. A Type past the position limit
+    // shows no part.
     private bool FormsPlace(in HandedCallable requirement, HashSet<BoundOrigin> held)
     {
         var signature = requirement.Unformed!;
         var named = this.Identities(requirement.Member!).SelectMany(static x => new[] { x.Left, x.Right }).ToArray();
         var parts = this.CallableOrigins(signature).Concat(named.SelectMany(this.PlaceOrigins)).Select(static x => x.OwnedType!).Where(x => x is not null && this.NamedOrigins(x).ToArray().Any(held.Contains)).ToArray();
         var erased = parts.Select(this.types.Erase).ToHashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        var forms = Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1], .. named], this.PastPositionLimit) || Array.Exists(parts, x => this.GivenForm(x) is { } form && this.HasPosition(form));
+        var forms = Array.Exists([.. TyCtxt.Inputs(signature), signature.Components[1], .. named], this.PastPositionLimit) || Array.Exists(parts, x => this.GivenForm(x) is { } form && this.HasPosition(form) && !ForEach(x, form));
         for (var scope = this.retentionViews.Instantiated.Premises; !forms && scope is not null; scope = scope.Parent)
         {
             forms = scope.Constraints?.IdentityFacts.Exists(x => Gives(x.Subject!, x.RequiredType!) || Gives(x.RequiredType!, x.Subject!)) == true;
         }
 
         return forms;
+
+        bool ForEach(BoundType part, BoundType form) => this.GivenForm(this.types.Erase(part)) is { } each && ReferenceEquals(this.types.Erase(each), this.types.Erase(form));
 
         bool Gives(BoundType one, BoundType other)
             => this.PlaceOrigins(one).Exists(x => x.OwnedType is { } part && erased.Contains(this.types.Erase(part))) && this.HasPosition(this.GivenForm(other) ?? other);
