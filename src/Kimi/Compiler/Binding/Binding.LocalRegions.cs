@@ -5001,7 +5001,7 @@ public sealed partial class Binding
     // publication on, `region`'s own body reads `value` in its place, so a relation recorded on it before is one on the regions of the body
     // that `value` names, and is recorded there too: each Origin it outlives, one that `value` outlives (RecordRegionTarget), and, where
     // `value` is one region in each case it has an Origin in, each Origin that outlives it, one that outlives that region; each in its cases joined
-    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it, goes on to that value too (15.8.2; RecordSupply). Must not: leave a bound on `region` alone, where no
+    // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it and not the source, goes on to that value too (15.8.2; RecordSupply). Must not: leave a bound on `region` alone, where no
     // walk from another region reaches it (BoundAtoms, CaseStrongest and ChainsOf read a published value). A comparison's later bound names the
     // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
     // (RecordRegionTarget). Of a call's region that waited for its body's end, the Origins that outlive it are those that the call recorded (AtCall): a later relation is judged against its value.
@@ -5030,6 +5030,11 @@ public sealed partial class Binding
         for (var i = 0; i < record.Supplied?.Count; i++)
         {
             var (entry, named) = record.Supplied[i];
+            if (named?.Operands.Contains(entry.Origin) == true)
+            {
+                continue; // it outlives the meet whatever the other slots hold; an Array literal of n nodes puts each at the meet of all (PLAN G2654)
+            }
+
             foreach (var (end, cases, meet) in this.SupplyTargets(named ?? region))
             {
                 this.RecordSupply(entry with { Cases = entry.Cases.And(cases) }, end, meet, region.Body);
