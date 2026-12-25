@@ -90,8 +90,6 @@ public sealed partial class Binding
             // Associated identities also need normalization for calls without a receiver.
             var substituted = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
             var judged = this.JudgeClause(constraint, bound, substituted, scope, skipUnresolved);
-            judged = judged.Outcome == ConstraintProof.Unknown && binder is not DeclarationContainerKoto && Negates(substituted) && this.JoinCases(substituted!, scope) is (ConstraintProof.Proven or ConstraintProof.Refuted) and var joined
-                ? judged with { Outcome = joined, Limit = false } : judged;
             best = FirstAtVerdict(best, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
         }

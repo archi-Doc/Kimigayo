@@ -515,9 +515,6 @@ public sealed partial class Binding
         }
     }
 
-    // Whether a clause has a `not` (JoinCases).
-    private static bool Negates(BoundConstraint? of) => of is not null && (of.Kind == ConstraintKind.Not || Negates(of.Left) || Negates(of.Right));
-
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case. Never a premise's: a relation
     // given under All is given in no case, so a premise reads the slot's raw Condition (PairSlotCondition).
     private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
@@ -956,32 +953,6 @@ public sealed partial class Binding
 
         return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
     }
-
-    // SPEC 8.15.2, 8.3.2: a callee's clause with `not`, asked of its pairs' cases together, is Unknown where an atom differs by case (CommonVerdict).
-    // So it is asked in each case, where `not` negates that case's own answer, and the answers are joined after that: one case that refutes it refutes
-    // it. Such an answer is the callee's whole clause's alone (CheckConstraints), no atom's: a further `not` or an `or` would read what one case
-    // refutes as refuted in every case.
-    private ConstraintProof JoinCases(BoundConstraint clause, BindingScope scope)
-    {
-        var (reads, joined) = (this.ScopeReads, ConstraintProof.Proven);
-        foreach (var at in this.Cases(JudgedAt(scope)))
-        {
-            var one = this.CaseConstraint(clause, at);
-            joined = CombineProof(joined, ReferenceEquals(one, clause) ? ConstraintProof.Unknown : this.ProveConstraint(one, scope, QuerySite.Nested), true);
-        }
-
-        this.ScopeReads = reads; // What the clause rests on is what its own judgment read.
-        return joined;
-    }
-
-    // A constraint at the Types of one case (CaseType). A Semantics atom stays: it reads its pair's set (SPEC 8.3.4), which a case's Type does not show.
-    private BoundConstraint CaseConstraint(BoundConstraint of, ReadOnlySpan<PairCase> at) => of switch
-    {
-        { Kind: ConstraintKind.Not } => this.NegateConstraint(this.CaseConstraint(of.Left!, at)),
-        { Left: { } left, Right: { } right } => this.InternConstraint(new(of.Kind, left: this.CaseConstraint(left, at), right: this.CaseConstraint(right, at))),
-        { Kind: ConstraintKind.Semantics } or { Subject: null } => of,
-        _ => this.InternConstraint(new(of.Kind, this.CaseType(of.Subject, at), of.RequiredType is { } required ? this.CaseType(required, at) : null, of.Contract is { } contract && HasArguments(contract) ? this.BoundContractReference(this.CaseType(contract.Type!, at)) : of.Contract, of.Mask)),
-    };
 
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
     // case states none, as a raw argument's binding does, TyCtxt.PairBinding).
