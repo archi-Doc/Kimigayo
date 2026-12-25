@@ -2029,6 +2029,7 @@ public class ConformanceConditionTest
     [InlineData("a outlives static", true, false)]
     [InlineData("b outlives static", false, true)]
     [InlineData("a outlives static; b outlives static", true, true)]
+    [InlineData("(a and b) outlives static", true, true)]
     public void AConformanceOwesTheEvidenceOfThePremisesThatItsImplementationsUse(string clauses, bool first, bool second)
     {
         foreach (var paths in new[] { "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "    Self is ByRank<i32> when K is Keyed\n    Self is ByRow<I>\n" })

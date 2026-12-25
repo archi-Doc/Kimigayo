@@ -192,8 +192,10 @@ public sealed partial class Binding
 
         return taken;
 
+        // `row` as relations of one direction, each operand of a longer meet by itself.
         static IEnumerable<OriginRelation> Directions(OriginRelation row)
-            => row.Equality ? [row with { Equality = false }, row with { Longer = row.Shorter, Shorter = row.Longer, Equality = false }] : [row];
+            => row.Equality ? [.. Directions(row with { Equality = false }), .. Directions(row with { Longer = row.Shorter, Shorter = row.Longer, Equality = false })] :
+                row.Longer.Kind == OriginKind.Intersection ? row.Longer.Operands.SelectMany(x => Directions(row with { Longer = x })) : [row];
 
         bool By(List<OriginRelation> given, BoundOrigin longer, BoundOrigin shorter, in OriginRelation of) => this.ProvenBy(given, longer, shorter, Required(of.Cases), at.Use, at.Comparison);
     }
