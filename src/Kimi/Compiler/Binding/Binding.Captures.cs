@@ -20,11 +20,13 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // SPEC 7.7.2: the receiver `self` of a named function, accessor, constructor or destructor, and a setter's `value`.
+    // SPEC 7.7.2, 7.3.1: the receiver `self` of an instance function, accessor, constructor or destructor, and a setter's `value`; a `self`
+    // of a group's or a local named function is an ordinary parameter.
     private static bool IsContextualBinding(BindingSymbol symbol)
         => symbol.Kind == BindingSymbolKind.Parameter && symbol.Declaration switch
         {
-            FunctionKoto { IsAnonymous: false } declaring => symbol.Name == "self" || (symbol.Name == "value" && HirTables.Accessor(declaring)?.Kind == PropertyAccessorKind.Set),
+            FunctionKoto { IsAnonymous: false } declaring => HirTables.Accessor(declaring) is { } declared ? symbol.Name == "self" || (symbol.Name == "value" && declared.Kind == PropertyAccessorKind.Set)
+                : symbol.Name == "self" && (declaring.IsConstructor || declaring.IsDestructor || HirTables.Symbol(declaring) is { ReceiverIndex: >= 0 }),
             PropertyAccessorKoto accessor => symbol.Name == "self" || (symbol.Name == "value" && accessor.AccessorKind == PropertyAccessorKind.Set),
             _ => false,
         };

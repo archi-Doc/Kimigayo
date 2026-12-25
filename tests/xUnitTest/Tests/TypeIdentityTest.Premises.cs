@@ -167,6 +167,37 @@ public partial class TypeIdentityTest
     public void AConstructionReadsItsQualifiersClassWhole(string source, string records)
         => Assert.Equal(records, PremiseRecords(source));
 
+    // SPEC 8.2.3 (Function row, Refuted), 15.3.4: a per-call Origin belongs to the Function Type that quantifies it. One of a nested Function
+    // Type is no difference from an unbound input in its place; the outer signature's own there is (`(U) -> i32`, `(ref/i32) -> i32`). A
+    // Function Type nested in one of its own declaration (Fn's) pairs each level's Origins by itself.
+    [Theory]
+    [InlineData("(U) -> i32", "((ref/i32) -> i32) -> i32", "")]
+    [InlineData("(U) -> i32", "(((ref/i32) -> i32) -> i32) -> i32", "")]
+    [InlineData("((U) -> i32) -> i32", "(((ref/i32) -> i32) -> i32) -> i32", "")]
+    [InlineData("(ref/i32, U) -> i32", "(ref/i32, Option<(ref/i32) -> ref/i32>) -> i32", "")]
+    [InlineData("(ref/i32) -> U", "(ref/i32) -> ((ref/i32) -> i32)", "")]
+    [InlineData("(U) -> i32", "(ref/i32) -> i32", "InvalidConstraint_Kd@8")]
+    [InlineData("((U) -> i32) -> i32", "((ref/i32) -> i32) -> i32", "InvalidConstraint_Kd@8")]
+    [InlineData("(U) -> i32", "((ref/i32) -> i32) -> string", "InvalidConstraint_Kd@8")]
+    [InlineData("(ref/i32) -> U", "(ref/i32) -> ref/i32", "InvalidConstraint_Kd@8")]
+    [InlineData("Fn<Fn<U>.(K).A>.(K).A", "(ref/((ref/i32) -> i32)) -> i32", "")]
+    [InlineData("Fn<U>.(K).A", "(ref/((ref/i32) -> i32)) -> i32", "")]
+    [InlineData("Fn<Fn<U>.(K).A>.(K).A", "(ref/((ref/i32) -> string)) -> i32", "InvalidConstraint_Kd@8")]
+    [InlineData("Fn<Fn<U>.(K).A>.(K).A", "(ref/((ref/i32 during static) -> i32)) -> i32", "InvalidConstraint_Kd@8")]
+    public void ANestedFunctionTypeKeepsItsPerCallOrigins(string first, string second, string records)
+        => Assert.Equal(records, PremiseRecords("contract K\n    associate A\nstruct Fn<E>\n    Self is K\n    associate K.A is (ref/E) -> i32\n" +
+            $"func f<T, U>(x: ref/T)\n    T is {first}\n    T is {second}\n    ()\n"));
+
+    // SPEC 8.3.2: an open input that may make the conformance's reference the excluded one leaves `is not` unproven, whatever Origins the
+    // nested Function Type quantifies.
+    [Theory]
+    [InlineData("((ref/i32) -> i32) -> i32", "UnprovenConstraint_Kd")]
+    [InlineData("((i32) -> i32) -> i32", "UnprovenConstraint_Kd")]
+    [InlineData("((ref/i32) -> i32) -> string", "")]
+    public void AnOpenInputLeavesANegatedContractReferenceUnproven(string argument, string records)
+        => Assert.Equal(records.Length == 0 ? "clean" : "1*" + records, DiagnosticCorpus.RecordProfile("contract C<X>\nstruct S<U>\n    public init() => ()\n    Self is C<(U) -> i32>\n" +
+            $"func need<X>()\n    X is not C<{argument}>\n    ()\nfunc f<U>() => need<S<U>>()\n"));
+
     // PLAN G925 (SPEC 8.1.1, 8.1.2, 8.2.3): the original `s/T` is the pair row's application of `s` to its target, read as every pair
     // layer is: it meets every form by the pair row, its target is a proper part (Cycles), and its conditional slot is an Origin only
     // in its admitted borrow cases. The coverage table's premise rows and the design review's twins, each at its SPEC label: valid
@@ -356,8 +387,8 @@ public partial class TypeIdentityTest
     [InlineData("ea5-conv", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\ncontract Conv<X>\nfunc needNotConv<V, X>(v: ref/V)\n    V is not Conv<X>\n    ()\nfunc needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nstruct H<X>\n    Self is Conv<X>\n    public var n: i32\nfunc g<s/A>(x: ref/H<s/Leaf>)\n    s is obj\n    s is ref\n    needNotConv<H<s/Leaf>, obj/Leaf>(x)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>(x: ref/H<s/Leaf>)")]
     [InlineData("ea9-posq", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A>()\n    s is obj\n    s is ref\n    needId<(s/A) -> i32, (obj/Leaf) -> i32>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>()")]
     [InlineData("ea11-alone-q", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A>()\n    s is obj\n    s is ref\n    needDiff<i32, bool>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>()")]
-    // PLAN G925, C-365 C3 M6 (the Middle's consent rows, each at its SPEC label): C-365 C1 (a): valid, rejected by O2's body-fit open issue (a pair layer's application is not read as its one Type in a body fit), widened by G925 to any single-Semantics pair layer; the SPEC verdict, Explicit until O2 is fixed.
-    [InlineData("c3-call-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
+    // PLAN G925, C-365 C3 M6 (the Middle's consent rows, each at its SPEC label): C-365 C1 (a): valid, rejected by O2's body-fit open issue (a pair layer's application is not read as its one Type in a body fit), widened by G925 to any single-Semantics pair layer; the SPEC verdict. c5-one-app-obj and bf1-app-fit are Explicit until PLAN G1008 closes.
+    [InlineData("c3-call-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")] // V
     [InlineData("c5-one-app-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
     [InlineData("bf1-app-fit", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A>(x: s/Leaf) -> i32\n    s is obj\n    let o: obj/Leaf = x@move\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
     public void AnOriginalMeetsAsItsPairApplication(string form, string program, string records)

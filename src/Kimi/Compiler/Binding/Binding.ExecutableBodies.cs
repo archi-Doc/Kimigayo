@@ -119,6 +119,36 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.5.4, 23.1.2 (O-799 (P)): once every binding of the pass has run, the end of each body that none entered: a Closure's whose expression failed first
+    // (BodyBound), and any body inside it. A header in it, bound before every body, may have named a local of it, whose `let` close, call or nested
+    // signature's rows wait for that end. It is the one exit (LeaveBody) with what was bound, an inner body before the one around it, so what such a
+    // local's Type owes is judged as any other's. A body that a binding entered has ended there, and nothing of it waits (CheckPendingCloses).
+    private void EndUnboundBodies()
+    {
+        if (!this.EntriesWait)
+        {
+            return;
+        }
+
+        var bodies = new HashSet<ExecutableBody>([.. this.signatureRows.Keys, .. this.waitedRegions.Keys, .. this.pendingCloses.Select(static x => x.Body)]);
+        foreach (var (body, _) in bodies.Select(static x => (Body: x, Around: Around(x))).Where(static x => x.Around.Unbound).OrderByDescending(static x => x.Around.Depth).ToArray())
+        {
+            this.LeaveBody(this.EnterBody(body));
+        }
+
+        // How many bodies are around `body`, and whether it or one of them is a Closure's that no binding bound.
+        static (int Depth, bool Unbound) Around(ExecutableBody body)
+        {
+            var (depth, unbound) = (0, false);
+            for (; body.IsBody; body = EvaluatingBody(body), depth++)
+            {
+                unbound |= body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } literal && !BodyBound(literal);
+            }
+
+            return (depth, unbound);
+        }
+    }
+
     // The body a declaration `owner` owns is formed in (the local rule above): a local's declaring body whoever demands it; the demander's
     // context for any other owner (a Property's own syntax with no body, BindHeader; a Type's, an alias's, a function's). Contract: the
     // index walk declares every local with its body (IndexNode); a local it did not declare, or declared with none, is a broken contract,
