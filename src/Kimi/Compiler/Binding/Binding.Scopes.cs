@@ -33,6 +33,31 @@ public sealed partial class Binding
     // A statement of a generated function's block, which binds in its source document's scope (ScopeOf).
     private static bool GeneratedStatement(Koto node) => node.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } };
 
+    // SPEC 9.3, 7.3.1, 11.3: the contextual binding `name` (a receiver `self`, a setter's `value`, a stored accessor's `storage`) active in
+    // `scope`: found through its blocks and anonymous functions up to the body that has it, never outside a local named function.
+    private static BindingSymbol? ActiveContextual(string name, BindingScope scope)
+    {
+        if (name is not ("self" or "value" or "storage"))
+        {
+            return null;
+        }
+
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Values.TryGetValue(name, out var symbol) && (symbol.Kind == BindingSymbolKind.Storage || IsContextualBinding(symbol)))
+            {
+                return symbol;
+            }
+
+            if (current.Owner is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto or DeclarationContainerKoto)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
     private BindingScope GetScope(Koto node, BindingScope? parent) => this.KeptScope(ref KeptScopes.Slot(node), node, parent);
 
     // A document's execution scope (SPEC 6.1.1) in the module whose generated function holds the statement now (AST2): that body owns
@@ -116,6 +141,10 @@ public sealed partial class Binding
             !(kind == BindingSymbolKind.Type && node is DeclarationContainerKoto declaration && DistinctTypeArities(declaration, conflict)))
         {
             this.FailDuplicate(node, conflict.Declaration);
+        }
+        else if (values && ActiveContextual(name, scope) is { } active)
+        {
+            this.RecordRedeclared(node, name, kind, active); // SPEC 9.3: no block or anonymous function redeclares a contextual binding.
         }
 
         table[name] = symbol;
