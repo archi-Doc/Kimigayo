@@ -9,6 +9,94 @@ namespace XunitTest;
 /// row is labelled from SPEC (I invalid, V valid) before any run.</summary>
 public sealed partial class MirBorrowsTest
 {
+    // P holds a borrow at each of its Origins and an argument; its conformances follow.
+    private const string TwoOrigins = "struct P<T> {a, b}\n    public let u: ref/i32 during a\n    public let w: ref/i32 during b\n    public let t: T\n" +
+        "    public init(u: ref/i32 during a, w: ref/i32 during b, t: T)\n        self.u = u\n        self.w = w\n        self.t = t@move\n";
+
+    // A known Self by what its declaration states: an `origin` relation (Rel), an identity of its argument (Idn), one below an exclusive layer (Buf), and one of the argument's associated
+    // Type (Snk), whose Loan enters a place of its argument that the caller reads.
+    private const string KnownSelves = """
+        contract Get
+            associate Out
+            func get(self: ref/Self) -> Self.Out
+        contract Tag
+            associate K
+            func store(self: uniq/Self, v: Self.K)
+        contract Put
+            associate In
+            func put(self: uniq/Self, v: Self.In)
+        struct Rel {a, b}
+            origin a outlives b
+            Self is Get
+            associate Out is ref/i32 during b
+            public let u: ref/i32 during a
+            public let w: ref/i32 during b
+            public init(u: ref/i32 during a, w: ref/i32 during b)
+                self.u = u
+                self.w = w
+            public func get(self: ref/Self) -> ref/i32 during b => self.u
+        struct Ph {o}
+            public init() => ()
+        struct Idn<T> {a}
+            T is Ph during a
+            Self is Get
+            associate Out is ref/i32 during a
+            public let u: ref/i32 during a
+            public let t: T
+            public init(u: ref/i32 during a, t: T)
+                self.u = u
+                self.t = t@move
+            public func get(self: ref/Self) -> ref/i32 during a => self.u
+        struct Buf<T> {a, h}
+            T is uniq/Array<ref/i32 during a> during h
+            Self is Get
+            associate Out is ref/i32 during a
+            public let u: ref/i32 during a
+            public let t: T
+            public init(u: ref/i32 during a, t: T)
+                self.u = u
+                self.t = t@move
+            public func get(self: ref/Self) -> ref/i32 during a => self.t@follow[0]
+        struct Mem {o, h}
+            Self is Tag
+            associate K is ref/i32 during o
+            let q: uniq/Array<ref/i32 during o> during h
+            public init(q: uniq/Array<ref/i32 during o> during h) => self.q = q@move
+            public func store(self: uniq/Self, v: ref/i32 during o) => self.q@follow.append(v)
+        struct Snk<T> {a}
+            T is Tag
+            T.(Tag).K is ref/i32 during a
+            Self is Put
+            associate In is ref/i32 during a
+            public let u: ref/i32 during a
+            public var t: T
+            public init(u: ref/i32 during a, t: T)
+                self.u = u
+                self.t = t@move
+            public func put(self: uniq/Self, v: ref/i32 during a) => self.t.store(v)
+        func via<T>(t: ref/T) -> T.Out
+            T is Get
+            return t.get()
+        func into<T>(t: ref/T, o: uniq/T.Out)
+            T is Get
+            o@follow = t.get()
+        func add<T>(t: T, v: T.In)
+            T is Put
+            var s = t@move
+            s.put(v@move)
+        func mk(x: ref/i32 during o) -> Ph during o => Ph.init()
+        func build(x: ref/i32 during o, q: uniq/Array<ref/i32 during o> during k) -> Buf<uniq/Array<ref/i32 during o> during k>{s}
+            origin s.a == o
+            origin s.h == k
+            return Buf.init(x, q@move)
+        func sink(x: ref/i32 during o, q: uniq/Array<ref/i32 during o> during k) -> Snk<Mem{m}>{s}
+            origin s.a == o
+            origin m.o == o
+            origin m.h == k
+            return Snk.init(x, Mem.init(q@move))
+
+        """;
+
     // A requirement whose argument is an associated Type, and S, whose pick returns its argument's target (PLAN G2278 (c)'s held routes).
     private const string HeldPick = """
         contract Acc
@@ -497,6 +585,96 @@ public sealed partial class MirBorrowsTest
             $"    let f = {(callee.Contains("Ho<", StringComparison.Ordinal) ? "Id" : "Im")}<ref/i32 during {from}, ref/i32 during w>.init()\n    {call}\n";
         Assert.Equal(same ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return x@follow\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, Records(source + "    let n = x@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3394; `f-repairs/origrel/fam`, 7 for 41 before): so it does where the declaration of the known Self states `origin` relations, which
+    // no scope of the contract's instance proves: a Loan at b reaches what `T.Out` holds at b, one at a reaches it where a outlives b, and one at b none at a.
+    [Theory]
+    [InlineData("a outlives b", "b", "P.init(y, z)", "via(t@ref)", true)]
+    [InlineData("a outlives b", "b", "P.init(z, y)", "via(t@ref)", true)]
+    [InlineData("a outlives b", "a", "P.init(z, y)", "via(t@ref)", false)]
+    [InlineData("a == (b and c)", "b", "P.init(z, y)", "via(t@ref)", true)]
+    [InlineData("a outlives b", "b", "P.init(y, z)", "two(t@ref)", true)]
+    [InlineData("a outlives b", "b", "[P.init(y, z)]", "item(t@ref)", true)]
+    [InlineData("a outlives b", "b", "W.init(P.init(y, z))", "via(t@ref)", true)]
+    public void AProjectionOfAKnownSelfWithOriginRelationsStandsWhereItsConformanceSays(string relation, string named, string value, string call, bool owed)
+    {
+        var (third, slot) = relation.Contains('c', StringComparison.Ordinal) ? (", c", ", v: ref/i32 during c") : (string.Empty, string.Empty);
+        value = third.Length == 0 ? value : value.Replace(")", ", z)", StringComparison.Ordinal);
+        var source = $"contract Get\n    associate Out\n    func get(self: ref/Self) -> Self.Out\nstruct P {{a, b{third}}}\n    origin {relation}\n    Self is Get\n    associate Out is ref/i32 during {named}\n" +
+            $"    public let u: ref/i32 during a\n    public let w: ref/i32 during b\n{(third.Length == 0 ? string.Empty : "    public let v: ref/i32 during c\n")}    public init(u: ref/i32 during a, w: ref/i32 during b{slot})\n        self.u = u\n        self.w = w\n" +
+            (third.Length == 0 ? string.Empty : "        self.v = v\n") + $"    public func get(self: ref/Self) -> ref/i32 during {named} => self.{(named == "a" ? "u" : "w")}\n" +
+            "struct W<X>\n    X is Get\n    Self is Get\n    associate Out is X.Out\n    public let x: X\n    public init(x: X) => self.x = x@move\n    public func get(self: ref/Self) -> X.Out => self.x.get()\n" +
+            "func via<T>(t: ref/T) -> T.Out\n    T is Get\n    return t.get()\nfunc two<U>(t: ref/U) -> U.Out\n    U is Get\n    return via(t)\nfunc item<T>(t: ref/Array<T>) -> T.Out\n    T is Get\n    return t[0].get()\n" +
+            $"func k(c: uniq/Array<i32>, z: ref/i32) -> i32\n    var r = z\n    let y = c@follow[0]@ref\n    let t = {value}\n    r = {call}\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.2.3, 15.6.1, 15.6.4 (PLAN G3394; `f-repairs/origrel/rv/p`): and where a condition of its path, in the Type's Constraints or behind `when`, names an Origin of the Type in an
+    // identity, which the contract's instance does not prove with an Origin of its own for each of the caller's regions: the call has proven it. `mk` gives t's argument such a region.
+    [Theory]
+    [InlineData("T is Ph during a", "ref/i32 during a", "y, z, mk(y)", true)]
+    [InlineData("T is Ph during a", "ref/i32 during a", "z, y, mk(z)", false)] // The Loan is at b, which the result does not name.
+    [InlineData("T is Tag, T.(Tag).K is ref/i32 during a", "T.(Tag).K", "y, z, mk(y)", true)]
+    [InlineData("T is (ref/i32 during a) -> ()", "ref/i32 during a", "y, z, fn(y)", true)]
+    public void AProjectionOfAKnownSelfStandsWhereAnIdentityOfItsPathSays(string conditions, string named, string value, bool owed)
+    {
+        foreach (var when in new[] { false, true })
+        {
+            var indent = when ? "        " : "    ";
+            var path = (when ? $"    Self is Get when {conditions}\n" : $"    {conditions.Replace(", ", "\n    ", StringComparison.Ordinal)}\n    Self is Get\n") +
+                $"{indent}associate Out is {named}\n{indent}public func get(self: ref/Self) -> {named} => self.u\n";
+            var source = "contract Get\n    associate Out\n    func get(self: ref/Self) -> Self.Out\ncontract Tag\n    associate K\nstruct Ph {o}\n    Self is Tag\n    associate K is ref/i32 during o\n    public init() => ()\n" +
+                "func mk(x: ref/i32 during o) -> Ph during o => Ph.init()\nfunc nop(x: ref/i32) => ()\nfunc fn(x: ref/i32 during o) -> ((ref/i32 during o) -> ()) => nop\n" +
+                TwoOrigins + path + "func via<T>(t: ref/T) -> T.Out\n    T is Get\n    return t.get()\n" +
+                $"func k(c: uniq/Array<i32>, z: ref/i32) -> i32\n    var r = z\n    let y = c@follow[0]@ref\n    let t = P.init({value})\n    r = via(t@ref)\n";
+            Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
+            Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+        }
+    }
+
+    // SPEC 8.9.2 (PLAN G3394): of two paths, the ones that the scope of the use does not refute say what `T.Out` holds, in either order: here the first one, by the argument's Type or by the
+    // caller's own premise, or both with one Function Type, which each path writes with its own Origins.
+    [Theory]
+    [InlineData("T is Ph during a", "ref/i32 during a", "T is (Ph during b, i32)", "ref/i32 during b", "mk(y)")]
+    [InlineData("T is Tag, T.(Tag).K is i32", "ref/i32 during a", "T is Tag, T.(Tag).K is string", "ref/i32 during b", "x@move")]
+    [InlineData("T is Copy", "(ref/i32 during a, (ref/i32) -> bool)", "T is i32", "(ref/i32 during a, (ref/i32) -> bool)", "1")]
+    public void AProjectionOfAKnownSelfIsWhatThePathsOfTheUseGive(string first, string one, string second, string other, string argument)
+    {
+        foreach (var swapped in new[] { false, true })
+        {
+            var (a, b) = ($"    Self is C1 when {first}\n        associate Get.Out is {one}\n", $"    Self is C2 when {second}\n        associate Get.Out is {other}\n");
+            var source = "contract Get\n    associate Out\ncontract C1: Get\ncontract C2: Get\ncontract Tag\n    associate K\nstruct Ph {o}\n    public init() => ()\nfunc mk(x: ref/i32 during o) -> Ph during o => Ph.init()\n" +
+                TwoOrigins.Replace("{a, b}\n", "{a, b}\n    origin a outlives b\n", StringComparison.Ordinal) + (swapped ? b + a : a + b) + "func give<T>(t: ref/T) -> Option<T.(Get).Out>\n    T is C1\n    return .None\nfunc use<V>(v: V) -> i32 => 1\n" +
+                $"func k<X>(c: uniq/Array<i32>, z: ref/i32, x: X) -> i32\n    X is Copy\n    X is Tag\n    X.(Tag).K is i32\n    let y = c@follow[0]@ref\n    let t = P.init(y, z, {argument})\n    let r = give(t@ref)\n";
+            Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return use(r@move)\npublic func main() => ()\n"));
+            Assert.Equal(string.Empty, Records(source + "    let n = use(r@move)\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+        }
+    }
+
+    // The leaks of PLAN G3394, 7 for 41 at O0 and O2 before: each reads an element of an Array that a block destroyed, by a projection of a known Self that its declaration's own statement gives.
+    [Fact]
+    public void WhatAKnownSelfGivesOutlivesNoLender()
+    {
+        (string Made, string Leaks, string Keeps)[] rows =
+        [
+            ("let t = Rel.init(a[1]@ref, p)\n        r = via(t@ref)", string.Empty, "r = p"),
+            ("let x = a[1]@ref\n        let t = Idn.init(x, mk(x))\n        r = via(t@ref)", string.Empty, "r = p"),
+            ("let x = a[1]@ref\n        let t = Idn.init(x, mk(x))\n        into(t@ref, r@uniq)", string.Empty, "r = p"),
+            ("var s: Array<ref/i32> = [a[2]@ref]\n        let t = build(a[1]@ref, s@uniq)\n        r = via(t@ref)", string.Empty, "r = p"),
+            ("let t = sink(p, q@uniq)", "add(t@move, a[1]@ref)", "add(t@move, p)"),
+        ];
+        string Program(int leaking) => KnownSelves + string.Concat(rows.Select((row, i) =>
+            $"func f{i}(p: ref/i32) -> i32\n    var r = p\n    var q: Array<ref/i32> = [p]\n    if p@follow > 0\n        let a: Array<i32> = [1001, 1002, 1003, 1004]\n        {row.Made}\n        {(i == leaking ? row.Leaks : row.Keeps)}\n" +
+            $"    let b: Array<i32> = [7, 7, 7, 7]\n    return {(i == 4 ? "q[1]" : "r")}@follow\n")) +
+            "public func main()\n    let p: i32 = 41\n" + string.Concat(rows.Select((_, i) => $"    Console.writeLine(\"\\(f{i}(p@ref))\")\n"));
+        for (var i = 0; i < rows.Length; i++)
+        {
+            Assert.Equal("ComparisonLoanConflict_Kd let a: Array<i32> = [1001, 1002, 1003, 1004]", Records(Program(i)));
+        }
+
+        ScalarEmissionTest.EmitFixture("KnownSelfProjections", Program(-1), string.Concat(Enumerable.Repeat("41\n", rows.Length)));
     }
 
     // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
