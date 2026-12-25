@@ -44,16 +44,28 @@ public sealed partial class Binding
         _ => node.Span,
     };
 
-    // A later declaration's record: its name, at its declaring syntax, related to the group's first.
-    private static void ReportDuplicate(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto first)
+    // A later declaration's record: its name, at its declaring syntax, an anonymous function's parameter at its own name (RecordRedeclared's
+    // part), related to the group's first.
+    private static void ReportDuplicate(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto first, SourceSpan? parameter)
     {
         var name = node switch
         {
+            FunctionKoto function when parameter is { } at => function.Parameters.First(x => x.InternalNameSpan == at).InternalName,
             AliasKoto alias => alias.Name!,
             IsKoto conformance => conformance.Right.ToString(),
             _ => HirTables.Symbol(node)?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
         };
-        node.ReportIn(store, problem.Requirement, problem.Code, evidence: [name], condition: problem.Condition, span: DuplicateSpan(node), relatedSpans: [("declaration", first, DuplicateSpan(first), "first declaration")]);
+        node.ReportIn(store, problem.Requirement, problem.Code, evidence: [name], condition: problem.Condition, span: parameter ?? DuplicateSpan(node), relatedSpans: [("declaration", first, DuplicateSpan(first), "first declaration")]);
+    }
+
+    // SPEC 9.3, 23.1.2: a declaration that redeclares the active contextual binding `active`, related to the function or accessor whose body
+    // has it. No group is joined: that declaration did not fail, so its uses are judged.
+    private void RecordRedeclared(Koto node, string name, BindingSymbolKind kind, BindingSymbol active)
+    {
+        ProblemFact first = new(ProblemFactKind.Related, this.FactSite(active.Scope.Owner), 0);
+        _ = kind == BindingSymbolKind.Parameter && node is FunctionKoto function
+            ? this.RecordNumbered(node, BindingRequirement.Duplicate, [first, LocatedFact(node, function.Parameters.First(x => x.InternalName == name).InternalNameSpan)])
+            : this.RecordNumbered(node, BindingRequirement.Duplicate, [first]);
     }
 
     private void FailDuplicate(Koto first, Koto second, bool unresolved = false)

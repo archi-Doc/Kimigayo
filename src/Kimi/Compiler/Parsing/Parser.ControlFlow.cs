@@ -130,7 +130,8 @@ public static partial class Parser
         return loop;
     }
 
-    /// <summary>Parses the slots of <c>(slot, ...)</c> (SPEC 14.6.1, F.10); a failed slot is skipped whole and the list continues.</summary>
+    /// <summary>Parses the slots of <c>(slot, ...)</c> (SPEC 14.6.1, F.10.2), whose first slot's comma is required and whose last one's
+    /// is optional; a failed slot is skipped whole and the list continues.</summary>
     /// <returns>The key of the first Error, or <see langword="null"/> for a well-formed list.</returns>
     private static DiagnosticKey? ParseForTupleBindings(ref TokenReader reader, List<IdentifierNameKoto> bindings, ref bool[]? mutableSlots)
     {
@@ -139,12 +140,12 @@ public static partial class Parser
         var region = reader.EnterRegion();
         reader.Advance();
         DiagnosticKey? malformed = null;
-        while (true)
+        for (var first = true; ; first = false)
         {
             var start = reader.Position;
             if (reader.CurrentTokenKind is TokenKind.CloseParenthesis or TokenKind.In || IsExpressionBoundary(ref reader))
             {
-                // An empty list, a trailing comma or a list cut short: a ForBinding needs a slot here (SPEC F.10).
+                // An empty list or a list cut short: a ForBinding needs a slot here (SPEC F.10.2).
                 malformed ??= reader.Expect(SyntaxForm.Name);
             }
             else if (ParseForSlot(ref reader, out var mutable) is { } binding)
@@ -166,7 +167,14 @@ public static partial class Parser
 
             if (reader.TryConsume(TokenKind.Comma))
             {
-                continue;
+                if (reader.CurrentTokenKind != TokenKind.CloseParenthesis)
+                {
+                    continue;
+                }
+            }
+            else if (first && reader.CurrentTokenKind == TokenKind.CloseParenthesis)
+            {
+                malformed ??= reader.Expect(SyntaxForm.Comma); // `(x)` is no Tuple of slots: `for x in xs` binds the item.
             }
 
             if (reader.TryConsume(TokenKind.CloseParenthesis))

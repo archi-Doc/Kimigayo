@@ -421,14 +421,13 @@ public partial class AssociatedInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program, records);
 
     // O-639 (e) A1c's rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records). agree-cond and
-    // agree-cond-r stay Explicit until G1897 (OE-306): A2 selects the conditional paths, but the pair's first answer is still read
-    // inside E's request.
+    // agree-cond-r are the pair of conditional paths that agree (OE-306; PLAN G1897).
     [Theory]
     [InlineData("A1c", "agree-held", AgreeHeld, "AssociatedTypeInferenceFailed_Kd: Self is Kind | ...")]
     [InlineData("A1c", "agree-held-w", AgreeHeldW, "")]
     [InlineData("A1c", "a1c-sib", A1cSib, "")]
-    [InlineData("G1897", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "", Explicit = true)]
-    [InlineData("G1897", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "", Explicit = true)]
+    [InlineData("guard", "agree-cond", AgreeCondQ + AgreeCondE + "()\n", "")]
+    [InlineData("guard", "agree-cond-r", AgreeCondE + AgreeCondQ + "()\n", "")]
     // O-639 (e) Reach r2.0, r2.1 (the gate list's witnesses, each a CheckFaulted_Kd before Reach): valid, a1b-dec-id-agr (L's X `i32`, so
     // both Y are i32). Invalid: tw-agr-u8 (L's X `u8`: the Y are refuted to agree where the paths meet, 8.9.2); tw-agr-self (L's X is
     // S<L>.(K).Y, the projection the agreement decides, so no fact proves it without assuming it, 8.3.3 Recursion: L's inference fails and
