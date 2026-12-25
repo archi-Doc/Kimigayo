@@ -1172,8 +1172,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2: the Semantics cases, in the binders of `use`, in which a condition that a callee states over its own binders bounds
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
-    private RegionCases? BoundingCase(in OriginRelation row, CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? row.Cases : this.FormationCase(ref pairs, row, use, comparison);
+    private RegionCases? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
+        => pairs.Binder is null ? row.Cases : this.FormationCase(pairs, row, use, comparison);
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
@@ -1449,14 +1449,15 @@ public sealed partial class Binding
         => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
             this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
             (Array.Exists(this.SummaryOf(subject).Nodes, FollowedKind) || Array.Exists(this.SummaryOf(required).Nodes, FollowedKind) || this.Supplies(required, this.comparisonRows, subject)) &&
-            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
+            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 
     // SPEC 15.6.4 step 3, 15.3.6, 8.2.3: the agreements of Origins over a region that the Type identity `identity`, a clause of a Type that `call` opened, needs and no premise
     // proves, each an equality that bounds the call's regions. Its proof reads their values, from the premises alone, and rests on no row (the owner's O-851 (B)).
     private void BoundIdentity(BoundConstraint identity, BindingScope scope, Koto call)
     {
-        var (subject, required, start) = (identity.Subject!, identity.RequiredType!, this.leftPairs.Count);
+        var start = this.leftPairs.Count;
+        var (subject, required) = this.InOneForm(identity.Subject!, identity.RequiredType!, scope); // 8.2.3 Structure, as its proof reads the two (IdentityProven).
         if (this.ClassesOf(scope, HasTypeIdentity(scope) ? [subject, required] : [], out _) is { } classes && classes.Same(subject, required, this.leftPairs, out _))
         {
             for (var i = start; i < this.leftPairs.Count; i++)

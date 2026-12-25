@@ -736,6 +736,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
     private readonly bool containsRested;
+    private readonly bool containsApplication;
     private readonly bool hasAbstractPart;
     private readonly BoundType? atomRoot;
     private readonly bool variesByInstance;
@@ -788,6 +789,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
+        var application = kind == BoundTypeKind.SemanticsApplication;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
         for (var i = 0; components is not null && i < components.Length; i++)
         {
@@ -804,6 +806,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
             rested |= components[i].containsRested;
+            application |= components[i].containsApplication;
             abstractPart |= components[i].hasAbstractPart;
             root ??= subjectOnly && i > 0 ? null : components[i].atomRoot;
             instance |= components[i].variesByInstance;
@@ -876,6 +879,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
         this.containsRested = rested;
+        this.containsApplication = application;
         this.hasAbstractPart = abstractPart;
         this.atomRoot = root;
         this.variesByInstance = instance || abstractPart;
@@ -1088,6 +1092,9 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     // The owner's O-690 (a) (Binding.RestOf): whether this subtree holds a rested projection (BoundTypeKind.RestedProjection).
     internal bool ContainsRested => this.containsRested;
+
+    // SPEC 8.2.3 Structure (Binding.ReadLayers): whether this subtree holds a pair application `s/U`, which a scope can read as `U`.
+    internal bool ContainsApplication => this.containsApplication;
 
     /// <summary>Gets a value indicating whether this Type is a Scalar (SPEC 3.1): an integer or floating-point Core, bool, char or a
     /// wrapping integer Core (SPEC 3.1.1); no layer is followed. The one definition every phase reads: Binding, the MIR builder's

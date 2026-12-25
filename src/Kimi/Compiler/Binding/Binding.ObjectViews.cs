@@ -30,7 +30,7 @@ public sealed partial class Binding
     // one proven over a payload that names an Origin, whose bounds may grow until then (ErasesToFunction; PLAN G2297).
     private bool RequireObjectErasure(Koto use, Koto operand, BoundType source, BoundType target)
     {
-        if (this.SameStructuralPart(source, target))
+        if (this.SameStructuralPart(source, target, this.ConstraintScope(use)))
         {
             return true;
         }
@@ -94,9 +94,10 @@ public sealed partial class Binding
     {
         entry = null;
         operand = KotoHelper.UnwrapParentheses(operand);
+        var view = this.ConstraintScope(operand);
         for (var depth = 0; HirTables.TypeOf(operand) is { IsObjectBorrow: true } && depth <= this.nodes.Count; depth++)
         {
-            if (this.TryGetObjectErasure(operand, out var inherited) && ReferenceEquals(source, inherited.Target))
+            if (this.TryGetObjectErasure(operand, out var inherited) && this.SameType(source, inherited.Target, view))
             {
                 entry = inherited.Entry;
                 return true;
@@ -105,7 +106,7 @@ public sealed partial class Binding
             if (operand is IdentifierNameKoto aliased && HirTables.Symbol(aliased) is { } value && this.ImmutableObjectAlias(value) is { InitializerKoto: { } initializer } alias &&
                 HirTables.TypeOf(initializer) is { IsObjectBorrow: true })
             {
-                if (this.TryGetObjectErasure(alias, out var cached) && ReferenceEquals(source, cached.Target))
+                if (this.TryGetObjectErasure(alias, out var cached) && this.SameType(source, cached.Target, view))
                 {
                     entry = cached.Entry;
                     return true;
@@ -196,7 +197,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (this.SameStructuralPart(parent, target.Components[0]))
+            if (this.SameStructuralPart(parent, target.Components[0], this.ConstraintScope(conversion)))
             {
                 // SPEC 13.6.1, 15.8.1, 23.1.2: the matched base under the target's layer fits the target, and the payload's erasure
                 // holds; both are judged, their inputs independent.

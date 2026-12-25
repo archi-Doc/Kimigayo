@@ -80,10 +80,20 @@ public sealed partial class Binding
     // root rule, so it is symmetric. It reads no premise; with no use scope the walk reads `use` only in InactiveOuterOrigin, which then
     // reads an adaptation selector's own scope: a use scope only narrows what it admits, so its absence can only turn "same" into
     // "different" (review N2). A reference-equal pair is Discharged by the walk itself.
+    // Of two Types that meet as they are: read already (ReadLayers), or case Types; any two Types of a program meet in a scope (below).
     internal bool SameStructuralPart(BoundType a, BoundType b) => this.SameStructuralPart(a, b, out _);
 
+    // SPEC 8.2.3 Structure, 13.5.5 (PLAN G2467): the one comparison of two Types that a program writes: whether they are one Type in `scope`, where
+    // a layer whose binder admits owner alone is its target, so both are read there (ReadLayers) before the identity: SameStructuralPart
+    // sets Origins aside, SameType compares them as written (SameCompleteType). A relation of two Types without a use, whose walk reads its root's
+    // pair (RelationWalk.Form), takes them by InOneForm. ArchitectureRulesTest's ledger names every other comparison with its reason.
+    internal bool SameStructuralPart(BoundType a, BoundType b, BindingScope scope) => this.SameStructuralPart(a, b, scope, out _);
+
+    internal bool SameStructuralPart(BoundType a, BoundType b, BindingScope scope, out ComparisonFailure failure)
+        => this.SameStructuralPart(this.ReadLayers(a, scope), this.ReadLayers(b, scope), out failure);
+
     // The same identity with the walk's failure where it does not hold, which a reader that records the difference passes on.
-    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, null, out failure);
+    internal bool SameStructuralPart(BoundType a, BoundType b, out ComparisonFailure failure) => this.SameStructuralPart(a, b, use: null, out failure);
 
     // The same identity at a use, in whose view the walk forms the two Types (SPEC 8.2.3; J3): a function reference's input against S's (10.7).
     internal bool SameStructuralPart(BoundType a, BoundType b, Koto? use, out ComparisonFailure failure)
@@ -96,6 +106,9 @@ public sealed partial class Binding
 
     // SPEC 3.8: an expression of Type Never fits any expected value Type, at the root of a value position only.
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
+
+    // SameStructuralPart's identity with the Origins compared as written (SameCompleteType), both read in `scope`.
+    private bool SameType(BoundType a, BoundType b, BindingScope scope) => this.SameCompleteType(this.ReadLayers(a, scope), this.ReadLayers(b, scope));
 
     // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at `value`, or else the use-site fit there, whose Origin positions
     // are rows A5 judges (R7-O1). Both read and record at `value`, so a relation that both meet is one row (PLAN G2269). A fit that holds

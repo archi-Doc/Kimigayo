@@ -194,7 +194,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.ConformanceInstance(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
+            if (this.ConformanceInstance(formal, core) is { } instance && this.ComparedType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
             {
                 return true;
             }

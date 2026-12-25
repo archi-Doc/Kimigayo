@@ -1466,7 +1466,7 @@ public sealed partial class Binding
 
                 var answer = this.ResolveAssociated(source, original);
                 if (answer.Type is not { } inherited || this.StoredType(inherited, path.InheritedBase!) is not { } current ||
-                    (agreed is { } first && !this.SameCompleteType(first.Type, current)))
+                    (agreed is { } first && !this.SameType(first.Type, current, path.Scope)))
                 {
                     refusal = answer with { Type = null };
                     return null;

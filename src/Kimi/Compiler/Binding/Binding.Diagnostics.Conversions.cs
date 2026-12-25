@@ -16,7 +16,8 @@ namespace Kimi.Compiler;
 // - Prohibitions: no new judgment of the conversion; a record reads the judgment's own outcome.
 public sealed partial class Binding
 {
-    // SPEC 7.7.4: a failed erasure's own outcome (ErasesToFunction), keyed by its two Types (a join records from Types), for its record;
+    // SPEC 7.7.4: a failed erasure's own outcome (ErasesToFunction), keyed by its two Types as they are read at the use
+    // (ErasureKey; a join records from Types), for its record;
     // the last erasure of a pair in the pass wins (DECISIONS R4-M161).
     private Dictionary<(BoundType Actual, BoundType Expected), ErasureOutcome>? erasureOutcomes;
 
@@ -48,9 +49,18 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => atom.Kind == OriginKind.Unbound ? BoundOrigin.Static : atom;
     }
 
-    // A failed erasure's outcome for its two Types (ErasesToFunction), if one was published in this pass.
-    private ErasureOutcome? ErasureOf(BoundType actual, BoundType expected)
-        => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
+    // A failed erasure's outcome for its two Types at `use` (ErasesToFunction), if one was published in this pass.
+    private ErasureOutcome? ErasureOf(BoundType actual, BoundType expected, Koto use)
+        => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue(this.ErasureKey(actual, expected, use), out var outcome) ? outcome : null;
+
+    private void PublishErasure(BoundType actual, BoundType expected, Koto use, ErasureOutcome outcome) => (this.erasureOutcomes ??= new())[this.ErasureKey(actual, expected, use)] = outcome;
+
+    // SPEC 8.2.3 Structure: one erasure's two Types, whichever spelling its publisher and its reader hold.
+    private (BoundType Actual, BoundType Expected) ErasureKey(BoundType actual, BoundType expected, Koto use)
+    {
+        var scope = this.ConstraintScope(use);
+        return (this.ReadLayers(actual, scope), this.ReadLayers(expected, scope));
+    }
 
     // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
     // the member from the nearest comparison (ContractMember; a clause's or a premise's has no path), with both ends as the compared image
@@ -104,7 +114,7 @@ public sealed partial class Binding
     // SPEC 15.2.3, 23.1: an Owned failure of a common Function conversion is a Constraint record whose Reason names the subject, the
     // member through which the Origin enters OwnedOrigins and, when one is displayable, that Origin; a capture borrow is shown by its
     // entry and related there. The record's facts (RecordOwned): the kept `S is Owned` at the converted value, the member row, the
-    // judged relation's Origin (its Longer), an inherited member's Type or Origin (Actual) and a captured binding's Borrow; a capture's
+    // judged relation's Origin (its Longer) and a captured binding's Borrow; a capture's
     // name is read from the subject and the capture entry from the closure's syntax (CaptureEntryOf).
     private void ReportOwnedConversion(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {
@@ -139,17 +149,9 @@ public sealed partial class Binding
 
         var failing = relation?.Longer;
         var borrow = this.FactOf(index, ProblemFactKind.Related) is { } source ? this.compilation.SyntaxOf(source.Site) : null;
-        var closure = kind is OwnedMemberKind.Capture or OwnedMemberKind.TypeArgument && subjectType is { Kind: BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto declaration } ? declaration : null;
-        var inherited = this.FactOf(index, ProblemFactKind.Actual);
-        var member = kind switch
-        {
-            OwnedMemberKind.Capture => ClosureDef.Of(subjectType)!.Captures[n].Environment.Name,
-            OwnedMemberKind.TypeArgument => $"{Ordinal(n + 1)} Type argument",
-            OwnedMemberKind.InheritedTypeArgument => $"inherited Type argument `{DiagnosticTypeName(this.report.Value(inherited!.Value))}`",
-            _ => $"inherited Origin `{this.report.OriginSide(inherited!.Value).Name}`",
-        };
-
-        var named = closure is null ? null : CaptureEntryOf(closure, member);
+        var closure = (FunctionKoto)subjectType.Symbol!.Declaration;
+        var member = ClosureDef.Of(subjectType)!.Captures[n].Environment.Name;
+        var named = CaptureEntryOf(closure, member);
         var subject = DiagnosticTypeName(subjectType);
         var entry = named is { Operation: not null and not Constants.MoveOperation } borrowEntry ? borrowEntry : (CaptureKoto?)null;
         var origin = failing is null ? (DiagnosticOrigin?)null
@@ -163,7 +165,7 @@ public sealed partial class Binding
         if (origin is { Kind: "borrow" or "omitted" } failed)
         {
             var end = failed.Kind == "omitted" ? OmittedAt(failing!, relation?.LongerNode) : null;
-            var capture = closure is null ? null : entry?.Span ?? (borrow is null ? named?.Span : null);
+            var capture = entry?.Span ?? (borrow is null ? named?.Span : null);
             var supplied = capture ?? borrow?.Span;
             end = supplied is not null && end?.Span == at.Span ? null : end;
             if (supplied is null || (end is not null && supplied == at.Span))
@@ -172,7 +174,7 @@ public sealed partial class Binding
             }
             else if (capture is { } span)
             {
-                spans = [("origin", closure!, span, null)];
+                spans = [("origin", closure, span, null)];
                 related = end is null ? null : [("origin", end, null)];
             }
             else
@@ -182,7 +184,7 @@ public sealed partial class Binding
         }
 
         string note;
-        if (closure is not null && PreparedCapture(closure, member) is not null)
+        if (PreparedCapture(closure, member) is not null)
         {
             // SPEC 7.2.3: in a default, a capture of a preceding argument can neither move it nor keep a new borrow of it, and the
             // closure always converts to the parameter's Function Type, so only a Copy that holds no borrow or a new parameter remain.
@@ -194,18 +196,12 @@ public sealed partial class Binding
             // An exclusive reference is captured by a Reborrow, which no proof makes valid there.
             // A borrowing entry of a Copy Owned argument, such as [k@ref] of k: i32, is repaired by its bare Copy entry, [k].
         }
-        else if (closure is not null)
+        else
         {
             note = origin is { } shown
                 ? "Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); " +
                     $"the capture {member} depends on {OriginText(shown)}, which is not static"
                 : $"Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture {member} is not proven Owned";
-        }
-        else
-        {
-            // An inherited Origin (its member row's kind) is an Origin that is not static.
-            note = $"Common Function conversion requires Owned bound generic arguments (SPEC 7.7.4, 15.2.3); the {member} " +
-                (kind == OwnedMemberKind.InheritedOrigin ? "is not static" : "is not proven Owned");
         }
 
         object[] evidence = origin is { } fact ? [subject, member, fact] : [subject, member];

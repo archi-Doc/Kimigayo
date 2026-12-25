@@ -936,7 +936,7 @@ public sealed partial class Binding
     // TryPropagate writes it, each source taking its use-site fit, AdaptAtPosition). At a call it ranks by its sources (FitTyped).
     private bool ThroughSources(Koto node, BoundType target)
         => PartCore(node) is var core && DeliversResult(core) && !this.PartFailed(core) && HirTables.TypeOf(core) is { } own &&
-            !this.FitsStructuralPart(own, target) && !this.HoldsOwnerValue(core);
+            this.InOneForm(own, target, this.ConstraintScope(core)) is var (supplied, sought) && !this.FitsStructuralPart(supplied, sought) && !this.HoldsOwnerValue(core);
 
     // SPEC 14.9.2 steps 1 and 3: whether a bound part takes its position's Type instead of keeping its own: one that awaits its position,
     // or a clean join taken through its sources (ThroughSources). PropagateBound, which writes it, and a value call's wait for its solve

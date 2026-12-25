@@ -310,13 +310,11 @@ public sealed partial class Binding
             while (OwnSlot(pattern) && TryPairLayer(pattern, out _, out var target) && this.pairs.Binder is not null &&
                 this.pairs.Slot(pattern!.Symbol?.Root, out var column) is var index && (uint)index < (uint)column.Length && column[index] is { } whole)
             {
-                if (whole.Semantics != SemanticsKind.Owner || this.binding.IsAbstractBinding(whole))
+                pattern = this.binding.ApplySemantics(whole, target, pattern.Origin, this.binding.RelationScope(this.use, this.comparison)) ?? pattern;
+                if (!ReferenceEquals(pattern, target))
                 {
-                    pattern = this.binding.ApplySemantics(whole, target, pattern.Origin) ?? pattern;
                     break;
                 }
-
-                pattern = target;
             }
 
             var bound = pattern is { Kind: BoundTypeKind.AssociatedProjection } && type.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection);
@@ -353,7 +351,7 @@ public sealed partial class Binding
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
         // DECISIONS BU-99). A pair layer of the pattern stores what its formation stores (PatternPart), any other layer only beside the same
-        // shape. A held Function Type stores its fixed Origins, never its per-call ones (SPEC 15.2.3, 15.3.4): its Type, its pattern part and
+        // shape. A held callable's signature stores its fixed Origins, never its per-call ones (SPEC 15.2.3, 15.3.4): its Type, its pattern part and
         // the argument part beside them are read as StoredSignature gives them (DECISIONS BU-73's one reading, StoredOrigins' too), so each
         // use proves the part its definition assumes (SPEC 15.6.1, 15.6.4 step 3; PLAN G269 (C)), a whole-contract comparison too, over its
         // solution of the implementation's call Origins (SPEC 15.3.7; the owner's O-802 (A); PLAN G1337).
@@ -451,7 +449,9 @@ public sealed partial class Binding
                     return false; // A declared relation that the argument part's own well-formedness covers (TypeClauses).
                 }
 
-                var own = pattern is null ? null : this.binding.StatedClause(pattern, frame.Type, frame.Clauses, this.use, this.comparison);
+                // The pattern's binders and projections are the callee's, so its row is read under the callee's premises (SPEC 8.2.3), never
+                // under those of the use, where another premise may hold of the same name.
+                var own = pattern is null ? null : this.binding.StatedClause(pattern, frame.Type, frame.Clauses, this.definition ?? this.pairs.Binder ?? this.use);
                 if (this.subject == WellFormedSubject.NamedResult && own is { } relation && this.DefinitionProves(relation.Longer, relation.Shorter, BorrowPattern.None) &&
                     (!relation.Equality || this.DefinitionProves(relation.Shorter, relation.Longer, BorrowPattern.None)))
                 {

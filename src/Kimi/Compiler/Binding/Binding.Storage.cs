@@ -217,11 +217,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 (DECISIONS BU-50): the read form as a body in `scope` reads it (a member access, a constructor's `self.f` included, a
-    // Case payload's construction and pattern, a stored witness Field and its bridge): KeptType as a call's signature is there
-    // (CallableContractType), so the use scope's premises complete a projection the storage keeps pending (`HAd<T>`'s `T.Output` is T
-    // under `T is PrimitiveInteger`) and give it their form (`En<T>`'s payload `T.Item` is `(i32, bool)` under `T.Item is (i32, bool)`).
+    // Case payload's construction and pattern, a stored witness Field and its bridge): KeptType as the Type of a value there (ValueForm,
+    // which keeps the pair layers that a follow reads), so the use scope's premises complete a projection the storage keeps pending
+    // (`HAd<T>`'s `T.Output` is T under `T is PrimitiveInteger`) and give it their form (`En<T>`'s payload `T.Item` is `(i32, bool)` under `T.Item is (i32, bool)`).
     private BoundType? PartTypeIn(BoundType declared, BoundType owner, BindingScope scope)
-        => this.KeptType(declared, owner) is { } part ? this.CallableContractType(part, scope) : null;
+        => this.KeptType(declared, owner) is { } part ? this.ValueForm(part, scope) : null;
 
     private BoundType? PartTypeIn(Koto syntax, BoundType owner, BindingScope scope)
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
@@ -698,8 +698,8 @@ public sealed partial class Binding
     }
 
     // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
-    // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
-    // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
+    // images (BoundType.Binder); a signature nested in it keeps its own. A Function Item's declared signature, an environment
+    // Tuple that ItemForm closes, enters here too, so the parts are the Type's, never two members.
     private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);

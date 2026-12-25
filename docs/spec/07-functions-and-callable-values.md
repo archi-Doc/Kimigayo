@@ -431,10 +431,12 @@ A function reference is resolved under [§10.5](10-overload-resolution-and-infer
 At a position whose fixed expected Type ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)) is a common Function Type, a Function Item or concrete Closure is erased implicitly exactly when:
 
 - its signature fits, with the same task-slot presence ([§24.2.4](24-suspension-and-asynchronous-tasks.md#2424-compatibility)), and its minimum receiver is Shared;
-- its complete environment is Owned, and its result contract does not depend on its receiver;
+- its **environment** is Owned, and its result contract does not depend on its receiver;
 - all public Origin and Loan contracts hold, and ordinary acquisition of the source is legal.
 
-The **complete environment** of a Closure is its captures together with the Type arguments of the enclosing functions and the Type and Origin arguments of the enclosing Containers ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), used or not; that of a Function Item is its bound arguments and those it inherits the same way. An enclosing function's own Origins are no such argument. An Origin that the signature fixes is no part of it either: the common Function Type still names it ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). For the same reason, an Origin inside a bound argument of a Function Item is no part of it where the common Function Type names that Origin: with a `ref/i32 during a` for `T`, `func f<T>(v: T) => ()` may become a `(ref/i32 during a) -> ()`.
+The **environment** of a Closure is its captures; a Function Item has none. It is Owned when each capture is a Function Item, a common Function value (its environment was Owned at its own erasure), a concrete Closure whose environment is Owned, or a value of another Type whose complete Type is Owned ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). Nothing else is part of it: no generic argument of the callable or of a declaration around it ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), used or not, and no Origin that only the body or its own call signature names. A callable that is itself a capture brings none of the Origins that its call signature names; a callable inside a value of another Type, such as a Tuple, an Option, a struct or an `rc`, does, since there the complete Type of the capture must be Owned. So with a `ref/i32 during a` for `T`, `func f<T>(v: T) => ()` may become a `(ref/i32 during a) -> ()`, and `func size<T>() -> i32` a `() -> i32`.
+
+**Calls after an Origin has ended.** A function value may be called after a fixed Origin of its body has ended: a Function Item or a concrete Closure when neither its signature nor a capture names the Origin ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)), and an erased function also when its Function Type names it, for a conversion can drop it and a function that captures the value can hide it. The body reads each fixed Origin as if it contained the whole call. Every relation it was checked with still holds, and the environment holds no borrow of such an Origin. Storage borrowed during it may be gone: unsafe code that reaches it through a capture answers for every call ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)).
 
 Erasure is never chained with another implicit adaptation: a borrowed Closure is not erased ([§3.2.1](03-types-and-values.md#321-callable-value-types)), an erased value is not then borrowed, and nothing inside an existing structure is erased. Explicit acquisition may precede erasure ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)). The common-Type search of [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) never erases. A qualified Case construction erases its payload like the leading-dot form ([§6.5.2](06-declarations-and-containers.md#652-case-references)).
 
@@ -458,14 +460,18 @@ let next = handler@move
 struct H {q}
     public let r: ref/i32 during q
     public init(r: ref/i32 during q) => self.r = r
-    public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Error: the enclosing Container's Origin q is not proven static.
+    public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Valid: nothing is captured, and q is no part of the environment.
+    public func value(self: ref/Self) -> () -> i32
+        let r = self.r
+        return func [r] () => r@follow                                     // Error: the capture r is a borrow during q, which is not proven static.
 
-struct Hs {q}
-    origin q outlives static
-    public let r: ref/i32 during q
-    public init(r: ref/i32 during q) => self.r = r
-    public func count(self: ref/Self) -> () -> i32 => func [] () => 0      // Valid: q is static, so the complete environment is Owned.
+contract Reads
+    func read(self: ref/Self) -> i32
 
-group G
-    public func count(r: ref/i32 during q) -> () -> i32 => func [] () => 0 // Valid: an enclosing function's own Origin is no part of it.
+func later<T>(x: T) -> () -> i32
+    T is Reads
+    return func [x@move] () => x.read()                                    // Error: the capture has the Type T, which is not proven Owned.
+
+func reversed<T>(order: (ref/T, ref/T) -> i32) -> (ref/T, ref/T) -> i32
+    return func [order@move] (a: ref/T, b: ref/T) -> i32 => order(b, a)    // Valid: the capture is a common Function value.
 ```

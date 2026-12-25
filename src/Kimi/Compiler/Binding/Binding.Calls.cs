@@ -624,7 +624,7 @@ public sealed partial class Binding
             return this.RecordPending(call, BindingRequirement.MissingType, []);
         }
 
-        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
+        var result = instance.HasAbstractPart ? this.ValueForm(instance, evaluation.Scope) : instance;
         this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
         var rests = evaluation.RestsOf(winner);
         if (rests is (var provider, var reference))
@@ -638,7 +638,7 @@ public sealed partial class Binding
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweOccurrence(occurrence, call);
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
-        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
+        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride, evaluation.Scope);
         if (rests is (var self, var contract))
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);

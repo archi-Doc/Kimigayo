@@ -211,12 +211,12 @@ public sealed partial class Binding
             }
         }
 
-        if (unproven is not null && !this.PremisesCannotAffect(evaluation.Call, rows, query.Operations, query.OperationStride))
+        if (unproven is not null && !this.PremisesCannotAffect(evaluation.Call, rows, query.Operations, query.OperationStride, query.Scope))
         {
             return (ConstructionCheck.UnprovenCandidate, unproven);
         }
 
-        var winner = this.SelectBest(rows, query.Operations, query.OperationStride);
+        var winner = this.SelectBest(rows, query.Operations, query.OperationStride, query.Scope);
         var other = winner;
         for (var i = 0; other < 0 && i < rows.Length; i++)
         {
@@ -246,7 +246,7 @@ public sealed partial class Binding
             var contextPattern = this.WasWaitingCallable(PartAt(call, a)) ? this.ExpectedCallSignature(function, pattern) : pattern;
             var context = contextPattern is null ? null : solution.Type(contextPattern);
             var used = evaluation.WaitingContexts[a];
-            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used)))
+            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.SameStructuralPart(context, used, query.Scope)))
             {
                 return false;
             }

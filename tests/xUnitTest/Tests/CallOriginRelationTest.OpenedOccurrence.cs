@@ -58,6 +58,25 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 8.2.3 Structure (PLAN G2467): a Type argument written with a layer whose binder admits owner alone is read as its target where the call opens the receiver's Type, so
+    // it has the flat spelling's verdict: in a Callable bound's rows, in an identity's equality and in a receiver's base. Using p is valid; the result holds `one`.
+    [Theory]
+    [InlineData("mapped", "let e: Option<LAYER> = .Some(p)\n    let v = MP.init(keep, e, e)\n")]
+    [InlineData("identity", "let v: ZI<It, LAYER> = ZI.init(It.init(p), p)\n")]
+    [InlineData("based", "let v: DR<LAYER> = DR.init(p)\n")]
+    public void AnOwnerLayerInAnOpenedReceiverReadsAsItsTarget(string types, string receiver)
+    {
+        const string Call = "v.see((one@ref, 2))";
+        foreach (var layer in new[] { "t/(ref/i32)", "ref/i32" })
+        {
+            foreach (var (result, records) in new[] { ("p", string.Empty), (Call, $"UnsatisfiedOriginRelation_Kd: return {Call}") })
+            {
+                var body = $"func f<t/Z>(k: t/Z, p: ref/i32) -> ref/i32 during p\n    t is owner\n    {receiver.Replace("LAYER", layer, StringComparison.Ordinal)}    let one = 1\n    let r = {Call}\n    return {result}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{types}, {layer}: {result}", Provider(types) + body + Main, records);
+            }
+        }
+    }
+
     // SPEC 15.6.4 step 1, 15.2.1 (PLAN G2252): a slot of a method's own Type is a fresh region of the call, not the receiver's Origin.
     [Theory]
     [InlineData("method-v", true, "r0.pick(o, p)", "")]
@@ -263,6 +282,8 @@ public partial class CallOriginRelationTest
         "identity" => "contract HasItem\n    associate Item\nstruct It {s}\n    Self is Copy\n    Self is HasItem\n    associate Item is ref/i32 during s\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
             "struct ZI<I, X>\n    I is HasItem\n    I.Item is X\n    X is Copy\n    Self is Addable<(X, i32)>\n    associate Output is X\n    public let i: I\n    public let x: X\n    public init(i: I, x: X)\n        self.i = i@move\n        self.x = x\n" +
             "    public func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n    public func see(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n",
+        "based" => "open struct BS<X>\n    X is Copy\n    public let x: X\n    public init(x: X) => self.x = x\n    public func see(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n" +
+            "struct DR<X>: BS<X>\n    X is Copy\n    public init(x: X): base(x) => ()\n",
         "reader" => "struct FN {s}\n    Self is Addable<((ref/i32 during s) -> i32, i32)>\n    associate Output is i32\n    public var g: (ref/i32 during s) -> i32\n    public init(g: (ref/i32 during s) -> i32) => self.g = g@move\n" +
             "    public func added(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n    public func see(self: ref/Self, right: ref/((ref/i32 during s) -> i32, i32)) -> i32 => right.1\n" +
             "    public func put(self: uniq/Self, h: (ref/i32 during s) -> i32) -> () => self.g = h@move\n    public func call(self: ref/Self, h: (ref/i32 during s) -> i32, x: ref/i32 during s) -> i32 => h(x) + self.g(x)\n" +

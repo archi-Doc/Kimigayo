@@ -61,7 +61,7 @@ public sealed partial class Binding
     // it (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree.
     private bool AccessorTypeMismatch(BoundAccessor accessor)
         => accessor.TypeMismatch ??= accessor.Declaration is { } syntax && UsedType(accessor) is { } used &&
-            accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
+            accessor.Property.Type is { } type && !this.SameType(used, type, this.scopes[syntax]) &&
             this.CheckTypeConstraints(used, this.scopes[syntax], syntax) == ConstraintProof.Proven && this.CheckTypeConstraints(type, this.scopes[syntax], syntax) == ConstraintProof.Proven;
 
     private void IndexAccessor(PropertyAccessorKoto syntax, BindingScope scope)

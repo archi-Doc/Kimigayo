@@ -135,6 +135,7 @@ public sealed partial class Binding
     // identity: the interner keeps a binder only with its `Input` Origin.
     private bool? NamesOperand(BoundType target, BoundType operand, ConversionKoto conversion)
     {
+        (target, operand) = this.InOneForm(target, operand, this.ConstraintScope(conversion));
         return Same(this.RegionValuesAt(target, conversion), this.RegionValuesAt(operand, conversion));
 
         bool? Same(BoundType t, BoundType o)
@@ -170,6 +171,7 @@ public sealed partial class Binding
     // the Origin arguments after it, both returned in reverse order once Rebuild has interned the layer, so a warm take allocates nothing.
     private BoundType TakeOmissions(BoundType target, BoundType operand, ConversionKoto conversion)
     {
+        operand = this.InOneForm(target, operand, this.ConstraintScope(conversion)).Right;
         if (!target.CarriesOrigin || !this.types.SameExceptOrigins(target, operand))
         {
             return target;
@@ -217,7 +219,7 @@ public sealed partial class Binding
         var admitted = this.AdmittedSemantics(whole, scope);
         foreach (var mode in SemanticsOrder)
         {
-            if (admitted.Contains(mode) && this.CaseType(operand, [new(operand.Symbol!, mode)]) is var complete && this.SameStructuralPart(complete, target))
+            if (admitted.Contains(mode) && this.CaseType(operand, [new(operand.Symbol!, mode)]) is var complete && this.SameStructuralPart(complete, target, scope))
             {
                 return complete;
             }
@@ -453,7 +455,7 @@ public sealed partial class Binding
             }
 
             if (pattern.IsObjectBorrow && (actual.HandleMode is not null || actual.IsObjectBorrow) &&
-                !this.SameStructuralPart(actual.Components[0], pattern.Components[0]))
+                !this.SameStructuralPart(actual.Components[0], pattern.Components[0], scope))
             {
                 return this.BindObjectUpcast(conversion, scope, actual, pattern);
             }
@@ -491,7 +493,7 @@ public sealed partial class Binding
                     : this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, pattern.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq), conversion.Left);
             }
 
-            var result = pattern.Origin is null ? adapted : pattern;
+            var result = pattern.Origin is null ? this.AdaptedLayers(adapted, actual, scope) : pattern;
             Complete(conversion.Right, result);
             HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
             return Complete(conversion, result);
@@ -597,12 +599,13 @@ public sealed partial class Binding
             {
                 // SPEC 13.5.6: @ref/@uniq borrow the immediately written slot whatever it stores; a stored
                 // reference is Reborrowed only through @follow or at a fixed expected Type (SPEC 10.2).
-                var pattern = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [operandType]);
+                var pattern = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [this.ContractType(operandType, scope)]); // as AdaptInput reads the operand
                 if (!this.AdaptInput(conversion.Left, FixedPattern.Open(pattern), operandType, scope, null, null, out var adapted, out _, out _, explicitBorrow: true))
                 {
                     return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, semantics == SemanticsKind.Uniq), conversion.Left);
                 }
 
+                adapted = this.AdaptedLayers(adapted, operandType, scope); // SPEC 13.5.5: a follow past the borrow sees the slot's own layers.
                 Complete(conversion.Right, adapted);
                 HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
                 return Complete(conversion, adapted);
@@ -729,7 +732,7 @@ public sealed partial class Binding
         // Elsewhere the route's own verdict stands: a case without an operation is its TypeMismatch_Kd, and a written pair that agrees is
         // Identity with the omission inferred (a raw layer's Origin fit).
         var selects = TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _);
-        if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructuralPart(source, target))) &&
+        if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructuralPart(source, target, scope))) &&
             this.OmissionDecides(source, target, conversion))
         {
             return this.RecordLocated(conversion, conversion.Right.Span);
@@ -757,7 +760,7 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
         // acquisition, including for numeric values; it is neither a transfer nor a numeric conversion.
-        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner &&
+        if (this.SameStructuralPart(source, target, scope) && source.Semantics == SemanticsKind.Owner &&
             syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null })
         {
             return this.CompleteIdentity(conversion, source, target);
@@ -766,8 +769,8 @@ public sealed partial class Binding
         // SPEC 8.7.4: a checked conversion between Types that satisfy PrimitiveInteger, including unbound ones, and the
         // conversions between a proven T and Wrapping<T>, including a generic literal fitted to Wrapping<T>.
         if ((this.IsGenericInteger(source, scope, conversion) && this.IsIntegerOperand(target, scope, conversion)) || (source.IsInteger && this.IsGenericInteger(target, scope, conversion)) ||
-            (this.IsGenericWrapping(source, scope, conversion) && (ReferenceEquals(target, source) || ReferenceEquals(target, source.Components[0]))) ||
-            (this.IsGenericWrapping(target, scope, conversion) && ReferenceEquals(source, target.Components[0])))
+            (this.IsGenericWrapping(source, scope, conversion) && (this.SameType(target, source, scope) || this.SameType(target, source.Components[0], scope))) ||
+            (this.IsGenericWrapping(target, scope, conversion) && this.SameType(source, target.Components[0], scope)))
         {
             HirTables.WriteConversion(conversion, fit ? ConversionBinding.Literal : ConversionBinding.Integer);
             return Complete(conversion, target);
@@ -822,7 +825,7 @@ public sealed partial class Binding
         {
             // Identity Acquisition of an owning operand's own Type: a Copy Place, a Temporary Value, or the value read of a reference to a
             // read Type (13.5.2, taken above).
-            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target, out identity):
+            case ({ Semantics: SemanticsKind.Owner } or { HandleMode: not null }, _) when this.SameStructuralPart(source, target, scope, out identity):
                 return this.CompleteIdentity(conversion, source, target);
 
             // No defined operation reaches an owned target, a Type error, not an unimplemented form: from another owned Core (only a numeric

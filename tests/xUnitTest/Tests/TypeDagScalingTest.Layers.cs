@@ -63,6 +63,39 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.1.1, 8.2.3 Structure (PLAN G2467): under `t is owner` a pair slot's argument is read below its layer where the Type is formed, once for
+    // each of n inputs and of n pair slots of one Type (ContractPartWork), and a comparison reads each distinct part of a Type once (ReadLayers,
+    // SameLayers: LayerReadWork): n bindings, each of a Type that names the binding above twice, over one layer, cost at most n parts each, never
+    // a read per path (2^17 at the last size).
+    [Theory]
+    [InlineData("inputs", 8, 2)]
+    [InlineData("slots", 8, 2)]
+    [InlineData("parts", 4, 4)]
+    public void AnOwnerLayerIsReadOncePerDistinctPart(string shape, int size, int factor)
+    {
+        var work = new[] { size, 2 * size, 4 * size }.Select(n => Work(shape, n)).ToArray();
+        Assert.True(work[1] > work[0] && MirBorrowsTest.Grows(work, factor), string.Join(' ', work));
+
+        static long Work(string shape, int count)
+        {
+            string Each(string separator, Func<int, string> part) => string.Join(separator, Enumerable.Range(0, count).Select(part));
+            var source = shape switch
+            {
+                "inputs" => "struct F<s/T> {a}\n    s is owner or ref\n    public let v: s/T during a\n    public init(v: s/T during a) => self.v = v@move\n" +
+                    $"func f<t/Y>({Each(", ", static i => $"p{i}: ref/F<t/(ref/i32 during c{i})>{{x{i}}}")}, k: t/Y) -> i32\n    t is owner\n    var n: i32 = 0\n" +
+                    Each(string.Empty, static i => $"    n += p{i}.v@follow\n") + "    return n\n",
+                "slots" => $"enum S<{Each(", ", static i => $"s{i}/T{i}")}> {{a}}\n{Each(string.Empty, static i => $"    s{i} is ref\n")}" +
+                    Each(string.Empty, static i => $"    C{i}(s{i}/T{i} during a)\n") + $"func g(p: ref/S<{Each(", ", static _ => "ref/i32 during c")}>{{x}}) -> i32 => 1\n" +
+                    $"func f<t/Y>(p: ref/S<{Each(", ", static _ => "t/(ref/i32 during c)")}>{{x}}, k: t/Y) -> i32\n    t is owner\n    return g(p)\n",
+                _ => "func two<T>(v: T, w: T) -> i32 => 1\nfunc f<t/Y>(v: t/i32, w: i32, k: t/Y) -> i32\n    t is owner\n    let d0 = (v@ref, v@ref)\n    let e0 = (w@ref, w@ref)\n" +
+                    Each(string.Empty, static i => $"    let d{i + 1} = (d{i}, d{i})\n    let e{i + 1} = (e{i}, e{i})\n") + $"    return two(d{count}, e{count})\n",
+            };
+            var c = MinimalEmissionTest.Analyze(source + LayerMain);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return shape == "parts" ? c.Binding.LayerReadWork : c.Binding.ContractPartWork;
+        }
+    }
+
     // PLAN G2593: a walk through n owned pairs identical with the next Tuple's element ends at each target, one form a step, so it is linear in
     // the pairs (it did not end at the first before).
     [Fact]
@@ -86,15 +119,17 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // R7-D3 C (PLAN G348, DECISIONS BU-73, BU-135; the capability engine's guard): Owned through n Closure signatures
-    // (ErasureOwnedDiagnosticTest.OwnChain) is judged on the engine's queue, a signature one work read, never a frame, so its evaluations
-    // grow linearly with the links (100, 200, 400).
-    [Fact]
-    public void OwnedThroughClosureSignaturesIsLinearInTheLinks()
+    // R7-D3 C (PLAN G348, DECISIONS BU-73, BU-135; the capability engine's guard): Owned through n captured Closures, an
+    // erasure's (ErasureOwnedDiagnosticTest.OwnChain), and through n Closure signatures, a Type's own (SignedChain), is judged on the
+    // engine's queue, a form one work read, never a frame, so its evaluations grow linearly with the links (100, 200, 400).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnedThroughClosuresIsLinearInTheLinks(bool signed)
     {
-        var work = new[] { 100, 200, 400 }.Select(static links =>
+        var work = new[] { 100, 200, 400 }.Select(links =>
         {
-            var c = CompilationTestHelper.ParseSuccess(ErasureOwnedDiagnosticTest.OwnChain(links, capture: true));
+            var c = CompilationTestHelper.ParseSuccess(signed ? ErasureOwnedDiagnosticTest.SignedChain(links, capture: true) : ErasureOwnedDiagnosticTest.OwnChain(links, capture: true));
             Assert.False(c.Bind().IsComplete);
             return (long)c.Binding.CapabilityEvaluationWork;
         }).ToArray();

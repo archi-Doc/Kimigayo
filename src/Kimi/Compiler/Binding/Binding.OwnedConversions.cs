@@ -18,7 +18,7 @@ namespace Kimi.Compiler;
 // shorter end, SPEC 15.6.5); the call's retention for the result's independence of the receiver (ReceiverIndependence); the erasure's
 // outcome for the converted Closure or Function Item and the required Function Type (ErasureOf), the use.
 // Output: the explaining member and the Owned fact (Refuted, Final); the Owned record through the constraint family's recorder
-// (RecordOwned: the kept `S is Owned`, the member row, an inherited member's Type or Origin, the Origin relation the erasure judged, a
+// (RecordOwned: the kept `S is Owned`, the member row, the Origin relation the erasure judged, a
 // captured binding's Borrow), or false when the erasure failed another part; a derived use, settled in Binding.Check's Final prologue
 // (SettleDerivedUses); a candidate's erased arguments' environment verdict, with a ComponentSite at each limited argument
 // (LimitErasedArgument, BU-22's L). The record must not prove Owned again, select a conversion or form text (the adapter's,
@@ -31,15 +31,11 @@ public sealed partial class Binding
     private List<(Koto Use, Koto Cause)>? derivedUses;
 
     // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
-    // Closure's capture, an Item's bound Type argument (its component), or a nested definition's inherited Type argument or inherited
-    // Origin (its CapabilityParts ordinal); and SPEC 15.5's reason, exclusive lending through shared access, with the lending input's
-    // ordinal (Binding.Origins.SharedLending.cs; the owner's O-846 (R)).
+    // Closure's capture; and SPEC 15.5's reason, exclusive lending through shared access, with the lending input's ordinal
+    // (Binding.Origins.SharedLending.cs; the owner's O-846 (R)).
     private enum OwnedMemberKind : byte
     {
         Capture,
-        TypeArgument,
-        InheritedTypeArgument,
-        InheritedOrigin,
         SharedLending,
     }
 
@@ -48,10 +44,10 @@ public sealed partial class Binding
     // a missing outcome is a broken contract. A consumer reporting the same value, or a second binding of it, judges it
     // again; RecordConstraint keeps the use's first failure (R7-M95: the use's slot is not this
     // check's input). An Owned failure that no work judged returned on its subject's failed operand context (RequestCapability). The
-    // member is a capture of a closure or a bound Type argument of an Item.
+    // member is a capture of a Closure.
     private bool FailOwnedConversion(BoundType implementation, BoundType required, Koto at, Koto use)
     {
-        if (this.ErasureOf(implementation, required) is not { } erasure)
+        if (this.ErasureOf(implementation, required, use) is not { } erasure)
         {
             this.Record(use, BindingRequirement.Internal, []);
             return true;
@@ -80,38 +76,25 @@ public sealed partial class Binding
             return false; // No part failed: the failure rests on no member (the Type mismatch stays the record).
         }
 
-        // ErasureSubject's member i, in the callable's own numbering (CapabilityParts): a Closure's capture i; an Item's bound argument,
-        // its Contract reference's Type and Origin arguments being that reference's (its component's ordinal); a nested definition's
-        // inherited argument (member Components.Count, SPEC 6.1.3; InheritedArguments, readable since the erasure judged it), a bound
-        // generic argument of a Closure too. An inherited member is kept as read, the record's Actual fact: its Type, or its Origin,
-        // which is reported as an Origin that is not static (SPEC 15.2.3).
-        var (part, partOrigin, index) = CapabilityParts.At(implementation, this.InheritedArguments(implementation) ?? BoundType.Unit, i);
-        var (kind, kept) = index != implementation.Components.Count ? (ClosureDef.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
-            : part is null ? (OwnedMemberKind.InheritedOrigin, this.report.Keep(partOrigin!)) : (OwnedMemberKind.InheritedTypeArgument, this.report.Keep(part));
-        this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted, null);
+        // ErasureSubject's member i is the Closure's capture i; a Function Item holds nothing, so its erasure never fails here.
+        this.RecordOwned(at, use, implementation, (OwnedMemberKind.Capture, i), origin, owned.Refuted, null);
         return true;
     }
 
     // SPEC 15.2.3, 23.1 (R7-E4 E4e): the Owned record at the converted value `at`, of `use`, through the constraint family's recorder
     // (RecordConstraint: Refuted is UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd): the kept `S is Owned` (Constraint); the
     // member row (Reason: its kind, and above its byte its ordinal in the kind's numbering), whose text the adapter forms
-    // (ReportOwnedConversion); an inherited member's Type or Origin as the check read it (Actual: the member's kept side, Kept, -1 for
-    // another member; F's ruling 50); when the member names an Origin, the relation the erasure judged, `Origin outlives static` with
+    // (ReportOwnedConversion); when the member names an Origin, the relation the erasure judged, `Origin outlives static` with
     // the Origin read at the use as both its longer end and its supplier, refuted where RefutedStatic refuted it, else the engine's
     // Unknown it kept (OriginRecord; F's ruling 47 C2); and a captured binding initialized by a Borrow of that Origin, that Borrow
     // (Related, role 3, "origin"; SPEC 15.6.5); for SPEC 15.5's reason row, the lending input (`lender`; Related, role 0, "input"). The
     // capture entry is syntax the adapter reads (CaptureEntryOf), never a fact.
-    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal, long Kept) member, BoundOrigin? origin, bool refuted, Koto? lender)
+    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal) member, BoundOrigin? origin, bool refuted, Koto? lender)
     {
         var site = this.FactSite(at);
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: this.Library.Owned));
-        Span<ProblemFact> facts = [new(ProblemFactKind.Constraint, site, this.report.Keep(proposition)), new(ProblemFactKind.Reason, site, (long)member.Kind | ((long)member.Ordinal << 8)), default, default, default];
+        Span<ProblemFact> facts = [new(ProblemFactKind.Constraint, site, this.report.Keep(proposition)), new(ProblemFactKind.Reason, site, (long)member.Kind | ((long)member.Ordinal << 8)), default, default];
         var count = 2;
-        if (member.Kept >= 0)
-        {
-            facts[count++] = new(ProblemFactKind.Actual, site, member.Kept);
-        }
-
         if (origin is not null)
         {
             facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted, LongerNode: this.StandInNode(origin)), null)));
@@ -133,63 +116,6 @@ public sealed partial class Binding
         _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
     }
 
-    // SPEC 7.7.4, 15.2.3, 23.1.2 (C-359 B4; G812 rulings 89-91, the owner's O-369 (a)): a reference at a common Function Type whose
-    // signature rests on an unformed split (DECISIONS BU-240) is still erased in its environment, whose Owned proof reads only the bound Type
-    // arguments, never the unformed signature: a Language failure of its own, recorded at its own node, as on dev. A written Type argument
-    // (the reference's own, or its container's for a member) not proven Owned is recorded there, and the reference, a verdict over that
-    // failed child, adds no record; with none written, the one candidate's inferred arguments (its trial frame) make the reference's
-    // record. The erasure fails once, at its first argument not proven Owned (one record, as on dev). One with an Error proof rests on
-    // that Error. `use` is the reference wherever its erasure is judged: a reference at S (one candidate or a group: the written
-    // arguments are every candidate's) or an argument part the one resting candidate of a call erases. The node it recorded at, or null.
-    private Koto? FailUnformedOwned(Koto use, BoundType required, SlotFrame? trial)
-    {
-        var written = KotoHelper.UnwrapParentheses(use) switch
-        {
-            GenericsKoto generics => generics,
-            MemberAccessKoto { Left: GenericsKoto container } => container,
-            _ => null,
-        };
-
-        if (written is null && trial is { } frame)
-        {
-            for (var i = 0; i < frame.Types.Length; i++)
-            {
-                if ((frame.Types[i] ?? frame.Selectors[i]) is not { } inferred)
-                {
-                    continue;
-                }
-
-                var unproven = this.ProveOwned(inferred, use, out _);
-                if (unproven is not (ConstraintProof.Unknown or ConstraintProof.Refuted))
-                {
-                    continue;
-                }
-
-                this.RecordOwned(use, use, required, (OwnedMemberKind.TypeArgument, i, -1), null, unproven == ConstraintProof.Refuted, null);
-                return use;
-            }
-        }
-
-        for (var i = 0; written is not null && i < written.TypeArguments.Count; i++)
-        {
-            if (written.TypeArguments[i] is not { } argument || HirTables.TypeOf(argument) is not { } type)
-            {
-                continue;
-            }
-
-            var proof = this.ProveOwned(type, argument, out _);
-            if (proof is not (ConstraintProof.Unknown or ConstraintProof.Refuted))
-            {
-                continue;
-            }
-
-            this.RecordOwned(argument, argument, required, (OwnedMemberKind.TypeArgument, i, -1), null, proof == ConstraintProof.Refuted, null);
-            return argument;
-        }
-
-        return null;
-    }
-
     // SPEC 7.7.4, 15.2.3 (C-359 C2): the Owned part of an erasure whose signature part rests on an unformed split (DECISIONS BU-240), judged
     // and recorded as the erasure's own is (ProveErasedOwned, FailOwnedConversion): whether the environment is not proven Owned.
     private bool FailErasedOwned(Koto node, BoundType actual, BoundType expected)
@@ -199,7 +125,7 @@ public sealed partial class Binding
             return false;
         }
 
-        (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
+        this.PublishErasure(actual, expected, node, new(ErasurePart.Owned, owned));
         this.FailOwnedConversion(actual, expected, node, node);
         return true;
     }
@@ -264,7 +190,7 @@ public sealed partial class Binding
         if (erased is { } expected && ReferenceEquals(subject, actual) &&
             this.ProveErasedOwned(actual, node, body, out var owned) != ConstraintProof.Proven)
         {
-            (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
+            this.PublishErasure(actual, expected, node, new(ErasurePart.Owned, owned));
             this.FailOwnedConversion(actual, expected, node, node);
         }
     }
@@ -417,53 +343,6 @@ public sealed partial class Binding
         var proof = this.ProveOwned(this.ErasureSubject(actual), QuerySite.Owing(node, node), out var rest);
         owned = proof == ConstraintProof.Proven ? default : this.OwnedMember(proof == ConstraintProof.Error ? this.HoldCause() : null, rest, node, body);
         return proof;
-    }
-
-    // SPEC 7.7.4, 15.2.3 (DECISIONS BU-73): an erasure's subject, its callable's complete environment, its parts (CapabilityParts) as one
-    // environment Tuple (EnvironmentTuple): a Closure's captures, whose members are their indices, or a Function Item's bound arguments, a
-    // requirement Item's Contract-reference Origin arguments included, then a nested definition's inherited arguments (InheritedArguments,
-    // SPEC 6.1.3). Its call signature, and an enclosing function's Origin that a nested function's signature names (InheritedEnvironment),
-    // are the required Function Type's to state, never a part of the proof. A callable without parts has the empty environment, Unit,
-    // which no work needs to judge. A nested definition whose inherited arguments are not readable is its own subject: its Owned proof
-    // answers the located limit (StructuralCapability).
-    private BoundType ErasureSubject(BoundType callable)
-    {
-        if (callable.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || this.InheritedArguments(callable) is not { } inherited)
-        {
-            return callable;
-        }
-
-        var t = 0;
-        var o = 0;
-        foreach (var (part, _, _) in new CapabilityParts(callable, inherited))
-        {
-            (t, o) = part is null ? (t, o + 1) : (t + 1, o);
-        }
-
-        var types = this.RentTypes(t);
-        var origins = this.originScratch.Rent(o);
-        try
-        {
-            (t, o) = (0, 0);
-            foreach (var (part, origin, _) in new CapabilityParts(callable, inherited))
-            {
-                if (part is not null)
-                {
-                    types[t++] = part;
-                }
-                else
-                {
-                    origins[o++] = origin!;
-                }
-            }
-
-            return this.EnvironmentTuple(types.AsSpan(0, t), origins.AsSpan(0, o));
-        }
-        finally
-        {
-            this.typeScratch.Return(types, clearArray: true);
-            this.originScratch.Return(origins, clearArray: true);
-        }
     }
 
     // SPEC 15.2.3, 15.6.5 (BU's n6; G379 R4, R5): the Owned engine's complete fact over the subject's parts that are not Proven, at any
