@@ -1340,3 +1340,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G973**, **G979**, **G1270** (Front): found accepted on dev 50ab36d3f by the reader of the proposal of 2026-11-15; the first two print the right values at O0 and O2 (`artifacts/units/k-owner/proposals-1225/k/g973-n`), G1270's `grec2` and `grec` are accepted; the landing that closed each was not traced; 12-25
   - **G174** fixed by DECISIONS BU-22, never given its line here; 12-25
   - **G172** (Front) closed by DECISIONS R7-M105 (W-362), never given its line here; its rest is G3393; 12-25
+  - **G3367**, **G2638** with G2613, and form (a) of G542 with G3091 (Back) by Q-1592 (W-667, DECISIONS R7-M671): a pair's case in a view of a body is over the target that the body's premises give
+  - **G3371** (Front) by Q-1601 (W-667, DECISIONS R7-M174's amendment): what the region graph takes inside a premise walk moves the Origin state, as a row does; a valid generic call over a Tuple of a variable and a projection had ended in `CheckFaulted_Kd` since W-638
