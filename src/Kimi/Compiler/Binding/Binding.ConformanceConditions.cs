@@ -109,7 +109,7 @@ public sealed partial class Binding
     // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
     private HashSet<EvidenceRest> evidenceHeld = [];
 
-    // SPEC 8.3.3: how many rows each column of that circle has without the circle (PublishColumns): those alone does a Type of it give (Standing).
+    // SPEC 8.3.3: how many rows each column of that circle has before it is held or grows by itself (PublishColumns): those alone does a Type of it give (Standing). None before.
     private Dictionary<EvidenceRest, int> evidenceStood = [];
 
     // Whether some path of the pass publishes a condition, or rests on a Callable one (NamesCallable), by which its use supplies; null until the pass
@@ -600,8 +600,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3, 8.6.1, 15.3.5 (PLAN G3021): a column (EvidenceRest) stands when all on which its parts rest stand; until then a path that rests on it
-    // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other is a circle: its paths stand, each as read with its
-    // own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from no row until nothing changes. No order
+    // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other is a circle: it grows by what each column owes whatever
+    // the circle publishes in the end, and its paths stand, each as read with its own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from no row until nothing changes. No order
     // of the declarations decides.
     private void PublishColumns(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> evidence)
     {
@@ -631,14 +631,9 @@ public sealed partial class Binding
             }
 
             var paths = circle.Where(static x => x.Path is not null).ToHashSet();
-            for (var grew = paths.Count != 0 ? circle : []; grew.Count != 0;)
+            if (paths.Count != 0)
             {
-                grew = circle.Where(x => grew.Overlaps(awaits[x]) && Certain(x)).ToHashSet();
-            }
-
-            if (circle.Any(x => !awaits[x].IsSubsetOf(circle)))
-            {
-                continue; // What gives a row there waits for another circle: that one stands first, or with this one where it waits for it too.
+                Grow(circle);
             }
 
             this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
@@ -675,35 +670,6 @@ public sealed partial class Binding
             return (held.Path!, own, held.Path!.PlacedConditions);
         }
 
-        // Publishes what `column` owes whatever its circle publishes in the end, and whether that is new: what a part owes that waits for nothing; where it waits,
-        // those of its rows that each way to what its use asks gives by what stands already, read once for the whole use, which the column waits for too; none under
-        // inputs, which take away more as they come to give more.
-        bool Certain(EvidenceRest column)
-        {
-            var grew = false;
-            foreach (var read in parts[column])
-            {
-                var (path, owner, use, _, _, inputs, _) = read[0];
-                var at = this.PartUse(path, use, inputs);
-                List<OriginRelation>? given = null;
-                foreach (var part in at.Comparison.Requirement.Binder is null ? read : [])
-                {
-                    this.evidenceAwaits = [];
-                    var own = this.PartRows(at, [part], []);
-                    if (own.Count != 0 && this.evidenceAwaits.Count != 0)
-                    {
-                        given ??= inputs is null ? this.PartRows(at with { Given = true }, read, []) : [];
-                        own = own.FindAll(row => this.Implied(given, row, use));
-                        awaits[column].UnionWith(this.evidenceAwaits);
-                    }
-
-                    grew |= this.PublishRows(path, owner, at, own);
-                }
-            }
-
-            return grew;
-        }
-
         void Restore(Dictionary<EvidenceRest, int> counts)
         {
             foreach (var (column, count) in counts)
@@ -729,11 +695,12 @@ public sealed partial class Binding
             }
         }
 
-        // Publishes what `column` owes at each use that rests on none that does not stand, and where it grows at every use. Whether it now stands or is
-        // held, or grew. While a path is held, one of whose rows another place has yet to prove waits for itself: its verification may fail there.
+        // Publishes what `column` owes at each use that rests on none that does not stand, and where it grows at every use, but until its circle
+        // is held not what its implementations take. Whether it now stands or is held, or grew. While a path is held, one of whose rows another place has yet to prove waits for itself: its verification may fail there.
         bool Read(EvidenceRest column)
         {
-            var (rests, grew) = (awaits[column] = [], false);
+            var certain = grown.Contains(column) && this.evidenceStood.Count == 0;
+            var (rests, grew) = (certain ? awaits[column] : (awaits[column] = []), false);
             List<(Koto At, OriginRelation Row)> placed = [];
             column.Path?.PlacedConditions = placed;
             foreach (var parent in column.Path is { } child ? this.ParentPaths(child) : [])
@@ -750,8 +717,8 @@ public sealed partial class Binding
                 var (path, owner, use, _, _, inputs, _) = read[0];
                 this.evidenceAwaits = [];
                 var at = this.PartUse(path, use, inputs);
-                var own = this.PartRows(at, read, placed);
                 var takes = at.Comparison.Requirement.Binder is not null;
+                var own = takes && certain ? [] : this.PartRows(at, read, placed);
                 taken.AddRange(takes ? own : []);
                 grew |= !takes && (this.evidenceAwaits.Count == 0 || grown.Contains(column)) && this.PublishRows(path, owner, at, own);
                 rests.UnionWith(this.evidenceAwaits);
@@ -879,6 +846,7 @@ public sealed partial class Binding
         var (owner, use, comparison) = (parts[0].Owner, at.Use, at.Comparison);
         var requirement = comparison.Requirement.Binder;
         var given = requirement is null && comparison.Expected is { } around ? this.InputEvidence(around.Components[0], at) : null;
+        var grows = given is not null && this.evidenceStood.Count == 0 && this.evidenceAwaits.Overlaps(this.evidenceForming); // Inputs that wait take away more as their circle grows.
         List<BoundConstraint> atoms = [];
         List<BoundType> formed = []; // Of `parts` nothing is read once the walk has begun: a proof may state another signature, whose parts take the list (StateEvidence).
         List<OriginRelation> relations = [];
@@ -920,7 +888,7 @@ public sealed partial class Binding
             this.TakenEvidence(at).ForEach(x => Place(x)); // What is placed is asked too.
         }
 
-        return rows;
+        return grows ? [] : rows;
 
         void Place(in OriginRelation row)
         {
@@ -1549,7 +1517,8 @@ public sealed partial class Binding
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
     // conditions of every available path of every conformance that may name the reference prove (Common, MayGive), since a use may have chosen any; a path that is
-    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far, in a circle with those that stand without it (Standing).
+    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far, in a circle with those that stand without it (Standing). So it is for a use until the circle is held or
+    // grows by itself (evidenceStood): what each way gives is owed whatever the circle publishes in the end, since a way that is none then, or owes more, leaves no less.
     // A path that rests on the evidence itself is none for either (SPEC 8.3.3).
     // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
@@ -1653,10 +1622,11 @@ public sealed partial class Binding
         }
 
         var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || (!gives && (x == verified || this.evidenceHeld.Contains(x)))));
+        var each = gives || (this.evidenceStood.Count == 0 && alone.Exists(way => way.Awaits.Overlaps(this.evidenceForming)));
         var owed = alone switch
         {
-            _ when gives && alone.Exists(static way => way.Rows.Count == 0) => [],
-            _ when gives => alone.Count > 1 ? this.Common(alone.ConvertAll(static way => way.Rows), at.Use) : [.. alone.SelectMany(static way => way.Rows)],
+            _ when each && alone.Exists(static way => way.Rows.Count == 0) => [],
+            _ when each => alone.Count > 1 ? this.Common(alone.ConvertAll(static way => way.Rows), at.Use) : [.. alone.SelectMany(static way => way.Rows)],
             // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
             _ when !alone.Exists(static way => way.Awaits.Count == 0) => [.. ways.SelectMany(static way => way.Rows)],
             [var only] => only.Rows,
