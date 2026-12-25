@@ -69,16 +69,16 @@ internal sealed partial class InstanceCollector
     }
 
     // A3b's declaration row (DECISIONS R5-M82): a verified root-module static is the static-storage gap at its declaration, its StaticInit
-    // body's source, whether or not anything reads it, when its Type is neither a Scalar (BoundType.IsScalar) nor one whose destruction has
-    // work (MirTypes.Destroys; past the walk's bound nothing says whether shutdown concerns the slot, FunctionCodegen.Statics' Registered),
-    // or when its definition instantiates (a generic container's group, TyCtxt.Instantiates); an unverified one is Binding's error. It reads
+    // body's source, whether or not anything reads it, when its definition instantiates (a generic container's group, TyCtxt.Instantiates) or
+    // its Type lies past the destruction walk's bound (MirTypes.Destroys), where nothing says whether shutdown concerns the slot
+    // (FunctionCodegen.Statics' Registered); an unverified one is Binding's error. It reads
     // the declaration and the body's identity (Key, Source) alone, which a finding leaves intact, so a body with one keeps it (R5-M183).
     private void CheckStatic(MirBody body)
     {
         if (body.Source.Module < this.rootModules &&
             body.Key is { Kind: MirBodyKind.StaticInit, Decl: { Property.IsVerified: true } definition } &&
-            (definition.Type is not { } declared || this.types.Instantiates(definition) || (this.types.Settled(declared) is var type &&
-                !type.IsScalar && !MirTypes.Destroys(this.types, type, [], this.seen).IsDecided)))
+            (definition.Type is not { } type || this.types.Instantiates(definition) ||
+                MirTypes.Destroys(this.types, this.types.Settled(type), [], this.seen).IsDeep))
         {
             this.Report(Capability.Code(CapabilityGap.StaticStorage), body.Source);
         }

@@ -62,11 +62,12 @@ public class NoInitTest(ITestOutputHelper output)
     [InlineData("unsafe\n    var values: [2 of string] = noinit", "owner Scalar", null)]
     [InlineData("struct S\n    Self is Copy\nunsafe\n    var values: [2 of S] = noinit", "owner Scalar", null)]
     [InlineData("func make<T>()\n    T is Copy\n    unsafe\n        var values: [2 of T] = noinit", "owner Scalar", null)]
-    [InlineData("group G\n    public var values: [2 of i32] = noinit", "local var", "Unsupported_Kd")]
+    [InlineData("group G\n    public var values: [2 of i32] = noinit", "local var", null)]
+    [InlineData("struct C<T>\n    public group G\n        public var values: [2 of i32] = noinit", "local var", "Unsupported_Kd")]
     [InlineData("struct S\n    var values: [2 of i32] = noinit", "local var", null)]
     [InlineData("let noinit = 7\nlet value = noinit", "local var", null)]
-    // A mutable group static is the located Unsupported_Kd at its declaration (DECISIONS R5-M82), an independent record beside the
-    // directive's one factual error (SPEC 23.1.2), as for a valid group `var`.
+    // A static of a generic container's group is the located Unsupported_Kd at its declaration (DECISIONS R5-M82), an independent record beside the
+    // directive's one factual error (SPEC 23.1.2), as for a valid one.
     public void IneligibleDirectivesHaveOneFactualError(string source, string reason, string? other)
     {
         var diagnostics = DiagnosticCorpus.Check(source + "\n()\n").Diagnostics;

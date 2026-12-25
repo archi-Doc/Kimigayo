@@ -66,6 +66,64 @@ internal static partial class MirTypes
     internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, Dictionary<BoundType, byte> entered)
         => !Destroys(types, type, cases, entered).IsNone;
 
+    /// <summary>Gets whether shutdown passes over a static slot of a Type (SPEC 22.4.3): the Type stores no Origin and is a Scalar, Unit, Never
+    /// or a Function Item Type, or a struct, enum, Tuple, fixed array (of any length) or Closure without a drop whose parts all are such
+    /// Types. Not <see cref="Destroys"/>: a raw pointer, a stored borrow and `[0 of string]` destroy nothing, yet shutdown finishes them.</summary>
+    /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
+    /// <param name="type">The Type, closed; null for a Field Binding did not substitute, a dependent of its rejection.</param>
+    /// <param name="entered">The Types met, cleared by the caller.</param>
+    /// <returns>Whether shutdown passes over the slot.</returns>
+    internal static bool PassesOver(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
+    {
+        if (type is null || type.IsScalar || ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.Never) || !entered.TryAdd(type, 0))
+        {
+            return true;
+        }
+
+        if (type.Origin is not null || type.OriginArguments.Count > 0)
+        {
+            return false;
+        }
+
+        if (type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
+        {
+            return type.Kind == BoundTypeKind.FunctionItem || All(type.Components);
+        }
+
+        if (AdtDef.CaseTypes(types, type) is { } cases)
+        {
+            return All(cases);
+        }
+
+        if (!AdtDef.IsStruct(type) || AdtDef.IsInlineStorage(type) || AdtDef.Destructor(type) is not null)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < AdtDef.Count(type); i++)
+        {
+            if (!PassesOver(types, AdtDef.FieldType(types, type, i), entered))
+            {
+                return false;
+            }
+        }
+
+        return PassesOver(types, AdtDef.Base(types, type), entered);
+
+        bool All(IReadOnlyList<BoundType?> parts)
+        {
+            foreach (var part in parts)
+            {
+                if (!PassesOver(types, part, entered))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'
     /// answer (<see cref="MirOutcome"/>): its <see cref="Destruction"/> reaches a struct that declares a drop, which observes all it reaches,
     /// a Function value, whose destruction is unknown, or an owning handle whose payload is not proven Sealed, or is and observes, since

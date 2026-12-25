@@ -116,7 +116,7 @@ internal sealed partial class FunctionCodegen
             return; // A broken contract, recorded.
         }
 
-        if (!this.Constant(constant, out var value) || lowering.Layout.Size == 0)
+        if (!this.Constant(constant, out var value))
         {
             this.Report(DiagnosticCode.InternalInvariant_Kd, default);
             return;
@@ -133,14 +133,15 @@ internal sealed partial class FunctionCodegen
         output.Write('\n');
     }
 
-    // SPEC 22.4.3: the glue of the item's slot when shutdown concerns it (the slot is registered), else -1: the one place that asks. Shutdown
-    // passes over a slot exactly when OwnedOrigins(T) of its Type T is empty and T is a Scalar, Unit, Never or a Function Item Type, or a
-    // struct, enum, Tuple, fixed array or concrete Closure without a `drop` whose bases, stored Fields, payloads, components, elements and
-    // captures are all of such Types. Of the Types InstanceCollector.CheckStatic accepts, a Scalar and one with destruction work, that is the
-    // Type with no glue, so the StaticInit's glue target answers (InstanceCollector.Replay: its first, before every site). A Type that
-    // shutdown concerns without destruction work (a stored borrow, a raw pointer, `[0 of string]`) comes with its row there and is asked
-    // here (PLAN P42, S-3).
-    private int Registered() => this.collector.Set.Targets(this.item) is [{ At.Index: < 0 } glue, ..] ? glue.Item : -1;
+    // SPEC 22.4.3: whether shutdown concerns the item's slot (the slot is registered), the one place that asks, by the slot's Type
+    // (MirTypes.PassesOver); and the glue that destroys its value, the StaticInit's first target, before every site (InstanceCollector.Replay),
+    // -1 where the destruction has no work (a stored borrow, a raw pointer, `[0 of string]`): the slot is Finished all the same.
+    private bool Registered(out int glue)
+    {
+        glue = this.collector.Set.Targets(this.item) is [{ At.Index: < 0 } target, ..] ? target.Item : -1;
+        this.seen.Clear();
+        return !MirTypes.PassesOver(this.typeContext, this.types[0], this.seen);
+    }
 
     // A StaticInit item's slot, zero until initialized, its state, Not started, and its ensure function (SPEC 22.4.3; the Invariants above):
     // a registered slot's test of shutdown, the state test and the cycle's Abort at the location received, through LlvmScalarText's failure
@@ -151,13 +152,13 @@ internal sealed partial class FunctionCodegen
         var output = this.output;
         var item = this.item;
         var lowering = this.slots[0].Value;
-        var glue = this.Registered();
+        var registered = this.Registered(out var glue);
         this.WriteGlobal(new('v', item), lowering.Layout, "zeroinitializer");
         this.WriteGlobal(new('w', item), StateLayout, "0");
         (this.abi, this.next, this.window) = (this.module.Ensure(item), 0, -1);
         output.Write(this.abi.GetDefinition(exported: false));
         output.Write("entry:\n");
-        if (glue >= 0)
+        if (registered)
         {
             _ = this.WriteCall(RuntimeAbi.StaticsOpen, [Accessed.Text, Accessed.Length]);
         }
@@ -180,20 +181,20 @@ internal sealed partial class FunctionCodegen
 
         this.Close();
         this.StoreAt(new('w', item), StateLayout, new('\0', (int)StaticState.Initialized));
-        if (glue >= 0)
+        if (registered)
         {
             _ = this.WriteCall(RuntimeAbi.StaticsRegister, [new('k', item), new('\0', this.body.Key.Decl!.Property!.Setter.IsPresent ? 0 : 1)]);
         }
 
         output.Write("  ret void\n}\n");
-        if (glue >= 0)
+        if (registered)
         {
             this.WriteFinish(glue);
         }
     }
 
     // SPEC 22.4.3: a registered slot's link, the next of its chain and the function that finishes it, and that function: the slot marked
-    // Finished, then its value destroyed in place by its Type's glue, whose failures report the static's `let` or `var` (SPEC 22.5.1).
+    // Finished, then its value destroyed in place by its Type's glue, where it has one, whose failures report the static's `let` or `var` (SPEC 22.5.1).
     private void WriteFinish(int glue)
     {
         if (!this.Location(default, out var declaration))
@@ -210,17 +211,22 @@ internal sealed partial class FunctionCodegen
         this.WriteValue(new('z', this.item));
         output.Write("() #0 {\nentry:\n");
         this.StoreAt(new('w', this.item), StateLayout, new('\0', (int)StaticState.Finished));
-        this.Destroy(this.module.Glue(glue), new('v', this.item), declaration);
+        if (glue >= 0)
+        {
+            this.Destroy(this.module.Glue(glue), new('v', this.item), declaration);
+        }
+
         output.Write("  ret void\n}\n");
     }
 
-    // An internal global of the module, zero-initialized: a slot or its state.
+    // An internal global of the module, zero-initialized: a slot or its state; one of size 0 (Unit, Never, an empty aggregate) an empty array,
+    // which has an address and no storage.
     private void WriteGlobal(Value global, TypeLayout layout, string zero)
     {
         var output = this.output;
         this.WriteValue(global);
         output.Write(" = internal global ");
-        output.Write(layout.StorageType);
+        output.Write(layout.Size == 0 ? "[0 x i8]" : layout.StorageType);
         output.Write(' ');
         output.Write(zero);
         output.Write(", align ");

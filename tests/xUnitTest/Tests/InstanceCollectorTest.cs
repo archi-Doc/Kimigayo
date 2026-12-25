@@ -547,7 +547,7 @@ public sealed partial class InstanceCollectorTest
     public void ABodyWithAFindingDropsOnlyWhatRestsOnIt()
     {
         var c = MirBuildTest.Compile(CLayoutP + "func h<T>(value: T) => ()\nfunc f(value: " + Huge + ") => h(value@move)\n" +
-            "group J\n    public var j: (i32, i32) = (0, 0)\ngroup K\n    public var k: (i32, i32) = (P.init(1, ()).n, 0)\n");
+            "group J\n    public var j: (i32, string) = (0, \"\")\ngroup K\n    public var k: (i32, string) = (P.init(1, ()).n, \"\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
@@ -556,7 +556,7 @@ public sealed partial class InstanceCollectorTest
         Break(program, "j", MirBodyKind.StaticInit);
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(
-            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, i32) = (0, 0)|Unsupported_Kd public var k: (i32, i32) = (P.init(1, ()).n, 0)",
+            "InvalidCLayout_Kd P.init(1, ())|Unsupported_Kd public var j: (i32, string) = (0, \"\")|Unsupported_Kd public var k: (i32, string) = (P.init(1, ()).n, \"\")",
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
@@ -2447,23 +2447,30 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal([(DiagnosticCode.Unsupported_Kd, "public let count: i32 = 0")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
     }
 
-    // DECISIONS R5-M82: a root-module static of storage P42 has not brought (a Type that is neither a scalar nor has destruction work, a
-    // static of a generic container's group, a literal one included) is the capability table's static-storage gap, Unsupported_Kd at its
-    // declaration, whether or not anything reads it (K11 generates only what an output requires); a scalar of a closed group, `let` or `var`
-    // (SPEC 11.8, 22.4.3), is none, also one with a first-access initializer, and neither is a static whose value shutdown destroys.
+    // DECISIONS R5-M82: a root-module static of storage P42 has not brought (a static of a generic container's group, a literal one included,
+    // or a Type past the destruction walk's bound) is the capability table's static-storage gap, Unsupported_Kd at its declaration, whether or
+    // not anything reads it (K11 generates only what an output requires); one of a closed group, `let` or `var` (SPEC 11.8, 22.4.3), is none,
+    // also one with a first-access initializer and one that shutdown ends.
     [Theory]
     [InlineData("group State\n    public var counter: i32 = 0\nlet x = 1\n", null)]
     [InlineData("group State\n    public var counter: i32 = State.start()\n    public func start() -> i32 => 3\nState.counter = State.counter + 1\n", null)]
-    [InlineData("group State\n    public var pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public var pair: (i32, i32) = (1, 2)")]
-    [InlineData("group State\n    public let pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public let pair: (i32, i32) = (1, 2)")]
+    [InlineData("group State\n    public var pair: (i32, i32) = (1, 2)\nlet x = 1\n", null)]
+    [InlineData("group State\n    public let pair: (i32, i32) = (1, 2)\nlet x = State.pair.1\n", null)]
+    [InlineData("group State\n    public let unit: () = ()\n    public let never: Never = $abort(\"x\")\n    public let none: [0 of i32] = []\nlet x = 1\n", null)]
+    [InlineData("group State\n    public var pointer: Option<raw/i32> = .None\nlet x = 1\n", null)]
+    [InlineData("group State\n    public var pair: (string, i32) = (\"a\", 2)\nlet x = 1\n", null)]
+    [InlineData("group State\n    public let text: Option<string> = .None\nlet x = 1\n", null)]
+    [InlineData("group State\n    public let act: () -> () = func [] () => ()\nlet x = 1\n", null)]
+    [InlineData("open struct D\n    public init() => ()\n    drop => ()\nstruct E: D\n    public init() => ()\ngroup State\n    public let e: E = E.init()\nlet x = 1\n", null)]
+    [InlineData("struct Cache<T>\n    public group Statistics\n        public let pair: (i32, i32) = (1, 2)\nlet x = 1\n", "public let pair: (i32, i32) = (1, 2)")]
     [InlineData("group State\n    public let counter: i32 = 0\nlet x = State.counter\n", null)]
     [InlineData("group State\n    public let counter: i32 = 0\nlet x = 1\n", null)]
     [InlineData("group State\n    public let counter: i32 = State.start()\n    public func start() -> i32 => 3\nlet x = State.counter\n", null)]
     [InlineData("struct Cache<T>\n    public group Statistics\n        public let count: i32 = 0\nlet x = 1\n", "public let count: i32 = 0")]
     [InlineData("struct Cache<T>\n    public group Statistics\n        public var count: i32 = 0\nlet x = 1\n", "public var count: i32 = 0")]
     [InlineData("struct Cache<T>\n    public group Statistics\n        public let name: string = \"a\"\nlet x = 1\n", "public let name: string = \"a\"")]
-    [InlineData("group State\n    public let pointer: raw/i32 = null\nlet x = 1\n", "public let pointer: raw/i32 = null")]
-    [InlineData("group State\n    public let none: [0 of string] = []\nlet x = 1\n", "public let none: [0 of string] = []")]
+    [InlineData("group State\n    public let pointer: raw/i32 = null\nlet x = 1\n", null)]
+    [InlineData("group State\n    public let none: [0 of string] = []\nlet x = 1\n", null)]
     [InlineData(
         "struct Res\n    public init() => ()\n    drop => ()\ngroup State\n    public var one: Res = Res.init()\n    public let two: Res = Res.init()\n" +
         "    public let text: string = \"a\"\n    public var values: Array<i32> = [1]\n    public let pair: (i32, Option<Res>) = (1, .None)\n" +

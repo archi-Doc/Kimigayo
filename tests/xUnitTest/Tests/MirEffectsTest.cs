@@ -34,6 +34,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
 
     private const string Failed = "IncompatibleContractImplementation_Kd Self is Sink 18446744073709551615";
 
+    private const string Located = "Unsupported_Kd Self is Sink 18446744073709551615";
+
     // An immutable static whose value is an rc handle, not Transferable, beside a Transferable one.
     private const string Shared = "struct Item\n    public var value: i32 = 7\n    public init() => ()\ngroup Shared\n    public let limit: i32 = 10\n" +
         "    public let node: rc/Item = Kimi.Intrinsics.makeRc(Item.init())\n";
@@ -50,6 +52,12 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         "        public func peek() -> i32 => slot.value\ngroup Handles\n    public let item: arc/Item = Kimi.Intrinsics.makeArc(Item.init())\n" +
         "    public let view: arc/Base = Kimi.Intrinsics.makeArc(Base.init())\n    public let hook: Hook = Hook.init(func [] () => ())\n" +
         "    public let nest: Nest<i32> = Nest<i32>.init(1)\n";
+
+    // Statics whose Type stores a binder's layer under an unknown outer Semantics (Fwd's Any<T>), where the Transferable proof meets a located
+    // limit (DECISIONS R7-M642); the second's raw argument refutes it before that.
+    private const string Limited = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let below: Option<s/Base during static> = .None\n" +
+        "    public init() => ()\nstruct Fwd<T>\n    public var value: i32 = 7\n    let any: Any<T> = Any<T>.init()\n    public init() => ()\n" +
+        "group Limited\n    public let plain: Fwd<i32> = Fwd<i32>.init()\n    public let wild: Fwd<raw/i32> = Fwd<raw/i32>.init()\n";
 
     // A chain that grows through a destructor's composed atom, Deep past Binding's storage bound (AChainGrowingThroughADestructorEndsAtTheBound).
     private const string GrowingChain = "struct D<T>\n    var value: T\n    drop => ()\nstruct G<U>\n    var next: Option<rc/D<G<(U, U)>>>\n    public init()\n" +
@@ -152,6 +160,11 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("group G\n    public let count: i32 = G.noisy()\n    public func noisy() -> i32\n        Console.writeLine(\"x\")\n        return 2\n", "        _ = G.count\n", Failed)]
     [InlineData("group G\n    public let pointer: raw/i32 = null\n", "        _ = G.pointer\n", Failed)]
     [InlineData("group G\n    public let value: i32 = 4\n", "        _ = G.value\n", "")]
+    [InlineData("group G\n    public let pair: (i32, i32) = (1, 2)\n", "        _ = G.pair.0\n", "")]
+    [InlineData("group G\n    public var pair: (i32, i32) = (1, 2)\n", "        _ = G.pair.0\n", Failed)]
+    [InlineData("struct H\n    public let n: i32 = 1\n    public let p: Option<raw/i32> = .None\n    public init() => ()\ngroup G\n    public let h: H = H.init()\n", "        _ = G.h.n\n", Failed)]
+    [InlineData(Limited, "        _ = Limited.plain.value\n", Located)]
+    [InlineData(Limited, "        _ = Limited.wild.value\n", Failed)]
     [InlineData("", "        unsafe\n            let register = 0x40000000@raw/i32\n            *register = value\n", Failed)]
     [InlineData("", "        let output: raw/i32 = null\n        unsafe => *output = value\n", "")]
     [InlineData(
@@ -173,6 +186,21 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("group H\n    public func set(t: uniq/i32) => t@follow = 1\ngroup G\n    public let pointer: raw/i32 = null\n", "        unsafe => H.set((*G.pointer)@uniq)\n", Failed)]
     public void ConfinedExcludesEnvironmentAuthority(string declarations, string body, string expected)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + declarations + Witness + body + "        return .Ok(())\n"));
+
+    // DECISIONS R7-M642: an unproven Type of a generic Container's static is no limit of the proof, whether another body reads it at a closed
+    // instance (VALID) or the Container's own does under its premises (INVALID): the static's own record refuses both until P42, with no false
+    // limit beside it.
+    [Theory]
+    [InlineData("struct Cache<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let n: Option<T> = .None\nstruct R\n    Self is Sink\n", "Cache<i32>.G.n")]
+    [InlineData("struct S<T>\n    T is Owned\n    Self is Sink\n    public group G\n        public let n: Option<T> = .None\n", "S<T>.G.n")]
+    public void AGenericContainersStaticIsNoLimitOfTheProof(string declarations, string field)
+    {
+        var c = MirBuildTest.Compile("contract Sink\n    func put(self: uniq/Self, value: i32) -> i32\n        effect confined\n" + declarations +
+            $"    public init() => ()\n    public func put(self: uniq/Self, value: i32) -> i32\n        match {field}\n            .Some(_) => return 1\n" +
+            "            .None => return value\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Empty(Problems(c, c.BuildMir()));
+    }
 
     // SPEC 8.11.2, 15.6.4: the summary is transitive through callees, also through mutual recursion, whose fixed point terminates.
     [Theory]

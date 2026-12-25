@@ -89,7 +89,7 @@ public class GenericForwardingEmissionTest
         => ScalarEmissionTest.EmitFixture("GenericForwardingOverload", "func weight<T>(value: T) -> i32 => 1\nspecialize func weight<i32>(value: i32) -> i32 => 2\nfunc weight(value: i32) -> i32 => 9\nfunc forward<T>(value: T) -> i32 => weight<T>(value@move)\nrequire forward<i32>(7) == 2 and weight(7@i32) == 9 else => $abort(\"overload\")", string.Empty);
 
     [Theory]
-    [InlineData("group W\n    public var value: (i32, i32) = (1, 2)\nrequire W.value.0 == 1 else => $abort(\"value\")")]
+    [InlineData("struct C<T>\n    public group G\n        public var pair: (i32, i32) = (1, 2)\nrequire C<i32>.G.pair.0 == 1 else => $abort(\"value\")")]
     [InlineData("group W\n    public let value: i32 = 1\nW.value = 2")]
     [InlineData("group W\n    public let value: i32 = true\n()")]
     public void RejectsInvalidOrUnsupportedStaticState(string source)
