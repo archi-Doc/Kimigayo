@@ -928,6 +928,7 @@ public sealed partial class Binding
             }
 
             var witness = this.FunctionWitness(conformance, identity);
+            witness.Awaits = this.publishesConditions is null && compared.Proof == ConstraintProof.Unknown;
             witness.DeclaringType = selection.DeclaringType!;
             witness.BasePath = selection.Path;
             witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, conformance, premises, self) : null;

@@ -1918,7 +1918,6 @@ public class ConformanceConditionTest
     [Theory]
     [InlineData("func reader<I>(w: ref/i32 during p, k: Option<I>) -> ((Option<Page<Table<I, Name during p>>>, ref/i32 during p) -> ref/i32 during static)\n    I is Owned\n@    return func [] (h: Option<Page<Table<I, Name during p>>>, y: ref/i32 during p) -> ref/i32 during static => y\n", "UnprovenOriginContract_Kd func [] (h: Option<Page<Table<I, Name during p>>>, y: ref/i32 during p) -> ref/i32 during static => y")]
     [InlineData("func item<I>(h: Option<Page<Table<I, Name during p>>>, y: ref/i32 during p) -> ref/i32 during static => y\nfunc reader<I>(w: ref/i32 during p, k: Option<I>) -> ((Option<Page<Table<I, Name during p>>>, ref/i32 during p) -> ref/i32 during static)\n    I is Owned\n@    return item<I>\n", "UnprovenOriginContract_Kd item<I>")]
-    [InlineData("contract Reads<D>\n    func read(self: ref/Self) -> ref/i32 during static\n        D is Lister<i32>\nstruct Im<I> {p}\n    Self is Reads<Table<I, Name during p>>\n@    public let y: ref/i32 during p\n    public let k: Option<I>\n    public func read(self: ref/Self) -> ref/i32 during static\n        origin p outlives static\n        return self.y\n", "IncompatibleContractImplementation_Kd Self is Reads<Table<I, Name during p>>")]
     [InlineData("contract Has\n    associate F\nfunc reader<Q>(h: Option<Page<Table<Q.F, Name during p>>>, y: ref/i32 during p, k: Option<Q>) -> ref/i32 during static\n    Q is Has\n    Q.F is i32\n@    return y\n", "UnprovenOriginRelation_Kd y")]
     public void ADefinitionAssumesWhatEachConformanceThatMayNameTheReferenceOwes(string definition, string records)
     {
@@ -1969,6 +1968,32 @@ public class ConformanceConditionTest
                 "    public let r: ref/i32 during a\n    public let k: Option<X>\nstruct Hp<D>\n    D is Pr<i32>\n    public let d: Option<D>\n" +
                 $"func conv<X>(h: Option<Hp<Bs<X> during q>>, x: ref/i32 during q, k: Option<X>) -> ref/i32 during static\n{given}    return x\n";
             OriginRelationDiagnosticTest.AssertRecords(parents + given, source, given.Length == 0 ? "UnprovenOriginRelation_Kd x" : string.Empty, null);
+        }
+    }
+
+    // SPEC 8.6.1, 8.8.2 (PLAN G3186; `rp-g3186/p/{rb,rs,ro}-*`): what an implementation takes from the evidence for a requirement's premise, by the paths available in that
+    // verification, the conformance publishes: Im<I> stands, and each use of it owes `p outlives static`, through generic functions and Types too, although at `I = i32` the
+    // premise itself owes nothing. One that takes nothing publishes nothing; a relation over the requirement's own Origin is refused at the conformance.
+    [Theory]
+    [InlineData("return reads(i@ref, t@move)", "reads(i@ref, t@move)")]
+    [InlineData("return twice(i@ref, t@move)", "twice(i@ref, t@move)")]
+    [InlineData("return held(.None, x)", ".None")]
+    public void AConformanceOwesWhatItsImplementationsTakeFromARequirement(string use, string record)
+    {
+        foreach (var paths in new[] { "    Self is ByRow<I>\n    Self is ByRank<i32> when K is Keyed\n", "    Self is ByRank<i32> when K is Keyed\n    Self is ByRow<I>\n" })
+        {
+            foreach (var (stated, body) in new[] { ("        origin p outlives static\n", "self.y"), (string.Empty, "$abort(\"none\")") })
+            {
+                foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+                {
+                    var source = Listed(paths) + "contract Reads<D>\n    func read(self: ref/Self) -> ref/i32 during static\n        D is Lister<i32>\nstruct Im<I> {p}\n    Self is Reads<Table<I, Name during p>>\n    public let y: ref/i32 during p\n" +
+                        $"    public let k: Option<I>\n    public init(y: ref/i32 during p, k: Option<I>)\n        self.y = y\n        self.k = k@move\n    public func read(self: ref/Self) -> ref/i32 during static\n{stated}        return {body}\n" +
+                        "func reads<T, D>(t: ref/T, d: Option<D>) -> ref/i32 during static\n    T is Reads<D>\n    D is Lister<i32>\n    return t.read()\nfunc twice<T, D>(t: ref/T, d: Option<D>) -> ref/i32 during static\n    T is Reads<D>\n    D is Lister<i32>\n    return reads(t, d@move)\n" +
+                        "struct Held<T, D>\n    T is Reads<D>\n    public let t: Option<T>\n    public let d: Option<D>\nfunc held(h: Option<Held<Im<i32> during q, Table<i32, Name during q>>>, y: ref/i32 during q) -> ref/i32 during static => $abort(\"none\")\n" +
+                        $"func go(x: ref/i32 during q) -> ref/i32 during static\n{given}    let k: Option<i32> = .None\n    let i = Im.init(x, k)\n    let t: Option<Table<i32, Name during q>> = .None\n    {use}\n";
+                    OriginRelationDiagnosticTest.AssertRecords(paths + use + given, source, given.Length == 0 && stated.Length != 0 ? $"UnprovenOriginRelation_Kd {record}" : string.Empty, null);
+                }
+            }
         }
     }
 

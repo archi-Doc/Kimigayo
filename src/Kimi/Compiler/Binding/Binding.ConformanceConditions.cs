@@ -146,9 +146,9 @@ public sealed partial class Binding
     // being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3). Late: a use in a body after the publication, whose Constraint may still
     // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows). Stated: what it owes is a row that a Type only
     // states (BindingObligation.Stated), also where it is held for the publication. Supplies: a body's use of what the evidence is for, not a Type's formation, so a
-    // Callable condition that it rests on supplies there (SupplyCallable).
+    // Callable condition that it rests on supplies there (SupplyCallable). Available: Given, by the paths available there and not by each that a use may take (TakenEvidence).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false);
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false, bool Available = false);
 
     // What evidence may rest on: the column of the declared `Path`, that of the formation of the Type `Formed`, the atom being walked at `Depth`, or
     // (Undecided) which of several open paths a late use has.
@@ -778,18 +778,19 @@ public sealed partial class Binding
             {
                 relations.Add(row);
             }
-            else if (proven is null)
+            else if (proven is not null)
+            {
+                atoms.Add(proven);
+            }
+            else if (requirement is null)
             {
                 formed.Add(part);
                 this.AddFormationAtoms(atoms, part);
             }
-            else
-            {
-                atoms.Add(proven);
-            }
         }
 
         var evidence = this.EvidenceOf(atoms, at);
+        Join(evidence, requirement is null ? [] : this.TakenEvidence(at));
         foreach (var part in formed)
         {
             this.AddStatedEvidence(evidence, part, at);
@@ -1510,7 +1511,7 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        var members = at.Given ? this.MayGive(identity, known!, type, contract.Type!, at.Scope) : [identity];
+        var members = at.Given ? this.MayGive(identity, known!, type, contract.Type!, at) : [identity];
         var (awaits, verified) = (this.evidenceAwaits, at.Verified);
         var ways = this.PathsLeave(members, type, ConstraintProof.Proven, at);
         if (ways.Count == 0 && at.Late)
@@ -1547,14 +1548,15 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2, 8.2.3, 15.6.1 (PLAN G3186): the conformances whose paths are the ways to `type is reference` for what a definition assumes: `named`, by which
-    // a use takes each of `known`, those that the words of the Type's declaration name, and each other that is not Refuted to name it in `scope`
-    // (IdentityRefuted): where a narrower Type or a premise makes it one, a use takes it if it stands first.
-    private List<BoundConformance> MayGive(BoundConformance named, List<(BoundConformance Identity, BoundType Reference)> known, BoundType type, BoundType reference, BindingScope scope)
+    // a use takes each of `known`, those that the words of the Type's declaration name, and each other that is not Refuted to name it there
+    // (IdentityRefuted): where a narrower Type or a premise makes it one, a use takes it if it stands first. Of those available, each other that names it there.
+    private List<BoundConformance> MayGive(BoundConformance named, List<(BoundConformance Identity, BoundType Reference)> known, BoundType type, BoundType reference, in EvidenceUse at)
     {
         List<BoundConformance> members = [named];
-        foreach (var member in new ConformancesTo(this, type, reference.Symbol!.Declaration))
+        foreach (var member in this.ConformancesOf(type.Symbol!)!)
         {
-            if (!known.Exists(x => ReferenceEquals(x.Identity, member)) && this.ConformanceInstance(member.Contract.Type!, type) is { } instance && !this.IdentityRefuted(instance, reference, scope, out _))
+            if (member.Contract.Type is { } formal && ReferenceEquals(formal.Symbol, reference.Symbol) && !known.Exists(x => ReferenceEquals(x.Identity, member)) &&
+                (at.Available ? this.NamesReference(formal, type, reference, at.Scope, at.Use) : this.ConformanceInstance(formal, type) is { } instance && !this.IdentityRefuted(instance, reference, at.Scope, out _)))
             {
                 members.Add(member);
             }
@@ -1567,15 +1569,18 @@ public sealed partial class Binding
     private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(List<BoundConformance> members, BoundType type, ConstraintProof judged, in EvidenceUse at)
     {
         List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
-        foreach (var path in members.SelectMany(this.impls.PathsOf))
+        foreach (var member in members)
         {
-            if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+            foreach (var path in this.impls.PathsOf(member))
             {
-                continue;
-            }
+                if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : !this.StandsAtItsType(path) || this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+                {
+                    continue;
+                }
 
-            this.evidenceAwaits = [];
-            ways.Add((this.PathRows(path, type, at), this.evidenceAwaits));
+                this.evidenceAwaits = [];
+                ways.Add((this.PathRows(path, type, at), this.evidenceAwaits));
+            }
         }
 
         return ways;

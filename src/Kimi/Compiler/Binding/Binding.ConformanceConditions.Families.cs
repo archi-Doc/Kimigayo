@@ -108,8 +108,55 @@ public sealed partial class Binding
                 {
                     this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Use, self, atom, null, null));
                 }
+
+                if (requirement is not null)
+                {
+                    this.evidenceParts.Add((path, path.Type.Declaration!, requirement, self, null, null, null)); // The requirement's own premises (TakenEvidence).
+                }
             }
         }
+    }
+
+    // SPEC 8.6.1, 8.8.2 (PLAN G3186): what the evidence for the premises of the requirement at `at` gives by the paths available in the verification of its
+    // conformance, and not by each way that a use may take, which alone the comparison assumes (GivenEvidence): the conformance publishes it, so each use of
+    // it owes it. That for the Types of the signature is taken by the implementation's too, whether its body uses it or not (15.6.1), and that for the clauses, and for
+    // the Types that they name, where the comparison does not hold without any (BoundFunctionWitness.Awaits).
+    private List<OriginRelation> TakenEvidence(EvidenceUse at)
+    {
+        var requirement = at.Comparison.Requirement;
+        var symbol = HirTables.Symbol(requirement.Binder!)!;
+        var substitution = RequirementAt(requirement.Reference!, requirement.Self!);
+        List<BoundType> declared = new(requirement.Declared!.Components[0].Components) { requirement.Declared.Components[1] };
+        List<BoundConstraint> atoms = [];
+        if (requirement.Conformance!.WitnessStorage.Exists(x => ReferenceEquals(x.Requirement, symbol) && x.Function is { Awaits: true }))
+        {
+            foreach (var atom in this.MemberAtoms(symbol, substitution, null, at.Scope))
+            {
+                atoms.Add(atom);
+            }
+
+            if (this.scopes.GetValueOrDefault(requirement.Binder!)?.Constraints is { } clauses)
+            {
+                declared.AddRange(clauses.DirectFacts.Select(WhereType).OfType<BoundType>().Select(clauses.Stated));
+            }
+        }
+
+        foreach (var part in declared)
+        {
+            if (this.DeclaredImage(part, substitution, at.Scope) is { } image)
+            {
+                this.EvidencedParts(image, at.Use).ForEach(x => this.AddFormationAtoms(atoms, x));
+            }
+        }
+
+        var taken = this.EvidenceOf(atoms, at with { Given = true, Available = true });
+        if (taken.Count != 0)
+        {
+            var each = this.EvidenceOf(atoms, at with { Given = true });
+            taken.RemoveAll(x => this.Implied(each, x, at.Use) || !this.Remains(x, at));
+        }
+
+        return taken;
     }
 
     // Where a part is read: at `use`, a path's by the premises of the path (the base's `when` for an heir too; SPEC 8.6.1, 8.8.2), under the `inputs` of the nested signatures around it, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
