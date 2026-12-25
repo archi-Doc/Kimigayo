@@ -1342,3 +1342,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G172** (Front) closed by DECISIONS R7-M105 (W-362), never given its line here; its rest is G3393; 12-25
   - **G3367**, **G2638** with G2613, and form (a) of G542 with G3091 (Back) by Q-1592 (W-667, DECISIONS R7-M671): a pair's case in a view of a body is over the target that the body's premises give
   - **G3371** (Front) by Q-1601 (W-667, DECISIONS R7-M174's amendment): what the region graph takes inside a premise walk moves the Origin state, as a row does; a valid generic call over a Tuple of a variable and a projection had ended in `CheckFaulted_Kd` since W-638
+  - **G3166** (Front) by Q-1590 (W-667, DECISIONS R7-M672), its first form by Q-1506: a bound on a meet is read again when a region that it names is published; an ordinary call leaked the same way (`artifacts/units/f-repairs/meet/p/call-wait-r-i`)
