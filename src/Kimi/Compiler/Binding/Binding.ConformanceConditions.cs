@@ -991,9 +991,22 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 10.8 (the owner's O-983): the conditions of the conformances that the formation of `occurrence`, the Type that `call` opened for its
-    // receiver (OpenOccurrence), uses, and its own whole-Type clauses. They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its own clauses.
+    // receiver (OpenOccurrence), uses. They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its own clauses.
     // A Type that keeps the receiver's Origins owes nothing: the receiver has it.
-    private void OweOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
+    private void OweOccurrence(BoundType? occurrence, Koto call)
+    {
+        if (this.publishesConditions != false && occurrence is not null && this.HasOpenOriginOf(occurrence, call))
+        {
+            foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
+            {
+                this.FormEvidence(this.OwedEvidence(part, call, default) ?? [], call, stated: false);
+            }
+        }
+    }
+
+    // SPEC 15.6.4 step 3, 15.3.6: what the clauses of `occurrence`, the Type that `call` opened for its receiver, leave where they compare two whole Types (OweWholeTypes):
+    // relations between the call's regions, which bound them, so they are formed before the call fixes its regions.
+    private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
         if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
         {
@@ -1002,11 +1015,6 @@ public sealed partial class Binding
 
         foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
         {
-            if (this.publishesConditions != false)
-            {
-                this.FormEvidence(this.OwedEvidence(part, call, default) ?? [], call, stated: false);
-            }
-
             List<BoundConstraint> atoms = [];
             this.AddFormationAtoms(atoms, part);
             foreach (var atom in atoms)
