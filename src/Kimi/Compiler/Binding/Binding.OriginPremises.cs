@@ -948,7 +948,8 @@ public sealed partial class Binding
     // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
     // (PLAN G2414); each is compared with the atoms the graph named before it. It takes each node of the graph once, from the first one it was
     // not applied to, the nodes it adds included, so a subject's own projection is read in turn and a chain of n adds n edges. Its callers:
-    // the extraction, R5's walks over the nodes that a request adds, and a body's oracle over the nodes its closures add (RelateAtoms).
+    // the extraction, R5's walks over the nodes that a request adds, a contract's graph (FormContract), and a body's oracle over the nodes its closures
+    // add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
     {
         var (closure, every) = (environment.Closure, RegionCases.Every);
@@ -963,8 +964,8 @@ public sealed partial class Binding
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
             for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
             {
-                if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)) &&
-                    this.EqualOrigins(environment, projection, earlier))
+                if (closure.Origin(other)?.Projection is { } earlier && this.EqualOrigins(environment, projection, earlier) &&
+                    this.EqualOrigins(environment, earlier, projection))
                 {
                     AddPremiseEdge(environment.Closure, node, other, OriginPremiseRule.Associated, every);
                     AddPremiseEdge(environment.Closure, other, node, OriginPremiseRule.Associated, every);
@@ -975,12 +976,13 @@ public sealed partial class Binding
 
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
     // to it modulo Origins (TyCtxt.Erase). The proof rests on the declared, the input and the associated premises alone: a request that sets
-    // another rule aside (NotOfTypes) would read it back through the atoms' edges, which are of rule Associated.
+    // another rule aside (NotOfTypes) would read it back through the atoms' edges, which are of rule Associated. SPEC 15.6.4: what a callable
+    // chooses in `a` (BoundOrigin.Choice) may be each Origin of `b`, and what it chooses in `b` is that alone.
     private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
     {
-        if (ReferenceEquals(a, b))
+        if (ReferenceEquals(a, b) || !ReferenceEquals(this.types.Erase(a), this.types.Erase(b)))
         {
-            return true;
+            return ReferenceEquals(a, b);
         }
 
         var (x, y) = (this.PartsOf(a), this.PartsOf(b));
@@ -999,9 +1001,9 @@ public sealed partial class Binding
 
         bool Proven(BoundOrigin? p, BoundOrigin? q)
         {
-            if (ReferenceEquals(p, q) || p is null || q is null)
+            if (ReferenceEquals(p, q) || p is null || q is null || ReferenceEquals(p, BoundOrigin.Choice) || ReferenceEquals(q, BoundOrigin.Choice))
             {
-                return ReferenceEquals(p, q);
+                return ReferenceEquals(p, q) || (q is not null && ReferenceEquals(p, BoundOrigin.Choice));
             }
 
             var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), RegionCases.Every);

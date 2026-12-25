@@ -472,6 +472,11 @@ public sealed class BoundOrigin
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
 
+    // SPEC 15.6.4: what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one writer) holds in the
+    // place of each Origin that a call of it chooses. It is `static` to every relation and every meet, like Closed, but may be any Origin, so no part that
+    // names it is proven equal to one that does not: none of them, one at `static` included, outlives what it does (Binding.EqualOrigins).
+    internal static BoundOrigin Choice { get; } = new(OriginKind.Static, name: "static");
+
     internal Koto? Occurrence { get; init; }
 
     // SPEC 15.2.3, 15.6.1 (PLAN G2134): the abstract Type whose owned atom this is (Binding.OwnedOrigin, its one writer): the meet of
