@@ -1892,7 +1892,7 @@ resumed by R4-M86 (2026-10-20).
     `evidenceJoins`, `Binding.AssociatedInference.cs`), one query per InferredEvidence call; an answer formed inside another has its own frames: each pair is read once per InferredEvidence answer, evidencePairs' contract (BU-285's C2c, on F's G309R-6 (a)), and evidenceJoins' join is a function of the pair and the binding's part. Reproducer: AssociatedInferenceTest
     `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
     warm pass, whose per-call sets allocated 400 B per warm Bind).
-  - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
+  - Amended by R7-C8 G140 U3 c1 (PLAN G140 U3, 2026-12-03; its `RetainsBorrow` and `borrowParts` are gone, R7-M699): `RetainsBorrow` (a group stored Property proven Owned, SPEC 11.8, 15.2.3) is a
     user, with its own table `borrowParts`: its walk also reads the declarations on its path where it cuts at one already there, so a
     false answer is kept with the deepest path entry it read (its index and entry step; entry 0: none), and a meet is a hit while that
     entry is still on the path (TypeMemo's further-input-as-value form). Its own table, since StoredType's substitution begins other
@@ -18505,7 +18505,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M106 (PLAN G172, R7-C4, 2026-11-25): the call's Types frame applies the recorder's range rule (a use the obligation
     failed before the frame keeps that record; `RequireCallVerdicts`' own copy is gone). `RecordRead` and `FailBaseRule`'s held
     guard (d66230cec) are unchanged; the rule's frame-less half waits for PLAN G1391.
-  - Amended by PLAN G651 a3' (R7-C6 a, 2026-12-05, Back; 49600dffe): ValidateOriginRequirements' borrow walk (`RetainsBorrow`) forms
+  - Amended by PLAN G651 a3' (R7-C6 a, 2026-12-05, Back; 49600dffe; its walk is gone, R7-M699): ValidateOriginRequirements' borrow walk (`RetainsBorrow`) forms
     a group stored Property's stored parts in a site frame at the Property (F2, opened by the walk), a nearer frame the (B2) unit keeps
     under its step owner (design `artifacts/units/r7-c6a/design-p3.md`); `JudgeRawOrigin` (the CompleteProjections clause above) no
     longer exists. Records moved (Q13), past H only: gstat-13's site-less `InternalInvariant_Kd` at the project goes, and the instance
@@ -42471,6 +42471,22 @@ current plan's prefix (R7-M* during R7).
   - **Records.** A refuted clause excludes its candidate (10.1 step 5), so a call that is INVALID either way says `NoApplicableOverload_Kd` or `UnsatisfiedConstraint_Kd` where it said `UnprovenConstraint_Kd`. A `when` path that refutes its Type's own Constraint for every argument is an error at its declaration (8.2.3: the Constraint is obtained directly), also where the refutation needs an open input; before, only the closed form was.
   - **Supersedes** R4-M115's "pending PLAN G170's C2-C4" for `[2 of Item]` against `[3 of i32]` and `ref/Item` against `i32`: both are Refuted.
   - **Rejected.** Normalizing at the written-head comparison: a second judge. Reading a difference in Origins alone as a difference now: the six programs above.
+- **R7-M699 A static that stores a Borrow is a complete declaration: Binding asks it for Owned alone** (Q-1648, W-679; Front, 2026-12-26, on Middle's
+  design of S-3 of the plan Static Slots; Binding; PLAN G1765, G1764; no acceptance moves) SPEC 11.8, 15.2.3, 15.4.2.
+  - **Why.** `RetainsBorrow` walked the Type of each Owned group Property for a stored Borrow, only to say `Unsupported_Kd` there. SPEC has no such
+    rule: 11.8 asks for an Owned Type, and `ProveOwned` stood before the walk. The limit is storage's, and `InstanceCollector.CheckStatic` (R5-M82)
+    records it at the same declaration for every verified static of a source module. The walk's answer was wrong, too: it cut by symbol, so
+    `W<W<ref/i32 during static>>` passed (G1765).
+  - **Rule.** Binding proves Owned and publishes the certificate. That no static with such storage is accepted yet is `CheckStatic`'s one row, until P42.
+  - **What falls.** Both members `RetainsBorrow`, `borrowPath`, `borrowStep`, the table `borrowParts`.
+  - **Records.** The static is no longer a failed declaration, so its initializer and its uses are built and judged: an invalid one gains its own record
+    beside the limit. A static whose stored Field passes the height limit has the collector's `TypeHeightLimit_Kd` and the storage limit beside each
+    other, as one layer below the limit. A static that fails for a reason of its own (an accessor that fails, a name declared twice) is not verified, so
+    it has that record alone and no limit.
+  - **Supersedes** BU-19's amendment by G140 U3 c1 as far as it names `RetainsBorrow` and `borrowParts`, and R7-M97's amendment by G651 a3' (F2, the
+    walk's frame at the Property).
+  - **Rejected.** A cut by declaration and Type argument: a right answer to a question that nobody asks. The record kept in Binding until P42: a second
+    copy of `CheckStatic`'s rule, which hides what the initializer and the uses do wrong.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
