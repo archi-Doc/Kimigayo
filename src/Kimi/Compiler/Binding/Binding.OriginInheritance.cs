@@ -436,6 +436,19 @@ public sealed partial class Binding
                 valid &= this.RestatesContract(function.ReturnType ?? function, function, definition, scope, result, actualResult, -1, ref incompatible);
             }
 
+            // SPEC 15.3.4: an Origin that only a Constraint of the original's declares is in scope in its clauses and its body, but is no name of its
+            // header. So it enters behind the header's Types, as what the original's relations fixed, in the header's terms, or as the quantified one.
+            if (originalDeclaration is not null)
+            {
+                foreach (var name in originalDeclaration.DeclaredNames(this))
+                {
+                    if (this.ConstraintOrigin(name, this.scopes[definition]) is { } origin)
+                    {
+                        (scope.Origins ??= new(StringComparer.Ordinal))[name.IdentifierName] = BindContractOrigin(origin);
+                    }
+                }
+            }
+
             var clauses = OriginClauses.Get(function);
             for (var i = 0; i < clauses.Count; i++)
             {
