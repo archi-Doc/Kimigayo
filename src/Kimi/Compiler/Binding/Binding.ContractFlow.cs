@@ -116,15 +116,13 @@ public sealed partial class Binding
         }
 
         var shown = origins.Count;
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, view));
-        if (types is { Types.IsEmpty: false } && handed is [.., { Member: { } itself }] && ReferenceEquals(itself, types))
+        var callables = new CallableFlow[handed.Length];
+        for (var i = 0; i < callables.Length; i++)
         {
-            // SPEC 15.6.4: the body may give what it has to a callable that a Constraint in its scope states, and has what that gives, so each place of those is one
-            // of its group, but for what a call of the requirement chooses for a Type parameter of its own (Quantified).
-            var (group, quantified) = (callables[^1], this.Quantified(types, view));
-            var named = callables[..^1].SelectMany(static x => x.Nodes).Distinct().Where(x => !quantified.Contains(origins[x])).ToArray();
-            group.Takers.AddRange(named.Select(static x => (new[] { x }, new[] { x })));
-            callables[^1] = group with { Nodes = [.. group.Nodes.Union(named)] };
+            // The callee itself stands last (TyCtxt.HandedBy): its group has what the ones before it name.
+            var itself = types is { Types.IsEmpty: false } && ReferenceEquals(handed[i].Member, types);
+            var stated = itself ? callables[..i].SelectMany(static x => x.Nodes).Distinct().Select(x => origins[x]).ToArray() : [];
+            callables[i] = this.CallableNodes(handed[i], Node, shown, stated, meets, view);
         }
 
         if (origins.Count > TyCtxt.FlowBound)
@@ -810,8 +808,10 @@ public sealed partial class Binding
     // it takes comes out again only by its result or by what it may write; what a callable inside the signature gives goes to the function called and is
     // neither. Any other callable may keep what it is given, but nothing past a shared layer. At a meet that a Type stores a part at it takes where it does
     // at a slot of the meet, for the part stands where the slots do; the slot may be such a meet itself, of the part around it. A signature past the
-    // position limit shows no place, so each node takes what any has.
-    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, RetentionView view)
+    // position limit shows no place, so each node takes what any has. `stated`: for a requirement with Type parameters of its own whose body the call does not
+    // see, what the callables name that the Constraints in its scope state. That body may give what it has to each of them and has what it gives, so all of it
+    // that no call of the requirement chooses is of the group too, and takes.
+    private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, ReadOnlySpan<BoundOrigin> stated, List<StoredMeet> meets, RetentionView view)
     {
         var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
         var quantified = this.Quantified(callable.Member, view);
@@ -875,13 +875,24 @@ public sealed partial class Binding
                 takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
             }
 
-            short Stated(BoundOrigin origin)
-                => Chosen(origin, callable.Binder, function.Binder) ? (short)-1
-                    : node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, function.Binder), true);
+            short Stated(BoundOrigin origin) => At(origin, function.Binder);
+        }
+
+        foreach (var origin in stated)
+        {
+            if (!quantified.Contains(origin) && At(origin, null) is >= 0 and var at)
+            {
+                nodes.AddRange(nodes.Contains(at) ? [] : [at]);
+                takers.Add(([at], [at]));
+            }
         }
 
         takers.AddRange(past ? [([], [.. nodes])] : []);
         return new([.. nodes], takers, chosen, past || several ? (short)-1 : one.Node);
+
+        short At(BoundOrigin origin, Koto? inner)
+            => Chosen(origin, callable.Binder, inner) ? (short)-1
+                : node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
