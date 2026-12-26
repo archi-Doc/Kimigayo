@@ -309,7 +309,7 @@ public sealed partial class Binding
                 }
 
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
-                // hit: ReadingOf's), on this arm alone; a Limited one is refused.
+                // hit: TableOf's), on this arm alone; a Limited one is refused.
                 this.ReadIdentityLimit(null, scope, HasTypeIdentity(scope) ? this.ClassesOf(scope, out _) : null);
                 return ConstraintProof.Unknown;
             }

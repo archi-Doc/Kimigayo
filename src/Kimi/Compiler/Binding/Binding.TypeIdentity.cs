@@ -337,7 +337,7 @@ public sealed partial class Binding
 
     // R7-M248 (SPEC 8.2.3: identity holds "inside any Type (a projection's subject and Contract arguments included)"): each written fact
     // of the view's chain (DirectFacts) with an associated projection that is no identity premise gives the Types its table seeds
-    // (IdentityClasses.SeedTypes), after every premise row (ClassesOver). A supplied fact is no seed: a Contract's clause, bound or
+    // (IdentityClasses.SeedTypes), after every premise row (CloseTable). A supplied fact is no seed: a Contract's clause, bound or
     // refinement instantiated at a premise, whose Types are facts of the list; a Type only a supply forms is
     // O-639 (e) U5's. A seed reads no premise verdict (SPEC 8.3.3: whether a limit is reached never depends on the order of checks; the
     // validation step reads this table before it judges the facts) and no availability (a seed asserts nothing). Each environment then
@@ -523,7 +523,7 @@ public sealed partial class Binding
     // the base table); asking makes no node (r1.5): the asked Types are nodes because they are the head's Types (HeadTypes, seeded in
     // every reading of the view), so their projection nodes ground. A head scope has no validation step, so no declaration records a
     // class its table cuts at the closure limit and no reading rests on one (IdentityPremiseErrorRead): such a table (Cut) is read as the
-    // head's Limited reading, ReadingOf's key with no closure and the Limited bit (SPEC 8.3.3 Limits; OE-114 item 2, OE-117 item 3 (5)): a
+    // head's Limited reading, TableOf's with the Limited bit (SPEC 8.3.3 Limits; OE-114 item 2, OE-117 item 3 (5)): a
     // table of its own, so the base reading the view's other readers share (ContractSolver's RowsRequest in AD's per-(path, key) heads) is never
     // marked. So an answer left unproven over it is the declaration's refusal
     // (ReadIdentityLimit: AssociatedTypesAgree's Unknown, the pair's Error) or SameEvidence's Unknown (DecideAtLimit's InferenceStates
@@ -601,9 +601,9 @@ public sealed partial class Binding
     // declaration's where its own classes hold the supplied clauses erroneous (a Contract for what its Constraints alone cause, reported
     // there, never again at a use), else the owner's. In the Final pass an own error class still waiting for its Origin declarations is
     // the located limit (an Origin attribute the judge could not decide), and a limit (Unsupported, the closure limit) stays the owner's
-    // record, as before. e2-7 R3.2: the one recorder of a scope's premise error, once per pass, from its step reading (OwnClasses), whose
+    // record, as before. e2-7 R3.2: the one recorder of a scope's premise error, once per pass, from its own table (ClassesOf), whose
     // kinds, worst state, sites and numbering are that one table's; its own error groups are those the parent's step reading does not
-    // hold (OwnError over OwnClasses(parent): a group the parent records is never recorded again in the child, SPEC 8.2.3). No closure
+    // hold (OwnError over the parent's table: a group the parent records is never recorded again in the child, SPEC 8.2.3). No closure
     // records: a group any reading forms in the scope has a side the scope Declares, so its class is in the step's table (R3.2's proof,
     // with the closures' pair rows, G1406-16 B1); a group formed only past a Limited closure's bound is the residual STATUS names, its
     // reader refusing.

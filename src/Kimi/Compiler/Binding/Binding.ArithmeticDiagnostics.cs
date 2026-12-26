@@ -8,10 +8,9 @@ namespace Kimi.Compiler;
 
 // Binding.ArithmeticDiagnostics: SPEC 13.3's arithmetic records. Responsibility: the typed facts of a fixed provider route's failed
 // selection and of an explicitly declared conformance's ineligibility (13.3.3), and SPEC 13.3.4's direction contradiction
-// (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: every parameter or projection
-// occurring in an available premise of its view's chain (AbstractParts; written, or until the phase of repairs one level from a written Contract premise),
-// their premises as ContractSolver's rows (FirstRows), the opposite premise likewise (OppositeRow), the pair by Binding.TypeIdentity's
-// judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: one ArithmeticDirection record per pair up to
+// (ValidateArithmeticDirections). Inputs of the direction check, for a scope with premises of its own: the abstract subject
+// of every available arithmetic premise of its view's chain, their premises as ContractSolver's rows (FirstRows), the opposite premise
+// likewise (OppositeRow), the pair by Binding.TypeIdentity's judge (IdentityProven), and the parent's view for the report site (MetInParent). Output: one ArithmeticDirection record per pair up to
 // identity at the owner, once per pass (the report's record), with both premises' uses, and the pairs met, whose own written premises the step
 // fails (FailDirectionPairs). Invariant: a function of the view and
 // its parent's, whatever the premises' order, side or spelling, and at every depth the rows reach. Prohibitions: no premise taken from the

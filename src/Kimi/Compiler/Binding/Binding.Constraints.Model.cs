@@ -219,7 +219,7 @@ internal sealed class ConstraintEnvironment
     internal List<DerivedFact> DerivedFacts { get; } = new();
 
     // e2-7 (G1406-11 C-e): the environment's Type-identity facts with both sides, in Facts' order: the identity tables' one walk of
-    // an environment's facts (Binding.ClassesOver, PremiseErrorSupplier), which reads no other fact, and the Origin premises' identity
+    // an environment's facts (Binding.CloseTable, PremiseErrorSupplier), which reads no other fact, and the Origin premises' identity
     // walk (Binding.AddConstraintPremises). Written only by Add and Reset, as Facts is, so it holds exactly Facts' identity facts.
     internal List<BoundConstraint> IdentityFacts { get; } = new();
 

@@ -241,8 +241,7 @@ public sealed partial class Binding
         internal bool Negative { get; init; }
     }
 
-    // C1 §5: whether an answer rests only on what is final in the pass (Complete) or not (Provisional, the zero). Internal as
-    // IdentityRow is.
+    // C1 §5: whether an answer rests only on what is final in the pass (Complete) or not (Provisional, the zero).
     internal enum Completion : byte
     {
         Provisional,
