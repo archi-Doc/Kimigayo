@@ -125,6 +125,24 @@ public class StaticInitializationTest
     public void EachInstanceOfAContainerHasItsOwnSlots()
         => ScalarEmissionTest.EmitFixture("StaticInstances", Instances, "start\nstart\nstart\n12 16 14 32 10 14\nres 14\nres 10\n");
 
+    // SPEC 7.7.2 (its first example), 22.4.3: a Closure in a static Property's accessor reads the Property's storage at each call, a static
+    // access and no capture.
+    [Fact]
+    public void AnAccessorsClosureReadsTheStaticAtEachCall()
+    {
+        const string Source = """
+            group Totals
+                public var count: i32 = 0
+                    get() -> i32
+                        let read = func () -> i32 => storage
+                        return read()
+            let before = Totals.count
+            Totals.count = 7
+            Console.writeLine("\(before) \(Totals.count)")
+            """;
+        ScalarEmissionTest.EmitFixture("StaticAccessorClosure", Source, "0 7\n");
+    }
+
     // SPEC 9.5, 11.3, 18.2.2, 22.4.4: a bare name reaches the slot of its container's instance: from the group's own functions, through its
     // accessor, and through an opening alias, whose argument the slot's Type has.
     [Fact]
