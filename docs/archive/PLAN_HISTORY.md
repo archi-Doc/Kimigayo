@@ -1446,3 +1446,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3601** (Middle; class 3, dev's own) by Q-1670 (W-693, DECISIONS R7-M739): an heir no longer makes its base's conformance fail where the base's Field has a projection that inference completes; and the first half of **G3554**, a source whose condition a declared conformance proves.
   - **G3683** (Front; class 1, native in safe code, dev's own) by Q-1691 (W-694, DECISIONS R7-M743): the conformance comparison laid a family's Origin arguments by position on another family's, so an implementation with exchanged lifetimes fitted.
   - **G3619** (Front; class 3, dev's own) by Q-1693 (W-695, DECISIONS R7-M746): a waiting source of a join at an `objref/U` argument is checked at the Type of the typed ones.
+  - **G3680** (Front; class 1 by acceptance) by Q-1692 (W-696, DECISIONS R7-M745): a Case takes the Origins of the Containers on its path.
