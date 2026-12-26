@@ -895,6 +895,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q44 What is in progress goes to its end; nothing new begins** (2026-12-26, 20:20, the owner in K's dialog, verbatim 「現在進行中の作業（class 1修正、漏れ修正、Implementing）は完了まで継続してください。新しい作業は開始しないで下さい。」)
   - Rule: the three plans left in `docs/implementing` go to their end, and so does every repair that had a branch at the pause of 2026-12-26. Nothing else begins: a defect found meanwhile is a PLAN row.
   - Seats: a seat without such work stays empty. This narrows Q42, by which a seat for which the plans have no work ready goes to class 1 and leaks: now only to a repair in progress. Q42's order stays, the plans first, then class 1 and leaks.
+- **Q45 Two plans start now, each once its independent review accepts: Intrinsic Contract Parents and Origin Brace Notation** (2026-12-26, 21:22, the owner in K's dialog, verbatim 「独立レビューを通してください。Acceptされたら、docs/implementingフォルダーに保存し、実装作業を開始してください。」)
+  - It answers the plans' own questions of when to start (OQ1 and Q5), and it is an exception to Q44 for these two alone: everything else in Q44 stands.
+  - Order: what is in progress keeps its seats. Contract Parents goes first, on dev; the notation is built beside it on a branch of its own (`claude/f-ob-trunk`) with a tool that never reaches dev, and lands once, converted. OB-N9, N10, S4, S5 and S8 wait for Contract Parents.
+  - Origin Brace Notation has two exceptions, which its Q2 (A) holds (the owner, 2026-12-25, verbatim 「Brace Q1〜Q4とQ6を推奨で確定し、開始時期の2問は未決のまま残します。」): one window takes several acceptance movers of one area as one unit, and the oracle and the Middle's consent run once for the whole branch. While it lands, for at most six hours, no other window opens.
 
 ## Code rules (2026-10-12)
 
