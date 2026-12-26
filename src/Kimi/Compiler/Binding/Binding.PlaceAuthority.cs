@@ -140,10 +140,15 @@ public sealed partial class Binding
         => HirTables.Symbol(KotoHelper.UnwrapParentheses(node))?.Property is { Getter.IsStandard: true, Symbol.Scope.Owner: GroupKoto };
 
     // SPEC 7.7.2, 11.8: whether `symbol`, named in `scope`, is a static Property's `storage` outside its accessor's own function (a
-    // Closure's or nested function's): a static access, neither a capture nor the accessor's binding, so a Borrow of it has a static
-    // root (LendsPlace; DECISIONS BU-25's exception binds only the accessor's own Borrow of its storage).
+    // Closure's or nested function's): a static access, neither a capture nor the accessor's binding, so a Borrow of a mutable one has a
+    // static root (LendsPlace; DECISIONS BU-25's exception binds only the accessor's own Borrow of its storage).
     private static bool StaticStorageAccess(BindingSymbol symbol, BindingScope scope)
         => symbol.Kind == BindingSymbolKind.Storage && IsStatic(HirTables.Symbol(symbol.Declaration)) && scope.Function != symbol.Scope.Function;
+
+    // SPEC 11.8, 15.2.3, PLAN P42: the static root that lending publishes (Lends) for `node`, a static Field or its `storage`: the node
+    // itself for a mutable one, whose Loans no analysis models yet. An immutable one has none: a Borrow of it has Origin `static`
+    // (AnchoringStatic), and no write or exclusive Borrow reaches it, so no Loan of it can conflict.
+    private static Koto? MutableStatic(Koto node) => Reassignable(HirTables.Symbol(node)!) ? node : null;
 
     // The steps that end a path (NextPathStep): a root or a raw dereference, a guard candidate and a special receiver.
     private static bool IsPathRoot(PathStep step) => step is PathStep.Root or PathStep.RawFollow or PathStep.Candidate or PathStep.Receiver;
@@ -642,7 +647,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.2, PLAN P42: whether Binding lends a Place to a written Borrow: as SPEC does (LendsPlace), except a Place rooted at a
-    // static Field, whose Loans no analysis models yet (BorrowFailure names the Borrow unsupported). An implicit Borrow belongs to an
+    // mutable static Field, whose Loans no analysis models yet (BorrowFailure names the Borrow unsupported). An implicit Borrow belongs to an
     // operation that selection may still discard, so it is lent as SPEC lends it and reported once final (JudgeSelectedInput).
     private bool BorrowablePlace(Koto source, BindingScope scope, bool exclusive)
         => this.LendsPlace(source, scope, exclusive, out var staticRoot) && staticRoot is null;
@@ -679,7 +684,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.2, 15.6.4: the one diagnostic for a written Borrow of a Place Binding does not lend (BorrowablePlace): one that SPEC
-    // lends but whose root is a static Field is unsupported; otherwise an exclusive borrow names the capability its path denies
+    // lends but whose root is a mutable static Field is unsupported; otherwise an exclusive borrow names the capability its path denies
     // (AccessFailure) and a shared one InvalidAssignment.
     private BindingRequirement BorrowFailure(Koto place, BindingScope scope, bool exclusive)
         => (this.LendsPlace(place, scope, exclusive, out var staticRoot) && staticRoot is not null, exclusive) switch
@@ -690,12 +695,12 @@ public sealed partial class Binding
         };
 
     // SPEC 15.6, 15.6.2, PLAN P42: whether an implicit Borrow (a Borrow, base borrow or payload projection in a mode) of `source` lends a
-    // Place whose path SPEC roots at a static Field, whose Loans no analysis models yet: a selected input's limit (JudgeSelectedInput).
+    // Place whose path SPEC roots at a mutable static Field, whose Loans no analysis models yet: a selected input's limit (JudgeSelectedInput).
     private bool BorrowsStaticRoot(Koto source, ArgumentOperationKind kind, SemanticsKind mode)
         => kind is ArgumentOperationKind.Borrow or ArgumentOperationKind.BaseBorrow or ArgumentOperationKind.PayloadProjection &&
             this.LendsPlace(source, this.ConstraintScope(source), IsExclusive(mode), out var staticRoot) && staticRoot is not null;
 
-    // SPEC 3.4.3, 13.5.5, 15.1.5: whether SPEC lends a Place in a mode, and staticRoot, the static Field or static storage at the root
+    // SPEC 3.4.3, 13.5.5, 15.1.5: whether SPEC lends a Place in a mode, and staticRoot, the mutable static Field or static storage at the root
     // of the path that lends it (SPEC 15.6.2: through inline parts, elements and an owning handle's payload, an own step), if any; a
     // node, not a bool, as the structure limits leave this member one bool parameter, the mode (LendFold, Lends).
     private bool LendsPlace(Koto source, BindingScope scope, bool exclusive, out Koto? staticRoot)
@@ -786,7 +791,7 @@ public sealed partial class Binding
             // SPEC 15.6.2: a static Field, qualified or in its group, is a root Place, lent as its accessors allow (above).
             if (IsStaticField(node))
             {
-                staticRoot = node;
+                staticRoot = MutableStatic(node);
                 return true;
             }
 
@@ -824,7 +829,7 @@ public sealed partial class Binding
             return false;
         }
 
-        staticRoot = HirTables.Symbol(node) is { } symbol && StaticStorageAccess(symbol, scope) ? node : null;
+        staticRoot = HirTables.Symbol(node) is { } symbol && StaticStorageAccess(symbol, scope) ? MutableStatic(node) : null;
         return true;
     }
 
