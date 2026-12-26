@@ -141,7 +141,9 @@ public sealed partial class Binding
 
             if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
             {
+                this.nestSupply = this.symbols.GetValueOrDefault(selected)?.DeclaringBody.Definition is not null && Nest.Contains('p');
                 this.SupplyInput(pattern!, solution.Pairs, input, source, selected, solved); // The whole input's, however its argument is judged.
+                this.nestSupply = false;
             }
         }
 

@@ -6408,23 +6408,23 @@ public sealed partial class Binding
 
         var bound = this.BoundOf(row);
         var (longer, shorter) = (this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
-        this.RecordRowSupply(bound with { Origin = longer }, shorter, row.Body);
+        this.RecordRowSupply(bound with { Origin = longer }, shorter, row.Body, !this.nestSupply);
         if (row.Equality)
         {
-            this.RecordRowSupply(bound with { Origin = shorter }, longer, row.Body);
+            this.RecordRowSupply(bound with { Origin = shorter }, longer, row.Body, !this.nestSupply);
         }
     }
 
     // SPEC 15.8.2, 15.6.5: a row of `body`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in `body` does. A finished
     // body (completedBody) supplies only at the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before
     // goes on to a region's value all the same (HandBounds).
-    private void RecordRowSupply(in RegionBound bound, BoundOrigin target, ExecutableBody body)
+    private void RecordRowSupply(in RegionBound bound, BoundOrigin target, ExecutableBody body, bool own = true)
     {
         foreach (var (end, cases, meet, value) in this.SupplyTargets(target))
         {
             if (body != this.completedBody || EnclosingAtom(end, body))
             {
-                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = true }, end, meet, value, body);
+                this.RecordSupply(new(bound.Origin, bound.Cases.And(cases)) { Own = own }, end, meet, value, body);
             }
         }
     }

@@ -671,11 +671,13 @@ public sealed partial class Binding
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })
                 {
+                    this.nestSupply = closureType is not null && Nest.Contains('p');
                     this.SupplyInput(written ?? input, pairs, input, source, ownBinder as FunctionKoto, solved); // The whole input's, however its argument is judged.
+                    this.nestSupply = false;
                 }
             }
 
-            if (stores && closureType is not null && Nest.Contains('a'))
+            if (stores && closureType is not null && (Nest.Contains('a') || Nest.Contains('b')))
             {
                 this.SupplyEnvironment(closureType, call);
             }

@@ -643,6 +643,7 @@ public sealed partial class Binding
 
     // TRIAL (nested-chain.md): which places supply what a Closure's environment gives its body. a: a call of it; c: its creation; t: the fit of an own result bounds its regions.
     private static readonly string Nest = Environment.GetEnvironmentVariable("KIMI_NEST") ?? string.Empty;
+    private bool nestSupply;
 
     // SPEC 15.6.4 ("the relations that 15.6.5 gives it on the regions around it are such premises, its equalities included"), 15.8.2: the environment of `closure` is its call's receiver,
     // an input as any other, so what its body assumes of it, that each captured Type is well formed, is a part of its contract.
@@ -650,7 +651,9 @@ public sealed partial class Binding
     {
         if (this.types.ClosureEnvironment(closure) is { } environment)
         {
+            this.nestSupply = Nest.Contains('b'); // as a nested body's supply, which its value's fit does not ask (RecordSupply)
             this.SupplyInput(environment, default, environment, at, null, solved: null);
+            this.nestSupply = false;
         }
     }
 
