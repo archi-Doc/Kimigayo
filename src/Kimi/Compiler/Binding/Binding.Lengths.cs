@@ -115,27 +115,6 @@ public sealed partial class Binding
     // SPEC 4.2: a BoundLength is a long, the profile's isize, so every nonnegative value is a length.
     private static bool ValidLength(long value) => value >= 0;
 
-    private static bool IsSignatureLength(Koto node, FunctionKoto function)
-    {
-        for (Koto? current = node; current is not null && !ReferenceEquals(current, function); current = current.Parent)
-        {
-            if (ReferenceEquals(current, function.ReturnType))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < function.Parameters.Count; i++)
-            {
-                if (ReferenceEquals(current, function.Parameters[i].Type))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
     private static bool SameLengthSignature(BoundLength? a, BoundLength? b, Koto aBinder, Koto bBinder)
     {
         if (ReferenceEquals(a, b))
@@ -548,7 +527,7 @@ public sealed partial class Binding
             // SPEC 4.4.1, 4.4.2: a length follows from its declaration where it is formed. Only functions have length slots, so outside
             // a Function scope (a misplaced length list's recovery) nothing proves a compound length: it fails here, and no length
             // obligation reaches Final unproven (DECISIONS BU-85).
-            if ((scope.Function is not { } function || !IsSignatureLength(syntax, function)) && !this.ProveLength(symbolic, scope.Function))
+            if ((scope.Function is not { } function || !InSignature(syntax, function)) && !this.ProveLength(symbolic, scope.Function))
             {
                 this.Record(syntax, BindingRequirement.InvalidTypeFormation, []);
                 return null;

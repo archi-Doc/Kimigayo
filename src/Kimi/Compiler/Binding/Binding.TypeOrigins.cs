@@ -236,7 +236,7 @@ public sealed partial class Binding
 
     private BoundType? CompleteOrigins(BoundType type, TypeSemanticsKoto? annotation, Koto use, BindingScope scope, TypeBindingContext context)
     {
-        if (annotation is { DeclaredOrigin: not null })
+        if (annotation is not null && Unread(annotation))
         {
             return null; // The record of a declaration that Binding cannot read yet stands (PrepareOriginDeclarations).
         }
@@ -518,8 +518,10 @@ public sealed partial class Binding
         this.localSites.RemoveRange(kept, this.localSites.Count - kept);
     }
 
-    // The one binding of a written Origin atom, whose list names no slot. Null when the atom failed (its own record).
-    private BoundOrigin? WrittenOrigin(TypeSemanticsKoto annotation, int index, BindingScope scope) => this.BindOrigin(annotation.OriginEntries!.Items[index].Value, scope);
+    // The one binding of entry `index` of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
+    // refused gives no Origin and keeps its record, which a binding would clear. Null when the atom failed (its own record).
+    private BoundOrigin? WrittenOrigin(TypeSemanticsKoto annotation, int index, BindingScope scope)
+        => annotation.OriginEntries!.Items[index] is var entry && entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope);
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
     // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own

@@ -3697,6 +3697,23 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             }));
         }
 
+        // SPEC 15.3.4: a signature that declares n Origins and names each once more. A first Bind's allocation grows linearly in n, and a warm rebind, which
+        // declares them again, allocates nothing.
+        [Fact]
+        public void TheOriginsOfOneSignatureGrowLinearly()
+        {
+            int[] sizes = [250, 500, 1_000];
+            var compilations = new Compilation[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                var c = compilations[i] = CompilationTestHelper.Parse($"func f({string.Join(", ", Enumerable.Range(0, sizes[i]).Select(static x => $"x{x}: ref{{origin a{x}}}/i32, y{x}: ref{{a{x}}}/i32"))}) -> i32 => 0\n");
+                return () => c.Bind();
+            });
+            Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
+            Assert.True(MirBorrowsTest.Grows(bytes, 2.5), string.Join(", ", bytes));
+            Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
+        }
+
         // SPEC 15.3.6, 8.15.2: jb's call is solved in each of the eight Semantics cases of its three binders (OwnRegionBinders; valid); a warm rebind solves it again and allocates nothing.
         [Fact]
         public void AWarmRebindOfACallSolvedByCaseAllocatesNothing()

@@ -27,7 +27,7 @@ public sealed partial class Binding
         => syntax is LengthParameterKoto ? GenericSlotKind.Length : symbol.Pair is not null ? GenericSlotKind.Pair : GenericSlotKind.Type;
 
     private static SourceSpan OriginSpan(Koto owner, IReadOnlyList<string> names, int index)
-        => names is OriginNameList locations && index < locations.Spans.Count ? locations.Spans[index] : owner.Span;
+        => names is OriginNameList locations && index < locations.Places.Count ? locations.Places[index].Span : owner.Span;
 
     private void BindSchemas()
     {
