@@ -321,7 +321,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("uniq-ref", OwnedPlaces + "    let r = use(if c => u else => w)\n", "")]
     [InlineData("place-ref", OwnedPlaces + "    let r = use(if c => b else => w)\n", "")]
     [InlineData("place-uniq", OwnedPlaces + "    let r = use(if c => b else => u)\n", "")]
-    [InlineData("nested", OwnedPlaces + "    let r = use(if c => (do => w) else => (loop\n            if c => exit u\n            exit b\n        ))\n", "")]
+    [InlineData("nested", OwnedPlaces + "    let r = use(if c => (do => w) else => (if c => b else => (loop => exit u)))\n", "")]
     [InlineData("never", OwnedPlaces + "    let r = use(if c => w else => (if c => u else => return 1))\n", "")]
     [InlineData("waiting", OwnedPlaces + "    let r = use(if c => w else => same(u))\n", "")]
     [InlineData("payload", OwnedPlaces + "    let r: Option<ref/Box> = .Some(if c => w else => u)\n", "")]

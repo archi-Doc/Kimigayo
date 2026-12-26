@@ -635,7 +635,7 @@ public sealed partial class Binding
         // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan, and an Origin in which
         // the parts differ at a contravariant position is a variable of the call's solve (PlaceEvidence). Where they have no
         // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2): parts whose position has no Type (`meet` null) meet
-        // first as they stand, at U of a `ref/U` (ExpectedTypeOf), since what each would be once it is borrowed or read there is no meet of
+        // first as they stand, at U of a `ref/U` (TemporaryAt), since what each would be once it is borrowed or read there is no meet of
         // theirs (a Place beside a reference to its Type has none). At a `ref` over an open slot, a reference part
         // whose position's Type `meet` (PositionType; null where it has none) is a read Type below its layers adapts at the reference to
         // that Type, as it does where the candidate fixes it (SPEC 10.2, one shared reference through layers; 10.2.2 item 1; PLAN G3387).
@@ -652,7 +652,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (meet is null && binding.ExpectedTypeOf(pattern) is var value && !ReferenceEquals(value, pattern) && !this.InferAdaptedParts(value, null, start, end))
+            if (meet is null && binding.TemporaryAt(pattern) is { } value && !this.InferAdaptedParts(value, null, start, end))
             {
                 return false;
             }
