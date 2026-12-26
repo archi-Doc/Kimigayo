@@ -586,13 +586,21 @@ public class InferenceSlotScalingTest
     }
 
     // G379 (a)'s C3 (SPEC 10.5.1, 10.1 step 5): a chain of nested Tuple literals with an erasure at its innermost element, which step 5 reads
-    // among the element positions (tl): at depth 10, 20 and 40 the first run is inapplicable there and run<T> is selected, and the one call's
+    // among the element positions (tl). The Closure holds a borrow; that its environment is not Owned leaves the first run Unknown and chooses
+    // nothing (the owner's O-1228 (A)), so at depth 10, 20 and 40 the two runs tie, as with a Closure that holds none, and the one call's
     // selection work does not grow with the depth (each element position is fitted and read once per candidate). From depth 80 the Type's
     // nesting passes the implementation's bounds (OwnershipDepthLimit_Kd, GenerationResourceLimit_Kd, SPEC 23.1.1), as with run<T> alone.
     [Fact]
     public void AnElementsErasureInANestedLiteralChainTakesSelectionWorkIndependentOfItsDepth()
     {
-        long[] work = [.. new[] { 10, 20, 40 }.Select(depth => Work(Bound(NestedArgument("tl", depth))))];
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static depth =>
+        {
+            var c = CompilationTestHelper.Parse(NestedArgument("tl", depth));
+            c.Binding.MeasureCallInference = true;
+            c.Bind();
+            Assert.Equal(BindingRequirement.Ambiguous, Assert.Single(c.Binding.Issues).Failure);
+            return Work(c);
+        })];
         Assert.True(work.Distinct().Count() == 1, $"work {string.Join(", ", work)}");
     }
 
