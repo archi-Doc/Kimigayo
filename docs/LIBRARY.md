@@ -179,8 +179,8 @@ The closed Contracts `Position` and `PositionRange` fix the position and range T
 
 | Contract | Member | Guarantee |
 | --- | --- | --- |
-| `Position: Equatable, Utf8Format` | `tryResolve(self: Self, length: isize) -> Option<isize>` | Resolves to a boundary in `[0, length]`, or `None` (also when `length < 0`). Implies Copy and Owned; `format` has the `confined` bound, which a generic `format` call on a position uses. The integer Types, `FromEnd<T>`, `Start` and `End` conform, a wide value being checked before any truncation; `T is PrimitiveInteger` implies `T is Position`. |
-| `PositionRange: Equatable, Utf8Format` | `tryResolve(self: Self, length: isize) -> Option<ResolvedRange>` | Resolves to a validated interval, or `None`. Implies Copy and Owned; `format` has the `confined` bound. `Range<S, E>`, `ClosedRange<S, E>` and `ResolvedRange` conform. |
+| `Position: Equatable, Utf8Format, Copy, Owned` | `tryResolve(self: Self, length: isize) -> Option<isize>` | Resolves to a boundary in `[0, length]`, or `None` (also when `length < 0`). `format` has the `confined` bound, which a generic `format` call on a position uses. The integer Types, `FromEnd<T>`, `Start` and `End` conform, a wide value being checked before any truncation; `T is PrimitiveInteger` implies `T is Position`. |
+| `PositionRange: Equatable, Utf8Format, Copy, Owned` | `tryResolve(self: Self, length: isize) -> Option<ResolvedRange>` | Resolves to a validated interval, or `None`. `format` has the `confined` bound. `Range<S, E>`, `ClosedRange<S, E>` and `ResolvedRange` conform. |
 
 The position and range Types are Copy, Owned and Equatable. The non-integer position Types and the range Types have no public constructor and provide neither Comparable nor arithmetic; integer positions keep their integer operations. Every one other than the integers also publishes `resolve(self: Self, length: isize)`, which Aborts where `tryResolve` returns None.
 
@@ -601,7 +601,7 @@ Only the structured operations above request cancellation, for the children they
 
 [Specification: required declarations](spec/22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) and [the platform](spec/22-core-execution-and-foreign-functions.md#2245-platform).
 
-`Platform` is the platform a freestanding program supplies (SPEC §22.4.5): a static Contract with `Self is Copy`, declared on every target. On a freestanding profile one root-level struct of the Application conforms; the runtime calls `start` once before the startup body and the other members as its platform operations, in the order below. A conforming struct's members are `public`.
+`Platform` is the platform a freestanding program supplies (SPEC §22.4.5): a static Contract refining Copy, declared on every target. On a freestanding profile one root-level struct of the Application conforms; the runtime calls `start` once before the startup body and the other members as its platform operations, in the order below. A conforming struct's members are `public`.
 
 | Requirement | Guarantee |
 | --- | --- |
