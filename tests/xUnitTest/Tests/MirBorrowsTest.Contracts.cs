@@ -777,13 +777,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("let f = {0}", "F", "f@move", "s@follow = e@follow[0]@ref", true, true)]
     [InlineData("var g = {0}\n        var f = g@move", "F", "f@move", "s@follow = e@follow[0]@ref", true, true)]
     [InlineData("let g = {0}\n        var f = Option.Some(g@move)", "Option<F>", "f@move", "s@follow = e@follow[0]@ref", true, true)]
-    [InlineData("var f = {0}", "F", "f@move", "let l: ref/Array<i32> during a = e\n                s@follow = l@follow[0]@ref", true, true)]
-    [InlineData("var f = {0}", "F", "f@move", "let l = e@follow[0]\n                s@follow = k", true, true)]
-    [InlineData("var f = {0}", "F", "f@move", "let l = e@follow[0]\n                s@follow = k", false, false)]
+    [InlineData("var f = {0}", "F", "f@move", "let l: ref/Array<i32> during a = e\n            s@follow = l@follow[0]@ref", true, true)]
+    [InlineData("var f = {0}", "F", "f@move", "let l = e@follow[0]\n            s@follow = k", true, true)]
+    [InlineData("var f = {0}", "F", "f@move", "let l = e@follow[0]\n            s@follow = k", false, false)]
     [InlineData("var g = {0}\n        var c: i32 = 0\n        var f = func [c@uniq] () => c@follow += 1", "F", "f@move", "s@follow = e@follow[0]@ref", true, false)]
     public void WhatAClosuresBodyFormsHoldsAtTheRegionsOfItsType(string held, string type, string given, string body, bool stated, bool owed)
     {
-        var closure = $"func [e, s@uniq, k] ()\n                {body}\n";
+        var closure = $"func [e, s@uniq, k] ()\n            {body}\n";
         var source = $"contract Runs\n    func go<F>(self: ref/Self, f: {type})\n        F is Callable<uniq, () -> ()>\n" +
             $"func mid<X>(x: X, m: uniq/Array<i32> during a, k: ref/i32 during b)\n    X is Runs\n{(stated ? "    origin a outlives b\n" : string.Empty)}" +
             $"    let e = m@follow@ref\n    var s: ref/i32 during b = k\n    do\n        {string.Format(null, held, closure)}\n        x.go({given})\n";
