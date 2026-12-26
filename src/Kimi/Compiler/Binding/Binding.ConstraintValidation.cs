@@ -181,9 +181,9 @@ public sealed partial class Binding
         _ => BindingRequirement.Internal,
     };
 
-    // Whether a node is written Type syntax: a Type-syntax node, an Origin application or a Type application (a GenericsKoto bound to a
-    // Type's declaration; one bound to a function is a reference or a callee).
-    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto generics && HirTables.Symbol(generics) is { Kind: BindingSymbolKind.Type });
+    // Whether a node is written Type syntax: a Type-syntax node, an Origin application, or a Type application or a rooted name (a form that
+    // publishes a Type component) bound to a Type's declaration; one bound to a function is a reference or a callee.
+    private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto or SyntaxFormKoto { TypeComponentCount: > 0 } && HirTables.Symbol(node) is { Kind: BindingSymbolKind.Type });
 
     // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the admitted
     // set); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
@@ -767,13 +767,12 @@ public sealed partial class Binding
         => this.ConstrainedType(node) is { } type && !(node.Parent is { } layer && ReferenceEquals(this.SameTypeOperand(layer), node) && this.ConstrainedType(layer) is not null) ? type : null;
 
     // R7-V1c (F's V1c ruling 4): the operand of a layer of Type syntax whose formed Type is its one Type component's, by the identity
-    // judge (SameCompleteType: a transparent wrapper, parentheses, an explicit `owner/`, any such layer alike), else null; a layer
+    // judge (SameCompleteType: a transparent wrapper, parentheses, an explicit `owner/`, a root, any such layer alike), else null; a layer
     // forming another Type (`ref/`, `uniq/`, a pair layer, `T?`) has none.
     private Koto? SameTypeOperand(Koto node)
     {
-        var layer = node as TypeKoto;
-        var formed = layer is { TypeComponentCount: 1 } ? HirTables.TypeOf(layer) : null;
-        return formed is not null && layer!.TypeComponent(0) is { } operand && HirTables.TypeOf(operand) is { } type && this.SameCompleteType(formed, type) ? operand : null;
+        var formed = node is TypeKoto or SyntaxFormKoto && node.TypeComponentCount == 1 ? HirTables.TypeOf(node) : null;
+        return formed is not null && node.TypeComponent(0) is { } operand && HirTables.TypeOf(operand) is { } type && this.SameCompleteType(formed, type) ? operand : null;
     }
 
     // The Type node of the occurrence judged at `node`: the operand below every layer that forms its operand's Type.
