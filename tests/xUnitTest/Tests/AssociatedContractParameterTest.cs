@@ -95,16 +95,17 @@ public class AssociatedContractParameterTest
     }
 
     // SPEC 8.5.4, 8.6.3 (PLAN G3683): a family over another family gives that one its arguments in the order that it writes, on the requirement's and
-    // on the implementation's side; a group, `owner/` or an outer Type changes nothing of it.
+    // on the implementation's side; a group, `owner/`, a root name or an outer Type changes nothing of it.
     [Theory]
     [InlineData("#", "#", "@")]
     [InlineData("(#)", "#", "@")]
     [InlineData("owner/#", "#", "@")]
     [InlineData("Option<#>", "Option<#>", ".Some(@)")]
     [InlineData("((#), i32)", "(#, i32)", "(@, 1)")]
+    [InlineData("::Lent<#>", "Lent<#>", "Lent.init()")]
     public void AFamilyOverAFamilyKeepsTheOrderOfItsArguments(string required, string given, string value)
     {
-        const string Head = "contract P\n    associate Two(a, b)\ncontract Q\n    associate View(a, b)\nstruct W<I>\n    I is P\n    Self is Q\n    associate Q.View(a, b) is I.(P).Two(b, a)\n    public init() => ()\n";
+        const string Head = "struct Lent<T>\n    public init() => ()\ncontract P\n    associate Two(a, b)\ncontract Q\n    associate View(a, b)\nstruct W<I>\n    I is P\n    Self is Q\n    associate Q.View(a, b) is I.(P).Two(b, a)\n    public init() => ()\n";
         const string Inputs = "self: ref/Self, x: ref/i32 during a, y: ref/i32 during b";
         foreach (var swapped in (bool[])[true, false])
         {
