@@ -75,6 +75,12 @@ internal sealed class OriginNameList : List<string>
         builder.Append('}');
     }
 
+    /// <summary>Tells whether a written Name is the one that declares its Origin here, neither a repeated nor a refused one.</summary>
+    /// <param name="name">The Name of an entry <c>origin a</c>.</param>
+    /// <returns>Whether the list holds that Name.</returns>
+    internal bool DeclaredBy(IdentifierNameKoto name)
+        => this.IndexOf(name.IdentifierName) is var at and >= 0 && ReferenceEquals(this.Places[at].Name, name);
+
     internal void Add(string name, SourceSpan span, Koto? declared = null)
     {
         this.Add(name);

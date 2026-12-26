@@ -524,8 +524,8 @@ public sealed partial class Binding
             TypeSource(value) is { } source ? this.ReportedRecord(source) : null;
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
-    // the lookup itself failed the use: a same-scope conflict among value, Origin and set roles (SPEC 15.3.4), its DuplicateBinding_Kd.
-    // A name that a refused Type declares yields that Type as `refused` (RestOnRefusedOrigins) and binds nothing.
+    // the lookup itself failed the use: a same-scope conflict between value and Origin roles (SPEC 15.3.4), its DuplicateBinding_Kd.
+    // A declared name that was refused yields the node of its record as `refused` (RefusalOf, RestOnRefusedOrigins) and binds nothing.
     // SPEC 15.3.4, 15.4.4 (PLAN G230-H, rule D): a name of a local, its value or its set, outside that local's own declaration reads the
     // local's declared Type, so it demands the declaration as a value use does (QueryValueType); the local forms in its declaring body
     // (FormingBodyOf), so a header bound before that body (R4-M101 E3) selects the Type and the regions the body forms. A local's own
@@ -535,7 +535,7 @@ public sealed partial class Binding
     // (EnvironmentPending, which it demands), rests. The name selects nothing, so the header fails there and is bound again at the function's statement
     // (BindFunction); a clause keeps that failure (Q-B's class). A formed written entry selects its environment binding, whose Type its
     // entry fixes (SPEC 7.7.2, C-1), and a name of a named function's scope is selected normally (SPEC 9.3, 15.3.4).
-    private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? refused)
+    private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
     {
         // What a name in a body's function's clause demands (a local, a set, a parameter, a literal's environment) is its own declaration's,
         // no clause's Type, so it binds outside the clause's state (PLAN G2437).
@@ -546,7 +546,7 @@ public sealed partial class Binding
         return found;
     }
 
-    private bool? FindOriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? refused)
+    private bool? FindOriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out Koto? refused)
     {
         scalar = null;
         carrier = null;
@@ -579,10 +579,10 @@ public sealed partial class Binding
 
         if (target.Kind == OriginTargetKind.Declared)
         {
-            if (this.RefusedOrigins(target.Declared!))
+            refused = this.RefusalOf(target.Declared!);
+            if (refused is not null)
             {
-                refused = target.Declared; // Its Type has its record; bound here, it would be bound from inside itself.
-                return true;
+                return true; // The name has its record; its Type, bound here, would be bound from inside itself.
             }
 
             if (target.Symbol is { } setLocal)
@@ -590,7 +590,7 @@ public sealed partial class Binding
                 this.QueryValueType(setLocal);
             }
 
-            carrier = this.BindOriginSetType(target.Declared!, current);
+            carrier = this.BindOriginSetType((TypeSemanticsKoto)target.Declared!.Parent!, current);
             return true;
         }
 
@@ -662,7 +662,7 @@ public sealed partial class Binding
     // same answer: EntersBody, PLAN G2497): the candidate a name finds and the scope it finds it in, by OriginCandidate's rule. A name that the
     // use's own Origin owner declares; else, from the innermost scope out: Environment where that scope holds a candidate and is a literal's whose
     // environment the owner's header would be bound ahead of (EnvironmentPending; FindOriginCandidate demands it and reads again), a
-    // same-scope conflict (Duplicate), a declared name (Symbol: the local that a local's one demands), a scalar Origin, an input of the scope's owner
+    // same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one demands), an input of the scope's owner
     // (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none.
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
     {
@@ -701,9 +701,16 @@ public sealed partial class Binding
             // A written entry the closure header already declared (BindClosureArgument) is read on, after the environment is demanded.
             forms ??= pending ? current.Function : null;
 
-            if (visibleValue && (origin is not null || declared is not null))
+            // A signature's names come before what the same declaration declares elsewhere, and a refused name rests on its record alone, whatever
+            // value of the scope it would clash with.
+            if (visibleValue && (origin is not null || (declared is not null && this.RefusalOf(declared) is null)))
             {
                 return new(OriginTargetKind.Duplicate, current) { Forms = forms };
+            }
+
+            if (origin is not null)
+            {
+                return new(OriginTargetKind.Scalar, current, Scalar: origin) { Forms = forms };
             }
 
             if (declared is not null)
@@ -715,11 +722,6 @@ public sealed partial class Binding
             {
                 var demanded = OriginOwner(visibleLocal) is { } declaring && !ReferenceEquals(declaring, owner) ? HirTables.Symbol(declaring) : null;
                 return new(OriginTargetKind.Declared, current, visibleLocal, demanded) { Forms = forms };
-            }
-
-            if (origin is not null)
-            {
-                return new(OriginTargetKind.Scalar, current, Scalar: origin) { Forms = forms };
             }
 
             // SPEC 7.2.3 with 15.3.4 (the owner's D-1236 (A)): a parameter the position may not name, a later one in its function's
@@ -1105,7 +1107,7 @@ public sealed partial class Binding
 
     // A lookup's answer (OriginTargetOf): its kind, the scope it ends in, what it names there, and the literal whose environment it
     // demands before it reads on (Forms: a scope whose written entry the closure header already declared, AheadOfEnvironment's demand).
-    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, TypeSemanticsKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, FunctionKoto? Forms = null);
+    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, IdentifierNameKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, FunctionKoto? Forms = null);
 
     /// <summary>The `deferredDefaults` family's one accessor (DECISIONS BU-220): a pass family, a result slot's deferred default
     /// (ProveDefaultOwned), kept in its node's module's NodeColumns at its SyntaxId; absent after a pass until the column's first write.</summary>

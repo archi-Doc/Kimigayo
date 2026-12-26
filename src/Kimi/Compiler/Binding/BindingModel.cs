@@ -1393,7 +1393,7 @@ internal sealed class BindingScope(Koto owner)
     internal Dictionary<string, BoundOrigin>? Origins { get; set; }
 
     // The Origins that the annotations of the scope's locals declare (SPEC 15.3.4), the first of equal names.
-    internal Dictionary<string, TypeSemanticsKoto>? DeclaredOrigins { get; set; }
+    internal Dictionary<string, IdentifierNameKoto>? DeclaredOrigins { get; set; }
 
     internal ConstraintEnvironment? Constraints
     {

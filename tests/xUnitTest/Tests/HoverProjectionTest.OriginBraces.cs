@@ -25,4 +25,15 @@ public sealed partial class HoverProjectionTest
         _ = At(snapshot, text.IndexOf("data", StringComparison.Ordinal));
         Assert.Equal("struct View {origin a, origin b}", Assert.Single(At(snapshot, text.IndexOf("View", StringComparison.Ordinal)).Declarations).Header);
     }
+
+    // SPEC 15.3.4: a declared Name answers as a reference to its Origin does.
+    [Fact]
+    public void ADeclaredOriginAnswersAsItsReference()
+    {
+        const string text = "func f(x: ref{origin a}/i32) -> ref{a}/i32 => x\n";
+        var document = Document(Project(text));
+        Assert.Equal(Answer("a}/i32) "), Answer("a}/i32 =>"));
+
+        string? Answer(string at) => document.Find(text.IndexOf(at, StringComparison.Ordinal)) is >= 0 and var entry ? document.Entries[entry].Info.ToString() : null;
+    }
 }

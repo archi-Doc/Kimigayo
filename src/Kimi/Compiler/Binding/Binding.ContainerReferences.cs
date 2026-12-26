@@ -171,22 +171,22 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.1: a binding set introduces a new set name and never applies an existing Origin or set. The later set is the location
-    // and the binding its check hit is related, as its record names it (RecordReusedName): role 2, an Origin slot; role 1, the first
-    // declaration of the name in the declaration or scope where the check found it; at its part where the record has a Span fact.
-    private void ReportReusedOrigin(TypeSemanticsKoto annotation, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
+    // SPEC 15.3.4: a declared Origin repeats no name of its scope and hides no visible one. Its Name is the location and the binding that its
+    // check hit is related, as its record names it (RecordReusedName): role 2, an Origin slot; role 1, any other declaration of the name; at its
+    // part where the record has a Span fact.
+    private void ReportReusedOrigin(IdentifierNameKoto declared, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
     {
-        var name = annotation.DeclaredOrigin!;
-        var note = $"A binding set introduces a new set name and never applies an existing Origin or set (SPEC 15.3.1); {name} is already declared in this scope";
+        var name = declared.IdentifierName;
+        const string note = "An Origin is declared once in its scope and hides no visible Origin, parameter or local (SPEC 15.3.4)";
         var at = this.compilation.SyntaxOf(named.Site);
         var label = named.Value == 2 ? "Origin slot" : "first declaration";
         if (this.FactOf(index, ProblemFactKind.Span) is { } part)
         {
-            annotation.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, relatedSpans: [("declaration", at, LocatedPart(part), label)]);
+            declared.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, relatedSpans: [("declaration", at, LocatedPart(part), label)]);
         }
         else
         {
-            annotation.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, related: [("declaration", at, label)]);
+            declared.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [name], condition: problem.Condition, related: [("declaration", at, label)]);
         }
     }
 

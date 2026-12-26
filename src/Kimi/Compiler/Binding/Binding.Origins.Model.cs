@@ -840,7 +840,7 @@ public sealed partial class Binding
 {
     internal sealed class OriginDeclaration(Koto owner)
     {
-        private readonly Dictionary<string, TypeSemanticsKoto> declared = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, IdentifierNameKoto> declared = new(StringComparer.Ordinal);
         private readonly Dictionary<BoundOrigin, BoundOrigin> replacements = new(ReferenceEqualityComparer.Instance);
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
@@ -921,9 +921,9 @@ public sealed partial class Binding
         // Whether the declaration's own Types name a binding set (SPEC 15.3.4).
         internal bool HasSets => this.declared.Count != 0;
 
-        // The Origin that the declaration declares under `name` outside a signature, or that was refused (SPEC 15.3.4): the Type it stands in,
-        // whatever its completion's outcome.
-        internal TypeSemanticsKoto? DeclaredAt(string name) => this.declared.GetValueOrDefault(name);
+        // The Name that declares the Origin `name` in the declaration outside a signature's list (SPEC 15.3.4), a refused one among them, whatever its
+        // completion's outcome; its parent is the Type it stands in.
+        internal IdentifierNameKoto? DeclaredAt(string name) => this.declared.GetValueOrDefault(name);
 
         // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
         // CloseEqualities), which FixDeclaredRegions records as written ones.
@@ -997,7 +997,7 @@ public sealed partial class Binding
 
             internal ref List<(BoundOrigin? Left, BoundOrigin? Right)>? FailedClauses => ref declaration.failedClauses;
 
-            internal Dictionary<string, TypeSemanticsKoto> Declared => declaration.declared;
+            internal Dictionary<string, IdentifierNameKoto> Declared => declaration.declared;
 
             internal Dictionary<BoundOrigin, BoundOrigin> Replacements => declaration.replacements;
 

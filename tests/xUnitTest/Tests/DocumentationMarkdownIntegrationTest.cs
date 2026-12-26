@@ -12,11 +12,13 @@ namespace XunitTest;
 
 public class DocumentationMarkdownIntegrationTest
 {
-    [Fact]
-    public void ClassifiesExternalGenericSemanticsLengthAndOriginNamesFromRealDeclarations()
+    [Theory]
+    [InlineData("ref/i32 during a")]
+    [InlineData("ref{origin a}/i32")]
+    public void ClassifiesExternalGenericSemanticsLengthAndOriginNamesFromRealDeclarations(string note)
     {
         const string body = "- by: external\n- factor: internal\n- note: collision\n- self: ordinary\n- s: semantics\n- T: type\n- N: length\n- a: origin\n- return: result\n\n# note\n\nStandard section.";
-        var tree = DocumentationCommentTest.Parse(Comment(body) + "func sample<s/T, length N>(! by => factor: i32, note: ref/i32 during a, self: i32) => ()");
+        var tree = DocumentationCommentTest.Parse(Comment(body) + "func sample<s/T, length N>(! by => factor: i32, note: " + note + ", self: i32) => ()");
         var comment = Assert.Single(Assert.Single(tree.DocumentationSources).Comments);
         var doc = DocumentationMarkdownDocument.Parse(comment);
         Assert.All(doc.GetItemCandidates().ToArray().Take(9), item => Assert.Equal(DocumentationMarkdownItemKind.Unclassified, item.Kind));
