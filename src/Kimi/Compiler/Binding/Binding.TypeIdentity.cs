@@ -1436,8 +1436,8 @@ public sealed partial class Binding
     // defined by the one-way rule, never a second copy of it, over ends read once at the table's scope (SPEC 15.6.5; DECISIONS R8-M56; PLAN
     // G2790 A): at the body that holds it (ScopeBody) each end is the Origin at that use (OriginAtUse), a `let` region of the body its
     // published value (its candidate, the Origin its declaration or an attached equality fixes, a call-fixed region read in turn), after the
-    // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
-    // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
+    // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region is its candidate once its body is bound (SolvedAtUse);
+    // before that, and where it has none, it stays as it is, and so does a region a nested body only names. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
     // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
     // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
     // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
@@ -1468,7 +1468,7 @@ public sealed partial class Binding
             return this.DeclaredAtUse(end, owner);
         }
 
-        var read = this.OriginAtUse(end, body, RegionCases.Every);
+        var read = this.SolvedAtUse(this.OriginAtUse(end, body, RegionCases.Every), BodyOwner(body));
         valued |= this.regionValues != 0 && !ReferenceEquals(read, this.SlotAtUse(end, body));
         return read;
     }

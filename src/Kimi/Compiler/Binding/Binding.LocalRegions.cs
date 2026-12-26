@@ -580,6 +580,21 @@ public sealed partial class Binding
         return ReferenceEquals(read, origin) || this.ReadsOneAbove(origin, body, read, cases) ? read : origin;
     }
 
+    // SPEC 15.6.5 ("equal to its candidate ... when it has one"), 15.3.6: `origin`, whose `let` regions are read already (RegionValueAtUse), with each `var` region of `body` that has an
+    // answer, itself or a meet's operand, read as its candidate where that is one Origin in every case, each such region that the candidate names read in turn.
+    private BoundOrigin SolvedAtUse(BoundOrigin origin, Koto? body)
+    {
+        var image = new VarCandidateImage(this, body);
+        return this.MeetImage(origin, ref image, out _);
+    }
+
+    private readonly struct VarCandidateImage(Binding binding, Koto? body) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom)
+            => binding.OwnVarRegion(atom, body) && binding.ReadsVarPath(atom, binding.Region(atom)) && binding.RegionValue(atom, RegionCases.Every) is ({ } value, var every, _) && ReferenceEquals(value, every)
+                ? binding.SolvedAtUse(value, body) : atom;
+    }
+
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region
     // of that body as its published value (as its own body reads it, RegionValueAtUse), a `var` region of that body as its candidate
     // (RegionValue: once the body is bound, A2's own-body half), a region of that body fixed at its call (OwnCallRegion) as its value, a
