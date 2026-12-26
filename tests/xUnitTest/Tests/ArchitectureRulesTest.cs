@@ -316,7 +316,8 @@ public class ArchitectureRulesTest
         // the expansion. Antisubstitute (N1'): a Subject's arguments against the subterms of the Type their substitution formed, interned,
         // to invert that substitution (unchanged), never a verdict.
         "Binding.ComponentSummaries.cs:AddPart=1 key",
-        "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
+        "Binding.ComponentSummaries.cs:Antisubstitute=1 unchanged",
+        "Binding.ComponentSummaries.cs:HasPart=1 key", // A part found in a Type as written: Antisubstitute's arguments, and the parts of a requirement that its Self is in (AddSignature, PLAN G3499).
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
         "Binding.ConformanceConditions.cs:PublishConformanceConditions=1 declared", // PLAN G3020: a projection's subject against the declaration's Self: another instance's binding is not the column's
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
@@ -353,6 +354,8 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
         "Binding.ContractFlow.cs:GivenForm=1 unchanged", // PLAN G3008, G3437: a part against the form that the view gives it (InView).
         "Binding.ContractFlow.cs:Hand=1 sufficient", // PLAN G3349: a requirement's Contract reference among those that the family's declaration states, as written: one that a premise makes equal may be so at one Origin alone; a miss holds nothing.
+        "Binding.ContractFlow.cs:OneAtEach=1 formed", // PLAN G3499: the forms that one view gives a part at a choice and at `static` (InView of both): one where the family states it for each.
+        "Binding.ContractFlow.cs:PartsGivenForm=1 sufficient", // PLAN G3499: a part whose erased Type a premise names is given a form, at whatever choice; any other asks the view (GivenForm).
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.Expansion.cs:AddReachedPasses=1 declared",
         "Binding.Contracts.Expansion.cs:PathLength=1 declared",

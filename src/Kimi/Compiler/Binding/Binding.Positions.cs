@@ -376,9 +376,9 @@ public sealed partial class Binding
         return (this.held[type.Id] & 1) != 0;
     }
 
-    // The abstract parts whose owned atom stands at a position of one of `types` (PlaceOrigin), each once, with no list formed: the library's Types keep none that the
-    // analysis of a program asks for.
-    private HashSet<BoundType> HiddenParts(ReadOnlySpan<BoundType> types)
+    // The abstract parts whose owned atom stands at a place of one of `types` (PlaceOrigin), each once. A walk, no list (Positions): the analysis of a program
+    // asks it of the library's own Types, and no step after the library's own writes the library layer (NoLaterStepWritesTheLibraryLayer).
+    private HashSet<BoundType> PartsAtPlaces(List<BoundType> types)
     {
         var (met, parts) = (new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         foreach (var type in types)

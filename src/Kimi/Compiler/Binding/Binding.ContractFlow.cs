@@ -347,9 +347,10 @@ public sealed partial class Binding
         return shown.Length == 0 ? part : this.SubstituteSignature(part, part.Symbol!.Declaration, new([], null, null, shown, Array.ConvertAll(shown, static _ => BoundOrigin.Static)));
     }
 
-    // The parts `counts` that a requirement's signature or Constraints, a Contract reference among them, name and that a premise of the view gives a form with a
-    // place, `static` or an abstract part among them (SPEC 8.2.3): there or at any other Origin, for a call's instance has numbers, which no premise names, and
-    // the call may choose what a premise does. What the family states is no premise (OneAtEach). Null where a Constraint has no image, whose parts no one knows.
+    // The parts `counts` that a requirement's signature or Constraints, a Contract reference among them, name and that a premise of the view gives a form which
+    // may relate Origins (SPEC 8.2.3): it, or the signature of a callable in it (WithSignatures), has a place, `static` or an abstract part among them. There or
+    // at any other Origin, for a call's instance has numbers, which no premise names, and the call may choose what a premise does. What the family states is no
+    // premise (OneAtEach). Null where a Constraint has no image, or a callable may stand past the walk's bound: whose parts no one knows.
     // The premises' identities are read beside the view's forms for the numbers alone; they form nothing here. A Callable Constraint (`F is Callable<..>`) is
     // not read: a body that proves it is handed that fact as a callable of its own (HandedSignatures), whose signature names those Types. Today the depth
     // limit stands before a body that is handed F itself: the unit that ends it runs `md1 me1 me3 ke2` (the programs of G3499's reader) and a helper with
@@ -364,10 +365,8 @@ public sealed partial class Binding
             return null;
         }
 
-        BoundType[] named = [.. identities.SelectMany(static x => new[] { x.Left, x.Right }), .. references!];
-        var callables = this.types.HandedCallables(signature, out _).ToArray().Where(static x => x.Kind == BoundTypeKind.Function);
-        var parts = this.HiddenParts([signature, .. callables.SelectMany(static x => (BoundType[])[.. TyCtxt.Inputs(x), x.Components[1]]), .. named]).Where(counts);
-        var given = new HashSet<BoundType>(ReferenceEqualityComparer.Instance); // Erased: what a premise as written makes one with a Type that has a place.
+        var past = false;
+        var given = new HashSet<BoundType>(ReferenceEqualityComparer.Instance); // Erased: what a premise as written makes one with a Type that may relate Origins.
         for (var scope = view.Premises; scope is not null; scope = scope.Parent)
         {
             foreach (var (left, right) in this.Identities(scope, null)!)
@@ -377,14 +376,30 @@ public sealed partial class Binding
             }
         }
 
-        return [.. parts.Where(x => given.Contains(this.types.Erase(x)) || (this.GivenForm(x, view) is { } form && this.HasPosition(form) && !this.OneAtEach(x, view)))];
+        var parts = this.PartsAtPlaces(Signed([signature, .. identities.SelectMany(static x => new[] { x.Left, x.Right }), .. references!]));
+        parts.RemoveWhere(x => !counts(x) || !(given.Contains(this.types.Erase(x)) || (this.GivenForm(x, view) is { } form && Relates(form) && !this.OneAtEach(x, view))));
+        return past ? null : [.. parts];
 
         void Give(BoundType one, BoundType other)
         {
-            if (this.HasPosition(this.InView(other, view)))
+            if (Relates(this.InView(other, view)))
             {
-                given.UnionWith(this.HiddenParts([one]).Select(this.types.Erase));
+                given.UnionWith(this.PartsAtPlaces(Signed([one])).Select(this.types.Erase));
             }
+        }
+
+        bool Relates(BoundType form) => Signed([form]).Exists(this.HasPosition);
+
+        List<BoundType> Signed(BoundType[] types)
+        {
+            var signed = new List<BoundType>();
+            foreach (var type in types)
+            {
+                signed.AddRange(this.WithSignatures(type, out var beyond));
+                past |= beyond;
+            }
+
+            return signed;
         }
     }
 
@@ -703,18 +718,25 @@ public sealed partial class Binding
     }
 
     // Every Origin of a Type and of the signatures of its Function parts.
-    private List<BoundOrigin> CallableOrigins(BoundType type)
+    private List<BoundOrigin> CallableOrigins(BoundType type) => [.. this.WithSignatures(type, out _).SelectMany(this.PlaceOrigins)];
+
+    // A Type, and the inputs and the result of each Function Type in it at any depth (TyCtxt.HandedCallables). A callable has no place for what its signature
+    // names (PlacesOf: SPEC 15.6.4, a value of it carries none of those Loans), but a call of it takes and leaves Loans there. `past`: whether that walk ended
+    // at its bound, so that a callable may be missing.
+    private List<BoundType> WithSignatures(BoundType type, out bool past)
     {
-        var origins = this.PlaceOrigins(type);
-        foreach (var callable in this.types.HandedCallables(type, out _))
+        var types = new List<BoundType> { type };
+        var callables = this.types.HandedCallables(type, out var beyond);
+        foreach (var callable in callables)
         {
             if (callable.Kind == BoundTypeKind.Function)
             {
-                origins.AddRange([.. TyCtxt.Inputs(callable).SelectMany(this.PlaceOrigins), .. this.PlaceOrigins(callable.Components[1])]);
+                types.AddRange([.. TyCtxt.Inputs(callable), callable.Components[1]]);
             }
         }
 
-        return origins;
+        past = !beyond.IsEmpty;
+        return types;
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the

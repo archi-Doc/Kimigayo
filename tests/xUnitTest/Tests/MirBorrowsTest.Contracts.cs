@@ -1000,6 +1000,52 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4, 8.2.3 (PLAN G3499): a Function Type has no place of its own, but a call of it brings a Loan from its input to its result. So a premise that
+    // makes a part one with a Type which holds a callable at any depth relates what the callable's signature names, for the caller of the requirement and for
+    // a body that has it in its hands; one whose signature names no Origin relates nothing, nor does what the family states for each choice.
+    [Theory]
+    [InlineData("(E) -> E", "Nk", true)]
+    [InlineData("((E) -> E, i32)", "Nk", true)]
+    [InlineData("[1 of ((E) -> E)]", "Nk", true)]
+    [InlineData("Option<(E) -> E>", "Nk", true)]
+    [InlineData("(i32) -> ((E) -> E)", "Nk", true)]
+    [InlineData("ref/((E) -> E) during static", "Nk", true)]
+    [InlineData("(i32) -> i32", "Nk", false)]
+    [InlineData("(ref/i32) -> ref/i32", "Nk", false)]
+    [InlineData("(E) -> E", "Nkh<E>", false)]
+    [InlineData("((E) -> E, i32)", "Nkh<E>", false)]
+    public void ACallableThatAPremiseNamesRelatesWhatItsSignatureNames(string form, string family, bool tied)
+    {
+        foreach (var body in new[] { "g.link(y@move)", "hm(g@uniq, w@ref, y@move)" })
+        {
+            Assert.Equal(tied ? "ComparisonLoanConflict_Kd m; ComparisonLoanConflict_Kd m" : string.Empty, Records($$"""
+                contract Nk
+                    associate Fn
+                    func link(self: uniq/Self, y: Self.Fn) -> ()
+                contract Nkh<E>: Nk
+                    Self.(Nk).Fn is {{form}}
+                contract Lk<E>
+                    associate G(a) is {{family}} for uniq/Self during a
+                    func lock(self: uniq/Self during a) -> Self.G(a)
+                    func wipe(self: uniq/Self) -> ()
+                    func show(self: ref/Self) -> ()
+                func hm<N, X>(n: uniq/N, w: ref/Option<X>, y: {{form.Replace("E", "X", System.StringComparison.Ordinal)}}) -> ()
+                    N is Nkh<X>
+                    n.link(y@move)
+                func run<M, T>(m: uniq/M during q, w: Option<T>, y: {{form.Replace("E", "T", System.StringComparison.Ordinal)}}) -> ()
+                    M is Lk<T>
+                    {{(family == "Nk" ? "M.G(q) is Nkh<T>" : "T is Copy")}}
+                    do
+                        var g = m.lock()
+                        {{body}}
+                    m.wipe()
+                    m.show()
+                public func main() => ()
+
+                """));
+        }
+    }
+
     // SPEC 15.6.4, 8.5.4 (PLAN G3437): what the family states holds for each choice of a requirement that names no part which a premise gives a form (`add`), also
     // where the callee names one (`go`) and another requirement does (`tag`): what that leaves at `static` is no Loan.
     [Theory]
