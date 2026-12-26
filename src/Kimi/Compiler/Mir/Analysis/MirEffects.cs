@@ -2,7 +2,7 @@
 
 // Owns A4 (plan 5.5; SPEC 8.11.2, 8.11.3, 8.11.4, 15.6.4; DECISIONS R4-M22): per body view the effect summary — the classes
 // Environment, Unknown, Limit, Derived, Deep (R4-M153) and Static, and atoms over the definition's abstract Types (Drop(T), a call through
-// a Callable input T with the signature the call selected) — and
+// a Callable input T with the signature the call selected, the first-access initialization of a slot whose key names one) — and
 // the obligations Binding publishes, each judged under its rule (TyCtxt.EffectObligations; EffectRule: `confined`, SPEC 22.4.5's StaticFree).
 // Input: validated bodies per MirCases view, their uses (MirUses), the blocks the runtime edges reach (MirDataflow.Begin), A2's verdicts
 // and its walk of a group (MirProgram.Drops, MirDropTable.Destroyed), whether the driver has stepped a body (MirDropTable.Holds) and
@@ -11,8 +11,8 @@
 // obligations and callee facts, the Callable signature each call through a Callable value selected (SPEC 8.10, 8.11.4: a value call's
 // CallPlan.DeclaredSignature, the Value callee's TypeToken; a published row's Callable input's one signature, TyCtxt.CallsSignature),
 // TyCtxt.Comparison for a tuple operator's call and a comparison shim's requirement (its distinct leaves; DECISIONS R5-M166), TyCtxt.Witness
-// for what a requirement on a Self that is not abstract runs (A-12, R7-P5a), TyCtxt.Transferable for an access to an immutable static, and
-// the root range.
+// for what a requirement on a Self that is not abstract runs (A-12, R7-P5a), TyCtxt.StaticSlot for a static's slot,
+// TyCtxt.Transferable for an access to an immutable static, and the root range.
 // Output: Run's result, whether its round was clean; IncompatibleContractImplementation_Kd,
 // UnsatisfiedEffectBound_Kd, Unsupported_Kd and OwnershipDepthLimit_Kd through MirReport for the obligations whose subject is in the root
 // range (the library's are the library check's, PLAN G951 E3), added by a clean round only; and for A5 the per-node summaries and a site's
@@ -68,8 +68,8 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     /// recorded at its call (Broken) causes, a dependent of that error (R4-M10, R5-M183).</summary>
     internal const byte Derived = 8;
 
-    /// <summary>A class of a summary: a destroyed part past the destruction walk's bound, whose effects the walk does not follow, or an
-    /// instance past Binding's storage bound, which A4 cannot read (TyCtxt.ReadableInstance's null, as A5 reads retention's limit) (the
+    /// <summary>A class of a summary: a destroyed part past the destruction walk's bound, whose effects the walk does not follow, a slot
+    /// past its bound (Initialize), or an instance past Binding's storage bound, which A4 cannot read (TyCtxt.ReadableInstance's null, as A5 reads retention's limit) (the
     /// depth limit, <c>OwnershipDepthLimit_Kd</c>; DECISIONS R4-M153).</summary>
     internal const byte Deep = 16;
 
@@ -79,8 +79,8 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     /// (Discharged).</summary>
     internal const byte Static = 32;
 
-    /// <summary>An atom's kind: the destruction of a value of its Type; any other kind but <see cref="Requires"/> is 1 + the receiver of
-    /// a call through it.</summary>
+    /// <summary>An atom's kind: the destruction of a value of its Type; any other kind but <see cref="Requires"/> and
+    /// <see cref="Initializes"/> is 1 + the receiver of a call through it.</summary>
     internal const byte Drop = 0;
 
     /// <summary>An atom's kind: a call through its Type with a shared borrow, as a published row's Callable input is called.</summary>
@@ -88,6 +88,10 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
     /// <summary>An atom's kind: a published requirement on its Type (SPEC 4.9.6).</summary>
     internal const byte Requires = byte.MaxValue;
+
+    /// <summary>An atom's kind: the first-access initialization of an open slot, which an instance makes another (SPEC 15.6.4, 22.4.4), its
+    /// <see cref="Atom.Call"/>.</summary>
+    internal const byte Initializes = byte.MaxValue - 1;
 
     private const byte Environment = 1; // The class of an environment effect (SPEC 8.11.2).
 
@@ -103,7 +107,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
     /// <summary>Gets the one answer of classes under a rule (DECISIONS R4-M153): the Join of their outcomes, a class that fails the rule
     /// (<see cref="Failing"/>) decided, <see cref="Limit"/> Limit and <see cref="Deep"/> Deep, for every rule. A4's obligations record
-    /// by it under their row's rule, and A5's unknown-effect Loan conflict (SPEC 15.6.4) under Confined, whose classes Keys and Summary
+    /// by it under their row's rule, and A5's unknown-effect Loan conflict (SPEC 15.6.4) under Confined, whose classes Keys and Initializer
     /// mask, so only Unknown decides there.</summary>
     /// <param name="classes">Classes of a summary or a site.</param>
     /// <param name="rule">The rule the classes are judged under.</param>
@@ -128,8 +132,6 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         this.libraryLocals.Clear(0);
         this.programLocals.Clear(0);
         this.fieldIds.Clear();
-        this.initIds.Clear();
-        this.fixedIds.Clear();
         this.writing = this.libraryLocals;
     }
 
@@ -149,12 +151,6 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         foreach (var field in this.programLocals.Fields)
         {
             this.fieldIds.Remove(field);
-        }
-
-        foreach (var field in this.programLocals.Initialized)
-        {
-            this.initIds.Remove(field);
-            this.fixedIds.Remove(field);
         }
 
         this.programLocals.Clear(this.libraryLocals.End);
@@ -252,15 +248,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         };
 
     // SPEC 8.11.2 (DECISIONS R7-M642): the class an access to an immutable static adds, through a layer of its value too: none where its Type
-    // is proven Transferable (its initializer's effects enter by its staticEnsure's edge), Limit where the proof met a limit, Derived where
-    // Binding failed the Type, else Environment, a Type without the proof. In a generic container's group an open Type is Derived until PLAN
-    // P42 (S-5) asks it at the read's own instance: the declaration has its own record (InstanceCollector.CheckStatic).
-    private byte ImmutableAccess(BindingSymbol field) => types.Transferable(field, out var limited) switch
+    // is proven Transferable at the read's own occurrence, in the view and under the reading definition's premises (its initializer's effects
+    // enter by its slot), Limit where the proof met a limit, Derived where Binding failed the Type, else Environment, a Type without the proof.
+    private byte ImmutableAccess(BindingSymbol? reader, BoundType? type) => types.Transferable(reader, cases.KnownType(type), out var limited) switch
     {
         ConstraintProof.Proven => 0,
         _ when limited => Limit,
         ConstraintProof.Error => Derived,
-        ConstraintProof.Unknown when types.Instantiates(field) => Derived,
         _ => Environment,
     };
 
@@ -271,7 +265,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     // target or whose Self is not abstract (an inline default copy's instance, SPEC 7.2.3) runs what its Self's witnesses run under the
     // Contract reference the call recorded (Require); one on an abstract Self or a dynamic virtual call has the bounds of the caller's
     // premises (X2; Discharged) and may destroy what it is given by value (rule 1); a call through a value calls its Callable input;
-    // staticEnsure is an access to static storage (Static) and the static's first-access initialization (Initialize); a Drop destroys
+    // staticEnsure is an access to static storage (Static) and its slot's first-access initialization (Initialize); a Drop destroys
     // what A2's verdicts leave (Dropped).
     private void Terminator(MirProgram program, MirBody body, int block, long view, in MirTerminator terminator)
     {
@@ -325,7 +319,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         else if (callee.Arg == (int)IntrinsicId.StaticEnsure)
         {
             this.found |= Static;
-            this.Initialize(program.StaticInit(body, body.Operands[terminator.Start])!); // The validator checks it has one (G191).
+            this.writing.Add(new Atom(null, Initializes, null, Call: body.Statics[(int)body.Consts[body.Operands[terminator.Start].Arg].Bits].Slot));
         }
         else if (callee.Arg == (int)IntrinsicId.DestroyValues)
         {
@@ -554,10 +548,10 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         return cases.Views(body, subst);
     }
 
-    /// <summary>An atom of a summary or a local input: a Type and a kind (<see cref="Drop"/>, 1 + a call's receiver, or
-    /// <see cref="Requires"/> with its requirement and the Contract reference its call recorded).</summary>
-    /// <param name="Type">The Type; null for an unsited input, a published row's parameter past Binding's storage bound (Below). A
-    /// stored atom is sited (Item checks it), so its readers read it as non-null.</param>
+    /// <summary>An atom of a summary or a local input: a Type and a kind (<see cref="Drop"/>, 1 + a call's receiver,
+    /// <see cref="Requires"/> with its requirement and the Contract reference its call recorded, or <see cref="Initializes"/>).</summary>
+    /// <param name="Type">The Type; null for an unsited input, a published row's parameter past Binding's storage bound (Below), and
+    /// for a slot's initialization. Any other stored atom is sited (Item checks it), so its readers read it as non-null.</param>
     /// <param name="Kind">The kind.</param>
     /// <param name="Requirement">The requirement of a <see cref="Requires"/> atom.</param>
     /// <param name="Contract">The Contract reference the requirement's call recorded (<see cref="MirCallee.Contract"/>; a published row's
@@ -565,31 +559,30 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     /// <param name="Call">The call's substitution in the view for a local input whose Self is not abstract (<see cref="TyCtxt.InView"/>): its
     /// Self, the Type, its Contract reference (<see cref="Subst.Declaring"/>) and the requirement's own Types and lengths, at which its
     /// witness runs; null for a summary's atom, whose abstract Self names no conformance, and for a published row's requirement, which has
-    /// no own slot.</param>
+    /// no own slot. For an <see cref="Initializes"/> atom, its slot (<see cref="TyCtxt.StaticSlot"/>).</param>
     /// <param name="Signature">The signature of a call through its Type (a kind 1 + a receiver; SPEC 8.11.4): the one the call selected
     /// (<see cref="MirCallee"/>'s TypeToken) or a published row's Callable input's (<see cref="TyCtxt.CallsSignature"/>), whose premises'
     /// bounds the call uses on an abstract Type; null for any other kind.</param>
     internal readonly record struct Atom(BoundType? Type, byte Kind, BindingSymbol? Requirement, BindingSymbol? Contract = null, Subst? Call = null, BoundType? Signature = null);
 
     // A call of a body: the callee's ordinal, the views its substitution selects under the caller's view and the substitution: the call's;
-    // null for a body entered in every view (the initializer of a static with several slots, Initialize); the identity (TyCtxt.Identity) for the callee's own Types read in the
+    // the identity (TyCtxt.Identity) for the callee's own Types read in the
     // caller's view (a specialization of the caller's declaration, Local).
     private readonly record struct Edge(int Body, ulong Views, Subst? Subst);
 
-    // A node's entry in its store: its body (an ordinal), the classes of its local facts and the ends of its local inputs, calls, keys and
-    // initialization entries in the store.
-    private readonly record struct NodeFacts(int Owner, byte Classes, int Items, int Edges, int Keys, int Inits);
+    // A node's entry in its store: its body (an ordinal), the classes of its local facts and the ends of its local inputs, calls and keys in
+    // the store.
+    private readonly record struct NodeFacts(int Owner, byte Classes, int Items, int Edges, int Keys);
 
     // A segment's local facts in record order (PLAN G950, the Back's C-378 (1)(a)), data only, so the library segment's are kept while the
     // segment holds: its nodes' entries by node id and its bodies' first nodes by ordinal, each the id or ordinal itself (the
-    // program's after the library's, no offset), its nodes' local inputs, calls, keys and initialization entries, and the Fields and
-    // statics it numbered (BeginProgram removes the program's numbers).
+    // program's after the library's, no offset), its nodes' local inputs, calls and keys, and the Fields it numbered (BeginProgram
+    // removes the program's numbers).
     private sealed class Locals
     {
         private Atom[] items = [];
         private Edge[] edges = [];
         private int[] keys = [];
-        private int[] inits = [];
         private NodeFacts[] nodes = []; // By node id, its nodes from its first.
         private int[] bases = []; // By body ordinal, the first node of each of its bodies: a node is a body view.
 
@@ -602,19 +595,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
         internal int KeyCount { get; private set; }
 
-        internal int InitCount { get; private set; }
-
         internal List<BindingSymbol> Fields { get; } = [];
-
-        internal List<BindingSymbol> Initialized { get; } = [];
 
         internal ReadOnlySpan<Atom> Items => this.items.AsSpan(0, this.ItemCount);
 
         internal ReadOnlySpan<Edge> Edges => this.edges.AsSpan(0, this.EdgeCount);
 
         internal ReadOnlySpan<int> Keys => this.keys.AsSpan(0, this.KeyCount);
-
-        internal ReadOnlySpan<int> Inits => this.inits.AsSpan(0, this.InitCount);
 
         // A node's entry.
         internal NodeFacts this[int node] => this.nodes[node];
@@ -636,9 +623,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             return node;
         }
 
-        // Closes a node with its body and its local classes: its inputs, calls, keys and entries are those added since it was opened.
+        // Closes a node with its body and its local classes: its inputs, calls and keys are those added since it was opened.
         internal void Close(int node, int body, byte classes)
-            => this.nodes[node] = new(body, classes, this.ItemCount, this.EdgeCount, this.KeyCount, this.InitCount);
+            => this.nodes[node] = new(body, classes, this.ItemCount, this.EdgeCount, this.KeyCount);
 
         internal void Add(in Atom item)
         {
@@ -658,22 +645,15 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             this.keys[this.KeyCount++] = key;
         }
 
-        internal void AddInit(int init)
-        {
-            MirDataflow.Grow(ref this.inits, this.InitCount + 1);
-            this.inits[this.InitCount++] = init;
-        }
-
-        // Drops the inputs, calls and entries added past the given counts (a site's, which are not a node's).
-        internal void Truncate(int items, int edges, int inits) => (this.ItemCount, this.EdgeCount, this.InitCount) = (items, edges, inits);
+        // Drops the inputs and calls added past the given counts (a site's, which are not a node's).
+        internal void Truncate(int items, int edges) => (this.ItemCount, this.EdgeCount) = (items, edges);
 
         // Removes its facts, keeping the storage: its next node has the id first.
         internal void Clear(int first)
         {
             this.End = first;
-            this.ItemCount = this.EdgeCount = this.KeyCount = this.InitCount = 0;
+            this.ItemCount = this.EdgeCount = this.KeyCount = 0;
             this.Fields.Clear();
-            this.Initialized.Clear();
         }
     }
 
@@ -690,7 +670,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             // An Opaque site's undecided use of an immutable static is a dependent of that site's error (DECISIONS Z17).
             if (place.IsStatic && body.Statics[~place.Root] is var entry && (entry.Mutable || !MirDescriptors.IsUndecided(access)))
             {
-                owner.found |= entry.Mutable ? Environment : owner.ImmutableAccess(entry.Symbol);
+                owner.found |= entry.Mutable ? Environment : owner.ImmutableAccess(body.Key.Decl, entry.Type);
             }
         }
 
