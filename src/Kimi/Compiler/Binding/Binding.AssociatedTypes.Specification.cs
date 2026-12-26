@@ -1368,7 +1368,8 @@ public sealed partial class Binding
                 _ = this.JoinOrSettle(ConstraintProof.Error, invalid, null); // the failed input the outcome rests on (PathEvidence's join)
             }
 
-            if (row.Instance is null && (invalid is not null || row.Failed)) // the evidence never decides which Type it is (SPEC 8.5.2)
+            // The evidence never decides which Type it is (SPEC 8.5.2).
+            if (row.Instance is null && (invalid is not null || row.Failed))
             {
                 return new(null, null, pending, row.Path, row.Identity, Completion.Provisional) { Failed = true, Rest = this.RejectedRest(row.Path!, row.Identity), Undecided = undecided };
             }

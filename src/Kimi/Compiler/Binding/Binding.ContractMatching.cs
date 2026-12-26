@@ -130,7 +130,7 @@ public sealed partial class Binding
     // HoldsInferenceLimit), so the record depends on nothing the check found (an early exit over a failed declaration context included),
     // every Resource binding's use rests on it, and the check's own records stay beside it (one written before the check would fail the
     // declaration it reads and drop them).
-    private ConstraintProof VerifyConformance(BoundConformancePath conformance, ConstraintProof? inheritedProof = null)
+    private ConstraintProof VerifyConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         var proof = this.CheckConformance(conformance, inheritedProof);
         if (!this.HoldsInferenceLimit(conformance))
@@ -146,7 +146,7 @@ public sealed partial class Binding
     }
 
     // The conformance's check (VerifyConformance's): its own judgment, every exit returning its verdict.
-    private ConstraintProof CheckConformance(BoundConformancePath conformance, ConstraintProof? inheritedProof)
+    private ConstraintProof CheckConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
     {
         // A limit is the fact of a completed verification; an early or in-progress answer has none (ResolveConformance). Stored only on
         // a change, so a verified frozen path, never Unsupported (FreezeLibrary's UnsettledPath check), is never written (PLAN G949
@@ -244,6 +244,7 @@ public sealed partial class Binding
         conformance.Stores.Clear();
         var completed = false;
         var recorded = false; // an ancestor path of the clause recorded in this check (FailClause)
+        var rests = default((ICheckCause? Limit, bool Own)); // what the parts judged here rest on (Part, JoinPart)
         var refuted = false; // a part judged here answered Refuted, a failed requirement with no record of its own (Part, RecordRefuted)
         try
         {
@@ -280,6 +281,7 @@ public sealed partial class Binding
             {
                 // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
                 var intrinsicProof = Part(proof, this.RequestCapability(self, conformance.Contract, scope, conformance.Use));
+                this.RestParts(rests);
                 conformance.Completed(intrinsicProof, null);
                 if (conformance.Invalid)
                 {
@@ -376,9 +378,10 @@ public sealed partial class Binding
             // its ancestors' too. The source state is read before it as a settled answer; a path to a judged intrinsic Contract returns
             // before it.
             this.BeginProof(conformance.Use);
-            if (inheritedProof is { } inheritedResult)
+            if (inheritedProof is { } inherited)
             {
-                proof = CombineProof(proof, inheritedResult, true);
+                this.ScopeReads.Limit = inherited.Limit; // Its own ancestors', verified before it.
+                proof = this.JoinPart(proof, inherited.Proof, ref rests);
             }
             else if (shape.Ancestors.Count != 0)
             {
@@ -400,9 +403,8 @@ public sealed partial class Binding
                         }
 
                         var ancestorPath = this.impls.Path(conformance.Type, ancestor, conformance.Declaration, conformance.RootContract);
-                        var outer = this.SetAsideLimit();
-                        ancestorProofs[i] = this.VerifyConformance(ancestorPath, prerequisites);
-                        this.FailAncestorLimit(ancestor, ancestorProofs[i], this.TakeOwnLimit(outer));
+                        ancestorProofs[i] = this.VerifyConformance(ancestorPath, (prerequisites, rests.Limit));
+                        this.FailAncestorLimit(ancestor, ancestorProofs[i], this.ScopeReads.Limit);
                         recorded |= ancestorPath.Invalid;
                         proof = Part(proof, ancestorProofs[i]);
                     }
@@ -495,7 +497,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    proof = CombineProof(proof, propertyProof, true);
+                    proof = Part(proof, propertyProof);
                     continue;
                 }
 
@@ -515,7 +517,7 @@ public sealed partial class Binding
                 if (match.State is RequirementMatchState.Pending or RequirementMatchState.Unknown or RequirementMatchState.Failed)
                 {
                     // No candidate decided (a held part's included): no compatibility.
-                    proof = CombineProof(proof, match.State == RequirementMatchState.Failed ? ConstraintProof.Error : ConstraintProof.Unknown, true);
+                    proof = Part(proof, match.State == RequirementMatchState.Failed ? ConstraintProof.Error : ConstraintProof.Unknown);
                     continue;
                 }
 
@@ -539,7 +541,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                proof = CombineProof(proof, compatibility, true);
+                proof = Part(proof, compatibility);
                 var witness = new BoundWitness(identity, selected, this.FunctionWitness(conformance, identity));
                 conformance.WitnessStorage.Add(witness);
                 conformance.WitnessMap.Add(identity, witness);
@@ -572,6 +574,7 @@ public sealed partial class Binding
                 proof = CombineProof(proof, Invalid(BindingRequirement.InvalidAssociatedType, [this.Cause(failedRequirement)]), true);
             }
 
+            this.RestParts(rests);
             proof = proof == ConstraintProof.Proven && !witnessed ? ConstraintProof.Unknown : proof; // No evidence withholds a Proven (CombineProof).
             proof = UnsupportedProof(conformance, proof);
             // R7-C3 C3-1b (F's C2 rulings 289-290, R1; SPEC 8.2.3, 23.1.2): in the conformance's own check every check ran and its own
@@ -615,11 +618,11 @@ public sealed partial class Binding
             return this.JoinOrSettle(ConstraintProof.Error, conformance, null);
         }
 
-        // A part's verdict folded into the check's (CombineProof); a Refuted one is noted for RecordRefuted.
+        // A part's verdict folded into the check's (JoinPart); a Refuted one is noted for RecordRefuted.
         ConstraintProof Part(ConstraintProof verdict, ConstraintProof part)
         {
             refuted |= part == ConstraintProof.Refuted;
-            return CombineProof(verdict, part, true);
+            return this.JoinPart(verdict, part, ref rests);
         }
 
         // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a check that recorded a part of its clause records, beside it, the parts that answered Refuted (an
@@ -690,8 +693,8 @@ public sealed partial class Binding
     // its own judgment at the clause, one record per judgment: where its answer is a verdict (the pass decides, conformancesDecided, E3e
     // ruling 20, and the refinement's scope is a judgment's own verdict scope, OwnVerdictScope: not inside a source-state publication's
     // rounds, a capability work or a candidate trial, where the limit joins the combined answer as every limit does) and that answer is
-    // the limit (`answer` Unknown: an L read inside the scope), it fails on the limit its own verification rested on (`own`,
-    // TakeOwnLimit), whatever the refinement's answer (FailOnLimit). Each program path its own records did not fail is verified again at
+    // the limit (`answer` Unknown: an L read inside the scope), it fails on the limit its own verification rested on (`own`),
+    // whatever the refinement's answer (FailOnLimit). Each program path its own records did not fail is verified again at
     // its own judgment in ValidateConformances (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
     // where it was first verified (VerifyConformances, or a nested read in ValidateConformances) is not, so its ancestors' limits get no
     // judgment there (PLAN G207 (b)). A Refuted or Error answer rests on no limit (a limit its reads met beside it is no judgment's),
@@ -855,6 +858,7 @@ public sealed partial class Binding
         Array.Clear(inputs, 0, InputOriginCount(implementation));
         var mark = this.BeginEvidence();
         var proof = ConstraintProof.Proven;
+        var rests = default((ICheckCause? Limit, bool Own));
         IsKoto? bound = null;
         try
         {
@@ -885,7 +889,7 @@ public sealed partial class Binding
             // SPEC 15.3.7: the implementation's Origins are solved first (CompareCallableContracts), and its clauses are read under the
             // one substitution its signature is (PLAN G700, G707); when the result names an identity no Type fills (below), none is
             // solved and the clauses read the implementation's own.
-            proof = CombineProof(proof, this.ProveMemberConditions(HirTables.Symbol(implementation)!, selection.DeclaringType, premises, conformance.Use), true);
+            proof = this.JoinPart(proof, this.ProveMemberConditions(HirTables.Symbol(implementation)!, selection.DeclaringType, premises, conformance.Use), ref rests);
 
             // SPEC 23.1.2 (R7-N6, t-k10): a result naming an identity of the conformance that no Type fills is compared with nothing; the
             // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
@@ -893,7 +897,7 @@ public sealed partial class Binding
             var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.RequirementPart(result, conformance, premises, self)) is not null
                 ? OwedContract.Rests
                 : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
-            proof = CombineProof(proof, compared.Proof, true);
+            proof = this.JoinPart(proof, compared.Proof, ref rests);
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {
@@ -905,7 +909,7 @@ public sealed partial class Binding
 
                 var substituted = this.SubstituteConstraint(constraint, substitution);
 
-                proof = CombineProof(proof, this.ProveConstraint(this.ContractConstraint(substituted, premises, null), premises, conformance.Use), true);
+                proof = this.JoinPart(proof, this.ProveConstraint(this.ContractConstraint(substituted, premises, null), premises, conformance.Use), ref rests);
                 var clause = (IsKoto)implementation.TypeConstraints[i];
                 if (clause.EffectBounds.Count != 0 && substituted.Kind == ConstraintKind.Callable)
                 {
@@ -919,7 +923,7 @@ public sealed partial class Binding
                             continue; // An invalid item declares no obligation for the implementation.
                         }
 
-                        proof = CombineProof(proof, effects, true);
+                        proof = this.JoinPart(proof, effects, ref rests);
                         if (effects == ConstraintProof.Refuted)
                         {
                             bound ??= clause;
@@ -928,6 +932,7 @@ public sealed partial class Binding
                 }
             }
 
+            this.RestParts(rests);
             var witness = this.FunctionWitness(conformance, identity);
             witness.DeclaringType = selection.DeclaringType!;
             witness.BasePath = selection.Path;

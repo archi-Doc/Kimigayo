@@ -439,10 +439,10 @@ public sealed partial class Binding
     }
 
     // A part's own first proof limit inside the proof in progress: a kept formation's (W6; ContractSolver's Not replayed: the kept
-    // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf) and an ancestor's verification inside its refinement's
-    // (CheckConformance, R7-M258). The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after
-    // it (TakeOwnLimit, which returns the part's own), so the proof ends with the limit the part's own writes would leave; the table
-    // keeps the formation's, and each read of it joins it (ScopeReads.Limit ??= it); an ancestor's judgment fails on its own.
+    // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf); a conjunction's independent part takes its own by JoinPart.
+    // The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after it (TakeOwnLimit, which
+    // returns the part's own), so the proof ends with the limit the part's own writes would leave; the table keeps the formation's, and
+    // each read of it joins it (ScopeReads.Limit ??= it).
     private ICheckCause? SetAsideLimit()
     {
         var outer = this.ScopeReads.Limit;
@@ -457,8 +457,23 @@ public sealed partial class Binding
         return own;
     }
 
-    // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read by
-    // SetAsideLimit/TakeOwnLimit inside its refinement's scope, where that scope is a judgment's own verdict scope: FailAncestorLimit,
+    // SPEC 8.6.3, 23.1.2: a part of a conjunction whose parts are independent requirements (a conformance's, an ancestor's verification
+    // included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. A part left Unknown with
+    // no limit of its own fails by itself, so the whole's Unknown is its and rests on no other part's limit, as a refutation decides over
+    // one: `rests` keeps the first Unknown part's limit and whether a part failed so (RestParts). Each part starts with the proof's limit
+    // clear, so the limit after it is its own.
+    private ConstraintProof JoinPart(ConstraintProof verdict, ConstraintProof part, ref (ICheckCause? Limit, bool Own) rests)
+    {
+        var own = this.SetAsideLimit();
+        rests = part == ConstraintProof.Unknown ? (rests.Limit ?? own, rests.Own || own is null) : rests;
+        return CombineProof(verdict, part, true);
+    }
+
+    // The end of such a conjunction: the limit that the whole rests on, its proof's again.
+    private void RestParts((ICheckCause? Limit, bool Own) rests) => this.ScopeReads.Limit = rests.Own ? null : rests.Limit;
+
+    // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read
+    // inside its refinement's scope (JoinPart), where that scope is a judgment's own verdict scope: FailAncestorLimit,
     // OwnVerdictScope): its refusal is settled, as JoinOrSettle settles one where an answer is no longer combined (nothing combines the
     // refinement's answer and no selection holds it, and the ancestor's judgment is combined into no answer but its readers'), and its
     // site is needed, as TakeFailedCause rests the cause it hands a check; no node rests on it, so the enclosing judgment's own records
