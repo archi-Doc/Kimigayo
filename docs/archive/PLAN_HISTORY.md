@@ -1399,14 +1399,14 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3491** (Back; class 1 by name, no native route; class 3) by Q-1656 (W-685, DECISIONS R7-M705): `public main` stands in its document's execution scope.
   - **G2626** (Front's row; class 1 by the letter of SPEC 6.1.1) by Q-1656 (W-685): the same defect as G3491.
   - **G3482** (Back; class 2) by Q-1656 (W-685, DECISIONS R7-M705): a Field of a generic struct at a `static` borrow, asked for `Owned` through its holder, ended in `CheckFaulted_Kd`.
-  - **G563** (Front; class 3 and 4) by Q-1476 (W-683, DECISIONS R7-M583): no growing set is left to decide.
-  - **G1759** (Front) by Q-1476 (W-683, DECISIONS R7-M583): the pass-pair bound is gone.
-  - **G1763** (Front; class 1) by Q-1476 (W-683, DECISIONS R7-M583): `Base` and `K` are recursive, so they are errors.
-  - **G1419** (Front; class 4) by Q-1476 (W-683, DECISIONS R7-M583): the record relates the Constraints that form the cycle; a refining reference is no Constraint.
-  - **G1672** (Front; class 4) by Q-1476 (W-683, DECISIONS R7-M583): `D<U>` with `Q is D<Option<U>>` is recursive, so its supply is never walked to the Type height limit (RecursiveContractTest's rows `ex-i`, `bl-cyc`).
-  - **G1796** (Front; class 2) by Q-1476 (W-683, DECISIONS R7-M583): its fault stood in the removed file; `artifacts/units/o639-e/twins/ad/{ad-r6,ad-r6c}` (before: `CheckFaulted_Kd`) are accepted (blind VALID .90, .94).
-  - **G2978** (Back; the owner's O-1106 (8)) by Q-1476 (W-683, DECISIONS R7-M583): a recursive Contract is an error at its declaration (SPEC 8.3.3); `artifacts/units/r7-start/g402/rev/p/{b1-pq,b1-qp}`.
-  - **G3256** (Back; carried by G2978's row) by Q-1476 (W-683, DECISIONS R7-M583): `IsRecursive`'s query is gone; `b1-pq` is a test row.
+  - **G563** (Front; class 3 and 4) by Q-1476 (W-685, DECISIONS R7-M583): no growing set is left to decide.
+  - **G1759** (Front) by Q-1476 (W-685, DECISIONS R7-M583): the pass-pair bound is gone.
+  - **G1763** (Front; class 1) by Q-1476 (W-685, DECISIONS R7-M583): `Base` and `K` are recursive, so they are errors.
+  - **G1419** (Front; class 4) by Q-1476 (W-685, DECISIONS R7-M583): the record relates the Constraints that form the cycle; a refining reference is no Constraint.
+  - **G1672** (Front; class 4) by Q-1476 (W-685, DECISIONS R7-M583): `D<U>` with `Q is D<Option<U>>` is recursive, so its supply is never walked to the Type height limit (RecursiveContractTest's rows `ex-i`, `bl-cyc`).
+  - **G1796** (Front; class 2) by Q-1476 (W-685, DECISIONS R7-M583): its fault stood in the removed file; `artifacts/units/o639-e/twins/ad/{ad-r6,ad-r6c}` (before: `CheckFaulted_Kd`) are accepted (blind VALID .90, .94).
+  - **G2978** (Back; the owner's O-1106 (8)) by Q-1476 (W-685, DECISIONS R7-M583): a recursive Contract is an error at its declaration (SPEC 8.3.3); `artifacts/units/r7-start/g402/rev/p/{b1-pq,b1-qp}`.
+  - **G3256** (Back; carried by G2978's row) by Q-1476 (W-685, DECISIONS R7-M583): `IsRecursive`'s query is gone; `b1-pq` is a test row.
   - **G2931** (Back; class 1 by name, no leak in 59 programs) by Q-1641 (6044801517, 4971f23f8b, W-682, DECISIONS R7-M703): an erased value that names, in a signature alone, a region which a later line bounds by a local was accepted.
   - **G3393** (Front; class 4; the plan of G172) by Q-1611 (1401eaf6a8, W-682, DECISIONS R7-M704): an excluded associated value is named with its place; what R7-M105 listed for deletion is gone, or stays with a reason.
   - **G3391** (Back; class 4) by Q-1610 (be55044303, W-682): the four small repairs left of the work items of 2026-10-12 (C3b, C3c, C3f, C1m).
