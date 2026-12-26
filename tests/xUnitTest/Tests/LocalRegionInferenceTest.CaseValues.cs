@@ -106,6 +106,8 @@ public partial class LocalRegionInferenceTest
         AssertInEachCase(form, CopyD + ContraSlot + InCases + premises + SlotInCases + body + "public func main() => ()\n", owner, reference);
     }
 
+    private const string OverAnEqualVar = "    let i1: Option<S during m> = .None\n    let j1: Option<I during m> = .None\n    var t1: (Option<S{x1}>, Option<I during x1.s>) = (i1@move, j1@move)\n    let iy: Option<(s/i32 during x1.s) -> i32> = .None\n";
+
     // SPEC 15.3.6 ("a `let` local's region has only the candidate its declaration fixes"; "each case keeps its own bounds"), 15.6.5 (PLAN G3172): whether a `let` slot is one with a `var` region
     // is its own declaration's answer in each case. line: where s is ref, x1.s has the bound c, and the later e5, which makes a ring with x0.s, bounds it and gives it no other answer (before, the pair
     // was read as x0.s); without e5, short, nothing asks. operand: x1.s outlives x0.s, which outlives `(x0.s and a)`, so the two are equal by the declaration (before, the ref column was
@@ -117,6 +119,17 @@ public partial class LocalRegionInferenceTest
     [InlineData("equal-i", "    origin b outlives m\n", "    let i1: Option<S during m> = .None\n    let j1: Option<I during m> = .None\n    var t1: (Option<S{x1}>, Option<I during x1.s>) = (i1@move, j1@move)\n    let iy: Option<C during a> = .None\n    let jy: Option<C during c> = .None\n    let ky: Option<(s/i32 during x1.s) -> i32> = .None\n    let ty: (Option<C{y}>, Option<C during y.s>, Option<(s/i32 during y.s) -> i32>) = (iy@move, jy@move, ky@move)\n    let i2: Option<C during x1.s> = .None\n    let k2: Option<S during (b and y.s)> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>) = (i2@move, k2@move)\n    let v3: Option<S{x3}> = t1.0@move\n    let e2: Option<ref/(ref/i32 during x3.s) during x2.s> = .None\n    return 1\n", "let e2", "let e2")]
     public void ALetSlotIsOneWithAVarByItsOwnDeclarationInEachCase(string form, string premises, string body, string owner, string reference)
         => AssertInEachCase(form, ContraSlot + OverAVarInCases + premises + body + "public func main() => ()\n", owner, reference);
+
+    // SPEC 15.3.6's table ("The proven equality"): a `var` region that its row makes equal to a fixed Origin, x1.s to m, is that Origin and reads no slot that it bounds in turn, so y.s has the
+    // candidate m where s is ref and x2.s is (b and m); where s is owner y.s has no bound, x2.s is b, and m must outlive it. later: e2 names x1.s's copy, which makes a ring with x2.s; before,
+    // y.s had no candidate in either case, and dev accepted the ref column through that ring alone. Labels: blind for the later rows (V .88 to .89).
+    [Theory]
+    [InlineData("later", "S{y}", "    let j2: Option<S during b> = .None\n    let k2: Option<S during y.s> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>, Option<S during x2.s>) = (i2@move, j2@move, k2@move)\n    let v3: Option<S{x3}> = t1.0@move\n    let e2: Option<ref/(ref/i32 during x3.s) during x2.s> = .None\n")]
+    [InlineData("later-meet", "C{y}", "    let k2: Option<S during (b and y.s)> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>) = (i2@move, k2@move)\n    let v3: Option<S{x3}> = t1.0@move\n    let e2: Option<ref/(ref/i32 during x3.s) during x2.s> = .None\n")]
+    [InlineData("fixed", "S{y}", "    let j2: Option<S during b> = .None\n    let k2: Option<S during y.s> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>, Option<S during x2.s>) = (i2@move, j2@move, k2@move)\n    let e2: Option<ref/(ref/i32 during m) during x2.s> = .None\n")]
+    public void AVarRegionEqualToAFixedOriginIsThatOriginForASlotThatItBounds(string form, string slot, string rest)
+        => AssertInEachCase(form, ContraSlot + OverAVarInCases + "    origin b outlives m\n" + OverAnEqualVar + $"    let ty: (Option<{slot}>, Option<(s/i32 during y.s) -> i32>) = (.None, iy@move)\n    let i2: Option<C during x1.s> = .None\n" + rest +
+            "    return 1\npublic func main() => ()\n", "let e2", "");
 
     // The records of `program`, whose function `k` has the pair layer `s`, are those of its spelled forms, with an owned value at `owner` and with a Borrow at `reference`.
     private static void AssertInEachCase(string form, string program, string owner, string reference)

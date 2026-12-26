@@ -843,10 +843,21 @@ public sealed partial class Binding
     // region (VisitWaiting): the one allocation, per fill of a row that one joins.
     // A meet's row gives its ordinary bounds alone: a candidate is a variable's, and an own relation recorded on a meet joins that of the local's
     // variable that it names. Read from a call's region (LocalRegionSources), which its call fixed before that variable existed (15.6.4 step 3), it is none.
+    // An invariant `var` region that its row makes equal to a fixed Origin is that Origin (SPEC 15.3.6's table, "The proven equality"): its one bound is the equality, so it
+    // reads no other in turn and is on no reading cycle with a slot that it bounds; the others are checked by their own relations (15.6.5).
     // A bound recorded on a meet that names the region (LocalRegion.MeetParents) joins them once its body has ended, in the cases where it is the region's (TakeOperandBound).
     private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
     {
         var row = this.Region(region);
+        for (var i = 0; row is not null && VarRegion(region) && row.Row.At(BorrowPattern.All) == OriginVariance.Invariant && i < row.Parents.Count; i++)
+        {
+            var bound = row.Parents[i];
+            if (bound.Cases.IsEvery && FixedIn(bound.Origin, region.Body) && row.Targets.Exists(x => x.Cases.IsEvery && ReferenceEquals(x.Origin, bound.Origin)))
+            {
+                return CollectionsMarshal.AsSpan(row.Parents).Slice(i, 1);
+            }
+        }
+
         var beside = row?.MeetParents is { Count: not 0 } && this.RegionBounded(region) ? row.MeetParents : null;
         if (row is null || (beside is null && !row.Parents.Exists(static x => x.Own)))
         {
