@@ -831,17 +831,17 @@ public partial class ApplicabilityChainRegressionTest
     // Read while both live, it is accepted (before: refused at the source, whose `w` had to outlive y); returned at y, it needs `w outlives y`, recorded
     // at the return; and a write of what the waiting source borrows conflicts while d is used later, with no Origin record beside it.
     [Theory]
-    [InlineData("if", "let d = if c => p else => .Some({w})", "d")]
-    [InlineData("if-first", "let d = if c => .Some({w}) else => p", "d")]
-    [InlineData("match", "let d = match c\n    true => p\n    false => .Some({w})", "d")]
-    [InlineData("do", "let d = label b: do\n    if c\n        exit to b p\n    exit to b .Some({w})", "d")]
-    [InlineData("function", "let g = func [p, {w}] (q: bool)\n    if q => return p\n    return .Some({w})\nlet d = g(c)", "d")]
-    [InlineData("tuple", "let d = if c => (p, 1) else => (.Some({w}), 2)", "d.0")]
-    [InlineData("nested", "let d = if c => p else => (if c2 => .Some({w}) else => .None)", "d")]
-    [InlineData("two", "let d = if c => p else if c2 => .Some({w}) else => .Some(y)", "d")]
-    [InlineData("array", "let d = [p, if c => .Some({w}) else => .None]", "d[1]")]
-    [InlineData("array-call", "let d = [p, wrap(.Some({w}))]", "d[1]")]
-    [InlineData("dictionary", "let d = [1: p, 2: if c => .Some({w}) else => .None]", "d[2]")]
+    [InlineData("if", "let d = if c => p else => .Some(«w»)", "d")]
+    [InlineData("if-first", "let d = if c => .Some(«w») else => p", "d")]
+    [InlineData("match", "let d = match c\n    true => p\n    false => .Some(«w»)", "d")]
+    [InlineData("do", "let d = label b: do\n    if c\n        exit to b p\n    exit to b .Some(«w»)", "d")]
+    [InlineData("function", "let g = func [p, «w»] (q: bool)\n    if q => return p\n    return .Some(«w»)\nlet d = g(c)", "d")]
+    [InlineData("tuple", "let d = if c => (p, 1) else => (.Some(«w»), 2)", "d.0")]
+    [InlineData("nested", "let d = if c => p else => (if c2 => .Some(«w») else => .None)", "d")]
+    [InlineData("two", "let d = if c => p else if c2 => .Some(«w») else => .Some(y)", "d")]
+    [InlineData("array", "let d = [p, if c => .Some(«w») else => .None]", "d[1]")]
+    [InlineData("array-call", "let d = [p, wrap(.Some(«w»))]", "d[1]")]
+    [InlineData("dictionary", "let d = [1: p, 2: if c => .Some(«w») else => .None]", "d[2]")]
     public void AWaitingSourceTakesPartInItsPlacesType(string form, string join, string read)
     {
         const string Local = "var z: i32 = 7\nlet v = z@ref\n";
@@ -853,7 +853,7 @@ public partial class ApplicabilityChainRegressionTest
 
         void Check(string use, string result, string before, string waiting, string after, string records)
         {
-            var body = $"{before}{join.Replace("{w}", waiting, StringComparison.Ordinal)}\n{after}".Replace("\n", "\n    ", StringComparison.Ordinal);
+            var body = $"{before}{join.Replace("«w»", waiting, StringComparison.Ordinal)}\n{after}".Replace("\n", "\n    ", StringComparison.Ordinal);
             CompilationTestHelper.AssertRecordsAtLines($"{form}, {use}", $"{WaitedSource}{result}\n    {body}\n()", records);
         }
     }
@@ -863,21 +863,21 @@ public partial class ApplicabilityChainRegressionTest
     // the place and whichever part is deeper. The borrow has every part's Origin: returned with a local's, it is refused, as a write is
     // that conflicts with it. References over two read Types do not meet.
     [Theory]
-    [InlineData("if", "taken(if c => (n, 1) else => ({w}, 2))")]
-    [InlineData("if-first", "taken(if c => ({w}, 1) else => (n, 2))")]
-    [InlineData("if-deep", "taken(if c => (nn, 1) else => ({w}@ref, 2))")]
-    [InlineData("if-three", "taken(if c => (n, 1) else if d => ({w}, 2) else => (nn@ref, 3))")]
-    [InlineData("match", "taken(match c\n    true => (n, 1)\n    false => ({w}, 2)\n)")]
-    [InlineData("do", "taken(do => if c => (n, 1) else => ({w}, 2))")]
-    [InlineData("loop", "taken(loop => exit if c => (n, 1) else => ({w}, 2))")]
-    [InlineData("tuple", "nested((if c => (n, 1) else => ({w}, 2), 3))")]
-    [InlineData("array", "list([n, {w}])")]
-    [InlineData("array-first", "list([{w}, n])")]
-    [InlineData("fixed", "two([n, {w}])")]
-    [InlineData("fixed-if", "two(if c => [n, n] else => [{w}, {w}])")]
-    [InlineData("fill-if", "two(if c => [2 of n] else => [2 of {w}])")]
-    [InlineData("method", "taker.take(if c => (n, 1) else => ({w}, 2))")]
-    [InlineData("overload", "either(if c => (n, 1) else => ({w}, 2))")]
+    [InlineData("if", "taken(if c => (n, 1) else => («w», 2))")]
+    [InlineData("if-first", "taken(if c => («w», 1) else => (n, 2))")]
+    [InlineData("if-deep", "taken(if c => (nn, 1) else => («w»@ref, 2))")]
+    [InlineData("if-three", "taken(if c => (n, 1) else if d => («w», 2) else => (nn@ref, 3))")]
+    [InlineData("match", "taken(match c\n    true => (n, 1)\n    false => («w», 2)\n)")]
+    [InlineData("do", "taken(do => if c => (n, 1) else => («w», 2))")]
+    [InlineData("loop", "taken(loop => exit if c => (n, 1) else => («w», 2))")]
+    [InlineData("tuple", "nested((if c => (n, 1) else => («w», 2), 3))")]
+    [InlineData("array", "list([n, «w»])")]
+    [InlineData("array-first", "list([«w», n])")]
+    [InlineData("fixed", "two([n, «w»])")]
+    [InlineData("fixed-if", "two(if c => [n, n] else => [«w», «w»])")]
+    [InlineData("fill-if", "two(if c => [2 of n] else => [2 of «w»])")]
+    [InlineData("method", "taker.take(if c => (n, 1) else => («w», 2))")]
+    [InlineData("overload", "either(if c => (n, 1) else => («w», 2))")]
     public void ReferencesOfDifferentDepthMeetAtTheirReadType(string form, string call)
     {
         const string Header = """
@@ -902,7 +902,7 @@ public partial class ApplicabilityChainRegressionTest
 
         void Check(string use, string result, string part, string body, string records)
         {
-            var at = call.Replace("{w}", part, StringComparison.Ordinal);
+            var at = call.Replace("«w»", part, StringComparison.Ordinal);
             var program = (Locals + body.Replace("{0}", at, StringComparison.Ordinal)).Replace("\n", "\n    ", StringComparison.Ordinal);
             CompilationTestHelper.AssertRecordsAtLines($"{form}, {use}", $"{Header} {result}\n    {program}\n()", records.Replace("{0}", at.Split('\n')[0], StringComparison.Ordinal));
         }

@@ -9,6 +9,8 @@ namespace XunitTest;
 /// row is labelled from SPEC (I invalid, V valid) before any run.</summary>
 public sealed partial class MirBorrowsTest
 {
+    private const string Unfit = "IncompatibleContractImplementation_Kd Self is Sk";
+
     // P holds a borrow at each of its Origins and an argument; its conformances follow.
     private const string TwoOrigins = "struct P<T> {a, b}\n    public let u: ref/i32 during a\n    public let w: ref/i32 during b\n    public let t: T\n" +
         "    public init(u: ref/i32 during a, w: ref/i32 during b, t: T)\n        self.u = u\n        self.w = w\n        self.t = t@move\n";
@@ -536,7 +538,7 @@ public sealed partial class MirBorrowsTest
                 "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mk2(self: ref/Self) -> Option<ref/(ref/i32 during b) during a> => .None\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<S{{t}}, ref/i32 during p, ref/i32 during q, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
-                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.Contains("during w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.Contains('w', StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
                 "    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n";
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
@@ -1049,6 +1051,43 @@ public sealed partial class MirBorrowsTest
             "    m@follow = [1, 2, 3, 4]\n    let n = r\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.3.2, 8.6.3, 15.6.4 (PLAN G3160, G3644; `g3471/ow/ob/r7/{f,g8}-*`, `g3471/ow/rv3/p/t-{two,res,par}-or-i`, 99 for 7 before): an `or` that a requirement states gives its implementation
+    // nothing, whatever each operand gives, since the record of the requirement holds nothing of it: what put keeps in the cell, or pick gives back, does not fit. Of the plain clause the record
+    // has it, so the call lends m.
+    [Theory]
+    [InlineData("Mark", "T0", "", "ComparisonLoanConflict_Kd m = 99", "")]
+    [InlineData("Mark or No", "T0", "")]
+    [InlineData("No or Mark", "T0", "")]
+    [InlineData("Mark or Mz", "T0", "")]
+    [InlineData("K9 and (Mark or No)", "T0", "")]
+    [InlineData("(K9 and Mark) or No", "T0", "")]
+    [InlineData("(Mark or No) or (Mz or Nk)", "T0", "")]
+    [InlineData("Nk", "T", "", "ComparisonLoanConflict_Kd m = 99", "")]
+    [InlineData("Nk or No", "T", "")]
+    [InlineData("Nk or Mark", "T", "")]
+    [InlineData("Mark", "T0", "two callers", "ComparisonLoanConflict_Kd m = 99", "")]
+    [InlineData("Mark or No", "T0", "two callers")]
+    [InlineData("Mark", "T0", "a parent's requirement", "ComparisonLoanConflict_Kd m = 99", "")]
+    [InlineData("Mark or No", "T0", "a parent's requirement")]
+    [InlineData("Mark", "T0", "a result", "ComparisonLoanConflict_Kd m = 99", "")]
+    [InlineData("Mark or No", "T0", "a result")]
+    public void AnAlternativeOfARequirementGivesItsImplementationNothing(string clause, string item, string form, string late = Unfit, string early = Unfit)
+    {
+        var (result, generic) = (form == "a result", item == "T");
+        var (member, self, body) = result ? ("pick", "ref", "return x") : ("put", "uniq", "self.y = x");
+        var parent = form == "a parent's requirement" ? "Sp" : "Sk";
+        var push = $"<D>(d: {self}/D, x: ref/i32 during p) -> {(result ? "D.(Sk).B" : "()")}\n    D is Sk\n    D.({parent}).E(p) is {clause}\n    ";
+        var source = "contract K\n    associate Item\nstruct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+            "contract Mark\ncontract Mz\ncontract Nk\ncontract No\ncontract K8\ncontract K9\nstruct Wz<T, Y>\n    Self is Mark when Y is K\n    Self is Mz when Y is K\n    Self is Nk when T is K8, Y is K\n    Self is K9\n    public let t: Option<T>\n    public let y: Option<Y>\n" +
+            $"struct T0\n    public let n: i32\nstruct T8\n    Self is K8\n    public let n: i32\ncontract {parent}\n    associate E(step)\n{(result ? "    associate B\n" : string.Empty)}    func {member}(self: {self}/Self, x: ref/i32 during p) -> {(result ? "Self.B" : "()")}\n        Self.E(p) is {clause}\n" +
+            $"{(parent == "Sp" ? "contract Sk: Sp\n" : string.Empty)}struct Cell{(generic ? "<T>" : string.Empty)} {{b}}\n    Self is Sk\n    associate {parent}.E(step) is Wz<{item}, S{{v}}>\n        origin v.a == step\n        origin v.b == b\n{(result ? "    associate Sk.B is ref/i32 during b\n" : string.Empty)}" +
+            $"    public var y: ref/i32 during b\n    public init(y: ref/i32 during b) => self.y = y\n    public func {member}(self: {self}/Self, x: ref/i32 during p) -> {(result ? "ref/i32 during b" : "()")}\n        origin p outlives b\n        {body}\n" +
+            $"func push{push}{(result ? "return " : string.Empty)}d.{member}(x)\n{(form == "two callers" ? $"func relay{push}push(d, x)\n" : string.Empty)}func use() -> i32\n    let k = 5\n    var m = 7\n    var c = Cell{(generic ? "<T8>" : string.Empty)}.init(k@ref)\n" +
+            $"    {(result ? "let r = " : string.Empty)}{(form == "two callers" ? "relay" : "push")}(c@{self}, m@ref)\n";
+        var kept = result ? "r@follow" : "c.y@follow";
+        Assert.Equal((late, early), (Records($"{source}    m = 99\n    return {kept}\npublic func main() => ()\n"), Records($"{source}    let n = {kept}\n    m = 99\n    return n\npublic func main() => ()\n")));
+    }
+
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192; `q1570/c5/pr`, 91 for 7 before): what a call hands at a projection of a known Self stands where the associated
     // Type of the conformance that the call proves says, also where the reference that the projection names carries Origins: `F.(Cn<G>).Pl` is Im's G, so
     // what comes at G is in x. Where Pl is H, another slot of the subject, x holds nothing of c.
@@ -1263,7 +1302,7 @@ public sealed partial class MirBorrowsTest
                 "struct KK<Y, Z> {a}\n    Self is Kn<Y>\n" + clause + "    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static => k\n" +
                 "    public func get(self: ref/Self, e: Option<ref/Self during static>) -> ref/i32 during a => self.v\n" +
                 $"func via<N, Z>(n: ref/N, z: Option<Z>, k: ref/i32 during static) -> ref/i32 during static\n    N is Kn<Z>\n{stated}    return {gives}\n" +
-                $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n" + (z.EndsWith(" w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n" + (z.Contains('w', StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
                 $"    let b = KK<ref/i32 during v, {z}>.init(y@follow@ref)\n    let r = via(b@ref, Option<ref/i32 during v>.None, k)\n";
     }
 

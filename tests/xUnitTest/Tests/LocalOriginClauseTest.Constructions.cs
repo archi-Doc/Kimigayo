@@ -39,7 +39,7 @@ public partial class LocalOriginClauseTest
 
     private const string Low = "func low(r: Rel) -> ref/i32 during r.b => r.w\n";
 
-    private const string RawBorrow = "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n{o}    unsafe\n        let u = (*p)@ref\n";
+    private const string RawBorrow = "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> ref/i32 during t\n«o»    unsafe\n        let u = (*p)@ref\n";
 
     private const string Unproven = "UnprovenOriginRelation_Kd: ";
 
@@ -64,22 +64,22 @@ public partial class LocalOriginClauseTest
     // `q` is invariant: it is `e`, and y needs `o outlives e`.
     private const string Gu = Bx + "struct Gu<U> {q, w}\n    origin q outlives w\n    public let x: uniq/(ref/i32 during q) during w\n    public init(x: uniq/(ref/i32 during q) during w, y: Option<ref/U during q>) => self.x = x@move\n";
 
-    private const string InvariantInput = Gu + "func k(p: uniq/(ref/i32 during e) during m, o: ref/i32) -> i32\n{o}    let g = Gu<Bx during o>.init(p@move, .None)\n    return 0\n";
+    private const string InvariantInput = Gu + "func k(p: uniq/(ref/i32 during e) during m, o: ref/i32) -> i32\n«o»    let g = Gu<Bx during o>.init(p@move, .None)\n    return 0\n";
 
     // y's layer stores the constructor's own Origin b: callee terms, which the trial solves, so no bound of q.
-    private const string OwnOrigin = "struct Gp {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<ref/(ref/i32 during b) during q>{d}) => self.x = x\n";
+    private const string OwnOrigin = "struct Gp {q}\n    public let x: ref/i32 during q\n    public init(x: ref/i32 during q, y: Option<ref/(ref/i32 during b) during q>«d») => self.x = x\n";
 
     private const string OwnTaker = "func k(p: ref/i32 during e, w: Option<ref/(ref/i32 during o) during e>) -> i32\n    let g = Gp.init(p, w)\n";
 
     // G2143: `S` constructed in its own body with a Type argument that names its own Origin x, the caller's: a value there, not the new slot.
     private const string Own = "struct S<T> {x}\n    public let p: ref/i32 during x\n    public init(v: T, p: ref/i32 during x) => self.p = p\n    public func mk(self: ref/Self, r: ref/(ref/i32 during x) during x, q: ref/i32 during z) -> ref/i32 during ";
 
-    private const string OwnTwo = "struct S<T> {x, y}\n{c}    public let p: ref/i32 during x\n    public let q: ref/i32 during y\n    public init(n: Option<ref/T during {s}>, v: T, p: ref/i32 during x, q: ref/i32 during y)\n        self.p = p\n        self.q = q\n    public func mk(self: ref/Self, a: ref/i32 during z, b: ref/i32 during w) -> ref/i32 during ";
+    private const string OwnTwo = "struct S<T> {x, y}\n«c»    public let p: ref/i32 during x\n    public let q: ref/i32 during y\n    public init(n: Option<ref/T during «s»>, v: T, p: ref/i32 during x, q: ref/i32 during y)\n        self.p = p\n        self.q = q\n    public func mk(self: ref/Self, a: ref/i32 during z, b: ref/i32 during w) -> ref/i32 during ";
 
     private const string OwnBase = "open struct B<T> {x}\n    public let p: ref/i32 during x\n    public init(v: T, p: ref/i32 during x) => self.p = p\nstruct D<T> {x}: B<T>{s}\n    origin s.x == x\n    public init(v: T, p: ref/i32 during x) : base(v@move, p) => ()\n    public func mk(self: ref/Self, q: ref/i32 during z) -> ref/i32 during z\n";
 
     // G2143: F is given by a callable that waits, so the slot is solved where that part is completed, after the selection: a default over F.
-    private const string LateSlot = "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, p: ref/i32 during x, n: Option<{n} during x> = .None) => self.p = p\n";
+    private const string LateSlot = "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, p: ref/i32 during x, n: Option<«n» during x> = .None) => self.p = p\n";
 
     private const string LateCallable = "func idg<T>(v: T) -> T => v@move\nfunc ov(v: i32) -> i32 => v\nfunc ov(v: i64) -> i64 => v\nstruct S<F> {x}\n    F is Callable<(i32) -> i32>\n    public let p: ref/i32 during x\n    public init(f: F, p: ref/i32 during x, n: Option<ref/F during x> = .None) => self.p = p\n";
 
@@ -91,32 +91,32 @@ public partial class LocalOriginClauseTest
 
     private const string LateResult = "struct S<s/T, F> {x}\n    s is ref\n    public let q: s/T during x\n    public init(v: s/T, f: F, p: ref/i32 during x, n: Option<ref/((F) -> s/T) during x> = .None) => self.q = v@move\nfunc k(p: ref/i32 during e, o: ref/i32 during b) -> ref/i32 during ";
 
-    private const string LateOwn = "    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during {r}\n        let c = self.p\n        return S.init(func [c] (v: i32) => v + c@follow, w).p\n";
+    private const string LateOwn = "    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during «r»\n        let c = self.p\n        return S.init(func [c] (v: i32) => v + c@follow, w).p\n";
 
-    // g's context holds x, which F, given by a Closure that holds o, shortens after g was completed. r fixes R, so g's result is read at `{r}`.
-    private const string LateContext = "func ovi(a: ref/i32) -> ref/i32 => a\nfunc ovi(a: ref/i32, b: i32) -> ref/i32 => a\nstruct S<F, R> {x}\n    public let p: ref/i32 during x\n    public init(f: F, g: (ref/i32 during x) -> R, r: uniq/Option<R> during m, p: ref/i32 during x, n: Option<ref/F during x> = .None) => self.p = p\nfunc k(p: ref/i32 during e, o: ref/i32 during b, r: uniq/Option<ref/i32 during {r}> during n) -> i32\n    let s = S.init({a}, p: p, r: r)\n    return 0\n";
+    // g's context holds x, which F, given by a Closure that holds o, shortens after g was completed. r fixes R, so g's result is read at `«r»`.
+    private const string LateContext = "func ovi(a: ref/i32) -> ref/i32 => a\nfunc ovi(a: ref/i32, b: i32) -> ref/i32 => a\nstruct S<F, R> {x}\n    public let p: ref/i32 during x\n    public init(f: F, g: (ref/i32 during x) -> R, r: uniq/Option<R> during m, p: ref/i32 during x, n: Option<ref/F during x> = .None) => self.p = p\nfunc k(p: ref/i32 during e, o: ref/i32 during b, r: uniq/Option<ref/i32 during «r»> during n) -> i32\n    let s = S.init(«a», p: p, r: r)\n    return 0\n";
 
     private const string Contract = "UnprovenOriginContract_Kd: ";
 
     // The constructor's own body: the Type argument holds the caller's b, which is the constructor's own Origin too.
-    private const string OwnConstructor = "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, n: Option<ref/F during x>, p: ref/i32 during x, o: ref/i32 during b, k: i32)\n        self.p = p\n        if k > 0\n            let r: ref/i32 during {r} = {c}.init(o, .None, p, o, 0).p\n";
+    private const string OwnConstructor = "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, n: Option<ref/F during x>, p: ref/i32 during x, o: ref/i32 during b, k: i32)\n        self.p = p\n        if k > 0\n            let r: ref/i32 during «r» = «c».init(o, .None, p, o, 0).p\n";
 
-    private const string KeepsCallable = "struct Sf<F> {x}\n    F is Callable<(i32) -> i32>\n    public let f: F\n    public init(f: {t}, p: ref/i32 during x) => self.f = {v}@move\n";
+    private const string KeepsCallable = "struct Sf<F> {x}\n    F is Callable<(i32) -> i32>\n    public let f: F\n    public init(f: «t», p: ref/i32 during x) => self.f = «v»@move\n";
 
-    private const string KeepsOne = "func k(p: ref/i32 during e) -> i32\n    let g = Sf.init({f}, p)\n    return (g.f)(7)\n";
+    private const string KeepsOne = "func k(p: ref/i32 during e) -> i32\n    let g = Sf.init(«f», p)\n    return (g.f)(7)\n";
 
-    private const string KeepsPair = "struct Sf<s/T, F> {x}\n    s is ref\n    F is Callable<(i32) -> i32>\n    public let f: F\n    public let q: s/T during x\n    public init(v: s/T, n: Option<ref/(s/T) during x>, f: F, p: ref/i32 during x)\n        self.f = f@move\n        self.q = v@move\nfunc k(p: ref/i32 during e) -> i32\n    let g = Sf.init(p, .None, {f}, p)\n    return (g.f)(7)\n";
+    private const string KeepsPair = "struct Sf<s/T, F> {x}\n    s is ref\n    F is Callable<(i32) -> i32>\n    public let f: F\n    public let q: s/T during x\n    public init(v: s/T, n: Option<ref/(s/T) during x>, f: F, p: ref/i32 during x)\n        self.f = f@move\n        self.q = v@move\nfunc k(p: ref/i32 during e) -> i32\n    let g = Sf.init(p, .None, «f», p)\n    return (g.f)(7)\n";
 
     // G2143 with G269 (C): the owner's own body, the Type argument below a layer that holds a Function Type.
-    private const string HeldOwn = "struct Ph<s/T> {x}\n    s is ref\n    public let q: s/T during x\n    public let p: ref/i32 during x\n    public init(v: s/T, f: {h}, p: ref/i32 during x)\n        self.q = v@move\n        self.p = p\n    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during {r}\n";
+    private const string HeldOwn = "struct Ph<s/T> {x}\n    s is ref\n    public let q: s/T during x\n    public let p: ref/i32 during x\n    public init(v: s/T, f: «h», p: ref/i32 during x)\n        self.q = v@move\n        self.p = p\n    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during «r»\n";
 
     private const string HeldInput = "Option<ref/((s/T) -> i32) during x>";
 
     private const string HeldUse = "        return Ph<ref/i32 during x>.init(self.p, .None, w).q\n";
 
-    private const string HeldBase = "open struct B<s/T> {x}\n    s is ref\n    public let q: s/T during x\n    public let p: ref/i32 during x\n    public init(v: s/T, f: Option<ref/((s/T) -> i32) during x>, p: ref/i32 during x)\n        self.q = v@move\n        self.p = p\nstruct D<s/T> {x}: B<s/T>{b}\n    s is ref\n    origin b.x == x\n    public init(v: s/T, f: Option<ref/((s/T) -> i32) during x>, p: ref/i32 during x) : base(v@move, .None, p) => ()\n    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during {r}\n        return D<ref/i32 during x>.init(self.p, .None, w).q\n";
+    private const string HeldBase = "open struct B<s/T> {x}\n    s is ref\n    public let q: s/T during x\n    public let p: ref/i32 during x\n    public init(v: s/T, f: Option<ref/((s/T) -> i32) during x>, p: ref/i32 during x)\n        self.q = v@move\n        self.p = p\nstruct D<s/T> {x}: B<s/T>{b}\n    s is ref\n    origin b.x == x\n    public init(v: s/T, f: Option<ref/((s/T) -> i32) during x>, p: ref/i32 during x) : base(v@move, .None, p) => ()\n    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during «r»\n        return D<ref/i32 during x>.init(self.p, .None, w).q\n";
 
-    private const string OwnClause = "struct Oc<T> {x}\n    public let r: ref/i32 during x\n    public let p: ref/i32 during x\n    public init(v: T, o: ref/i32 during b, p: ref/i32 during x)\n        origin b outlives x\n        self.r = o\n        self.p = p\n    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during {r}\n        let q: ref/i32 during (x and z) = w\n        return Oc<ref/i32 during x>.init(self.p, self.p, q).r\n";
+    private const string OwnClause = "struct Oc<T> {x}\n    public let r: ref/i32 during x\n    public let p: ref/i32 during x\n    public init(v: T, o: ref/i32 during b, p: ref/i32 during x)\n        origin b outlives x\n        self.r = o\n        self.p = p\n    public func mk(self: ref/Self, w: ref/i32 during z) -> ref/i32 during «r»\n        let q: ref/i32 during (x and z) = w\n        return Oc<ref/i32 during x>.init(self.p, self.p, q).r\n";
 
     // The pair's s is bound by the trial alone, after the Origins that the arguments give are formed.
     private const string PairSlot = "func keep<V>(v: V) -> () => ()\nstruct S<s/T, U> {h}\n    s is owner or ref\n    public init(b: s/U during h, r: s/T during h) => ()\nfunc k(c: bool, n: ref/i64) -> ()\n";
@@ -164,16 +164,16 @@ public partial class LocalOriginClauseTest
         // A raw Borrow has no bound, so its clause always holds, but what enters at `a` leaves at `b`: the chain x -> a -> b -> t is the
         // result's (each -i accepted before; ancl and relopt with PLAN G1997's source of a raw Borrow). The holder alone stays valid; a held
         // one is refused at the result.
-        { "anct-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", Unproven + "return Rel.init(v: u@follow@ref, w: b1).conv(x)" },
-        { "anct-v", Rel + RawBorrow.Replace("{o}", "    origin x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
-        { "ancb-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
+        { "anct-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", Unproven + "return Rel.init(v: u@follow@ref, w: b1).conv(x)" },
+        { "anct-v", Rel + RawBorrow.Replace("«o»", "    origin x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
+        { "ancb-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
 
         // Valid, and refused until PLAN G834's a3-4 gives a method call its own slots (O-1109 A (B); the owner's O-1110 question 3 (A)): the receiver's exact
         // slot makes x outlive the raw Borrow's region, which the clause relates to t. The same call of a free function is accepted (LocalRegionInferenceTest,
         // conv-free-v).
-        { "ancb", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", Unproven + "return b1" },
-        { "ancl-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
-        { "relopt-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + "let o = Option.Some(Rel.init(v: u@follow@ref, w: t))" },
+        { "ancb", Rel + RawBorrow.Replace("«o»", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", Unproven + "return b1" },
+        { "ancl-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
+        { "relopt-i", Rel + RawBorrow.Replace("«o»", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + "let o = Option.Some(Rel.init(v: u@follow@ref, w: t))" },
 
         // Kept: a slot that the expected result or a written Type fixes, and one beside a slot that no argument gives.
         { "wi-v", InvariantSlot + "func f(x: ref/i32, k: ref/i32) -> Iv{r}\n    origin x outlives k\n    origin r.a == x\n    origin r.b == k\n    origin r.c == k\n    return Iv.init(v: x)\n", string.Empty },
@@ -198,9 +198,9 @@ public partial class LocalOriginClauseTest
         // result holds.
         { "clo-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () => mix(r)\n    return c()\n", Unproven + "return c()" },
         { "clow-i", Rel.Replace("public let v", "public var v") + "func mix(r: Rel{s}) -> ref/i32 during s.b => r.v\nfunc f(x: ref/i32, t: ref/i32, z: ref/i32) -> ref/i32 during (t and x)\n    var r = Rel.init(v: x, w: t)\n    r.v = z\n    let c = func [r] () -> ref/i32 during (t and x) => mix(r)\n    return c()\n", Unproven + "let c = func [r] () -> ref/i32 during (t and x) => mix(r)" },
-        { "ancclo-v", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", string.Empty },
-        { "ancclo-conv-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r, x] () -> ref/i32 during t => r.conv(x)\n        return c()\n", Unproven + "let c = func [r, x] () -> ref/i32 during t => r.conv(x)" },
-        { "ancclo-in-i", Rel + Low + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let z = r.conv(x)\n        let c = func [z] () -> ref/i32 during t => z\n        return c()\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
+        { "ancclo-v", Rel + Low + RawBorrow.Replace("«o»", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r] () -> ref/i32 during t => low(r)\n        return c()\n", string.Empty },
+        { "ancclo-conv-i", Rel + Low + RawBorrow.Replace("«o»", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let c = func [r, x] () -> ref/i32 during t => r.conv(x)\n        return c()\n", Unproven + "let c = func [r, x] () -> ref/i32 during t => r.conv(x)" },
+        { "ancclo-in-i", Rel + Low + RawBorrow.Replace("«o»", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let z = r.conv(x)\n        let c = func [z] () -> ref/i32 during t => z\n        return c()\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: t)" },
         { "constclo", Rel + Low + "func mkc() -> ref/i32 during s => $abort(\"n\")\nfunc f(t: ref/i32) -> ref/i32 during t\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref/i32 during t => low(r)\n    return c()\n", string.Empty },
 
         // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), a premise
@@ -217,13 +217,13 @@ public partial class LocalOriginClauseTest
         { "aptc-v", PairTarget + AtO, string.Empty },
         { "aptc-i", PairTarget + AtE, Unproven + "let w: ref/i32 during e = t" },
         { "n-ret-v", Gn + "func k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during (e and o)\n    return Gn<Bx during o>.init(p, .None).x\n", string.Empty },
-        { "inv3-v", InvariantInput.Replace("{o}", "    origin o outlives e\n"), string.Empty },
-        { "inv3-i", InvariantInput.Replace("{o}", string.Empty), Unproven + "let g = Gu<Bx during o>.init(p@move, .None)" },
+        { "inv3-v", InvariantInput.Replace("«o»", "    origin o outlives e\n"), string.Empty },
+        { "inv3-i", InvariantInput.Replace("«o»", string.Empty), Unproven + "let g = Gu<Bx during o>.init(p@move, .None)" },
         { "n-reg-v", Bx + "struct Gr<U> {q}\n    public let y: Option<ref/U during q>\n    public init(y: Option<ref/U during q>) => self.y = y\n" + Taker + "    let g = Gr<Bx during o>.init(.None)\n    let h: Option<ref/(Bx during o) during o> = g.y\n    return 0\n", string.Empty },
         { "rf-invl-v", Gu + "func k(o: ref/i32) -> i32\n    var r: ref/i32 = o\n    let g = Gu<Bx during o>.init(r@uniq, .None)\n    return 0\n", string.Empty },
-        { "rf-ownn-v", OwnOrigin.Replace("{d}", string.Empty) + OwnTaker + "    let u: ref/i32 during e = g.x\n    return 0\n", string.Empty },
-        { "rf-ownd-v", OwnOrigin.Replace("{d}", " = .None") + "func k(p: ref/i32 during e) -> i32\n    let g = Gp.init(p)\n    let u: ref/i32 during e = g.x\n    return 0\n", string.Empty },
-        { "rf-ownn-i", OwnOrigin.Replace("{d}", string.Empty) + OwnTaker + "    let u: ref/i32 during o = g.x\n    return 0\n", Unproven + "let u: ref/i32 during o = g.x" },
+        { "rf-ownn-v", OwnOrigin.Replace("«d»", string.Empty) + OwnTaker + "    let u: ref/i32 during e = g.x\n    return 0\n", string.Empty },
+        { "rf-ownd-v", OwnOrigin.Replace("«d»", " = .None") + "func k(p: ref/i32 during e) -> i32\n    let g = Gp.init(p)\n    let u: ref/i32 during e = g.x\n    return 0\n", string.Empty },
+        { "rf-ownn-i", OwnOrigin.Replace("«d»", string.Empty) + OwnTaker + "    let u: ref/i32 during o = g.x\n    return 0\n", Unproven + "let u: ref/i32 during o = g.x" },
 
         // G2143: the same with the Type argument inferred, in its every form (rf-inf; dir: T is the meet of two arguments'; cls: through a
         // clause; two Type parameters; tupd: from a Tuple literal; wait: beside a waiting Case and an anonymous function; owno: beside the
@@ -251,11 +251,11 @@ public partial class LocalOriginClauseTest
         { "own-i", Own + "x\n        return S.init(self.p, q).p\n", Unproven + "return S.init(self.p, q).p" },
         { "own-e-i", Own + "x\n        return S<ref/i32 during x>.init(self.p, q).p\n", Unproven + "return S<ref/i32 during x>.init(self.p, q).p" },
         { "own-refl-e-v", Own + "z\n        return S<ref/(ref/i32 during x) during x>.init(r, q).p\n", string.Empty },
-        { "own-prem-e-v", OwnTwo.Replace("{c}", string.Empty).Replace("{s}", "x") + "(x and z)\n        return S<ref/i32 during x>.init(.None, self.p, a, b).p\n", string.Empty },
-        { "own-prem-e-i", OwnTwo.Replace("{c}", string.Empty).Replace("{s}", "x") + "z\n        return S<ref/i32 during x>.init(.None, self.p, a, b).p\n", Unproven + "return S<ref/i32 during x>.init(.None, self.p, a, b).p" },
-        { "own-premt-v", OwnTwo.Replace("{c}", string.Empty).Replace("{s}", "x") + "(y and z)\n        return S.init(.None, self.q, a, b).p\n", string.Empty },
-        { "own-premt-i", OwnTwo.Replace("{c}", string.Empty).Replace("{s}", "x") + "z\n        return S.init(.None, self.q, a, b).p\n", Unproven + "return S.init(.None, self.q, a, b).p" },
-        { "own-clau-v", OwnTwo.Replace("{c}", "    origin x outlives y\n").Replace("{s}", "x") + "(y and w and z)\n        return S.init(.None, self.q, a, b).q\n", string.Empty },
+        { "own-prem-e-v", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "(x and z)\n        return S<ref/i32 during x>.init(.None, self.p, a, b).p\n", string.Empty },
+        { "own-prem-e-i", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "z\n        return S<ref/i32 during x>.init(.None, self.p, a, b).p\n", Unproven + "return S<ref/i32 during x>.init(.None, self.p, a, b).p" },
+        { "own-premt-v", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "(y and z)\n        return S.init(.None, self.q, a, b).p\n", string.Empty },
+        { "own-premt-i", OwnTwo.Replace("«c»", string.Empty).Replace("«s»", "x") + "z\n        return S.init(.None, self.q, a, b).p\n", Unproven + "return S.init(.None, self.q, a, b).p" },
+        { "own-clau-v", OwnTwo.Replace("«c»", "    origin x outlives y\n").Replace("«s»", "x") + "(y and w and z)\n        return S.init(.None, self.q, a, b).q\n", string.Empty },
         { "own-inh-v", OwnBase + "        return D.init(self.p, q).p\n", string.Empty },
         { "own-inh-e-v", OwnBase + "        return D<ref/i32 during x>.init(self.p, q).p\n", string.Empty },
         { "tmpp-v", PairSlot + "    keep(S.init(n, 3))\n", string.Empty },
@@ -266,12 +266,12 @@ public partial class LocalOriginClauseTest
         // clause, a held Function Type's input and result, beside another slot, a Case part that shortens a Closure's context, in the
         // owner's own body; a typed giver beside a completed `.None` as a guard. An Origin that only a later slot shortened is a relation of
         // the argument's fit.
-        { "late-cap-v", LateSlot.Replace("{n}", "ref/F") + LateTaker + "(e and b)" + LateUse, string.Empty },
-        { "late-cap-i", LateSlot.Replace("{n}", "ref/F") + LateTaker + "e" + LateUse, Unproven + "return S.init(func [o] (v: i32) => v + o@follow, p).p" },
+        { "late-cap-v", LateSlot.Replace("«n»", "ref/F") + LateTaker + "(e and b)" + LateUse, string.Empty },
+        { "late-cap-i", LateSlot.Replace("«n»", "ref/F") + LateTaker + "e" + LateUse, Unproven + "return S.init(func [o] (v: i32) => v + o@follow, p).p" },
         { "late-cls-v", LateClause + LateTaker + "(e and b)" + LateUse, string.Empty },
         { "late-cls-i", LateClause + LateTaker + "e" + LateUse, Unproven + "return S.init(func [o] (v: i32) => v + o@follow, p).p" },
-        { "late-fn-v", LateSlot.Replace("{n}", "ref/((F) -> i32)") + LateTaker + "(e and b)" + LateUse, string.Empty },
-        { "late-fn-i", LateSlot.Replace("{n}", "ref/((F) -> i32)") + LateTaker + "e" + LateUse, Unproven + "return S.init(func [o] (v: i32) => v + o@follow, p).p" },
+        { "late-fn-v", LateSlot.Replace("«n»", "ref/((F) -> i32)") + LateTaker + "(e and b)" + LateUse, string.Empty },
+        { "late-fn-i", LateSlot.Replace("«n»", "ref/((F) -> i32)") + LateTaker + "e" + LateUse, Unproven + "return S.init(func [o] (v: i32) => v + o@follow, p).p" },
         { "late-gfnw-v", LateCallable + LateTaker + "e\n    return S.init(idg, p).p\n", string.Empty },
         { "late-gfnw-i", LateCallable + LateTaker + "b\n    return S.init(idg, p).p\n", Unproven + "return S.init(idg, p).p" },
         { "late-ovl-v", LateCallable + LateTaker + "e\n    return S.init(ov, p).p\n", string.Empty },
@@ -282,55 +282,55 @@ public partial class LocalOriginClauseTest
         { "late-bes-i", "struct S<T, F> {x}\n    public let p: ref/i32 during x\n    public init(v: T, f: F, p: ref/i32 during x, n: Option<ref/T during x> = .None) => self.p = p\n" + LateTaker + "e\n    return S.init(c, func [o] (v: i32) => v + o@follow, p).p\n", Unproven + "return S.init(c, func [o] (v: i32) => v + o@follow, p).p" },
         { "late-ctx-v", "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, g: Option<ref/i32 during x>, p: ref/i32 during x, n: Option<ref/F during x> = .None) => self.p = p\n" + LateTaker + "(e and b)\n    return S.init(func [o] (v: i32) => v + o@follow, .Some(p), p).p\n", string.Empty },
         { "late-ctx-i", "struct S<F> {x}\n    public let p: ref/i32 during x\n    public init(f: F, g: Option<ref/i32 during x>, p: ref/i32 during x, n: Option<ref/F during x> = .None) => self.p = p\n" + LateTaker + "e\n    return S.init(func [o] (v: i32) => v + o@follow, .Some(p), p).p\n", Unproven + "return S.init(func [o] (v: i32) => v + o@follow, .Some(p), p).p" },
-        { "late-own-v", LateSlot.Replace("{n}", "ref/F") + LateOwn.Replace("{r}", "(x and z)"), string.Empty },
-        { "late-own-i", LateSlot.Replace("{n}", "ref/F") + LateOwn.Replace("{r}", "z"), Unproven + "return S.init(func [c] (v: i32) => v + c@follow, w).p" },
+        { "late-own-v", LateSlot.Replace("«n»", "ref/F") + LateOwn.Replace("«r»", "(x and z)"), string.Empty },
+        { "late-own-i", LateSlot.Replace("«n»", "ref/F") + LateOwn.Replace("«r»", "z"), Unproven + "return S.init(func [c] (v: i32) => v + c@follow, w).p" },
         { "late-val-v", LateClause.Replace("p: ref/i32 during x, g: Option<ref/F during a> = .None", "g: Option<ref/F during a>, p: ref/i32 during x") + LateTaker + "(e and b)\n    return S.init(o, .None, p).p\n", string.Empty },
         { "late-val-i", LateClause.Replace("p: ref/i32 during x, g: Option<ref/F during a> = .None", "g: Option<ref/F during a>, p: ref/i32 during x") + LateTaker + "e\n    return S.init(o, .None, p).p\n", Unproven + "return S.init(o, .None, p).p" },
 
         // The same without a premise over F, each a check fault before: typed or not, capturing, in parentheses, in a Tuple, a generic
         // function, as an argument, beside another slot, a pair and a held `.None`, in the owner's own body, without a clause and without
         // any use of x.
-        { "keeps-inf-v", KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + KeepsOne.Replace("{f}", "func (v) => v"), string.Empty },
-        { "keeps-typ-v", KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + KeepsOne.Replace("{f}", "func (v: i32) => v"), string.Empty },
-        { "keeps-cap-v", KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + KeepsOne.Replace("{f}", "func [p] (v) => v + p@follow"), string.Empty },
-        { "keeps-par-v", KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + KeepsOne.Replace("{f}", "(func (v) => v)"), string.Empty },
-        { "keeps-gfn-v", "func idf<T>(v: T) -> T => v@move\n" + KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + KeepsOne.Replace("{f}", "idf"), string.Empty },
-        { "keeps-tup-v", KeepsCallable.Replace("{t}", "(F, i32)").Replace("{v}", "f.0") + KeepsOne.Replace("{f}", "(func (v: i32) => v, 1)"), string.Empty },
-        { "keeps-arg-v", KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + "func rd<F>(g: ref/Sf<F>{t}) -> i32\n    F is Callable<(i32) -> i32>\n    return (g.f)(7)\nfunc k(p: ref/i32 during e) -> i32 => rd(Sf.init(func (v) => v, p))\n", string.Empty },
+        { "keeps-inf-v", KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + KeepsOne.Replace("«f»", "func (v) => v"), string.Empty },
+        { "keeps-typ-v", KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + KeepsOne.Replace("«f»", "func (v: i32) => v"), string.Empty },
+        { "keeps-cap-v", KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + KeepsOne.Replace("«f»", "func [p] (v) => v + p@follow"), string.Empty },
+        { "keeps-par-v", KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + KeepsOne.Replace("«f»", "(func (v) => v)"), string.Empty },
+        { "keeps-gfn-v", "func idf<T>(v: T) -> T => v@move\n" + KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + KeepsOne.Replace("«f»", "idf"), string.Empty },
+        { "keeps-tup-v", KeepsCallable.Replace("«t»", "(F, i32)").Replace("«v»", "f.0") + KeepsOne.Replace("«f»", "(func (v: i32) => v, 1)"), string.Empty },
+        { "keeps-arg-v", KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + "func rd<F>(g: ref/Sf<F>{t}) -> i32\n    F is Callable<(i32) -> i32>\n    return (g.f)(7)\nfunc k(p: ref/i32 during e) -> i32 => rd(Sf.init(func (v) => v, p))\n", string.Empty },
         { "keeps-two-v", "struct St<T, F> {x}\n    F is Callable<(T) -> T>\n    T is Copy\n    public let f: F\n    public let v: T\n    public init(v: T, f: F, p: ref/i32 during x)\n        self.f = f@move\n        self.v = v\nfunc k(p: ref/i32 during e) -> i32\n    let g = St.init(7, func (v: i32) => v, p)\n    return (g.f)(g.v)\n", string.Empty },
-        { "keeps-pair-v", KeepsPair.Replace("{f}", "func (v) => v"), string.Empty },
-        { "keeps-pairc-v", KeepsPair.Replace("{f}", "func [p] (v) => v + p@follow"), string.Empty },
-        { "keeps-own-v", KeepsCallable.Replace("{t}", "F").Replace("{v}", "f") + "    public func mk(self: ref/Self, w: ref/i32 during z) -> i32\n        let g = Sf.init(func (v: i32) => v, w)\n        return (g.f)(7)\n", string.Empty },
-        { "keeps-bare-v", "struct Sf<F> {x}\n    public let f: F\n    public init(f: F, p: ref/i32 during x) => self.f = f@move\n" + KeepsOne.Replace("{f}", "func (v: i32) => v"), string.Empty },
+        { "keeps-pair-v", KeepsPair.Replace("«f»", "func (v) => v"), string.Empty },
+        { "keeps-pairc-v", KeepsPair.Replace("«f»", "func [p] (v) => v + p@follow"), string.Empty },
+        { "keeps-own-v", KeepsCallable.Replace("«t»", "F").Replace("«v»", "f") + "    public func mk(self: ref/Self, w: ref/i32 during z) -> i32\n        let g = Sf.init(func (v: i32) => v, w)\n        return (g.f)(7)\n", string.Empty },
+        { "keeps-bare-v", "struct Sf<F> {x}\n    public let f: F\n    public init(f: F, p: ref/i32 during x) => self.f = f@move\n" + KeepsOne.Replace("«f»", "func (v: i32) => v"), string.Empty },
         { "keeps-none-v", "struct M<F> {x}\n    public init(f: F) => ()\nfunc k() -> i32\n    let g = M.init(func (v: i32) => v)\n    return 0\n", string.Empty },
         { "keeps-min-v", "struct M<F> {x}\n    public init(f: F, p: ref/i32 during x) => ()\nfunc k() -> i32\n    let n: i32 = 1\n    let g = M.init(func (v: i32) => v, n@ref)\n    return 0\n", string.Empty },
 
         // G2271: in the constructor's own body, a Type argument's value is the caller's, also where it is the constructor's own Origin b;
         // the Type argument inferred or written (-e).
-        { "ctor-own-v", OwnConstructor.Replace("{r}", "(x and b)").Replace("{c}", "S"), string.Empty },
-        { "ctor-own-i", OwnConstructor.Replace("{r}", "x").Replace("{c}", "S"), Unproven + "let r: ref/i32 during x = S.init(o, .None, p, o, 0).p" },
-        { "ctor-own-e-v", OwnConstructor.Replace("{r}", "(x and b)").Replace("{c}", "S<ref/i32 during b>"), string.Empty },
-        { "ctor-own-e-i", OwnConstructor.Replace("{r}", "x").Replace("{c}", "S<ref/i32 during b>"), Unproven + "let r: ref/i32 during x = S<ref/i32 during b>.init(o, .None, p, o, 0).p" },
+        { "ctor-own-v", OwnConstructor.Replace("«r»", "(x and b)").Replace("«c»", "S"), string.Empty },
+        { "ctor-own-i", OwnConstructor.Replace("«r»", "x").Replace("«c»", "S"), Unproven + "let r: ref/i32 during x = S.init(o, .None, p, o, 0).p" },
+        { "ctor-own-e-v", OwnConstructor.Replace("«r»", "(x and b)").Replace("«c»", "S<ref/i32 during b>"), string.Empty },
+        { "ctor-own-e-i", OwnConstructor.Replace("«r»", "x").Replace("«c»", "S<ref/i32 during b>"), Unproven + "let r: ref/i32 during x = S<ref/i32 during b>.init(o, .None, p, o, 0).p" },
 
         // G269 (C): a waiting `.None` whose parameter holds T below a layer, through a Function Type's input and result, an Array, a Tuple,
         // a `let`, a static function and a base's Type: at z each was accepted once the Type argument read as the caller's (held dead on
         // native), until a call proves what a held Function Type stores. cp-con: an Origin that a later slot shortened, at the completion's
         // context. cp-con-v is valid, yet a located limit at `ge@move`: a Function value fitted at a written required input whose result
         // names a Type parameter (PLAN G2388, widened to this constructor form; named to the owner, O-678). G2388's fix accepts it.
-        { "held-in-v", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "(x and z)") + HeldUse, string.Empty },
-        { "held-in-i", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
-        { "held-res-v", HeldOwn.Replace("{h}", "Option<ref/(() -> s/T) during x>").Replace("{r}", "(x and z)") + HeldUse, string.Empty },
-        { "held-res-i", HeldOwn.Replace("{h}", "Option<ref/(() -> s/T) during x>").Replace("{r}", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
-        { "held-arr-v", HeldOwn.Replace("{h}", "Array<ref/((s/T) -> i32) during x>").Replace("{r}", "(x and z)") + "        return Ph<ref/i32 during x>.init(self.p, [], w).q\n", string.Empty },
-        { "held-arr-i", HeldOwn.Replace("{h}", "Array<ref/((s/T) -> i32) during x>").Replace("{r}", "z") + "        return Ph<ref/i32 during x>.init(self.p, [], w).q\n", Unproven + "return Ph<ref/i32 during x>.init(self.p, [], w).q" },
-        { "held-tup-v", HeldOwn.Replace("{h}", "Option<(ref/((s/T) -> i32) during x, i32)>").Replace("{r}", "(x and z)") + HeldUse, string.Empty },
-        { "held-tup-i", HeldOwn.Replace("{h}", "Option<(ref/((s/T) -> i32) during x, i32)>").Replace("{r}", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
-        { "held-let-v", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "(x and z)") + "        let t = Ph<ref/i32 during x>.init(self.p, .None, w)\n        return t.q\n", string.Empty },
-        { "held-let-i", HeldOwn.Replace("{h}", HeldInput).Replace("{r}", "z") + "        let t = Ph<ref/i32 during x>.init(self.p, .None, w)\n        return t.q\n", Unproven + "return t.q" },
-        { "held-stat-v", HeldOwn.Replace("{h}", HeldInput).Replace("mk(self: ref/Self", "mks(a: ref/i32 during x").Replace("{r}", "(x and z)") + "        return Ph<ref/i32 during x>.init(a, .None, w).q\n", string.Empty },
-        { "held-stat-i", HeldOwn.Replace("{h}", HeldInput).Replace("mk(self: ref/Self", "mks(a: ref/i32 during x").Replace("{r}", "z") + "        return Ph<ref/i32 during x>.init(a, .None, w).q\n", Unproven + "return Ph<ref/i32 during x>.init(a, .None, w).q" },
-        { "held-base-v", HeldBase.Replace("{r}", "(x and z)"), string.Empty },
-        { "held-base-i", HeldBase.Replace("{r}", "z"), Unproven + "return D<ref/i32 during x>.init(self.p, .None, w).q" },
+        { "held-in-v", HeldOwn.Replace("«h»", HeldInput).Replace("«r»", "(x and z)") + HeldUse, string.Empty },
+        { "held-in-i", HeldOwn.Replace("«h»", HeldInput).Replace("«r»", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
+        { "held-res-v", HeldOwn.Replace("«h»", "Option<ref/(() -> s/T) during x>").Replace("«r»", "(x and z)") + HeldUse, string.Empty },
+        { "held-res-i", HeldOwn.Replace("«h»", "Option<ref/(() -> s/T) during x>").Replace("«r»", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
+        { "held-arr-v", HeldOwn.Replace("«h»", "Array<ref/((s/T) -> i32) during x>").Replace("«r»", "(x and z)") + "        return Ph<ref/i32 during x>.init(self.p, [], w).q\n", string.Empty },
+        { "held-arr-i", HeldOwn.Replace("«h»", "Array<ref/((s/T) -> i32) during x>").Replace("«r»", "z") + "        return Ph<ref/i32 during x>.init(self.p, [], w).q\n", Unproven + "return Ph<ref/i32 during x>.init(self.p, [], w).q" },
+        { "held-tup-v", HeldOwn.Replace("«h»", "Option<(ref/((s/T) -> i32) during x, i32)>").Replace("«r»", "(x and z)") + HeldUse, string.Empty },
+        { "held-tup-i", HeldOwn.Replace("«h»", "Option<(ref/((s/T) -> i32) during x, i32)>").Replace("«r»", "z") + HeldUse, Unproven + "return Ph<ref/i32 during x>.init(self.p, .None, w).q" },
+        { "held-let-v", HeldOwn.Replace("«h»", HeldInput).Replace("«r»", "(x and z)") + "        let t = Ph<ref/i32 during x>.init(self.p, .None, w)\n        return t.q\n", string.Empty },
+        { "held-let-i", HeldOwn.Replace("«h»", HeldInput).Replace("«r»", "z") + "        let t = Ph<ref/i32 during x>.init(self.p, .None, w)\n        return t.q\n", Unproven + "return t.q" },
+        { "held-stat-v", HeldOwn.Replace("«h»", HeldInput).Replace("mk(self: ref/Self", "mks(a: ref/i32 during x").Replace("«r»", "(x and z)") + "        return Ph<ref/i32 during x>.init(a, .None, w).q\n", string.Empty },
+        { "held-stat-i", HeldOwn.Replace("«h»", HeldInput).Replace("mk(self: ref/Self", "mks(a: ref/i32 during x").Replace("«r»", "z") + "        return Ph<ref/i32 during x>.init(a, .None, w).q\n", Unproven + "return Ph<ref/i32 during x>.init(a, .None, w).q" },
+        { "held-base-v", HeldBase.Replace("«r»", "(x and z)"), string.Empty },
+        { "held-base-i", HeldBase.Replace("«r»", "z"), Unproven + "return D<ref/i32 during x>.init(self.p, .None, w).q" },
         { "cp-con-v", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    origin b outlives e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "Unsupported_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
         { "cp-con-i", "struct Cn<s/T> {x, w}\n    s is ref\n    public let q: s/T during w\n    public let p: ref/i32 during x\n    public init(f: (s/T during x) -> s/T during w, v: s/T, n: Option<ref/(s/T) during x>, p: ref/i32 during x)\n        self.q = f(v@move)\n        self.p = p\nfunc k(hh: ref/(ref/i32 during e) during e, p: ref/i32 during e, ge: (ref/i32 during e) -> ref/i32 during e, o: ref/i32 during b) -> ref/i32 during e\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", "UnprovenOriginContract_Kd: let reg = Cn.init(ge@move, o, .None, p)" },
 
@@ -338,20 +338,20 @@ public partial class LocalOriginClauseTest
         // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. A header that the old
         // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"); a written header and an
         // overload set do.
-        { "ctx-bar-m", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("{r}", "(e and b)"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, func (w) => w, p: p, r: r)" },
-        { "ctx-par-m", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("{r}", "(e and b)"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-par-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-pat-v", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("{r}", "(e and b)"), string.Empty },
-        { "ctx-pat-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
-        { "ctx-ovp-v", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("{r}", "(e and b)"), string.Empty },
-        { "ctx-ovp-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
-        { "ctx-nest-v", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (((ovi)))").Replace("{r}", "(e and b)"), string.Empty },
-        { "ctx-nest-i", LateContext.Replace("{a}", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
-        { "ctx-named-v", LateContext.Replace("{a}", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("{r}", "(e and b)"), string.Empty },
-        { "ctx-named-i", LateContext.Replace("{a}", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("{r}", "e"), Contract + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
-        { "ctx-both-i", LateContext.Replace("{a}", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("{r}", "e"), Contract + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
-        { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("{a}", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("{r}", "(e and b)"), string.Empty }, // Erased at its source, not at the argument.
-        { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("{a}", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("{r}", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
+        { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "(e and b)"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, func (w) => w, p: p, r: r)" },
+        { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "(e and b)"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
+        { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
+        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "(e and b)"), string.Empty },
+        { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
+        { "ctx-ovp-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "(e and b)"), string.Empty },
+        { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
+        { "ctx-nest-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((ovi)))").Replace("«r»", "(e and b)"), string.Empty },
+        { "ctx-nest-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
+        { "ctx-named-v", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "(e and b)"), string.Empty },
+        { "ctx-named-i", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "e"), Contract + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
+        { "ctx-both-i", LateContext.Replace("«a»", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("«r»", "e"), Contract + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
+        { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "(e and b)"), string.Empty }, // Erased at its source, not at the argument.
+        { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
         // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
         // ctx-none-i's one record is the call's: its instantiated T (`Option<ref/(ref/i32 during b) during e>`) must be well formed, and
         // b outlives e is unproven (SPEC 15.6.4 step 3, 15.6.1); eat's comparison takes that as the required signature's premise (15.3.4).
@@ -360,8 +360,8 @@ public partial class LocalOriginClauseTest
 
         // PLAN G1957, G2017: an explicit construction whose constructor states `b outlives x`, given w at the meet (the written way; w
         // itself as the argument is valid and rejected, since b has no value before the trial).
-        { "own-way-v", OwnClause.Replace("{r}", "(x and z)"), string.Empty },
-        { "own-way-i", OwnClause.Replace("{r}", "z"), Unproven + "return Oc<ref/i32 during x>.init(self.p, self.p, q).r" },
+        { "own-way-v", OwnClause.Replace("«r»", "(x and z)"), string.Empty },
+        { "own-way-i", OwnClause.Replace("«r»", "z"), Unproven + "return Oc<ref/i32 during x>.init(self.p, self.p, q).r" },
 
         // A premise that only some Semantics cases state is no operand where those cases prove it (`s/T`'s own Origin outlives a and b, by f's
         // inputs), the Type argument written (pwr) or inferred (pin). `reg-i`: a call of a common Function value, whose body is not visible,

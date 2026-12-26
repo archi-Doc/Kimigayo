@@ -2,6 +2,7 @@
 
 | | |
 | --- | --- |
+| Status | 取り込み済み (closed 2026-12-27; dispositions in `docs/archive/INTEGRATED.md`). |
 | Revision | r3, 2026-12-25, with the changes of §0.4 (2026-12-26). r2: 2026-12-12, on `c69d9e4fe`. r1: 2026-11-29, Japanese. |
 | Base | dev `cd6bcd1430` (window W-656), 4,289 commits after r2's base. Checked again on dev `d940abf9f4` (W-689) with the documents of W-690 (§0.4). |
 | Decision | Option B, approved by the owner (§2). |
