@@ -79,6 +79,27 @@ public sealed partial class Binding
         return null;
     }
 
+    // The clause in whose Constraint the written Type `use` stands, not in its formation Type (SPEC 8.5.4): it lies between the Type and its
+    // Origin owner, or is the owner (a Contract-wide clause).
+    private static IsKoto? ClauseAround(Koto use)
+    {
+        var owner = OriginOwner(use);
+        for (var (part, node) = (use, use.Parent); node is not null; (part, node) = (node, node.Parent))
+        {
+            if (node is IsKoto clause)
+            {
+                return ReferenceEquals(part, clause.FormationType) ? null : clause;
+            }
+
+            if (ReferenceEquals(node, owner))
+            {
+                break;
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 15.3.3, 15.3.4: the declarations that own Origin sets and clauses, one row per kind; OriginOwner returns the nearest.
     private static bool IsOriginOwner(Koto node) => node switch
     {
@@ -557,21 +578,7 @@ public sealed partial class Binding
             return false;
         }
 
-        // The Constraint lies between the occurrence and its owner, or is the owner (a Contract-wide clause).
-        for (var node = use.Parent; node is not null; node = node.Parent)
-        {
-            if (node is IsKoto { IsAssociatedConstraint: false })
-            {
-                return true;
-            }
-
-            if (ReferenceEquals(node, owner))
-            {
-                break;
-            }
-        }
-
-        return false;
+        return ClauseAround(use) is { IsAssociatedConstraint: false };
     }
 
     private OriginDeclaration OriginDeclarationFor(Koto owner)
@@ -648,11 +655,11 @@ public sealed partial class Binding
 
             var declarer = OriginOwner(node);
 
-            if (!entries.IsSingle)
+            if (annotation.DeclaredOrigin is not null)
             {
-                // SPEC 15.3.1: the one gate of the lists that Binding cannot read yet, a declaration, a slot's name or several entries: one
-                // Unsupported_Kd at the Type, before any reader of the pass (temporary: the units of the plan Origin Brace Notation that read
-                // each form, OB-N4 to OB-N11, take it out of the gate). A malformed list has its syntax Error.
+                // SPEC 15.3.4: the one gate of the lists that Binding cannot read yet, those that declare an Origin: one Unsupported_Kd at the
+                // Type, before any reader of the pass (temporary: the units of the plan Origin Brace Notation that read each position, OB-N4 to
+                // OB-N11, take it out of the gate). A malformed list has its syntax Error.
                 if (!IsRecovery(annotation, out _))
                 {
                     this.Record(annotation, BindingRequirement.Unsupported, []);

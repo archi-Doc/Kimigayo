@@ -11,6 +11,9 @@ namespace XunitTest;
 public partial class OriginRedesignTest
 {
     private const string Containers = "struct Pair {a, b}\nstruct Outer {o}\n    public struct In\n    public struct Own {i}\n";
+    private const string TwoSlots = "struct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\n";
+    private const string Inherited = "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Bare\n        public let q: ref{o}/i32\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\n        OWN\n    public struct Two {origin i, origin j}\n        public let n: ref{i}/i32\n        public let l: ref{j}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, l: ref{j}/i32, m: ref{o}/i32)\n            self.n = n\n            self.l = l\n            self.m = m\n        TWO\n    OUTER\n";
+    private const string Projected = "contract Src\n    associate Item\nstruct Box<T>\n    public let v: T\n";
     private const string OneSlot = "struct S {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
     // One reference in braces is the Origin that `during` writes: the same Types.
@@ -75,7 +78,7 @@ public partial class OriginRedesignTest
     public void NoSlotIsNamedOwn(string source, string codes) => Assert.Equal(codes, Codes(source));
 
     // SPEC 15.3.2, 23.1.2: a refused entry is the header's one record: the names that the header writes stay slots, and a check of the slots'
-    // number rests on it. Two entries at a use are Unsupported_Kd of their own until Binding reads them (OB-N7).
+    // number rests on it.
     [Theory]
     [InlineData("static, a")]
     [InlineData("1, a")]
@@ -92,7 +95,7 @@ public partial class OriginRedesignTest
         var type = $"struct S {{{header}}}\n    public let v: ref/i32 during a\n";
         Assert.Equal("ExpectedSyntax_Kd", Codes(type));
         Assert.Equal("ExpectedSyntax_Kd", Codes(type + "func f(x: ref/i32, y: S{x}, z: S during x) => ()"));
-        Assert.Equal("ExpectedSyntax_Kd Unsupported_Kd", Codes(type + "func f(x: ref/i32, y: ref/i32, z: S{x, y}) => ()"));
+        Assert.Equal("ExpectedSyntax_Kd", Codes(type + "func f(x: ref/i32, y: ref/i32, z: S{x, y}, w: S{a: x, b: y}) => ()"));
         Assert.Equal("ExpectedSyntax_Kd UnresolvedBinding_Kd", Codes(type + "func f(x: Nosuch) => ()"));
     }
 
@@ -122,6 +125,155 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: uniq{static}/i32) -> i32 => 0", "InvalidOriginBinding_Kd uniq{static}/i32")]
     public void ATypeWithoutAnOwnSlotTakesNoBraces(string source, string records) => Assert.Equal(records, Unplaced(Containers + source));
 
+    // SPEC 15.3.1, 15.4: an entry fills the slot that it names, in any order; a slot that braces leave unwritten is omitted as one of a Type without
+    // braces is, by its position's rule. The order of a header is no API (15.3.2): the same uses fit the header written the other way round.
+    [Theory]
+    [InlineData("func f(x: ref/i32, p: Pair{a: x}) -> ref{x}/i32 => p.left", "")]
+    [InlineData("func f(x: ref/i32, p: Pair{a: x}) -> ref{x}/i32 => p.right", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> ref{y}/i32 => p.right", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> ref{y}/i32 => p.left", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> Pair{a: x, b: y} => Pair.init(x, y)", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> Pair{a: y, b: x} => Pair.init(x, y)", "UnprovenOriginRelation_Kd UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32) -> Pair{a: x} => Pair.init(x, x)", "")]
+    [InlineData("func f(q: Pair) -> Pair{a: q.a} => q@move", "MissingOriginBinding_Kd")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> Pair{a: x and y, b: x and y} => Pair.init(x, y)", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> Pair{a: x and y, b: y} => Pair.init(x, x)", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(p: Pair{a: static, b: static}) -> ref{static}/i32 => p.right", "")]
+    [InlineData("func f(p: Pair{a: static}) -> ref{static}/i32 => p.right", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32, y: ref/i32, p: ref{x}/Pair{a: y, b: y}) -> ref{y}/i32 => p.left", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32, p: ref{x}/Pair{a: y, b: x}) -> ref{y}/i32 => p.right", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32, p: owner/Pair{a: x}, q: (Pair{b: x})) -> ref{x}/i32 => q.right", "")]
+    [InlineData("func f(x: ref/i32, p: owner/Pair{a: x}, q: (Pair{b: x})) -> ref{x}/i32 => q.left", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32, y: ::Pair{b: x}, z: Pair{b: x}?, w: [2 of Pair{a: x}]) -> ref{x}/i32 => y.right", "")]
+    [InlineData("func f(x: ref/i32, y: ::Pair{b: x}) -> ref{x}/i32 => y.left", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> ref{y}/i32\n    let p: Pair{a: x} = Pair.init(x, y)\n    return p.right", "")]
+    [InlineData("func f(x: ref/i32, y: ref/i32) -> i32\n    let p: Pair{a: x} = Pair.init(y, y)\n    return p.left@follow", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(x: ref/i32) -> ref{x}/i32\n    let one: i32 = 1\n    let p: Pair{a: x} = Pair.init(x, one@ref)\n    return p.right", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("contract K\n    func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{a: x, b: y}) -> i32\nstruct S\n    Self is K\n    public func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> i32 => 0", "")]
+    [InlineData("contract K\n    func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{a: x, b: y}) -> ref{x}/i32\nstruct S\n    Self is K\n    public func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> ref{y}/i32 => p.right", "IncompatibleContractImplementation_Kd")]
+    [InlineData(Projected + "func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair>\n    return 0", "InvalidConstraint_Kd MissingOriginBinding_Kd")]
+    public void EntriesFillTheSlotsTheyName(string source, string codes)
+    {
+        Assert.Equal(codes, Codes(TwoSlots + source));
+        Assert.Equal(codes, Codes(TwoSlots.Replace("{origin a, origin b}", "{origin b, origin a}", StringComparison.Ordinal) + source));
+    }
+
+    [Fact]
+    public void TheOrderOfEntriesIsNoPartOfTheType()
+    {
+        const string source = "func f(x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> Pair{b: y, a: x} => p@move";
+        var types = Signature(TwoSlots + source);
+        Assert.EndsWith("Pair{a = x, b = y}, Pair{a = x, b = y}", types, StringComparison.Ordinal);
+        Assert.Equal(types, Signature(TwoSlots + source.Replace("{b: y, a: x}", "{a: x, b: y}", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.3.3, 15.6.1: a Type written in an expression is formed once, whether braces fill its last slot or inference does, under a transparent
+    // layer too: a header's relation that its slots do not fulfil is one record.
+    [Theory]
+    [InlineData("Nest{a: x, b: x, c: x}", "")]
+    [InlineData("Nest{a: x, b: y, c: y}", "UnprovenOriginRelation_Kd")]
+    [InlineData("owner/Nest{a: x, b: y, c: y}", "UnprovenOriginRelation_Kd")]
+    [InlineData("(Nest{a: x, b: y, c: y})", "UnprovenOriginRelation_Kd")]
+    [InlineData("Nest{a: x, c: x}", "")]
+    [InlineData("Nest{a: x, c: y}", "UnprovenOriginRelation_Kd")]
+    [InlineData("owner/(Nest{a: x, c: y})", "UnprovenOriginRelation_Kd")]
+    public void ATypeWhoseSlotsAreFilledIsFormedOnce(string type, string codes)
+        => Assert.Equal(codes, Codes("struct Nest {origin a, origin b, origin c}\n    origin a outlives b\n    origin b outlives c\n    public let l: ref{a}/i32\n    public let m: ref{b}/i32\n    public let r: ref{c}/i32\nfunc f(x: ref/i32, y: ref/i32) -> i32\n    let z = Option<{0}>.None\n    return 0".Replace("{0}", type, StringComparison.Ordinal)));
+
+    // SPEC 15.3.1, last paragraph: a list that does not fit the slots of its Type's own header is one record at the Type.
+    [Theory]
+    [InlineData("Pair{x, y}")]
+    [InlineData("Pair{x}")]
+    [InlineData("Pair{a: x, a: y}")]
+    [InlineData("Pair{a: x, b: y, a: x}")]
+    [InlineData("Pair{c: x}")]
+    [InlineData("Pair{a: x, c: y}")]
+    [InlineData("Pair{c: x, a: x, a: x}")]
+    [InlineData("Slice<i32>{x, y}")]
+    [InlineData("Slice<i32>{source: x}")]
+    [InlineData("S{s: x}")]
+    [InlineData("i32{a: x}")]
+    [InlineData("T{a: x}")]
+    [InlineData("Outer.Bare{y}")]
+    [InlineData("Outer.Two{i: y, o: y}")]
+    [InlineData("Outer.Own{o: y}")]
+    public void AListThatFitsNoSlotIsOneRecord(string type)
+        => Assert.Equal($"InvalidOriginBinding_Kd {type}", Unplaced(OneSlot + TwoSlots + Inner("\n", string.Empty) + $"func f<T>(x: ref/i32, y: ref/i32, p: {type}) -> i32 => 0"));
+
+    // SPEC 23.1.2: each entry fails alone, and a list that does not fit fails beside them.
+    [Theory]
+    [InlineData("Pair{a: nosuch}", "MissingOriginBinding_Kd nosuch")]
+    [InlineData("Pair{a: nosuch, b: other}", "MissingOriginBinding_Kd nosuch | MissingOriginBinding_Kd other")]
+    [InlineData("Pair{c: nosuch}", "InvalidOriginBinding_Kd Pair{c: nosuch} | MissingOriginBinding_Kd nosuch")]
+    [InlineData("Pair{a: x, b: x.c}", "InvalidOriginBinding_Kd x.c")]
+    public void EachEntryFailsAlone(string type, string records)
+        => Assert.Equal(records, Unplaced(TwoSlots + $"func f(x: ref/i32, y: ref/i32, p: {type}) -> i32 => 0"));
+
+    // SPEC 15.3.1 Path segments, 9.7.2: braces fill the slots of the header that their name denotes, never an inherited one, which the environment
+    // gives or the position completes; what the braces on `Self` leave unwritten keeps the binding that `Self` has.
+    [Theory]
+    [InlineData("OWN", "public func g(self: ref/Self, x: ref/i32) -> Self{x} => Own.init(x, self.m)", "")]
+    [InlineData("OWN", "public func g(self: ref/Self, x: ref/i32) -> Self{x} => Own.init(x, x)", "UnprovenOriginRelation_Kd")]
+    [InlineData("TWO", "public func g(self: ref/Self, x: ref/i32) -> Self{i: x} => Two.init(x, self.l, self.m)", "")]
+    [InlineData("TWO", "public func g(self: ref/Self, x: ref/i32) -> Self{i: x} => Two.init(x, x, self.m)", "UnprovenOriginRelation_Kd")]
+    [InlineData("TWO", "public func g(self: ref/Self, x: ref/i32) -> Self{i: x} => Two.init(x, self.l, x)", "UnprovenOriginRelation_Kd")]
+    [InlineData("OWN", "public func g(self: ref/Self, x: ref/i32) -> Self{o: x} => $abort(\"no\")", "InvalidOriginBinding_Kd")]
+    [InlineData("OUTER", "public func g(self: ref/Self, x: ref/i32) -> Own{x} => Own.init(x, self.r)", "")]
+    [InlineData("OUTER", "public func g(self: ref/Self, x: ref/i32) -> Own{x} => Own.init(x, x)", "UnprovenOriginRelation_Kd")]
+    [InlineData("\n", "func f(y: ref/i32, w: Outer.Own{y}) -> ref{y}/i32 => w.n", "")]
+    [InlineData("\n", "func f(y: ref/i32, w: Outer.Own{y}) -> ref{y}/i32 => w.m", "UnprovenOriginRelation_Kd")]
+    [InlineData("\n", "func f(y: ref/i32, w: Outer.Two{j: y}) -> ref{y}/i32 => w.l", "")]
+    [InlineData("\n", "func f(y: ref/i32, w: Outer.Two{j: y}) -> ref{y}/i32 => w.n", "UnprovenOriginRelation_Kd")]
+    [InlineData("\n", "func f(y: ref/i32) -> Outer.Own{y} => Outer.Own.init(y, y)", "")]
+    [InlineData("\n", "struct H {origin h}\n    public let w: Option<Outer.Own{h}>", "MissingOriginBinding_Kd")]
+    [InlineData("\n", Projected + "func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Outer.Own{y}>\n    return 0", "InvalidConstraint_Kd MissingOriginBinding_Kd")]
+    public void BracesFillTheOwnSlotsOfTheirName(string place, string source, string codes) => Assert.Equal(codes, Codes(Inner(place, source)));
+
+    // SPEC 15.3.2, 15.4.2: storage, a specification, a formation Type and a base need every slot; static storage gives `static` to one that braces leave.
+    [Theory]
+    [InlineData("struct H {origin h}\n    public let p: Pair{a: h, b: h}", "")]
+    [InlineData("struct H {origin h}\n    public let p: Pair{a: h}", "MissingOriginBinding_Kd Pair{a: h}")]
+    [InlineData("enum E {origin h}\n    Some(Pair{b: h, a: h})\n    None", "")]
+    [InlineData("enum E {origin h}\n    Some(Pair{b: h})\n    None", "MissingOriginBinding_Kd Pair{b: h}")]
+    [InlineData("group G\n    public let p: Option<Pair{a: static}> = .None", "")]
+    [InlineData("struct H\n    let v: i32\n    public computed p: Pair{a: self, b: self}\n        get() -> Pair{a: self, b: self} => Pair.init(self.v@ref, self.v@ref)", "")]
+    [InlineData("contract L\n    associate Item\nstruct H {origin h}\n    Self is L\n    associate Item is Pair{a: h, b: h}\n    public let v: ref{h}/i32", "")]
+    [InlineData("contract L\n    associate Item\nstruct H {origin h}\n    Self is L\n    associate Item is Pair{a: h}\n    public let v: ref{h}/i32", "MissingOriginBinding_Kd Pair{a: h}")]
+    [InlineData(Projected + "contract L\n    associate V{origin s} is Src for Pair{a: s, b: static}", "")]
+    [InlineData(Projected + "contract L\n    associate V{origin s} is Src for Pair{a: s}", "MissingOriginBinding_Kd Pair{a: s}")]
+    [InlineData("open struct B {origin a, origin b}\n    public init(v: ref{a}/i32, w: ref{b}/i32) => ()\nstruct D {origin z}: B{b: z, a: z}\n    public init(v: ref{z}/i32): base(v, v) => ()", "")]
+    [InlineData("open struct B {origin a, origin b}\n    public init(v: ref{a}/i32, w: ref{b}/i32) => ()\nstruct D {origin z}: B{b: z}\n    public init(v: ref{z}/i32): base(v, v) => ()", "MissingOriginBinding_Kd B{b: z}")]
+    public void StorageNeedsEverySlot(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + source));
+
+    // SPEC 15.3.4, 15.4.2: in a nested signature's input and in a Constraint, a Contract's requirement included, a slot that braces leave unwritten is
+    // completed by a rule that Binding does not have yet (temporary: OB-N8); in a Constraint that is an own slot of the name alone, and a Type
+    // without braces needs complete information.
+    [Theory]
+    [InlineData("func f(x: ref/i32, cb: (Pair{a: x}) -> i32) -> i32 => 0", "Unsupported_Kd Pair{a: x}")]
+    [InlineData("func f(x: ref/i32, cb: (owner/(Pair{a: x})) -> i32) -> i32 => 0", "Unsupported_Kd owner/(Pair{a: x})")]
+    [InlineData("func f(x: ref/i32, cb: (Outer.Own{x}) -> i32) -> i32 => 0", "Unsupported_Kd Outer.Own{x}")]
+    [InlineData("func f(x: ref/i32, cb: (Pair{a: x, b: x}) -> i32) -> i32 => 0", "")]
+    [InlineData("struct H {origin k}\n    public let cb: (Pair{a: k}) -> i32", "Unsupported_Kd Pair{a: k}")]
+    [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y}>\n    return 0", "Unsupported_Kd Pair{a: y}")]
+    [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<owner/(Pair{a: y})>\n    return 0", "Unsupported_Kd owner/(Pair{a: y})")]
+    [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y, b: static}>\n    return 0", "")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}", "Unsupported_Kd Pair{a: static}")]
+    [InlineData("contract L\n    associate Item is Pair{a: static, b: static}", "")]
+    public void WhatBracesLeaveIsUnsupportedOnce(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + Inner("\n", string.Empty) + Projected + source));
+
+    // SPEC 15.3.1: a Contract, a group and a length have no slots: no list on their names passes in silence.
+    [Theory]
+    [InlineData("contract K\n    func m(self: ref/Self) -> i32\nfunc f<T>(t: T) -> i32\n    T is K{static}\n    return 0", "PrerequisiteUnavailable_Kd")]
+    [InlineData("contract K\n    func m(self: ref/Self) -> i32\nfunc f<T>(t: T) -> i32\n    T is K{a: static, b: static}\n    return 0", "PrerequisiteUnavailable_Kd")]
+    [InlineData("contract K\n    func m(self: ref/Self) -> i32\nstruct S\n    Self is K{a: static, b: static}\n    public func m(self: ref/Self) -> i32 => 0", "PrerequisiteUnavailable_Kd")]
+    [InlineData("contract K\n    func m(self: ref/Self) -> i32\ncontract L: K{a: static, b: static}", "InvalidConstraint_Kd")]
+    [InlineData("contract K\n    func m(self: ref/Self) -> i32\n    func g(self: ref/Self) -> Self{a: static}", "InvalidOriginBinding_Kd")]
+    [InlineData("group G\n    public func h() -> i32 => 0\nfunc f(y: G{a: static}) -> i32 => 0", "UnresolvedBinding_Kd")]
+    [InlineData("func w<length N>(x: [N of i32]) -> i32 => 0\nfunc f<length N>(y: [N of i32]) -> i32 => w<N{static}>(y)", "PrerequisiteUnavailable_Kd")]
+    [InlineData("func w<length N>(x: [N of i32]) -> i32 => 0\nfunc f<length N>(y: [N of i32]) -> i32 => w<N{a: static, b: static}>(y)", "PrerequisiteUnavailable_Kd")]
+    [InlineData("func f<length N>(y: [N{static} of i32]) -> i32 => 0", "ExpectedSyntax_Kd")]
+    public void AListOnANameWithoutSlotsIsRefused(string source, string code) => Assert.Contains(code, Codes(source), StringComparison.Ordinal);
+
     // What Binding does not read yet is one Unsupported_Kd at its Type, and what names it rests on that record.
     [Theory]
     [InlineData("func f<T>() -> Slice<T>{origin s} => f<T>()", "Slice<T>{origin s}")]
@@ -131,13 +283,9 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref{origin a}/i32, y: ref/i32) -> ref{a}/i32\n    origin y outlives a\n    return x", "ref{origin a}/i32")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n    origin a == b\n    return x", "ref{origin a}/i32 | ref{origin b}/i32")]
     [InlineData("func f(x: ref/i32) -> i32\n    let y: ref{origin a}/i32 = x\n    let z: ref{a}/i32 = y\n    return 0", "ref{origin a}/i32")]
-    [InlineData("func f(x: ref/i32, y: ref/i32, p: Pair{x, y}, q: Pair{a: x}) -> i32 => 0", "Pair{x, y} | Pair{a: x}")]
-    [InlineData("func f(x: ref/i32, y: ref/i32, p: Pair{a: x, a: y}, q: Pair{c: x}) -> i32 => 0", "Pair{a: x, a: y} | Pair{c: x}")]
-    [InlineData("func f(x: ref/i32, y: ref/i32, p: Slice<i32>{x, y}, q: Slice<i32>{source: x}) -> i32 => 0", "Slice<i32>{x, y} | Slice<i32>{source: x}")]
-    [InlineData("func f(x: ref/i32, y: ref/Outer.Own{x}) -> i32 => 0", "Outer.Own{x}")]
     [InlineData("func f() -> i32\n    let y = Option<Slice<i32>{origin a}>.None\n    return 0", "Slice<i32>{origin a}")]
     [InlineData("contract L\n    associate Item(step)\n    func next(self: uniq/Self during a) -> Self.Item{a}", "Self.Item")]
-    [InlineData("contract L\n    associate Item(s, t)\n    func next(self: uniq/Self during a, x: ref/i32) -> Self.Item{a, x}", "Self.Item{a, x}")]
+    [InlineData("contract L\n    associate Item(s, t)\n    func next(self: uniq/Self during a, x: ref/i32) -> Self.Item{a, x}", "Self.Item")]
     [InlineData("func pick<T>(a: ref/T during x, b: ref/T during x) -> ref/T during x => a\nspecialize func pick<i32>(a: ref{x}/i32, b: ref{x}/i32) -> ref{x}/i32\n    let y: ref{x}/i32 = a\n    return y", "x | x | x | x")]
     [InlineData("open struct B\n    public init() => ()\n    public virtual func g(self: objref/Self, a: ref/i32 during x) -> ref/i32 during x => a\nstruct D: B\n    public init(): base() => ()\n    override func g(self: objref/Self, a: ref{x}/i32) -> i32\n        let y: ref{x}/i32 = a\n        return 0", "x | x")]
     public void UnreadBracesAreUnsupportedOnce(string source, string at)
@@ -168,6 +316,11 @@ public partial class OriginRedesignTest
         var records = DiagnosticCorpus.LocatedRecords(contracts + $"contract G: {parent}\n    effect ({selector}).{(generic ? "give" : "take")} confined\npublic func main() => ()\n");
         Assert.Equal(code, Assert.Single(records).Split(' ')[0]);
     }
+
+    // The Type `Outer` with nested Types and `member` at one of its three places, or after it.
+    private static string Inner(string place, string member)
+        => (place == "\n" ? Inherited + member : Inherited.Replace(place, member, StringComparison.Ordinal)).Replace("        OWN\n", string.Empty, StringComparison.Ordinal)
+            .Replace("        TWO\n", string.Empty, StringComparison.Ordinal).Replace("    OUTER\n", string.Empty, StringComparison.Ordinal);
 
     private static string Records(string source) => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n"));
 
