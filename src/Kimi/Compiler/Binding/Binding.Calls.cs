@@ -578,14 +578,13 @@ public sealed partial class Binding
                 return null;
             }
 
-            receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(symbol) };
+            receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : ProjectedReceiverProof(symbol) };
             this.receiverOperations[call] = receiverOperation;
             if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
             {
                 // Pending effect verification is an implementation boundary, not a
                 // completed public NotProven guarantee (SPEC 12.7).
-                var pendingEffects = receiverOperation.ObjectCompatibility == ConstraintProof.Unknown;
-                return pendingEffects ? this.RecordPending(call, BindingRequirement.Unsupported, []) : this.Record(call, BindingRequirement.UnprovenConstraint, []);
+                return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
         }
 

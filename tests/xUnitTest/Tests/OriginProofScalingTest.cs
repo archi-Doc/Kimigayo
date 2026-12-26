@@ -75,11 +75,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6 (DECISIONS: G572 U1): nested Closures with two regions per level, each bound by both of the level above, read at a fixed
     // Origin at the bottom. The oracle walks each region once per target (UniversalRelations' memo): without it the reads double per level.
     // PLAN G647 (SPEC 15.6.1): x of n nested ref layers returned as its own Type (accepted) and as y's, whose innermost Origin alone
-    // differs (c: d, unproven), past the 32 and 64 components the relation walks once counted. The walk for an adaptation of x takes one step
-    // (TermWalkWork) at every depth: its first layer is one Type with the expected referent apart from Origins, which the fit relates
-    // (ReachesReferent). One Type is not entered. n nested Origins have n(n-1)/2 outlives premises by
-    // SPEC, so the premise graph's nodes at most double and its edges at most quadruple (plus two a layer) per doubling; the summed proof work
-    // is not this row's (PLAN G647's design section 7).
+    // differs (c: d, unproven), past the 32 and 64 components the relation walks once counted. The walks' steps (TermWalkWork) do not grow with
+    // the layers: the fit does not enter one Type (no step), and where the Types differ in Origins alone it ends at the first layer (one step),
+    // whose referents it relates whole (ReachesReferent, SPEC 10.2). n nested Origins have n(n-1)/2 outlives premises by SPEC, so the premise
+    // graph's nodes at most double and its edges at most quadruple (plus two a layer) per doubling; the summed proof work is not this row's
+    // (PLAN G647's design section 7).
     // PLAN G778: the same through pair layers (`x < x` under `s is value or valueborrow`, valid; its twin returns x as y's Type, which
     // needs c: d in the borrow cases) and through a call (returning first(x, y), valid; first(y, x) needs d: c). The declaration judge's
     // rows, one per Origin stored below a layer, and a call's well-formedness and inference requests share one premise environment per
@@ -116,7 +116,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.Equal(valid ? [] : ["UnprovenOriginRelation_Kd"], codes.Distinct());
             return (Layers: layers, Work: (long)compilation.Binding.TermWalkWork, metrics.MaxNodes, metrics.MaxEdges, metrics.WrittenEdges, metrics.Environments);
         }).ToArray();
-        Assert.True(form != "ref" || (valid ? MirBorrowsTest.Grows(rows.Select(static x => x.Work).ToArray(), 2) : rows.All(static x => x.Work == 1)), string.Join(' ', rows));
+        Assert.True(form != "ref" || Array.TrueForAll(rows, x => x.Work == (valid ? 0 : 1)), string.Join(' ', rows));
         Assert.True(rows[2].MaxNodes <= 2 * rows[1].MaxNodes && rows[2].MaxEdges <= (4 * rows[1].MaxEdges) + (2 * rows[2].Layers), string.Join(' ', rows));
         Assert.True(rows[2].WrittenEdges <= (4 * rows[1].WrittenEdges) + (4 * rows[2].Layers) && rows[2].Environments <= 2 * rows[1].Environments, string.Join(' ', rows));
     }
