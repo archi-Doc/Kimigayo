@@ -63,6 +63,9 @@ public sealed partial class Binding
 
     private readonly HashSet<(AssociatedBinding Binding, int Hold)> problemStates = new();
 
+    // The verdicts of the conformances checked in the open request, per hold (VerdictInRequest).
+    private readonly Dictionary<(BoundConformancePath Path, int Hold), HeldFactAnswer> requestVerdicts = new();
+
     // The values that one walk over MissingReads has met, in its order (UndecidedRead; problemStates tells one met before).
     private readonly List<AssociatedBinding> missingWay = new();
 
@@ -148,7 +151,20 @@ public sealed partial class Binding
 
         this.DiscoverInferenceComponents();
         this.associatedInferenceReady = true;
+        foreach (var path in this.askedConformances)
+        {
+            this.BindRequirements(path); // their declarations name no hole: complete now
+        }
+
         this.InferComponents();
+        for (var e = 0; e < this.heldEntryCount; e++)
+        {
+            if (this.heldEntries[e].Witnesses is { } witnesses)
+            {
+                this.ReturnWitnessStores(witnesses);
+                this.heldEntries[e].Witnesses = null;
+            }
+        }
 
         // A written binding that a run read was formed before the values of the run's component were published (a projection of one stood
         // unresolved in it), so every binding is formed again from its candidates, for the formation and the verification of projections.
@@ -377,7 +393,8 @@ public sealed partial class Binding
                 {
                     var entry = this.inferenceHeld[i];
                     var answer = this.heldFacts[(entry.RequestIndex, empty)];
-                    (entry.Answer, entry.Published, entry.LimitUse) = (answer.Proof!.Value, true, answer.Limit);
+                    (entry.Answer, entry.Published, entry.LimitUse, entry.Witnesses) = (answer.Proof!.Value, true, answer.Limit, answer.Witnesses);
+                    this.heldFacts[(entry.RequestIndex, empty)] = answer with { Witnesses = null };
                 }
             }
         }
@@ -413,6 +430,16 @@ public sealed partial class Binding
                     this.ReturnWitnessStores(witnesses); // a Proven eligibility state's set: no reader outlives the request
                 }
             }
+
+            foreach (var verdict in this.requestVerdicts.Values)
+            {
+                if (verdict.Witnesses is { } witnesses)
+                {
+                    this.ReturnWitnessStores(witnesses);
+                }
+            }
+
+            this.requestVerdicts.Clear();
         }
 
         return entries || this.inferenceHeld.Count == 0;
@@ -559,6 +586,7 @@ public sealed partial class Binding
         var outer = this.inferenceOpen;
         this.inferenceOpen = (hold, entry, entry.RequestIndex, outer.Run);
         var formation = this.BeginFormation();
+        var asked = this.BeginOwnObligations();
         try
         {
             return entry.Fact.Kind switch
@@ -571,6 +599,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.EndOwnObligations(asked);
             this.EndFormation(formation);
             this.inferenceOpen = outer;
         }
@@ -742,6 +771,11 @@ public sealed partial class Binding
     {
         for (var b = start; b < end; b++)
         {
+            foreach (var path in this.inferenceComponents[b].Asked)
+            {
+                this.BindRequirements(path);
+            }
+
             if (this.inferenceComponents[b] is not AssociatedInference { Published: false } batch)
             {
                 continue; // a held entry, a stateless node, or a published batch (a request of entries alone)
@@ -749,19 +783,34 @@ public sealed partial class Binding
 
             foreach (var path in batch.Paths)
             {
-                if (path.InheritedFrom is not null)
-                {
-                    continue;
-                }
+                this.BindRequirements(path);
+            }
+        }
+    }
 
-                foreach (var identity in path.Contract.Contract!.RequirementStorage)
-                {
-                    if (path.Contract.Contract!.Declares(identity) && identity.Symbol.Declaration is FunctionKoto)
-                    {
-                        this.BindHeader(identity.Symbol);
-                        this.IdentifyRequirement(path, identity);
-                    }
-                }
+    // The heads that the check of a declared conformance reads: its Contract's requirements, and the implementations that they name.
+    private void BindRequirements(BoundConformancePath path)
+    {
+        if (path.InheritedFrom is not null)
+        {
+            return;
+        }
+
+        foreach (var identity in path.Contract.Contract!.RequirementStorage)
+        {
+            if (!path.Contract.Contract!.Declares(identity))
+            {
+                continue;
+            }
+
+            this.BindHeader(identity.Symbol);
+            if (identity.Symbol.Declaration is FunctionKoto)
+            {
+                this.IdentifyRequirement(path, identity);
+            }
+            else if (this.ConformanceSelf(path) is var self && this.LookupMember(self, identity.Symbol.Name, path.Scope, LookupRole.Value, self).Member?.Property is { } property)
+            {
+                this.BindHeader(property.Symbol);
             }
         }
     }
@@ -785,6 +834,7 @@ public sealed partial class Binding
 
         var outer = this.inferenceOpen;
         this.inferenceOpen = (hold, batch, owner, run);
+        var asked = this.BeginOwnObligations();
         var formation = this.BeginFormation(); // SPEC 8.5.5, 8.6.3: the inferred bindings are formed from the signatures, whatever the reader.
         try
         {
@@ -797,6 +847,7 @@ public sealed partial class Binding
         finally
         {
             this.EndFormation(formation);
+            this.EndOwnObligations(asked);
             this.inferenceOpen = outer;
             this.pendingAssociatedTypes.Clear();
         }
@@ -954,7 +1005,7 @@ public sealed partial class Binding
                     {
                         usable.Add((source, this.ContractType(source.Type, this.RunHead(run, path))));
                     }
-                    else if (condition == ConstraintProof.Unknown && run.Owner < 0 && this.unreadyReads != unready)
+                    else if (run.Owner < 0 && this.unreadyReads != unready)
                     {
                         binding.Undecided.Add(source);
                     }
@@ -1074,10 +1125,12 @@ public sealed partial class Binding
             this.failedCause = null;
             this.BeginProof(QuerySite.Nested);
             var mark = this.BeginAnswer();
+            var unready = this.unreadyReads;
             var proof = source is null ? this.VerifyConformance(asked) : this.ProveConformanceConditions(source, this.SelfType(asked.Type), asked.Scope, QuerySite.Nested);
             var waits = proof == ConstraintProof.Unknown && (this.dependence < own || this.sourceReader is not null);
             var undecided = source is not null && proof != ConstraintProof.Refuted &&
-                (proof == ConstraintProof.Proven || (proof == ConstraintProof.Unknown && this.dependence != int.MaxValue) || this.ScopeReads.Limit is not null ||
+                (proof == ConstraintProof.Proven || this.ScopeReads.Limit is not null ||
+                (proof == ConstraintProof.Unknown && (this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
                 ((this.ScopeReads.Error ?? this.failedCause) is { } failed && this.RestHolding(failed.Use, static (binding, node) => binding.Unjudged(node), path.Use) is not null));
             this.EndAnswer(mark, proof);
             this.EndProof(ConstraintProof.Refuted);
@@ -1208,20 +1261,15 @@ public sealed partial class Binding
     // record is decided here, as DecideAtLimit's for bindings: at the path's use of its least limited entry by the Type's full name (a
     // pair's later path, an eligibility's inherited path), kept on every limited entry (LimitUse), and written at that path's judgment
     // (an agreement's by VerifyConformanceAgreement, RecordAgreementLimit; an eligibility's by VerifyConformance, HoldsInferenceLimit; O-639
-    // (e) A1e), so it depends on nothing the check found. A Proven eligibility's witness set goes back to the pool here. Known exposure, as
-    // a Limit binding's: a certain reader of a limited entry blocks.
+    // (e) A1e), so it depends on nothing the check found. Known exposure, as a Limit binding's: a certain reader of a
+    // limited entry blocks.
     private void DecideHeldAtLimit(int all)
     {
         HeldEntry? least = null;
         foreach (var entry in this.inferenceHeld)
         {
             var (proof, witnesses, _) = this.JudgeHeldFact(entry, all);
-            if (witnesses is not null)
-            {
-                this.ReturnWitnessStores(witnesses); // a published entry keeps its answer only
-            }
-
-            (entry.Answer, entry.Published) = (proof == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown, true);
+            (entry.Answer, entry.Published, entry.Witnesses) = (proof == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown, true, witnesses);
             if (proof != ConstraintProof.Proven && (least is null || PrecedesByFullName(entry.Type.Declaration, least.Type.Declaration)))
             {
                 least = entry;
@@ -1429,6 +1477,10 @@ public sealed partial class Binding
         internal bool Published { get; set; }
 
         internal ConstraintProof Answer { get; set; }
+
+        // An eligibility's witness set, of a published answer that is Proven: a later component's heir reads it (ProvenWitnesses). Back to
+        // the pool when the pass's requests have ended.
+        internal WitnessStores? Witnesses { get; set; }
 
         // The record a published answer other than Proven rests on (SPEC 8.3.3 Limits, 23.1.2), its two writers: past InferenceStateLimit,
         // the use holding its component's one Resource record (DecideHeldAtLimit); an agreement whose key reading passed PremiseClosureLimit,

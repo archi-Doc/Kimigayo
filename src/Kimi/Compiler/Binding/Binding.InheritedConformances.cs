@@ -386,14 +386,14 @@ public sealed partial class Binding
     // are restored, and the judge fills a pooled set in place of the path's, which the state keeps when it answers Proven (its reader:
     // ProvenWitnesses) and the pool takes back otherwise. A path verified in the certain view (IsVerified) is Proven at every hold and is
     // not evaluated: its witnesses are the path's set.
-    private HeldFactAnswer HeldInheritedVerdict(BoundConformancePath path)
+    private HeldFactAnswer HeldInheritedVerdict(BoundConformancePath path, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         if (path.IsVerified)
         {
             return new(ConstraintProof.Proven, null);
         }
 
-        var (unsupported, rejected) = (path.Unsupported, path.RejectedSelfSignature);
+        var (unsupported, rejected, invalid, limit) = (path.Unsupported, path.RejectedSelfSignature, path.Invalid, path.RootPath.Limit);
         var identities = path.Contract.Contract!.AssociatedStorage;
         var stored = this.typeScratch.Rent(identities.Count);
         for (var i = 0; i < identities.Count; i++)
@@ -405,7 +405,7 @@ public sealed partial class Binding
         var proof = ConstraintProof.Unknown;
         try
         {
-            proof = this.VerifyInheritedConformance(path);
+            proof = path.InheritedFrom is null ? this.CheckDeclaredConformance(path, inheritedProof) : this.VerifyInheritedConformance(path);
             return new(proof, proof == ConstraintProof.Proven ? path.Stores : null);
         }
         finally
@@ -416,7 +416,8 @@ public sealed partial class Binding
                 this.ReturnWitnessStores(filled); // no reader reads a non-Proven state's witnesses
             }
 
-            (path.IsVerified, path.Unsupported, path.RejectedSelfSignature) = (false, unsupported, rejected);
+            (path.IsVerified, path.Unsupported, path.RejectedSelfSignature, path.Invalid) = (false, unsupported, rejected, invalid);
+            path.RootPath.Limit = limit;
             for (var i = 0; i < identities.Count; i++)
             {
                 if (stored[i] is { } type)
@@ -440,8 +441,31 @@ public sealed partial class Binding
     // (VerifyInheritedConformance) and the ancestor copy (CopyRequirementWitness).
     private WitnessStores? ProvenWitnesses(BoundConformancePath path)
         => path.IsVerified ? path.Stores
-            : this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { RequestIndex: >= 0 } entry &&
-                this.HeldAnswerAt(entry) is { Proof: ConstraintProof.Proven, Witnesses: { } held } ? held : null;
+            : this.HeldEntryOf(HeldFactKey.Eligibility(path)) is { } entry
+                ? entry.Published ? entry.Witnesses : this.HeldAnswerAt(entry) is { Proof: ConstraintProof.Proven, Witnesses: { } held } ? held : null
+            : this.requestVerdicts.TryGetValue((path, this.inferenceOpen.Hold), out var verdict) ? verdict.Witnesses : null;
+
+    // SPEC 8.5.5 Completion, 8.6.3, 8.3.3 Finality (PLAN G3554): the check of a conformance with no eligibility entry inside a request: a
+    // view under the open hold, as an eligibility's, kept with its witnesses for the request at that hold unless it rests on an obligation
+    // open around it or the request passed its limit.
+    private ConstraintProof VerdictInRequest(BoundConformancePath path, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
+    {
+        if (!this.requestVerdicts.TryGetValue((path, this.inferenceOpen.Hold), out var answer))
+        {
+            var mark = this.BeginAnswer();
+            answer = this.HeldInheritedVerdict(path, inheritedProof);
+            if (!this.EndAnswer(mark, answer.Proof!.Value) && !this.inferenceLimited)
+            {
+                this.requestVerdicts.Add((path, this.inferenceOpen.Hold), answer);
+            }
+            else if (answer.Witnesses is { } stores)
+            {
+                this.ReturnWitnessStores(stores);
+            }
+        }
+
+        return answer.Proof!.Value;
+    }
 
     // A held evaluation's witness set back to the pool, emptied (capacity kept across requests).
     private void ReturnWitnessStores(WitnessStores stores)

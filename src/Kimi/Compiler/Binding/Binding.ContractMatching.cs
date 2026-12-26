@@ -133,6 +133,7 @@ public sealed partial class Binding
     private ConstraintProof VerifyConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         var proof = this.CheckConformance(conformance, inheritedProof);
+        this.unreadyReads += proof == ConstraintProof.Unknown || (proof != ConstraintProof.Proven && this.InferenceRequestOpen) ? 1 : 0;
         if (!this.HoldsInferenceLimit(conformance, out var undecided))
         {
             return proof;
@@ -164,12 +165,9 @@ public sealed partial class Binding
             conformance.Unsupported = false;
         }
 
-        if (this.inferenceOpen.Run is not null && this.associatedInference.TryGetValue(conformance.Type, out var definition) && !definition.Published)
+        if (this.InferenceRequestOpen && (conformance.InheritedFrom is null || this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is null))
         {
-            // SPEC 8.6.3, 23.1.2: a run asks an heir's eligibility, and so its source's check, before the source's definition has its values.
-            // Undecided: every later part reads the definition's bindings, and a failure found here would exclude the heir's projection,
-            // so the run's value would be missing and recorded beside the source's own record.
-            return ConstraintProof.Unknown;
+            return this.VerdictInRequest(conformance, inheritedProof);
         }
 
         // SPEC 8.6.2, 8.5.5, 8.3.3 Finality (O-639 (e) A1e, A4-2; DECISIONS R7-M271): an inherited path's eligibility, decided in its phase
@@ -187,6 +185,15 @@ public sealed partial class Binding
 
             return this.VerifyInheritedConformance(conformance);
         }
+
+        return this.CheckDeclaredConformance(conformance, inheritedProof);
+    }
+
+    // A declared conformance's own check. In an inference request (VerdictInRequest) it is a view: the same judgment under the open hold,
+    // the declaration's source state left to the pass's own check, which records nothing and keeps nothing.
+    private ConstraintProof CheckDeclaredConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
+    {
+        var view = this.InferenceRequestOpen;
 
         // SPEC 23.1.2 (G1141-B2): the guard reads the check's own verdicts and its owners' facts, never another check's state of the
         // clause or the identity: the path's records, the clause's own verdict (ClauseFailed), TypeHeight's refusal, the Duplicate group
@@ -259,7 +266,7 @@ public sealed partial class Binding
             var shape = conformance.Contract.Contract!;
             var scope = conformance.Scope;
             var self = this.ConformanceSelf(conformance);
-            var declarationProof = this.ReadSourceState(conformance.Type, conformance.Use, out _);
+            var declarationProof = view ? ConstraintProof.Proven : this.ReadSourceState(conformance.Type, conformance.Use, out _);
 
             // R7-N6 (SPEC 8.6, 23.1.2): every own check of the conformance records and folds into the proof, and the walk continues; the
             // identity verdict, which rests on a failed part, comes last. The eligibility check (SPEC 13.3.3) is the first.
@@ -277,6 +284,11 @@ public sealed partial class Binding
                     if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } constraint &&
                         this.InaccessibleConstraint(constraint, conformance.Type, conformance.Contract) is { } inaccessible)
                     {
+                        if (view)
+                        {
+                            return ConstraintProof.Error;
+                        }
+
                         // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
                         this.RecordAccessOwner(premises.Parent!, clause);
@@ -308,7 +320,13 @@ public sealed partial class Binding
             {
                 if (!conformance.AssociatedStorage.ContainsKey(shape.AssociatedTypes[i]))
                 {
-                    if (this.InferenceRequestOpen)
+                    if (view && this.HeadBinding(conformance, shape.AssociatedTypes[i]) is { } stored)
+                    {
+                        conformance.AssociatedStorage[shape.AssociatedTypes[i]] = stored;
+                        continue;
+                    }
+
+                    if (view)
                     {
                         // SPEC 8.5.5, 8.3.3 Finality (O-639 (e) A1e): the pass stores a path's bindings when its requests end
                         // (PrepareAssociatedInference: the inferred ones and the written ones naming them), so inside a request a missing
@@ -605,7 +623,7 @@ public sealed partial class Binding
             var kept = proof == ConstraintProof.Unknown ? this.ScopeReads.Limit : null; // the verdict's limit, read before the closer pops its slot
             proof = this.EndProof(proof);
             conformance.Completed(proof, kept);
-            if (conformance.Invalid || recorded)
+            if (!view && (conformance.Invalid || recorded))
             {
                 RecordRefuted();
                 FailClause(conformance);
@@ -628,6 +646,11 @@ public sealed partial class Binding
         // verdict's cause is this use, so the clause's own verdict record is none (RequireConstraint's same-node input).
         ConstraintProof Invalid(BindingRequirement failure, ReadOnlySpan<ProblemFact> facts)
         {
+            if (view)
+            {
+                return ConstraintProof.Error;
+            }
+
             conformance.Invalid = true;
             this.RecordNumbered(conformance.Use, failure, facts);
             return this.JoinOrSettle(ConstraintProof.Error, conformance, null);
@@ -662,6 +685,11 @@ public sealed partial class Binding
         // satisfy the requirement), the record is the conformance's own: the requirement (Related, role 1) and the clause (role 0).
         ConstraintProof RestOnSpecification(IsKoto clause, Koto? requirement)
         {
+            if (view)
+            {
+                return ConstraintProof.Error;
+            }
+
             this.Rest(conformance.Use, RestRole.Part, clause);
             Span<ProblemFact> facts = [default, default, this.Cause(clause), clause.Right is { } type ? this.Cause(type) : default];
             if (requirement is not null)

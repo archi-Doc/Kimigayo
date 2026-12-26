@@ -17,11 +17,14 @@ public sealed partial class Binding
     // (ValidateConformances' start), so a written occurrence's judgment that read it gives no verdict yet (JudgeOccurrence).
     private const int BodyBinding = -1;
 
+    // The emptied tables of ended held states (BeginOwnObligations).
+    private readonly Stack<Dictionary<Obligation, int>> obligationTables = new();
+
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
     // not the requester, and a declaration path while VerifyConformance verifies it (every instance), keyed by the path. A request
     // reaching an open one reads no evidence (Unknown).
-    private readonly Dictionary<Obligation, int> openObligations = new();
+    private Dictionary<Obligation, int> openObligations = new();
 
     // SPEC 8.3.3 Finality: the least depth of an open obligation the answers in progress read (int.MaxValue: none), which an answer's
     // reader asks at its boundary (BeginAnswer, EndAnswer).
@@ -160,7 +163,7 @@ public sealed partial class Binding
         evidence = null;
 
         // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
-        if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is not { } symbol)
+        if (!this.ConformancesAnswer || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is not { } symbol)
         {
             return ConstraintProof.Unknown;
         }
@@ -373,6 +376,22 @@ public sealed partial class Binding
     }
 
     private void EndFormation((int Held, uint Evidence) held) => (this.heldObligations, this.evidenceQuery) = held;
+
+    // SPEC 8.5.5, 8.3.3 Finality: a held state's evaluation opens its own obligations, so an answer kept for every reader never rests on what
+    // the first reader is proving; its own recursion ends at its hold.
+    private (Dictionary<Obligation, int> Open, int Dependence) BeginOwnObligations()
+    {
+        var outer = (this.openObligations, this.dependence);
+        (this.openObligations, this.dependence) = (this.obligationTables.TryPop(out var own) ? own : new(), int.MaxValue);
+        return outer;
+    }
+
+    private void EndOwnObligations((Dictionary<Obligation, int> Open, int Dependence) outer)
+    {
+        this.openObligations.Clear();
+        this.obligationTables.Push(this.openObligations);
+        (this.openObligations, this.dependence) = outer;
+    }
 
     // Whether a declaration path is being verified (its obligation open).
     private bool Verifying(BoundConformancePath path) => this.openObligations.ContainsKey(new(null, null, path));

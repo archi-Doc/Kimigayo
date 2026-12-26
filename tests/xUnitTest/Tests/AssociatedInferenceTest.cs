@@ -549,10 +549,26 @@ public partial class AssociatedInferenceTest
     [Fact]
     public void AnUndecidedInferenceHoleRebindsWithoutAllocation()
     {
-        var c = MinimalEmissionTest.Analyze(UnjudgedHead + UnjudgedFlag + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze(UnjudgedHead + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\npublic func main() => ()\n");
         Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.Unsupported_Kd);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         Assert.False(c.Binding.Result.IsComplete);
+    }
+
+    // PLAN G3554: the conformances that an inference request checks (VerdictInRequest), an heir of two bases among them, keep their
+    // verdicts and witness sets in pooled storage: a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AConditionProvenInARequestRebindsWithoutAllocation()
+    {
+        var c = Bound(UnjudgedHead + "struct D<T>\n    T is H\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nopen struct B\n    Self is Flag\nopen struct G: B\n    public let z: i32 = 0\nstruct H: G\n    public let y: i32 = 0\npublic func main() => ()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!c.Bind().IsComplete)
+            {
+                throw new InvalidOperationException("The condition lost its proof.");
+            }
+        }));
     }
 
     // O-639 (e) A1c: a Type with two direct paths and a key not one object (agree-held-w) has an agreement entry each pass, reused in place

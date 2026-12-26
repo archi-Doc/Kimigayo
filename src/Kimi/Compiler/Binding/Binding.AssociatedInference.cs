@@ -1001,6 +1001,11 @@ public sealed partial class Binding
 
         internal List<InferenceNode> Reads { get; } = new();
 
+        // The declared conformances of its SCC's definitions that infer nothing, where it is the SCC's reader: its component's runs, and
+        // later ones, may prove them, so their requirements' heads are bound before its request, as an inferring definition's are, when
+        // every value that they name outside it is published.
+        internal List<BoundConformancePath> Asked { get; } = new();
+
         internal int Index { get; set; }
 
         internal int Low { get; set; }

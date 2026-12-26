@@ -94,6 +94,9 @@ public sealed partial class Binding
 
     private readonly List<DeclarationScc> declarationSccs = new();
 
+    // The conformances of InferenceNode.Asked whose declarations name no hole.
+    private readonly List<BoundConformancePath> askedConformances = new();
+
     // BindingSources' paths and keys, each caller's range at the end (it takes the count before the call and removes the range after
     // reading it); capacity kept.
     private readonly List<(BoundConformancePath Path, BoundRequirement Key)> bindingSources = new();
@@ -332,6 +335,7 @@ public sealed partial class Binding
         (entry.Index, entry.Component, entry.RequestIndex, entry.Published, entry.Answer) = (-1, -1, -1, false, ConstraintProof.Unknown);
         entry.LimitUse = null;
         entry.Reads.Clear();
+        entry.Asked.Clear();
         entry.ValueBindings.Clear();
         this.heldEntryIndex[fact] = entry;
 
@@ -576,6 +580,7 @@ public sealed partial class Binding
         this.declarationSccRows.Clear();
         this.declarationSccs.Clear();
         this.closureNodeCount = 0;
+        this.askedConformances.Clear();
         this.heldBindingNodes.Clear();
         var (paths, holes) = (this.impls.InPass.Paths, agreements > 0);
         for (var p = 0; p < paths.Count; p++)
@@ -696,6 +701,21 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 8.5.5 Completion (PLAN G3554): the conformances that a condition of the pass may ask a run to prove, by the declaration's row.
+        var asks = false;
+        for (var p = 0; p < paths.Count && !asks; p++)
+        {
+            asks = paths[p].Premises is not null;
+        }
+
+        for (var p = 0; asks && p < paths.Count; p++)
+        {
+            if (paths[p].InheritedFrom is null && this.InferringDefinition(paths[p].Type) is null && this.declarationRows.TryGetValue(paths[p].Type, out var asked))
+            {
+                (this.declarationSccs[scc[asked]].Reader?.Asked ?? this.askedConformances).Add(paths[p]);
+            }
+        }
+
         // Reads (item 5; Reach r2.0): each reader its SCC's closure, one level; each hole its own SCC's reader, read by every run; each
         // eligibility entry and its hub each other; each range entry and held clause its table's readers.
         for (var s = 0; s < sccs; s++)
@@ -802,6 +822,7 @@ public sealed partial class Binding
         var node = this.closureNodes[this.closureNodeCount++];
         (node.Owner, node.Index, node.Component, node.RequestIndex) = (owner, -1, -1, -1);
         node.Reads.Clear();
+        node.Asked.Clear();
         return node;
     }
 

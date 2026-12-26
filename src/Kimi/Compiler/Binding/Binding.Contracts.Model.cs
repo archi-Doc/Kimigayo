@@ -329,7 +329,7 @@ public sealed class BoundConformancePath : ICheckCause
     // guard: every read is the RootPath's of a path the pass took from the table, and Register, run for each program clause each pass,
     // names the root through Named, which touches it (ImplTable.Touch); a frozen library path is verified (ImplTable.UnsettledPath), so its
     // check returns at its IsVerified before Completed.
-    internal ICheckCause? Limit { get; private set; }
+    internal ICheckCause? Limit { get; set; }
 
     // A failing check rested on this limit, so Binding.Check publishes it; an inherited conformance has no declaration of its own.
     internal bool Needed { get; set; }
