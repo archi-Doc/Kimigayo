@@ -1476,8 +1476,8 @@ public sealed partial class Binding
         }
     }
 
-    // A conjunction owes both operands' rows, a disjunction what its proven alternatives leave (AlternativeRows); a negation and an identity give nothing that a
-    // conformance's binding names; a Callable one supplies where the use does.
+    // A conjunction has both operands' rows, a disjunction what its alternatives leave (AlternativeRows); an identity has none, a Callable one supplies where the use does, and a
+    // negation has none here: that of a conjunction of negations is an `or` whose rows nobody owes yet (PLAN G<n>, `g3471/ow/rv2/p/ng-{dm,type}-i`).
     private List<OriginRelation> EvidenceRows(BoundConstraint constraint, in EvidenceUse at)
     {
         if (at.Supplies && constraint.Kind == ConstraintKind.Callable)
@@ -1488,15 +1488,15 @@ public sealed partial class Binding
         return constraint switch
         {
             { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.EvidenceRows(left, at), .. this.EvidenceRows(right, at)],
-            { Kind: ConstraintKind.Or } when !at.Given => this.AlternativeRows(constraint, at),
+            { Kind: ConstraintKind.Or } => this.AlternativeRows(constraint, at),
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, at),
             _ => [],
         };
     }
 
-    // SPEC 8.3.2, 8.6.1, 8.9.2 (PLAN G3160): the alternatives of an `or` that are proven at `at` are the ways to it as the paths of a conformance are (AddWays): one that owes
-    // nothing frees the others, as a premise that states the `or` does (PremiseRefines), and at a late use one that is Unknown is open. What a Type gives (Given) names none of them:
-    // which one a use proved is not known there.
+    // SPEC 8.3.2, 8.6.1, 8.9.2 (PLAN G3160): the operands of an `or` are the ways to it as the paths of a conformance are (PathsLeave, AddWays), each with what its own evidence
+    // leaves: each that is Proven at `at`, at a late use an Unknown one too, which is open; of what each way gives (EvidenceUse.ByEach) each that is not Refuted there, an
+    // Unknown one included, by a question that judges nothing, as a path's (Unavailable). One without a relation frees the others, or gives nothing. A premise that states the `or` is one to a use, which its caller has made (PremiseRefines).
     private List<OriginRelation> AlternativeRows(BoundConstraint constraint, in EvidenceUse at)
     {
         var (rows, awaits) = (new List<OriginRelation>(), this.evidenceAwaits);
@@ -1506,7 +1506,7 @@ public sealed partial class Binding
         {
             if (alternatives[i] is { Kind: ConstraintKind.Or, Left: { } left, Right: { } right } or)
             {
-                if (this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), this.ViewOf(at.Scope)).Positive)
+                if (!at.Given && this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), this.ViewOf(at.Scope)).Positive)
                 {
                     ways.Add(([], [], null));
                 }
@@ -1515,10 +1515,20 @@ public sealed partial class Binding
                     alternatives.AddRange([left, right]);
                 }
             }
-            else if (this.ProveConstraint(alternatives[i], at.Scope, at.Use) is var proof && (proof == ConstraintProof.Proven || (at.Late && proof == ConstraintProof.Unknown)))
+            else
             {
-                this.evidenceAwaits = [];
-                ways.Add((this.EvidenceRows(alternatives[i], at), this.evidenceAwaits, proof == ConstraintProof.Proven ? null : [alternatives[i]]));
+                var judging = this.JudgingFacts;
+                var proof = this.ProveConstraint(alternatives[i], at.Scope, at.ByEach ? QuerySite.Nested : at.Use);
+                if (at.ByEach)
+                {
+                    this.JudgingFacts = judging;
+                }
+
+                if (proof == ConstraintProof.Proven || (at.ByEach && proof != ConstraintProof.Refuted) || (at.Late && proof == ConstraintProof.Unknown))
+                {
+                    this.evidenceAwaits = [];
+                    ways.Add((this.EvidenceRows(alternatives[i], at), this.evidenceAwaits, at.ByEach || proof == ConstraintProof.Proven ? null : [alternatives[i]]));
+                }
             }
         }
 
