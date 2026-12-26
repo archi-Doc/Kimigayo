@@ -34,7 +34,7 @@ public static partial class Parser
             case TokenKind.Base:
                 return new BaseReferenceKoto(ref reader, reader.Read());
 
-            case TokenKind.Self when reader.PeekKind(1) == TokenKind.Dot:
+            case TokenKind.Self when KindAfterOrigins(ref reader, 1) == TokenKind.Dot:
                 // A Self-qualified member keeps the enclosing complete Type, including its bindings.
                 return new TypeSemanticsKoto(ref reader, reader.Read());
 

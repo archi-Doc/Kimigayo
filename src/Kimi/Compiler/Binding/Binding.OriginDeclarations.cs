@@ -170,11 +170,17 @@ public sealed partial class Binding
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
             owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, IsSpecialization: false, IsOverride: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.1: whether Binding does not read a written list of Origins: several entries, a slot's name, or a declaration that is no
-    // signature's. PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's: the plan Origin
-    // Brace Notation, OB-N7 to OB-N12, whose units read each form or give it its Error).
+    // SPEC 15.3.1: whether Binding does not read a written list of Origins: by its entries, several, a slot's name or a declaration that is no
+    // signature's; by its place, a path's segment or a Constraint's subject. PrepareOriginDeclarations records it and no Type is formed with it
+    // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N7 to OB-N12, whose units read each form or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
-        => written.OriginEntries is { } entries && (!entries.IsSingle || (entries.Items[0].Kind == OriginEntryKind.Declaration && DeclaringSignature(written) is null));
+        => written.OriginEntries is { } entries && (!entries.IsSingle || (entries.Items[0].Kind == OriginEntryKind.Declaration && DeclaringSignature(written) is null) ||
+            written.Parent switch
+            {
+                MemberAccessKoto path => ReferenceEquals(path.Left, written),
+                IsKoto clause => ReferenceEquals(clause.Left, written),
+                _ => false,
+            });
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.

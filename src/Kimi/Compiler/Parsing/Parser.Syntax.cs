@@ -630,6 +630,12 @@ public static partial class Parser
                     reference = new MemberAccessKoto(ref reader, SourceSpan.FromBounds(reference.Span.Start, member.Span.End), reference, member);
                     qualified = true;
                 }
+                else if (reader.CurrentTokenKind == TokenKind.OpenBrace && KindAfterOrigins(ref reader, 0) is TokenKind.Dot or TokenKind.OpenParenthesis)
+                {
+                    // PlainContainerPath takes no Origin braces (F.5): the list is one record, and the path goes on.
+                    cause ??= reader.Expect(SyntaxForm.CasePattern);
+                    _ = ParseOriginBraces(ref reader, out _);
+                }
                 else
                 {
                     break;
@@ -638,7 +644,7 @@ public static partial class Parser
 
             if (!qualified)
             {
-                cause = reader.Expect(SyntaxForm.CasePattern, token); // A bare Name names no case.
+                cause ??= reader.Expect(SyntaxForm.CasePattern, token); // A bare Name names no case.
             }
         }
 

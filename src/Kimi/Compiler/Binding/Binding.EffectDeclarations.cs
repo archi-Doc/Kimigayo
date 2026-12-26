@@ -458,6 +458,13 @@ public sealed partial class Binding
             return new(EffectRejection.NotReference, Symbol: found);
         }
 
+        if (HasUnreadSegment(syntax))
+        {
+            this.BindUnappliedArguments(ContractApplication(syntax), scope, this.TypeContext(selector, scope).Nested);
+            this.Record(effect, BindingRequirement.Unsupported, []);
+            return null;
+        }
+
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
             if (this.RecordedFailure(syntax) == BindingRequirement.None && ContractApplication(syntax) is { } written)
@@ -484,6 +491,16 @@ public sealed partial class Binding
         {
             TypeSemanticsKoto type => (type.HasOrigin && !IsRecovery(type, out _)) || WritesOrigins(type.Type),
             ParenthesizedTypeKoto group => WritesOrigins(group.Type),
+            _ => false,
+        };
+
+        // The gate's answer (Unread) for the segments before the Contract's name (temporary: OB-N10).
+        static bool HasUnreadSegment(Koto? node) => node switch
+        {
+            MemberAccessKoto path => WritesOrigins(path.Left) || HasUnreadSegment(path.Left),
+            GenericsKoto generics => HasUnreadSegment(generics.Identifier),
+            TypeSemanticsKoto type => HasUnreadSegment(type.Type),
+            ParenthesizedTypeKoto group => HasUnreadSegment(group.Type),
             _ => false,
         };
     }

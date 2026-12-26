@@ -153,7 +153,7 @@ public static partial class Parser
         // A path continued by '.' or '<', or a parenthesized, root-qualified or fixed-array selector, names a requirement; a lone word
         // is the bound, so a Contract named like a bound word is still a selector.
         DiagnosticKey? cause = null;
-        if (reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.ColonColon or TokenKind.OpenBracket || reader.PeekKind(1) is TokenKind.Dot or TokenKind.LessThan)
+        if (reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.ColonColon or TokenKind.OpenBracket || KindAfterOrigins(ref reader, 1) is TokenKind.Dot or TokenKind.LessThan)
         {
             selector = ParseEffectTarget(ref reader, out name);
             cause = (name as ErrorKoto)?.Cause;
