@@ -265,18 +265,15 @@ internal sealed partial class TyCtxt
     // so each stands for itself, and a clause or a part that names one is read. The contract's own instance is told by it too (Binding.FormContract, Itself).
     internal Subst? Open(Subst? member)
     {
-        if (member is null || !member.Types.IsEmpty || member.Target.Schema is not { GenericSlots: { Count: > 0 } slots } || !(Binding.StatesClauses(member) || this.HandsFunctions(member)))
-        {
-            return member;
-        }
+        return member is { Types.IsEmpty: true, Target.Schema.GenericSlots.Count: > 0 } && (Binding.StatesClauses(member) || this.HandsFunctions(member))
+            ? this.AsDeclared(member.Target, member.Self, member.Declaring) : member;
+    }
 
-        var (types, lengths) = (new BoundType?[slots.Count], new BoundLength?[slots.Count]);
-        for (var i = 0; i < slots.Count; i++)
-        {
-            (types[i], lengths[i]) = slots[i].Kind == GenericSlotKind.Length ? (null, this.SlotLength(slots[i].Symbol)) : (slots[i].Symbol.WholeType, (BoundLength?)null);
-        }
-
-        return this.Intern(member.Target, member.Self, member.Declaring, types, lengths, [], []);
+    // A requirement that its own contract hands its body as its Contract states it, for no call of it: its declared signature, each Type parameter of its own for itself.
+    internal Binding.HandedCallable AsDeclared(in Binding.HandedCallable itself)
+    {
+        var (member, declared) = (itself.Member!, this.Declared(itself.Member!.Target));
+        return this.Unseen(declared[..^1], declared[^1], itself.Binder, value: null) with { Member = this.AsDeclared(member.Target, member.Self, member.Declaring) };
     }
 
     // The atom of a number: one per compilation, so two Types numbered alike are one Type.
@@ -487,7 +484,7 @@ internal sealed partial class TyCtxt
                     }
 
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
-                    own?.ForEach(this.AddBound);
+                    own?.FindAll(x => !ReferenceEquals(x.Member, types)).ForEach(this.AddBound); // It is handed itself below.
                     var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
@@ -595,9 +592,10 @@ internal sealed partial class TyCtxt
     {
         var instance = this.Intern(type.Symbol!, null, null, (BoundType[])type.Components, type.LengthArguments, type.OriginArguments.ToArray(), []);
         var stated = this.StatedIn(type.Symbol!.Declaration, scope, instance, view);
-        if (stated is null)
+        if (stated?.Exists(static x => x.Member is { Types.IsEmpty: false }) != false)
         {
             this.retentionSubjects.Add((type, view.Cases));
+            return null;
         }
 
         return stated;

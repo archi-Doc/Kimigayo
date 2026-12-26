@@ -137,7 +137,7 @@ public sealed partial class Binding
         if (handed is [.., { Member: not null } itself] && Itself(itself))
         {
             flow.Itself = callables[^1];
-            flow.ClausePlaces = handed.Length > 1 || clauses.Count > 0 ? this.ClausePlaces(itself, inputs, result, flow) : []; // What premises alone lead there ChosenAt has.
+            flow.ClausePlaces = handed.Length > 1 || clauses.Count > 0 ? this.ClausePlaces(itself, inputs, result, flow, view) : []; // What premises alone lead there ChosenAt has.
         }
 
         if (origins.Count < 2)
@@ -718,14 +718,14 @@ public sealed partial class Binding
     // a projection of one among them (HandedPlace.Through), as far as its graph leads. What comes at the chosen one is given to the body at each Origin to which it
     // leads. Where the requirement gives its result or may write, the body leaves at the chosen one each Loan that it can bring to an Origin which leads there, by a
     // premise or by a callable that the contract hands it, whether or not a clause names that Origin (PLAN G3517, G3518). No Loan rests at the one that leads.
-    private HandedPlace[] ClausePlaces(HandedCallable itself, ReadOnlySpan<BoundType> inputs, BoundType result, ContractFlow flow)
+    private HandedPlace[] ClausePlaces(HandedCallable itself, ReadOnlySpan<BoundType> inputs, BoundType result, ContractFlow flow, RetentionView view)
     {
         var chosen = new Dictionary<short, (bool Given, bool Taken)>();
         for (var i = 0; i <= inputs.Length; i++)
         {
             foreach (ref readonly var place in this.Positions(i < inputs.Length ? inputs[i] : result))
             {
-                if (this.PlaceOrigin(place) is { } origin && Free(origin) && flow.Node(origin) is >= 0 and var node)
+                if (this.PlaceOrigin(place) is { } origin && Free(itself.Member, origin) && flow.Node(origin) is >= 0 and var node)
                 {
                     var known = chosen.GetValueOrDefault((short)node);
                     chosen[(short)node] = (known.Given || place.Exclusive || i < inputs.Length, known.Taken || place.Takes || Leaves(place, i == inputs.Length));
@@ -733,12 +733,20 @@ public sealed partial class Binding
             }
         }
 
-        var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Free(origin)).Select(static x => (short)x);
-        return [.. leading.SelectMany(x => chosen.Select(u => new HandedPlace(x, x, u.Value.Given, u.Value.Taken, u.Key)))];
+        if (chosen.Count == 0)
+        {
+            return [];
+        }
 
-        // A Type that a call gives for a Type parameter may be an argument of the Contract too; then what it holds is fixed (Quantifies).
-        bool Free(BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(itself.Member, origin) ||
-            (origin.Projection is { Components: [var subject, ..] } && this.OwnedOrigin(subject) is { } root && Free(root));
+        // What its clauses lead to whatever a call gives (`F is Self.(Hd).H`) is fixed, also where a call gives that very Type for a Type parameter: it leads.
+        var declared = itself.Member is { Types.IsEmpty: false } ? this.types.AsDeclared(itself) : itself;
+        var linked = this.LinkedOrigins(declared, view); // Null: not known, so each one leads.
+        var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Free(linked?.Contains(origin) == false ? itself.Member : declared.Member, origin));
+        return [.. leading.SelectMany(x => chosen.Select(u => new HandedPlace((short)x, (short)x, u.Value.Given, u.Value.Taken, u.Key)))];
+
+        // Whether a call of `member` chooses it. A Type that a call gives for a Type parameter may be an argument of the Contract too; then what it holds is fixed (Quantifies).
+        bool Free(Subst? member, BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(member, origin) ||
+            (origin.Projection is { Components: [var subject, ..] } && this.OwnedOrigin(subject) is { } root && Free(member, root));
     }
 
     // SPEC 15.6.4: the Origins to which the clauses of a callable that a requirement hands lead from one of its signature that a call of it chooses, or gives for a Type
