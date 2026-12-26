@@ -1882,7 +1882,7 @@ public class ConditionalConformanceBindingTest
     public void AQuestionAsksEachConformanceABoundedNumberOfTimes(string condition, string argument, string relation)
     {
         var (eight, sixteen, thirtyTwo) = (Work(8), Work(16), Work(32));
-        Assert.InRange(eight, 8, 80);
+        Assert.InRange(eight, 8, 72);
         Assert.InRange(sixteen, 0, (2 * eight) + 8);
         Assert.InRange(thirtyTwo, 0, (2 * sixteen) + 8);
 

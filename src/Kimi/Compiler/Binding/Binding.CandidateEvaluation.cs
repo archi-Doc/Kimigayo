@@ -81,7 +81,8 @@ public sealed partial class Binding
     // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. The selected row was judged in the view; it goes back to the scope of
     // its use, and its selection tries it once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It
     // never reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). Always, for no list of shapes says what the view
-    // changed: a projection has there the binding of the first of two paths whose references differ in an Origin alone.
+    // changed: a projection has there the binding of the first of two paths whose references differ in an Origin alone. What
+    // stays is structure (an argument's child rows) and the region that waiting evidence opened, which only names it: each fit asks the region itself.
     private static void LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope)
         => (row.Scope, frame) = (scope, frame with { View = scope });
 
