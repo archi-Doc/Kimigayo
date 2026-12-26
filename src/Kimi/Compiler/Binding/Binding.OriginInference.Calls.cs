@@ -144,9 +144,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4: each call of the body being bound with a region that waits is solved once more, now that the body's relations are complete, in the calls' order, a
-    // call's regions together, and what has a value then is fixed as at the call. One that waits for a `Pending` region still has none in that case, and is read by its bounds:
-    // until each call is solved by those that its call recorded (ForCandidate), as a later use's bound takes no part "in the candidate of a variable that a cycle makes it one with".
-    // Called at the body's end, before its waiting closes (CompletePendingCloses).
+    // call's regions together, and what has a value then is fixed as at the call. One whose value is still not known (AtCall's Unsettled) waits on while a close of the body does,
+    // solved in the round after that close; without one it has none in that case, and is read by its bounds. Until its last solve it is read by those that its call recorded
+    // (ForCandidate), as a later use's bound takes no part "in the candidate of a variable that a cycle makes it one with". Called by the rounds at the body's end (CompletePendingCloses).
     private void SolveWaitedCalls()
     {
         if (!this.waitedRegions.Remove(this.formingBody, out var waited))
@@ -154,7 +154,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (scratch, saved) = (this.RentRegionScratch(), this.completedBody);
+        var (scratch, saved, closes) = (this.RentRegionScratch(), this.completedBody, this.pendingCloses.Exists(member => member.Body == this.formingBody));
         this.completedBody = this.formingBody;
         this.regionSteps++; // As SettleSignatureRows': the body's `var` regions have answers from here to the restore alone.
         try
@@ -181,7 +181,7 @@ public sealed partial class Binding
                         }
 
                         this.HandBounds(region, row, row.Published);
-                        row.AtCall = null;
+                        row.AtCall = WaitsOn(row) ? row.AtCall : null;
                         this.ReadInPlace(region);
                     }
                 }
@@ -191,9 +191,15 @@ public sealed partial class Binding
                 scratch.Placed.Clear();
             }
 
-            foreach (var region in waited)
+            waited.RemoveAll(region =>
             {
-                this.WrittenRegion(region).AtCall = null; // Of one that its call gave no value.
+                var row = this.WrittenRegion(region);
+                row.AtCall = WaitsOn(row) ? row.AtCall : null; // Null, too, of one that its call gave no value.
+                return row.AtCall is null;
+            });
+            if (waited.Count != 0)
+            {
+                this.waitedRegions.Add(this.formingBody, waited);
             }
         }
         finally
@@ -202,6 +208,8 @@ public sealed partial class Binding
             this.regionSteps++;
             this.ReturnRegionScratch(scratch);
         }
+
+        bool WaitsOn(LocalRegion row) => closes && row.AtCall is { Unsettled: true };
     }
 
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
@@ -275,6 +283,11 @@ public sealed partial class Binding
                         {
                             row.AtCall = row.AsRecorded(this.callNodes[node].Placed);
                             (CollectionsMarshal.GetValueRefOrAddDefault(this.waitedRegions, region.Body, out _) ??= new()).Add(region);
+                        }
+
+                        if (row.AtCall is { } atCall)
+                        {
+                            atCall.Unsettled = waits;
                         }
 
                         this.PublishCallValue(region, entries, start, waits);

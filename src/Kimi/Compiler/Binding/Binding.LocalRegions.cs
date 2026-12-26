@@ -5491,20 +5491,37 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (O-799 (P): "the choice and publication may wait until the body's relations are complete"): the closes
     // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete.
-    // The order at a body's end: its waiting calls (SolveWaitedCalls), then its waiting closes, with its nested signatures' rows settled before each of the two, as a row that
-    // is the body's bounds a region that they read, and after the closes, as a value that these publish can move another region's (SettleSignatureRows; SPEC 15.3.4, 15.6.5).
+    // The order at a body's end, in rounds: its waiting calls (SolveWaitedCalls), then its waiting closes, with its nested signatures' rows settled before each of the two, as a
+    // row that is the body's bounds a region that they read (SettleSignatureRows; SPEC 15.3.4, 15.6.5). A close can give a call that waits, or a row, the value it reads, so a round
+    // that closes is followed by one more; it leaves no close of the body (below), so that round is the last.
     // Called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
     // reader takes it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
     // `var` regions have answers here (completedBody, RegionBounded), so the pass admits them (ReadThrough) and none waits again.
     private void CompletePendingCloses()
     {
-        if (this.waitedRegions.ContainsKey(this.formingBody))
+        bool settled, closes;
+        do
         {
-            _ = this.SettleSignatureRows();
-            this.SolveWaitedCalls();
-        }
+            if (this.waitedRegions.ContainsKey(this.formingBody))
+            {
+                _ = this.SettleSignatureRows();
+                this.SolveWaitedCalls();
+            }
 
-        var settled = this.SettleSignatureRows();
+            settled = this.SettleSignatureRows();
+            closes = this.CloseWaiting();
+        }
+        while (closes);
+
+        if (settled)
+        {
+            this.signatureRows.Remove(this.formingBody); // The signatures prove what is left. A row without an answer stays, for CheckPendingCloses.
+        }
+    }
+
+    // CompletePendingCloses' closes: whether the body being bound has any.
+    private bool CloseWaiting()
+    {
         var (start, count) = (0, this.pendingCloses.Count);
         for (var i = 0; i < count; i++)
         {
@@ -5520,36 +5537,28 @@ public sealed partial class Binding
         }
 
         this.pendingCloses.RemoveRange(start, count - start);
-        if (start != this.pendingCloses.Count)
+        if (start == this.pendingCloses.Count)
         {
-            for (var i = 0; i < this.pendingCloses.Count; i++)
-            {
-                this.pendingIndex[this.pendingCloses[i].Region] = i;
-            }
-
-            var saved = this.completedBody;
-            this.completedBody = this.formingBody;
-            try
-            {
-                this.ClosePending(start);
-            }
-            finally
-            {
-                this.completedBody = saved;
-            }
-
-            if (this.pendingCloses.Count != start)
-            {
-                throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
-            }
-
-            settled = this.SettleSignatureRows();
+            return false;
         }
 
-        if (settled)
+        for (var i = 0; i < this.pendingCloses.Count; i++)
         {
-            this.signatureRows.Remove(this.formingBody); // The signatures prove what is left. A row without an answer stays, for CheckPendingCloses.
+            this.pendingIndex[this.pendingCloses[i].Region] = i;
         }
+
+        var saved = this.completedBody;
+        this.completedBody = this.formingBody;
+        try
+        {
+            this.ClosePending(start);
+        }
+        finally
+        {
+            this.completedBody = saved;
+        }
+
+        return this.pendingCloses.Count == start ? true : throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
     }
 
     // One waiting variable's visit in a close's reading-cycle pass (ClosePending; Tarjan's strongly connected sets over the

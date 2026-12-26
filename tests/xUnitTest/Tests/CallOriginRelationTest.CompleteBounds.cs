@@ -772,4 +772,23 @@ public partial class CallOriginRelationTest
         var f = "func f(z: ref/i32, m: ref/i32, cz: C during z, cm: C during m, kk: ref/i32 during k0) -> i32\n    origin z outlives m\n" + premise + "    var h1: Option<C{x1}> = .None\n" + body + "    return 0\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, Calls + f, records);
     }
+
+    // SPEC 15.3.6 ("Where none gives anything, the row decides"), 15.4.4, 15.6.5: lc's slot compares what vc's later line gives, so it is closed at the body's end, and only that close
+    // gives pk's x0 its one bound with a value, c.s (PLAN G3240). Solved before it alone, the call had no value: `c.s outlives r` was never asked, and a Closure read none.
+    // Labels: blind ones for returned and captured (artifacts/units/g3240/design.md), the author's for the others.
+    [Theory]
+    [InlineData("returned-v", "    origin c.s outlives r\n", "    return pk(.None, lc@move)\n", "")]
+    [InlineData("returned-i", "", "    return pk(.None, lc@move)\n", "UnprovenOriginRelation_Kd: return pk(.None, lc@move)")]
+    [InlineData("captured-v", "    origin c.s outlives r\n", "    let t = pk(.None, lc@move)\n    let g = func [t] () -> ref/i32 during r => t\n    return g()\n", "")]
+    [InlineData("captured-i", "", "    let t = pk(.None, lc@move)\n    let g = func [t] () -> ref/i32 during r => t\n    return g()\n", "UnprovenOriginRelation_Kd: let g = func [t] () -> ref/i32 during r => t")]
+    [InlineData("chain-v", "    origin c.s outlives r\n", "    let l2: Option<K{m}> = idk(lc@move)\n    let t = pk(.None, idk(l2@move))\n    return t\n", "")]
+    [InlineData("chain-i", "", "    let l2: Option<K{m}> = idk(lc@move)\n    let t = pk(.None, idk(l2@move))\n    return t\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("nested-i", "", "    func w(k1: K during c.s) -> ref/i32 during r\n        var v1: Option<K{h1}> = .None\n        let l1: Option<K{m1}> = v1@move\n        v1 = .Some(k1@move)\n        return pk(.None, l1@move)\n    return d\n", "UnprovenOriginRelation_Kd: return pk(.None, l1@move)")]
+    public void ACallThatWaitsForALetIsSolvedAfterItsClose(string form, string premise, string body, string records)
+    {
+        var source = "struct K {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func idk(x: Option<K during x0>) -> Option<K during x0> => x@move\nfunc pk(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> ref/i32 during x0 => $abort(\"none\")\n" +
+            "func f(d: ref/i32 during r, hc: K{c}) -> ref/i32 during r\n" + premise + "    var vc: Option<K{h}> = .None\n    let lc: Option<K{l}> = vc@move\n    vc = .Some(hc@move)\n" + body + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
 }
