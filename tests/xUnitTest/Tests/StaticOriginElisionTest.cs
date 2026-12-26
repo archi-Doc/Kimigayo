@@ -44,7 +44,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
 
     // SPEC 11.8, 15.6.5, 13.4, 8.11.2 (PLAN G1765): a static that stores a Borrow is judged as every other static, in its initializer's body (a
     // local's Borrow, given or through a call that elides it), at a write of the storage a Pattern's Borrow holds, and at a `confined` read of a
-    // Type that is not Transferable.
+    // Type that is not Transferable; the declaration has no record of its own.
     [Theory]
     [InlineData("body-v", KeptBody + "        exit to w .None\n", "")]
     [InlineData("body-i", KeptBody + "        exit to w .Some(n@ref)\n", "UnsatisfiedOriginRelation_Kd: exit to w .Some(n@ref)")]
@@ -164,8 +164,8 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void PublicDiagnosticsDistinguishTheLanguageRuleFromTheImplementationLimit(bool exclusive)
     {
-        var source = (exclusive ? "group Values\n    public var view: uniq/i32 during static"
-            : "struct C<T>\n    public group Values\n        public let view: ref/i32 = make()\n        func make() -> ref/i32 => $abort(\"unused\")") + "\nlet wrong: i32 = true"; // The limit: a generic container's static.
+        var field = exclusive ? "public var view: uniq/i32 during static" : "public let half: i128 = make(4)\n    func make(x: i128) -> i128 => x / 2";
+        var source = "group Values\n    " + field + "\nlet wrong: i32 = true";
         var path = Path.GetFullPath("static-origin-elision.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         c.Binding.ReportDiagnostics();
@@ -177,7 +177,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         Assert.Equal(codes, result.Diagnostics.Select(static x => x.Code));
         var record = result.Diagnostics[0];
         Assert.Equal(exclusive ? DiagnosticCategory.Language : DiagnosticCategory.Unsupported, record.Category);
-        var at = exclusive ? "uniq/i32 during static" : "let view: ref/i32 = make()";
+        var at = exclusive ? "uniq/i32 during static" : "x / 2";
         Assert.Equal(new SourceSpan(source.IndexOf(at, StringComparison.Ordinal), at.Length), record.Span);
         Assert.Equal((null, null, null), (record.Reason, record.Note, record.Label));
         Assert.Empty(record.Repairs ?? []);
