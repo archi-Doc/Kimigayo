@@ -366,7 +366,7 @@ public sealed partial class Binding
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, default, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
-        var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, ByBody(longer));
+        var (closure, mark, keyed, ordered) = (environment.Closure, environment.Closure.Mark, environment.Keyed, ByBody(longer));
         try
         {
             this.AddBodyRelations(environment, body, [longer], [shorter]);
@@ -383,7 +383,7 @@ public sealed partial class Binding
         }
         finally
         {
-            environment.Cut(mark);
+            environment.Cut(mark, keyed);
             this.EndRequest(environment);
         }
 
@@ -539,7 +539,7 @@ public sealed partial class Binding
                 this.AddPlacePremises(environment, 0);
             }
 
-            environment.Base = closure.Mark;
+            (environment.Base, environment.BaseKeyed) = (closure.Mark, environment.Keyed);
         }
 
         var edges = built ? 0 : closure.EdgeCount;
@@ -575,7 +575,7 @@ public sealed partial class Binding
 
         if (InComparison(environment.Comparison))
         {
-            environment.Cut(environment.Base);
+            environment.Cut(environment.Base, environment.BaseKeyed);
         }
 
         environment.Shorter = null;
@@ -782,7 +782,7 @@ public sealed partial class Binding
     // stores, exactly per Semantics case (IdentityPremises), and each Origin Y stores outlives A's atom in its cases (AddStoredPremises);
     // both sides of a fact are read, so neither member a request names decides.
     // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
-    // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
+    // scope from `from` outward, stated or supplied by ExpandScopeContractPremises (a Contract premise's own
     // premises and ancestors, an associated requirement, a Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement
     // is not evidence for its own satisfaction (the owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. A
     // failed fact is read too: it has its own record (FailPremise). Every closure built from the environment (a request's, a body's oracle)
@@ -945,16 +945,26 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
-    // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
-    // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
-    // (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a callable
-    // (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads back: a Loan at
-    // one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone, wider than one choice for
-    // both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own
-    // projection is read in turn and a chain of n adds n edges. Its callers: the extraction, R5's walks over the nodes that a request adds, a
-    // contract's graph (FormContract), and a body's oracle over the nodes its closures add (RelateAtoms).
+    // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of
+    // what the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And
+    // SPEC 8.2.3: two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a ==
+    // b is proven (PLAN G2414); each is compared with the atoms the graph named before it. SPEC 15.6.4: a projection at some choice of a
+    // callable (Binding.ChoiceOf) may be each one that differs from it there alone, so it outlives what any of them does, and nothing leads
+    // back: a Loan at one of them is none of a call that may have chosen another. Two projections of one choice are judged each alone,
+    // wider than one choice for both. It takes each node of the graph once, from the first one it was not applied to, the nodes it adds
+    // included, so a subject's own projection is read in turn and a chain of n adds n edges, and each one's class in the view
+    // (AddKeyPremises). Its callers: the extraction, R5's walks over the nodes that a request adds, a contract's graph (FormContract), and
+    // a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
+    {
+        do
+        {
+            this.AddProjectionLaws(environment);
+        }
+        while (this.AddKeyPremises(environment));
+    }
+
+    private void AddProjectionLaws(OriginPremiseEnvironment environment)
     {
         var (closure, every) = (environment.Closure, RegionCases.Every);
         for (; environment.Projections < closure.NodeCount; environment.Projections++)
@@ -982,6 +992,43 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 8.2.3, 15.2.3 (PLAN G3285): an unresolved projection is one Type with the key of its class in the view whose premises the graph holds
+    // (Premised; ClassKey, the view's one table, Origins kept), so their atoms outlive each other, however many identities stand between them. The
+    // edges are of rule Identity, as a written identity's (IdentityPremises), so identity's own Origin judgment sets them aside. None from a
+    // table cut at a limit (Limited), nor from a class in error, which has no key. A graph extended while that table is being built, which asks
+    // for Origins, waits: the nodes from Keyed on are read at the next request. True where a node was added.
+    private bool AddKeyPremises(OriginPremiseEnvironment environment)
+    {
+        var closure = environment.Closure;
+        if (environment.Premised is not { } scope || !HasTypeIdentity(scope))
+        {
+            return false;
+        }
+
+        while (environment.Keyed < closure.NodeCount && closure.Origin(environment.Keyed)?.Projection is null)
+        {
+            environment.Keyed++;
+        }
+
+        if (environment.Keyed == closure.NodeCount || this.ClassesOf(scope, out _) is not { } classes)
+        {
+            return false;
+        }
+
+        var count = closure.NodeCount;
+        for (; environment.Keyed < count; environment.Keyed++)
+        {
+            if (!classes.Limited && closure.Origin(environment.Keyed)?.Projection is { } projection && this.OwnedOrigin(this.ClassKey(projection, classes)) is { } key &&
+                this.PremiseNode(environment, key) is var other && other != environment.Keyed)
+            {
+                AddPremiseEdge(closure, environment.Keyed, other, OriginPremiseRule.Identity, RegionCases.Every);
+                AddPremiseEdge(closure, other, environment.Keyed, OriginPremiseRule.Identity, RegionCases.Every);
+            }
+        }
+
+        return closure.NodeCount != count;
     }
 
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
@@ -1187,6 +1234,7 @@ public sealed partial class Binding
         }
 
         this.AddConstraintPremises(environment, from, null, environment.Comparison.Scope); // SPEC 8.8.2, 15.3.7: a conformance's, from its own scope.
+        environment.Premised = environment.Instance is null && from is not null ? environment.Comparison.Scope ?? this.ConstraintScope(from) : null;
         this.Assume(environment, environment.Comparison);
         this.AddProjectionPremises(environment);
     }
@@ -1658,6 +1706,12 @@ public sealed partial class Binding
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
+        // The scope whose premises the graph holds (ExtractOriginPremises), null for a graph of none, and the nodes whose projections were
+        // joined with their classes there, in order (AddKeyPremises).
+        internal BindingScope? Premised { get; set; }
+
+        internal int Keyed { get; set; }
+
         // The atoms among them of the projections that hold an Origin, each linked to those equal to it modulo Origins.
         internal List<(int Node, BoundType Erased, int Previous, int Next)> Atoms { get; } = new();
 
@@ -1675,13 +1729,16 @@ public sealed partial class Binding
         // The graph built as the environment's base (BeginRequest), before any request's endpoints (PLAN G1082).
         internal (int Nodes, int Edges, int Links, int Operands, int Tops) Base { get; set; }
 
-        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody). The
-        // closure keeps the cases and rules of the edges cut (Truncate), which only asks more.
-        internal void Cut((int Nodes, int Edges, int Links, int Operands, int Tops) mark)
+        // Keyed when the base was built: a node of the base that waited for the table then has its edges from a later request, cut with it.
+        internal int BaseKeyed { get; set; }
+
+        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody): `keyed` is
+        // Keyed's at the mark. The closure keeps the cases and rules of the edges cut (Truncate), which only asks more.
+        internal void Cut((int Nodes, int Edges, int Links, int Operands, int Tops) mark, int keyed)
         {
             this.Closure.Truncate(mark, this.Places);
             this.Places.Clear();
-            (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+            (this.LocalPlaces, this.Projections, this.Keyed) = (mark.Nodes, mark.Nodes, keyed);
             for (var last = this.Atoms.Count - 1; last >= 0 && this.Atoms[last].Node >= mark.Nodes; last--)
             {
                 var (_, erased, previous, _) = this.Atoms[last];
@@ -1727,8 +1784,8 @@ public sealed partial class Binding
             this.Comparison = default;
             this.Shorter = null;
             this.Places.Clear();
-            (this.LocalPlaces, this.Projections) = (0, 0);
-            this.Base = default;
+            (this.LocalPlaces, this.Projections, this.Keyed, this.Premised) = (0, 0, 0, null);
+            (this.Base, this.BaseKeyed) = (default, 0);
         }
     }
 

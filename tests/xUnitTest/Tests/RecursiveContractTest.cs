@@ -336,7 +336,7 @@ public sealed partial class RecursiveContractTest
     // PLAN G2978 (SPEC 8.3.3): Orders' Contracts are finite chains, so the numbers above are history: (24, 24, 24), measured alike with this
     // text on the compiler before G2978 and after it. The observable is the same: the Copy and the last request add nothing.
     // PLAN G3285: the view's facts are the whole supply of `T is AT2` (SPEC 8.3.2), three Trees below each Tree, not the few a request
-    // asked for: 21376 pairs, still the Tree request's alone. The header's uses find their premises in that list and ask nothing (SupplyUse),
+    // asked for: 21376 pairs, still the Tree request's alone. The header's uses find their premises in that list and ask nothing,
     // so they form no entry that ValidateAssociatedOverlapAgreement could read: it forms its own and gives it back, 5,870 pairs, as for any
     // header without such a use: once a view, not once a use. The single pair is the view of a callee with one premise, formed at its first
     // call and no longer at its declaration (MetAtItsContract): needsTree's, then needsCopy's, and none for the last request.

@@ -1335,7 +1335,6 @@ internal sealed class BindingScope(Koto owner)
     private BindingScope? parent;
     private ConstraintEnvironment? constraints;
     private BoundConformancePath? conformancePath;
-    private BindingScope? evaluatedPremises;
     private List<PremiseFailure>? failedCauses; // SPEC 23.1.2 (G2204): one cause per failed node read here (FailedCause)
 
     // A scope formed for `declaration`'s own premises (Declaration).
@@ -1414,11 +1413,6 @@ internal sealed class BindingScope(Koto owner)
     // its Parent the function's scope; never the body's premises, which the slot's settle point decides.
     internal BindingScope? HeaderPremises { get; set; }
 
-    // A member access's left reading's layer (R7-N1 c-b, Binding.EvaluateProjection; SPEC 8.3.2): its Parent this use scope, it holds
-    // what the Contracts of the left's proved projections supply (AddContractPremises), which the former adds to this scope only once
-    // the reading is decided; kept with this scope and reset with it each pass, so a warm pass forms none.
-    internal BindingScope EvaluatedPremises => this.evaluatedPremises ??= new(this.Owner) { Parent = this, Function = this.Function };
-
     // The head scope of the chain that starts at this scope (Binding.AssociatedTypes.Specification's HeadScope; O-639 (e) A1a), created
     // at its first read and kept with this scope, refilled at its first read after this scope's Reset, which clears HeadFilled (every
     // pass resets a node scope, and a path's scope in its ResetPass): the one freshness rule. A library path's is filled by the library
@@ -1489,7 +1483,6 @@ internal sealed class BindingScope(Koto owner)
         this.Origins?.Clear();
         this.OriginSets?.Clear();
         this.Constraints?.Reset();
-        this.evaluatedPremises?.Reset();
         this.HeadFilled = false;
         this.HeldClauseCount = 0;
     }
