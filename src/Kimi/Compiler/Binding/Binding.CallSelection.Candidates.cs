@@ -795,7 +795,8 @@ public sealed partial class Binding
 
             var proofMark = this.unformedWrites;
             var slots = frame.Types[..CallOwnSlots(function).Count];
-            var proof = solution.Prove(slots, waitingCallables, unsolvedSlots);
+            // SPEC 10.5.1: a clause or a slot that a waiting argument leaves open is not judged, so an Unknown is the candidate's own (PremiseUnknown).
+            var proof = solution.Prove(slots, waitingCallables, waitingCallables && environment is null ? this.AllSlots(slots.Length) : unsolvedSlots);
             var splitDecided = this.ReadsSplitDecided(proofMark, slots);
             if (proof is ConstraintProof.Refuted or ConstraintProof.Error && splitDecided)
             {

@@ -116,14 +116,13 @@ public sealed partial class Binding
     // one order: the callee's Constraints, its owner Type's formation, each own binding's formation (a length slot bound, a Type slot
     // formed, an unsolved slot only where 10.8 leaves it unbound), the member's conditions. The candidate trial (SlotSolution.Prove) and
     // the selected call's obligation (CheckCallObligation) judge it over the same value; the declared signature stays the trial's
-    // (PLAN G375). `incomplete` and `slotOwner` are the trial's: a clause or a slot that a waiting argument leaves open (10.5.1, 10.8) is not
-    // judged, so an Unknown is the candidate's own, waiting or not (EvaluatedCandidate.PremiseUnknown). Only the callee's
+    // (PLAN G375). `incomplete` and `slotOwner` are the trial's: a waiting argument's open slots (10.5.1, 10.8). Only the callee's
     // Constraints read the substitution's Origins, so only they are judged per Semantics case (CheckCaseConstraints; G944).
     private ConstraintProof StepFiveConjunction(in CandidateBindings bindings, BindingScope scope, bool incomplete, Koto? slotOwner)
     {
         var function = bindings.Function;
-        var open = incomplete || !bindings.Unbound.IsEmpty;
-        var proof = this.CheckCaseConstraints(CandidateClauses(function, slotOwner, 0)!, bindings, scope, open, open);
+        var open = !bindings.Unbound.IsEmpty;
+        var proof = this.CheckCaseConstraints(CandidateClauses(function, slotOwner, 0)!, bindings, scope, incomplete || open, open);
         if (bindings.Owner is { } owner)
         {
             proof = CombineProof(proof, this.CheckTypeConstraints(owner, scope, QuerySite.Nested), true);
@@ -142,9 +141,9 @@ public sealed partial class Binding
         var lengths = bindings.Lengths;
         for (var i = 0; i < own.Count && i < bindings.Slots.Length; i++)
         {
-            var slot = own[i] is LengthParameterKoto ? ((i < lengths.Length && lengths[i] is not null) || incomplete || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown)
+            var slot = own[i] is LengthParameterKoto ? ((i < lengths.Length && lengths[i] is not null) || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown)
                 : bindings.Slots[i] is { } argument ? this.CheckTypeConstraints(argument, scope, QuerySite.Nested)
-                : incomplete || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown;
+                : bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown;
             proof = CombineProof(proof, slot, true);
         }
 
