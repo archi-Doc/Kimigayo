@@ -540,8 +540,15 @@ public sealed partial class Binding
 
     // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
     // the reference the Self's conformance states are one: `agreed` takes the Origins at each same place of the two, which are related both
-    // ways, with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two images of a
-    // callee's Type identity are related by the same walk (AddConstraintPremises).
+    // ways, with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two sides of a
+    // Type identity are related by the same walk (AddConstraintPremises, EvidenceRows, OwnWay).
+    private static List<(BoundOrigin Reference, BoundOrigin Conformance)> ConformanceArguments(BoundType reference, BoundType conformance)
+    {
+        List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+        ConformanceArguments(agreed, reference, conformance);
+        return agreed;
+    }
+
     private static void ConformanceArguments(List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed, BoundType reference, BoundType conformance)
     {
         if (reference.IsAbstractType || conformance.IsAbstractType)
@@ -586,9 +593,7 @@ public sealed partial class Binding
         switch (atom.Kind)
         {
             case ConstraintKind.TypeIdentity:
-                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
-                ConformanceArguments(agreed, atom.Subject!, atom.RequiredType!);
-                foreach (var (a, b) in agreed)
+                foreach (var (a, b) in ConformanceArguments(atom.Subject!, atom.RequiredType!))
                 {
                     AddOwed(way.Rows, a, b);
                     AddOwed(way.Rows, b, a);
@@ -1225,7 +1230,7 @@ public sealed partial class Binding
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
-            this.KnownConformance(subject, contract.Type!, out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+            this.KnownConformance(subject, contract.Type!, default, out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
 
@@ -1328,7 +1333,7 @@ public sealed partial class Binding
         var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (premise.Subject!, premise.Contract) : default;
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         var asked = contract?.Type;
-        var one = asked is null ? null : this.KnownConformance(subject!, asked, out known);
+        var one = asked is null ? null : this.KnownConformance(subject!, asked, default, out known);
         var declared = known.Count > 0 && !IntrinsicContract.Of(contract!.Intrinsic).Judged;
         var proof = declared ? ConstraintProof.Proven : this.ProveConstraint(premise, scope, QuerySite.AfterPass);
         if (proof == ConstraintProof.Refuted)
@@ -1364,12 +1369,7 @@ public sealed partial class Binding
 
         List<EvidenceWay> ways = declared ? [] : [new([], [node], Kept: false)];
         var owner = this.ConstraintScope(subject!.Symbol!.Declaration);
-        var matches = known.ConvertAll(x =>
-        {
-            List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
-            ConformanceArguments(agreed, asked!, x.Reference);
-            return (x.Identity, x.Reference, Apart: agreed.FindAll(static y => !ReferenceEquals(y.Reference, y.Conformance)));
-        });
+        var matches = known.ConvertAll(x => (x.Identity, x.Reference, Apart: ConformanceArguments(asked!, x.Reference).FindAll(static y => !ReferenceEquals(y.Reference, y.Conformance))));
         var exact = matches.FindAll(static x => x.Apart.Count == 0);
         node.One |= exact.Count > 1; // SPEC 8.6.1: of one bound reference here, so the paths of one conformance.
         foreach (var (identity, reference, apart) in exact.Count > 0 ? exact : matches)
@@ -1454,13 +1454,10 @@ public sealed partial class Binding
 
         EvidenceWay way = new([], [], Kept: false);
         node.Ways = [way];
-        for (var cursor = this.GivenClauses(type, declaration, default); this.NextClause(type, ref cursor, declaration, default, out var clause);)
+        foreach (var clause in this.PublishedClauses(type, this.GivenClauses(type, declaration, default), declaration, default))
         {
-            if (!this.AwaitsPublication(cursor))
-            {
-                AddOwed(way.Rows, clause.Longer, clause.Shorter);
-                AddOwed(way.Rows, clause.Equality ? clause.Shorter : clause.Longer, clause.Equality ? clause.Longer : clause.Shorter);
-            }
+            AddOwed(way.Rows, clause.Longer, clause.Shorter);
+            AddOwed(way.Rows, clause.Equality ? clause.Shorter : clause.Longer, clause.Equality ? clause.Longer : clause.Shorter);
         }
 
         for (var stating = scope; stating is { Owner: DeclarationContainerKoto { IsRoot: false } }; stating = stating.Parent)

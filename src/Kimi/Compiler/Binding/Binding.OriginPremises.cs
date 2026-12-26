@@ -832,9 +832,7 @@ public sealed partial class Binding
             this.IdentityPremises(environment, form, type, from, callee.Types);
             if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
             {
-                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
-                ConformanceArguments(agreed, this.InView(image, view), this.InView(other, view));
-                foreach (var (a, b) in agreed)
+                foreach (var (a, b) in ConformanceArguments(this.InView(image, view), this.InView(other, view)))
                 {
                     this.AddPremise(environment, a, b, equality: true, OriginPremiseRule.Associated, RegionCases.Every);
                 }
@@ -917,19 +915,25 @@ public sealed partial class Binding
             return -1;
         }
 
-        if (this.OwnedOrigin(image) is { } owned)
+        return this.OwnedEnd(image, from, environment.Comparison) is { } owned ? this.PremiseNode(environment, owned) : -1;
+    }
+
+    // OwnedOrigins of `type` as one end (SPEC 15.2.3): an abstract Type's own atom, else what the Type stores met in every case (StoredMeet); null where it stores nothing.
+    private BoundOrigin? OwnedEnd(BoundType type, Koto use, in CallableInstance comparison)
+    {
+        if (this.OwnedOrigin(type) is { } owned)
         {
-            return this.PremiseNode(environment, owned);
+            return owned;
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeet(image, from, environment.Comparison, ref slots);
+        var meet = this.StoredMeet(type, use, comparison, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
         }
 
-        return meet is null ? -1 : this.PremiseNode(environment, meet);
+        return meet;
     }
 
     // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
@@ -1523,7 +1527,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.3: a well-formed result Type's clauses (NextClause) are premises under `rule` (R3), its declaration's formation part only once
-    // published (rule W, AwaitsPublication); an input's are InputPremises' (R2).
+    // published (rule W, AwaitsPublication); an input's are InputPremises' (R2). It allocates nothing, so it does not read PublishedClauses.
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
         var cursor = this.GivenClauses(type, environment.Use, environment.Comparison);
@@ -1537,9 +1541,24 @@ public sealed partial class Binding
     }
 
     // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
-    // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
-    // and InputPremises. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
+    // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises,
+    // PublishedClauses and InputPremises. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
     private bool AwaitsPublication(in ClauseCursor cursor) => this.FormationOf(cursor) is { FormationPublished: false };
+
+    // The clauses of `type` that NextClause gives from `cursor` on, those that await a publication left out.
+    private List<OriginRelation> PublishedClauses(BoundType type, ClauseCursor cursor, Koto use, in CallableInstance comparison)
+    {
+        List<OriginRelation> clauses = [];
+        while (this.NextClause(type, ref cursor, use, comparison, out var clause))
+        {
+            if (!this.AwaitsPublication(cursor))
+            {
+                clauses.Add(clause);
+            }
+        }
+
+        return clauses;
+    }
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
     // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call
