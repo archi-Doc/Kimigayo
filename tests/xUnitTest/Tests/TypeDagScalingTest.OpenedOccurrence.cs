@@ -67,7 +67,7 @@ public partial class TypeDagScalingTest
             var c = MinimalEmissionTest.Analyze(
                 "contract Mark\ncontract Gives\ncontract Eats<E>\nstruct It {s}\n    Self is Mark\n    Self is Eats<ref/i32 during s>\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
                 $"struct Wh<F, T>\n    Self is Gives when {last}\n    public let f: F\n    public let t: Option<T>\n    public init(f: F)\n        self.f = f@move\n        self.t = .None\n" +
-                "struct Wr<F>\n    F is Gives\n    Self is Gives when F is Gives\n    public let f: F\n    public init(f: F) => self.f = f@move\n" +
+                "struct Wr<F>\n    Self is Gives when F is Gives\n    public let f: F\n    public init(f: F) => self.f = f@move\n" +
                 "struct V<K, X>\n    K is Gives\n    X is Copy\n    public let k: K\n    public let x: X\n    public init(k: K, x: X)\n        self.k = k@move\n        self.x = x\n    public func m(self: ref/Self, x: X) -> i32 => 1\n" +
                 $"func f(v: ref/(V<{string.Concat(Enumerable.Repeat("Wr<", n))}Wh<It during a, ref/i32 during a>{new string('>', n)}, ref/i32 during a>), x: ref/i32 during a) -> i32\n    return {(calls ? "v.m(x)" : "1")}\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

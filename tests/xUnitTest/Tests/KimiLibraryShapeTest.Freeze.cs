@@ -304,7 +304,10 @@ public partial class KimiLibraryShapeTest
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
         regions.Add(solution, solved);
         var opening = typeof(Binding).GetMethod("RecordOpening", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var enter = typeof(Binding).GetMethod("EnterBody", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var outside = enter.Invoke(c.Binding, [body]); // A call opens in the body that it stands in.
         Refused(() => opening.Invoke(c.Binding, [region, bound, node]));
+        _ = enter.Invoke(c.Binding, [outside]);
         Assert.Null(solved.Solved);
         Assert.True(regions.Remove(solution));
 
