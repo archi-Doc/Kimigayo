@@ -148,9 +148,11 @@ public sealed partial class Binding
 
     // SPEC 23.1, DIAGNOSTICS "Origin relations": the one node that shows an unnamed Origin, at which a record relates it: its Type occurrence;
     // the Subject whose Place it is of (SubjectOf); the name of the local whose region it is (IsRegionOwner); or, for an Open stand-in, the
-    // node its fact names (`node`, StandInNode), else its Binder. Null for an Origin that has a name.
+    // node its fact names (`node`, StandInNode), else its Binder; the Type whose braces leave it unwritten in a Constraint. Null for an Origin that has
+    // a name.
     private static Koto? OmittedAt(BoundOrigin origin, Koto? node)
-        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.Inference, Binder: { } binder }
+        => origin.Occurrence ?? OmittedInput(origin) ?? (origin is { Kind: OriginKind.ConstraintSet, Binder: TypeKoto type } ? type
+            : origin is { Kind: OriginKind.Inference, Binder: { } binder }
             ? SubjectOf(origin) ?? binder switch
             {
                 VariableKoto local => local.NameKoto,

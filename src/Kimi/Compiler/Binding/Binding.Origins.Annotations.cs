@@ -927,10 +927,11 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (use is IdentifierNameKoto name && this.Declares(name) && ConstraintOf(name) is not null)
+        if (context.Position == TypePosition.Explicit && (this.Declares(use) || LeavesOwnSlot(use, aggregateSlot)) && ConstraintOf(use) is not null)
         {
-            // SPEC 15.3.4: an Origin that a Constraint declares and no relation fixes is quantified: a fixed Origin that no caller substitutes.
-            return this.OriginAtom(name, OriginKind.ConstraintSet, aggregateSlot, name.IdentifierName);
+            // SPEC 15.3.4, 15.4.2: an Origin that a Constraint declares and no relation fixes is quantified, a fixed Origin that no caller substitutes, and
+            // so is an own slot that braces leave unwritten there, outside a Function Type.
+            return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, (use as IdentifierNameKoto)?.IdentifierName);
         }
 
         if (context.Position == TypePosition.AdaptationTarget)
@@ -947,8 +948,10 @@ public sealed partial class Binding
             return null;
         }
 
-        // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers.
-        this.Record(use, LeftByBraces(use, context.Position, aggregateSlot) ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
+        // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
+        // its rule in a nested signature's input, a new Origin for each call, and in an expression, inferred (SPEC 15.3.4, 15.4.4; temporary: PLAN G2974,
+        // OB-N10).
+        this.Record(use, context.Position is TypePosition.Parameter or TypePosition.Expression && BracedName(use) is not null ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return null;
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a

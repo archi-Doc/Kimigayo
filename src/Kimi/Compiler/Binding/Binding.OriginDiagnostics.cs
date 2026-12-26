@@ -107,7 +107,7 @@ public sealed partial class Binding
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
             case OriginKind.ConstraintSet when FixedByResult(origin):
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
-            case OriginKind.ConstraintSet:
+            case OriginKind.ConstraintSet when origin.Binder is IdentifierNameKoto:
                 return new("expression", origin.Name); // SPEC 15.3.4: the name that a Constraint declares.
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
@@ -118,7 +118,7 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
-            case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
+            case OriginKind.Input or OriginKind.Inference or OriginKind.ConstraintSet when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
                     ? new("expression", projection) : new("omitted", occurrence.ToString());
             case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):

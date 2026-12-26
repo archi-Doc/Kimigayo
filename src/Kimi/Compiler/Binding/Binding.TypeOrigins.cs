@@ -117,22 +117,23 @@ public sealed partial class Binding
         return -1;
     }
 
-    // SPEC 15.3.4, 15.4.2, 15.4.4: whether braces on the name of the written Type `use` leave `slot` to a position that completes a slot so left: the
-    // input of a nested signature (a new Origin for each call), an expression (inferred), and, for an own slot of the name, a Constraint or a
-    // Contract's requirement (every choice). Without braces such a slot needs explicit information (temporary: OB-N8, an expression OB-N10).
-    private static bool LeftByBraces(Koto use, TypePosition position, int slot)
+    // SPEC 15.3.1: the written Type below the transparent wrappers of `use` whose name has braces, or null where it has none.
+    private static TypeSemanticsKoto? BracedName(Koto use)
     {
         for (Koto? node = use; node is not null; node = TypeKoto.TransparentInner(node))
         {
             if (node is TypeSemanticsKoto { HasOrigin: true } name)
             {
-                return position is TypePosition.Parameter or TypePosition.Expression ||
-                    (slot < OwnOrigins(name).Count && ClauseAround(use) is { } clause && (!clause.IsAssociatedConstraint || clause.Parent is ContractKoto));
+                return name;
             }
         }
 
-        return false;
+        return null;
     }
+
+    // SPEC 15.3.1, 15.4.2: whether the braces of the written Type `use` leave `slot` unwritten, a slot that the name's own header declares: the own slots
+    // stand first, and an inherited one belongs to the segment that declares it.
+    private static bool LeavesOwnSlot(Koto use, int slot) => slot >= 0 && BracedName(use) is { } name && slot < OwnOrigins(name).Count;
 
     // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
     private static bool SpellsStatic(TypeSemanticsKoto annotation)

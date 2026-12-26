@@ -342,6 +342,49 @@ public partial class OriginRedesignTest
     [InlineData("contract Runs\n    func run<F>(self: ref/Self, f: ref/F, y: ref/i32) -> i32\n        F is Callable<(ref{y}/i32) -> i32>\nstruct R\n    Self is Runs\n    public func run<F>(self: ref/Self, f: ref/F, y: ref/i32) -> i32\n        F is Callable<(ref{origin k}/i32) -> i32>\n        return 0", "UnprovenConstraint_Kd 5:5")]
     public void ACallableBoundWritesOrigins(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 15.4.2, 15.3.1: a slot that the braces of a Type's own name leave unwritten in a Constraint is quantified, each at each place, as a declared Origin
+    // that nothing names. An inherited slot, a Type without braces and a conforming Type's specification need complete information.
+    [Theory]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y}\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y}>\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{b: origin k}\n    origin k == y\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y, b: y}\n    return 0\nfunc g<U>(u: ref/U, y: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is Pair{a: y, b: y}\n    return f(u, y)", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y}\n    return 0\nfunc g<U>(u: ref/U, y: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is Pair{a: y, b: y}\n    return f(u, y)", "UnprovenConstraint_Kd 8:12")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is Pair{a: y}\n    return 0\nfunc g(a: ref/i32, s: ref{static}/i32) -> i32 => f(Pair.init(a, a), a, s)", "UnprovenConstraint_Kd 4:50")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is Pair{a: y}\n    return 0\nfunc g(a: ref/i32, s: ref{static}/i32) -> i32 => f(Pair.init(a, s), a, s)", "UnprovenConstraint_Kd 4:50")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> ref{y}/i32\n    T is Pair{a: y}\n    return p.left", "")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> ref{y}/i32\n    T is Pair{a: y}\n    return p.right", "UnprovenOriginRelation_Kd 3:12")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> ref{static}/i32\n    T is Pair{a: y}\n    return p.right", "UnprovenOriginRelation_Kd 3:12")]
+    [InlineData("func f<T>(p: uniq/T, y: ref/i32, s: ref{static}/i32)\n    T is Pair{a: y}\n    p@follow = Pair.init(y, s)", "")]
+    [InlineData("func f<T>(p: uniq/T, y: ref/i32, s: ref{static}/i32)\n    T is Pair{a: y}\n    p@follow = Pair.init(y, y)", "UnprovenOriginRelation_Kd 3:16")]
+    [InlineData("func f<T, U>(t: T, u: U, y: ref/i32) -> i32\n    T is Pair{a: y}\n    U is Pair{a: y}\n    let z: T = u@move\n    return 0", "UnprovenOriginRelation_Kd 4:16")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is owner/(Pair{a: y})\n    return 0", "")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is obj/Pair{a: y}\n    return 0", "")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is ref{y}/Pair{a: y}\n    return 0", "")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is ref/Pair{a: y}\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("func f<T>(p: T, y: ref/i32, s: ref{static}/i32) -> i32\n    T is Box<Box<Pair{b: y}>>\n    return 0", "")]
+    [InlineData("func f<F>(g: F, y: ref/i32) -> ref{static}/i32\n    F is Callable<() -> Pair{a: y}>\n    let p = g()\n    return p.right", "")]
+    [InlineData("struct W {origin w}\n    Self is K<Pair{a: w}>\n    public let v: ref{w}/i32", "")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Pair{a: h}", "")]
+    [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Pair{a: h}> when T is Marker", "")]
+    [InlineData("func need<X>(x: ref/X) -> i32\n    X is Marker\n    return 0\nstruct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Pair{a: h}\nfunc g(q: ref/Q<Pair{a: origin x, b: x}>{x}) -> i32 => need(q)", "UnprovenConstraint_Kd 7:56")]
+    [InlineData("struct H<T> {origin h}\n    T is Pair{a: h}\n    public let r: ref{h}/i32\n    public func get(self: ref/Self, p: T) -> ref{h}/i32 => p.left", "")]
+    [InlineData("struct H<T> {origin h}\n    T is Pair{a: h}\n    public let r: ref{h}/i32\n    public func get(self: ref/Self, p: T) -> ref{h}/i32 => p.right", "UnprovenOriginRelation_Kd 4:60")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y}\n    func in(p: T.(Src).Item) -> ref{y}/i32 => p.left\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y}\n    func in(p: T.(Src).Item) -> ref{y}/i32 => p.right\n    return 0", "UnprovenOriginRelation_Kd 4:47")]
+    [InlineData("struct G<T>\n    public let n: i32\n    public init(v: T, y: ref/i32)\n        T is Pair{a: y}\n        self.n = v.right@follow", "")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}", "")]
+    [InlineData("contract Lens\n    associate Item\n    Self.Item is Pair{b: static}", "")]
+    [InlineData("contract L: Src\n    associate Src.Item is Pair{a: static}", "")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\nstruct R\n    Self is L\n    associate Item is Pair{a: static, b: static}", "InvalidAssociatedType_Kd 4:5")]
+    [InlineData("struct R\n    Self is Src\n    associate Item is Pair{a: static}", "MissingOriginBinding_Kd 3:23")]
+    [InlineData("struct R<T> {origin h}\n    T is Src\n    T.(Src).Item is Pair{a: h}\n    public let w: ref{h}/i32\n    public let x: T.(Src).Item", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 3:21")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair>\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 3:25")]
+    [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\nfunc f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Outer.Own{y}\n    return 0", "InvalidConstraint_Kd 10:6 | InvalidConstraint_Kd 12:21 | MissingOriginBinding_Kd 12:21")]
+    [InlineData("contract L\n    associate Item is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:23")]
+    public void AnUnwrittenSlotOfAConstraintIsQuantified(string source, string records) => Assert.Equal(records, Placed(source));
+
     // Until OB-N16 a signature may mix both notations: one name is one Origin, however it is introduced.
     [Theory]
     [InlineData("func f(x: ref/i32 during a, y: ref{origin a}/i32) -> ref{a}/i32 => x", "f a", "")]
@@ -589,20 +632,14 @@ public partial class OriginRedesignTest
     [InlineData("struct H\n    public var c: Pair{a: origin k, b: nosuch}\n        get\n        set", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
     public void StorageDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Unplaced(OneSlot + TwoSlots + source));
 
-    // SPEC 15.3.4, 15.4.2: in a nested signature's input and in a Constraint, a Contract's requirement included, a slot that braces leave unwritten is
-    // completed by a rule that Binding does not have yet (temporary: OB-N8); in a Constraint that is an own slot of the name alone, and a Type
-    // without braces needs complete information.
+    // SPEC 15.3.4: in a nested signature's input a slot that braces leave unwritten is a new Origin for each call, which Binding does not form yet
+    // (temporary: PLAN G2974).
     [Theory]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x}) -> i32) -> i32 => 0", "Unsupported_Kd Pair{a: x}")]
     [InlineData("func f(x: ref/i32, cb: (owner/(Pair{a: x})) -> i32) -> i32 => 0", "Unsupported_Kd owner/(Pair{a: x})")]
     [InlineData("func f(x: ref/i32, cb: (Outer.Own{x}) -> i32) -> i32 => 0", "Unsupported_Kd Outer.Own{x}")]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x, b: x}) -> i32) -> i32 => 0", "")]
     [InlineData("struct H {origin k}\n    public let cb: (Pair{a: k}) -> i32", "Unsupported_Kd Pair{a: k}")]
-    [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y}>\n    return 0", "Unsupported_Kd Pair{a: y}")]
-    [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<owner/(Pair{a: y})>\n    return 0", "Unsupported_Kd owner/(Pair{a: y})")]
-    [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y, b: static}>\n    return 0", "")]
-    [InlineData("contract L\n    associate Item is Pair{a: static}", "Unsupported_Kd Pair{a: static}")]
-    [InlineData("contract L\n    associate Item is Pair{a: static, b: static}", "")]
     public void WhatBracesLeaveIsUnsupportedOnce(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + Inner("\n", string.Empty) + Projected + source));
 
     // SPEC 15.3.1: a Contract, a group and a length have no slots: no list on their names passes in silence.

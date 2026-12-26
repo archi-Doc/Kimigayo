@@ -79,19 +79,22 @@ public sealed partial class Binding
         return null;
     }
 
-    // The clause in whose Constraint the written Type `use` stands, not in its formation Type (SPEC 8.5.4): it lies between the Type and its
-    // Origin owner, or is the owner (a Contract-wide clause).
-    private static IsKoto? ClauseAround(Koto use)
+    // SPEC 8.2.1, 15.3.4: the Constraint that `node` stands in: a clause of a function, a struct or an enum, of a `when` list with its conformance's
+    // Contract reference, or of a Contract, its associated-Type requirements included. Null elsewhere: an `is` test in an expression, a conforming
+    // Type's specification and a formation Type (SPEC 8.5.4) are none.
+    private static IsKoto? ConstraintOf(Koto node)
     {
-        var owner = OriginOwner(use);
-        for (var (part, node) = (use, use.Parent); node is not null; (part, node) = (node, node.Parent))
+        var owner = OriginOwner(node); // The clause lies between the node and its Origin owner, or is the owner (a Contract-wide clause).
+        for (var (part, parent) = (node, node.Parent); parent is not null; (part, parent) = (parent, parent.Parent))
         {
-            if (node is IsKoto clause)
+            if (parent is IsKoto clause)
             {
-                return ReferenceEquals(part, clause.FormationType) ? null : clause;
+                return !ReferenceEquals(part, clause.FormationType) && (clause.IsAssociatedConstraint ? clause.Parent is ContractKoto
+                    : clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } || (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)))
+                    ? clause : null;
             }
 
-            if (ReferenceEquals(node, owner))
+            if (ReferenceEquals(parent, owner))
             {
                 break;
             }
@@ -99,14 +102,6 @@ public sealed partial class Binding
 
         return null;
     }
-
-    // SPEC 8.2.1, 15.3.4: the Constraint that `node` stands in: a clause of a function, a struct or an enum, of a `when` list with its conformance's
-    // Contract reference, or of a Contract, its associated-Type requirements included. Null elsewhere: an `is` test in an expression, a conforming
-    // Type's specification and a formation Type are none.
-    private static IsKoto? ConstraintOf(Koto node)
-        => ClauseAround(node) is { } clause && (clause.IsAssociatedConstraint ? clause.Parent is ContractKoto
-            : clause.Parent is DeclarationContainerKoto or { Akind: KotoKind.ConditionalConformance } || (clause.Parent is FunctionKoto function && function.TypeConstraints.Contains(clause)))
-            ? clause : null;
 
     // SPEC 15.3.3, 15.3.4: the declarations that own Origin sets and clauses, one row per kind; OriginOwner returns the nearest.
     private static bool IsOriginOwner(Koto node) => node switch
