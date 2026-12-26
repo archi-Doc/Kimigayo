@@ -133,6 +133,8 @@ public partial class AssociatedOriginBindingTest
     [InlineData("Nosuch(bad.q)", "UnresolvedBinding_Kd Nosuch | InvalidOriginBinding_Kd bad.q")]
     [InlineData("Nosuch during bad.q", "UnresolvedBinding_Kd Nosuch during bad.q | InvalidOriginBinding_Kd bad.q")]
     [InlineData("ref/Nosuch during bad.q", "UnresolvedBinding_Kd Nosuch | InvalidOriginBinding_Kd bad.q")]
+    [InlineData("raw{a}/i32", "InvalidOriginBinding_Kd raw{a}/i32")]
+    [InlineData("raw{a}/Nosuch", "InvalidOriginBinding_Kd raw{a}/Nosuch | UnresolvedBinding_Kd Nosuch")]
     [InlineData("T.(L).View", "InvalidAssociatedType_Kd T.(L).View")]
     [InlineData("Option<T.(L).View>", "InvalidAssociatedType_Kd T.(L).View")]
     [InlineData("T.(L).View during a", "InvalidAssociatedType_Kd T.(L).View")]
@@ -141,6 +143,13 @@ public partial class AssociatedOriginBindingTest
     [InlineData("Option<T.(L).View(a) during a>", "InvalidOriginBinding_Kd T.(L).View(a) during a")]
     public void ANameAndItsOriginsFailApart(string type, string records)
         => Assert.Equal(records, Unplaced(Families + $"func f<T, U>(x: ref/i32 during a, y: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
+
+    // SPEC 5.7, 23.1.2: a raw layer in storage states `own` alone, whatever its operand's own failure.
+    [Theory]
+    [InlineData("raw{o}/Nosuch", "InvalidOriginBinding_Kd raw{o}/Nosuch | UnresolvedBinding_Kd Nosuch")]
+    [InlineData("raw{own}/Nosuch", "UnresolvedBinding_Kd Nosuch")]
+    public void ARawLayersOriginFailsApartFromItsOperand(string type, string records)
+        => Assert.Equal(records, Unplaced($"struct H {{o}}\n    public let v: {type}\n    public let w: ref{{o}}/i32\n"));
 
     // SPEC 23.1.2 (PLAN G2183): an Origin that reads an input whose Type failed, the input's own included, is refused at each name that does.
     // A Type that exists has those records (`Cursor during x.at`), so one that does not exist has them beside its own.

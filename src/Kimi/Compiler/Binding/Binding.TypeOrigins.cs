@@ -531,13 +531,20 @@ public sealed partial class Binding
         => entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? null : this.BindOrigin(entry.Value, scope);
 
     // SPEC 23.1.2: the Origins written on `syntax`, which formed no Type: none depends on that failure, so each that this binding of the node left
-    // unbound binds here, its failure its own. A list that the gate refused (Unread) is not read, nor is a raw layer's, which names nothing.
+    // unbound binds here, its failure its own; a raw layer's is judged with its layer (WrittenRawOrigin). A list that the gate refused (Unread) is
+    // not read.
     private void BindLeftOrigins(Koto syntax, BindingScope scope)
     {
+        if (syntax is TypeSemanticsKoto { HasOrigin: true, SemanticsKind: SemanticsKind.Raw } raw && !Unread(raw))
+        {
+            this.WrittenRawOrigin(raw, raw);
+            return;
+        }
+
         OriginEntry[] entries = syntax switch
         {
             OriginApplicationKoto application => application.OriginEntries.Items,
-            TypeSemanticsKoto { HasOrigin: true, SemanticsKind: not SemanticsKind.Raw } annotation when !Unread(annotation) => annotation.OriginEntries!.Items,
+            TypeSemanticsKoto { HasOrigin: true } annotation when !Unread(annotation) => annotation.OriginEntries!.Items,
             _ => [],
         };
         foreach (ref readonly var entry in entries.AsSpan())
