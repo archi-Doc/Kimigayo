@@ -350,7 +350,6 @@
         { "match": "\\+=|-=|\\*=|/=|%=", "name": "keyword.operator.assignment.compound.kimi" },
         { "match": "==|!=|<=|>=", "name": "keyword.operator.comparison.kimi" },
         { "match": "<<|>>", "name": "keyword.operator.bitwise.shift.kimi" },
-        { "match": "\\+\\+|--", "name": "keyword.operator.increment.kimi" },
         { "match": "=", "name": "keyword.operator.assignment.kimi" },
         { "match": "<|>", "name": "keyword.operator.comparison.kimi" },
         { "match": "[&|^]", "name": "keyword.operator.bitwise.kimi" },

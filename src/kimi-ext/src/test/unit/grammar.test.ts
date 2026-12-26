@@ -272,6 +272,10 @@ test('colors operators and marks unavailable tokens', () => {
   expectScope('func f() -> i32 => 1', '->', 'keyword.operator.arrow');
   expectScope('func f() -> i32 => 1', '=>', 'keyword.operator.arrow');
   expectScope('x <<= 2', '<<=', 'keyword.operator.assignment.compound');
+  expectScope('x += 1', '+=', 'keyword.operator.assignment.compound');
+  // `++` and `--` are no operators (SPEC F.2.1).
+  expectNoScope('x++', '++', 'keyword.operator.increment');
+  expectNoScope('x--', '--', 'keyword.operator.increment');
   expectScope('a != b', '!=', 'keyword.operator.comparison');
   expectScope('0..=5', '..=', 'keyword.operator.range');
   expectScope('a and not b or c', 'not', 'keyword.operator.expression.logical');
