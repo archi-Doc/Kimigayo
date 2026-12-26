@@ -50,9 +50,10 @@ namespace Kimi.Compiler;
 // - Outputs: LateTypeOf, the Type the expression takes at the target, computed from its parts: an array or dictionary literal its
 //   target's element, key and value Types only when every part fits them, a bound part that does not await its own Type or the one
 //   adaptation a Tuple argument's part takes there (LateAdaptation); TryPropagate writes that Type into the expression and every
-//   awaiting part and wrapper the computation passed, and those adaptations, when it fits the target at the use, and writes nothing
-//   otherwise; a waiting part bound at its position's Type; the one operation of a source that bare acquisition only named
-//   (Binding.BareAcquisition), at the Type its join decides: its Reborrow (RefusesReborrow) or its late adaptation, a value read.
+//   awaiting part and wrapper the computation passed, and those adaptations, when its structural part fits the target at the use (its
+//   Origins are the adaptations' rows), and writes nothing otherwise; a waiting part bound at its position's Type; the one operation of a
+//   source that bare acquisition only named (Binding.BareAcquisition), at the Type its join decides: its Reborrow (RefusesReborrow) or
+//   its late adaptation, a value read.
 // - Invariants: a literal is bound once, unfitted until then; a bound literal is decided and never awaits, so no bound literal, and
 //   no node other than an awaiting aggregate or result target, a nested join of references read at the read Type its join decides (its
 //   sources are read there, LateType) or a wrapper, is written (SPEC 14.9.2: a typed binding is never reinferred); a bound expression
