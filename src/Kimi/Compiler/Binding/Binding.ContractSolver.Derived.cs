@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -21,7 +20,7 @@ namespace Kimi.Compiler;
 // - Prohibitions: a walk demands nothing (no request, no judgment, no normalization); it derives no fact but a conformance.
 public sealed partial class Binding
 {
-    // The walk's nodes, each the asked Type or a prefix of a projection of a node's class, by key; its rows; and the Contract rows still to be read,
+    // The walk's nodes, each the asked class's key or a prefix of a projection of a node's class, by key; its rows; and the Contract rows still to be read,
     // each with the one it comes from. Scratch of one walk: a walk starts no other.
     private readonly Dictionary<BoundType, int> derivedNodes = new(ReferenceEqualityComparer.Instance);
     private readonly List<(BoundType Type, BoundType Key)> derivedTypes = new();
@@ -38,9 +37,10 @@ public sealed partial class Binding
     private readonly List<BoundType> contractTypes = new(); // AddInstancePremises' Types
     private readonly HashSet<BoundType> namedTypes = new(ReferenceEqualityComparer.Instance); // AddNamedPremises' Types
 
-    // Whether a Contract leads to a fact that the list must hold (Tells), and to a callable (Hands): "yes" for good, "no" for the clauses bound then.
+    // Whether a Contract leads to a fact that the list must hold (Tells), to a callable (Hands) and to an Origin premise (Ties): "yes" for good, "no" for the clauses bound then.
     private readonly Dictionary<BindingSymbol, (int Clauses, bool Leads)> tellingContracts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingSymbol, (int Clauses, bool Leads)> handingContracts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BindingSymbol, (int Clauses, bool Leads)> tyingContracts = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BindingSymbol> leadsMet = new(ReferenceEqualityComparer.Instance);
     private readonly List<(BindingSymbol Contract, int From)> leadsWalk = new();
     private (BindingScope? Scope, int Serial) referencesView; // the view that they are of
@@ -52,6 +52,12 @@ public sealed partial class Binding
 
     // Whether a Contract that `contract` supplies, itself among them, requires a function or a Property (SPEC 15.6.4: what it hands a body that may call it).
     private bool Hands(BindingSymbol contract) => this.Leads(contract, this.handingContracts, static (_, shape) => shape.RequirementStorage.Count != 0);
+
+    // Whether a Contract that `contract` supplies, itself among them, can bring an Origin premise at its subject (SPEC 15.2.3; AddContractFact): one with
+    // arguments, or one that supplies Owned.
+    private bool Ties(BindingSymbol contract) => this.Leads(contract, this.tyingContracts, static (binding, shape) => HasArguments(shape.Symbol) || binding.SuppliesOwned(shape));
+
+    private bool Ties(BoundConstraint premise) => premise.Kind == ConstraintKind.And ? this.Ties(premise.Left!) || this.Ties(premise.Right!) : this.Ties(premise.Contract!);
 
     // Whether a Contract declaration that `contract` leads to by its supply `ends` the search. One walk over the declarations, each once, with no depth.
     private bool Leads(BindingSymbol contract, Dictionary<BindingSymbol, (int Clauses, bool Leads)> known, Func<Binding, BoundContract, bool> ends)
@@ -132,6 +138,7 @@ public sealed partial class Binding
     {
         this.tellingContracts.Clear();
         this.handingContracts.Clear();
+        this.tyingContracts.Clear();
         this.references.Clear();
         this.referencesAt.Clear();
         this.referencesView = default;
@@ -182,29 +189,36 @@ public sealed partial class Binding
     private void AddRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index, List<PremiseRow> into, int start)
     {
         this.AddListedRows(subject, key, view, index, into, start);
-        if (!index.Unlisted)
+        if (index.Unlisted)
         {
-            return;
+            this.AddClassRows(key, view, index, into, start);
         }
+    }
 
+    // The rows of the class of `key`, by one walk from the key, whichever of its Types asks: a Kept entry keeps them (ViewIndex.Derived) under the
+    // conditions of the kept rows (the entry file's Kept rows), each with its own limit.
+    private void AddClassRows(BoundType key, EvidenceView view, ViewIndex index, List<PremiseRow> into, int start)
+    {
+        var keeps = index.Kept && this.KeptRegion && this.enumerateDepth == 1;
         try
         {
-            this.OpenNodes(subject, key, this.enumerateClasses);
-            for (var n = 0; n < this.derivedTypes.Count; n++)
+            if (!keeps || !index.Derived.TryGetValue(key, out var rows))
             {
-                var rows = this.derivedRows[n];
-                if (n == 0)
+                this.OpenNodes(key, this.enumerateClasses);
+                for (var n = 0; n < this.derivedTypes.Count; n++)
                 {
-                    rows.AddRange(CollectionsMarshal.AsSpan(into)[start..]);
+                    this.AddListedRows(this.derivedTypes[n].Type, this.derivedTypes[n].Key, view, index, this.derivedRows[n], 0);
                 }
-                else
+
+                this.Saturate(view.Premises, this.enumerateClasses);
+                rows = this.derivedRows[0];
+                if (keeps && this.enumerateCompletion == Completion.Complete && !this.enumerateSited)
                 {
-                    this.AddListedRows(this.derivedTypes[n].Type, this.derivedTypes[n].Key, view, index, rows, 0);
+                    index.KeepDerived(key, rows);
                 }
             }
 
-            this.Saturate(view.Premises, this.enumerateClasses);
-            foreach (var row in this.derivedRows[0])
+            foreach (var row in rows)
             {
                 AddRow(into, start, row);
             }
@@ -220,13 +234,13 @@ public sealed partial class Binding
     // no identity and waits for no table. The references of a Type are read once for one state of a view, each prefix's before.
     private void SuppliedReferences(BoundType subject, BindingScope scope, List<BindingSymbol> into)
     {
-        var unlisted = false;
-        for (var at = scope; at is not null && !unlisted; at = at.Parent)
+        var ties = false;
+        for (var at = scope; at is not null && !ties; at = at.Parent)
         {
-            unlisted = at.Constraints is { Unlisted: true };
+            ties = at.Constraints is { UnlistedTies: true };
         }
 
-        if (!unlisted || !this.contractsChecked)
+        if (!ties || !this.contractsChecked)
         {
             return;
         }
@@ -335,10 +349,10 @@ public sealed partial class Binding
         }
     }
 
-    // The walk's nodes: `subject`, and by class each prefix of every projection that a node may be written as.
-    private void OpenNodes(BoundType subject, BoundType key, IdentityClasses? classes)
+    // The walk's nodes: `key`, and by class each prefix of every projection that a node may be written as.
+    private void OpenNodes(BoundType key, IdentityClasses? classes)
     {
-        this.AddNode(subject, key);
+        this.AddNode(key, key);
         for (var n = 0; n < this.derivedTypes.Count; n++)
         {
             this.derivedMembers.Clear();

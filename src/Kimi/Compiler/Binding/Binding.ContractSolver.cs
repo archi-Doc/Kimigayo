@@ -858,7 +858,7 @@ public sealed partial class Binding
             {
                 if (!whole && this.Derives(premise, self))
                 {
-                    environment.MarkUnlisted();
+                    environment.MarkUnlisted(this.Ties(premise));
                     continue;
                 }
 
@@ -868,7 +868,7 @@ public sealed partial class Binding
 
             if (!whole && ancestor >= 0 && !this.Tells(declaration.Symbol))
             {
-                environment.MarkUnlisted();
+                environment.MarkUnlisted(this.Ties(declaration.Symbol));
                 continue;
             }
 

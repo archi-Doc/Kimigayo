@@ -605,7 +605,7 @@ public sealed partial class Binding
 
             if (other.Unlisted)
             {
-                environment.MarkUnlisted();
+                environment.MarkUnlisted(other.UnlistedTies);
             }
 
             for (var i = 0; i < other.DerivedFacts.Count; i++)

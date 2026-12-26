@@ -666,6 +666,9 @@ public sealed partial class Binding
         // The derived conformances that the view reads at another Type, by that Type's key (IndexMoved).
         internal Dictionary<BoundType, List<PremiseRow>> Moved { get; } = new(ReferenceEqualityComparer.Instance);
 
+        // The rows of a class with those that no list holds, by its key (Binding.AddClassRows).
+        internal Dictionary<BoundType, List<PremiseRow>> Derived { get; } = new(ReferenceEqualityComparer.Instance);
+
         // The kept rows (the class header's Kept rows) by the subject that asked.
         internal Dictionary<BoundType, KeptRows> Rows { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -680,6 +683,7 @@ public sealed partial class Binding
             this.Patterns = false;
             this.Unlisted = false;
             this.Moved.Clear();
+            this.Derived.Clear();
             this.Buckets.Clear();
             this.used = 0;
             this.Rows.Clear();
@@ -697,6 +701,13 @@ public sealed partial class Binding
             var copy = this.TakeRows();
             copy.AddRange(rows);
             this.Rows[subject] = new(copy, limit, sited);
+        }
+
+        internal void KeepDerived(BoundType key, List<PremiseRow> rows)
+        {
+            var copy = this.TakeRows();
+            copy.AddRange(rows);
+            this.Derived.Add(key, copy);
         }
 
         // A derived row that the view reads at the Type of `key`: whether it is new or stronger.
