@@ -618,22 +618,23 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.3.2, 8.2.3, 15.6.4 (PLAN G3440; native, `f-repairs/percall/p/{f2,b2,lm,sk2,fp2}-d-i`): `Z is H2<..>` bounds `Z.B.A` two steps on. T has that bound by an identity alone, of
     // which no fact of T speaks; and a requirement without `self` needs no value, so neither a clause nor a signature need name the Type that has it. `C` is a second way to the
-    // same reference H1<..>. A last member that keeps nothing relates nothing.
+    // same reference H1<..>. Whatever the last member does, `Z is H2<ref/i32 during u, T>` itself gives that u outlives what Z stores (SPEC 15.2.3: H2 declares associated Types), and so what S,
+    // which knows Z, may store (the twins `rs/p/tw-{f2,sk2}-i` keep v there and read freed memory).
     [Theory]
-    [InlineData("Of<X>", "Z.(@H2).B.(@H1).A is T", true)]
-    [InlineData("Of<X>", "T is Z.(@H2).B.(@H1).A", true)]
-    [InlineData("Of<X>", "Z.(@H2).C.(@H1).A is T", true)]
-    [InlineData("Rule<X>", "Z.(@H2).B.(@H1).A is T", false)]
-    [InlineData("Mv<X, Y>", "", true)]
-    [InlineData("Mr<X, Y>", "", false)]
-    public void ABoundIsReadThroughAssociatedTypesAtEveryDepth(string last, string identity, bool owed)
+    [InlineData("Of<X>", "Z.(@H2).B.(@H1).A is T")]
+    [InlineData("Of<X>", "T is Z.(@H2).B.(@H1).A")]
+    [InlineData("Of<X>", "Z.(@H2).C.(@H1).A is T")]
+    [InlineData("Rule<X>", "Z.(@H2).B.(@H1).A is T")]
+    [InlineData("Mv<X, Y>", "")]
+    [InlineData("Mr<X, Y>", "")]
+    public void ABoundIsReadThroughAssociatedTypesAtEveryDepth(string last, string identity)
     {
         var see = identity.Length == 0 ? string.Empty : $"        {At(identity, "ref/i32 during u", "T")}\n";
         var mid = identity.Length == 0 ? string.Empty : $"    D is {last.Replace("X", "ref/i32 during c", StringComparison.Ordinal)}\n    {At(identity.Replace("Z.", "E.", StringComparison.Ordinal).Replace("T is", "D is", StringComparison.Ordinal).Replace("is T", "is D", StringComparison.Ordinal), "ref/i32 during c", "D")}\n";
         var source = Associates(last) + $"contract Vs<Z, T>\n    func see(self: uniq/Self, v: ref/i32 during u)\n        Z is H2<ref/i32 during u, T>\n{see}" +
             $"func mid<S, E, D>(m: uniq/Array<i32> during a, s: uniq/S, t: ref/i32 during c)\n    origin a outlives c\n    S is Vs<E, D>\n    E is H2<ref/i32 during c, D>\n{mid}" +
             "    let e: ref/i32 during c = m@follow[0]@ref\n    s.see(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n";
-        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(source));
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Records(source));
 
         static string At(string clause, string x, string y) => clause.Replace("@H2", $"H2<{x}, {y}>", StringComparison.Ordinal).Replace("@H1", $"H1<{x}, {y}>", StringComparison.Ordinal);
     }
@@ -718,6 +719,93 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(
             $"contract Vs<T>\n    func see(self: uniq/Self, {see}\nfunc eat<S>(s: S) => ()\nfunc k<S>(c: uniq/Array<i32> during q, z: ref/i32 during w, s: S)\n    origin q outlives w\n    S is Vs<ref/i32 during w>\n" +
             "    var r = s@move\n    let t: ref/i32 during w = c@follow[0]@ref\n    r.see(t)\n    eat(r@move)\n    c@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+
+    // SPEC 15.2.3, 15.6.4 (PLAN G3497; class 1, native; `f-repairs/percall/{atk3,rs}/p/{hz1r,ho2,ho7,in,mt}-i`): what a requirement's clauses name gives to the body that no one sees
+    // where its own graph leads there from an Origin that the call chooses. `Z is H<ref/i32 during u>` with an associated Type, declared or inherited, gives that u outlives all
+    // that Z stores, so S, which knows Z, may keep what comes at u; a known Z that stores two Origins has their meet. A Contract without an associated Type gives no such premise.
+    [Theory]
+    [InlineData("Z is H<@R>", "E", true)]
+    [InlineData("Z is Hi<@R>", "E", true)]
+    [InlineData("Z is Hz<@R>", "E", true)]
+    [InlineData("Z is Iterator|Z.(Iterator).Item is @R", "E", true)]
+    [InlineData("Z is H<@R>", "J<@R, @R>", true)]
+    [InlineData("Z is N<@R>", "E", false)]
+    [InlineData("Z is N<@R>", "J<@R, @R>", false)]
+    public void WhatAClauseRelatesToTheCallGivesToTheBodyOfItsRequirement(string clauses, string argument, bool owed)
+    {
+        var own = argument == "E";
+        var source = "contract H<X>\n    associate A\ncontract Hi<X>: H<X>\ncontract Hb\n    associate A\ncontract Hz<X>: Hb\ncontract N<X>\n" +
+            "struct J<Y, V>\n    Y is Copy\n    V is Copy\n    Self is Copy\n    Self is H<Y>\n    Self is N<Y>\n    associate H<Y>.A is Y\n    public var y: Y\n    public var w: V\n    public init(y: Y, w: V)\n        self.y = y\n        self.w = w\n" +
+            $"contract Vs<Z>\n    func see(self: uniq/Self, v: ref/i32 during u)\n{Lines(clauses, 8, "u")}" +
+            $"func mid<S{(own ? ", E" : string.Empty)}>(m: uniq/Array<i32> during a, s: uniq/S, t: ref/i32 during c)\n    origin a outlives c\n{Lines($"S is Vs<{argument}>", 4, "c")}" +
+            (own ? Lines(clauses.Replace("Z", "E", StringComparison.Ordinal), 4, "c") : string.Empty) + "    let e: ref/i32 during c = m@follow[0]@ref\n    s.see(e)\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4 (`f-repairs/percall/{atk,atk2}/p/{v-map,t-cmp,t-src}-v`): a clause's Origin is no place of the signature, so the body leaves nothing there. `key: ref/K` and
+    // `K is Cmp<V>` relate K to an Origin that the call chooses, and K takes nothing by it.
+    [Theory]
+    [InlineData("v: ref/i32 during u) -> ref/i32 during u|V is ref/i32 during u|K is Cmp<V>", "Cmp<@R>", "m.get(o)")]
+    [InlineData("v: ref/i32 during u) -> ref/i32 during u|V is ref/i32 during u|K is Src<V>", "Src<@R>", "m.get(o)")]
+    [InlineData("key: ref/K, other: V) -> ref/V during self|K is Eq<K>", "Eq<K>", "m.get(q@follow@ref, o)")]
+    public void AClauseTakesNothingByAnOriginThatTheCallChooses(string get, string bound, string call)
+        => Assert.Equal(string.Empty, Records("contract Eq<X>\n    func eq(self: ref/Self, x: ref/X) -> bool\ncontract Cmp<X>\n    func cmp(self: ref/Self, x: X) -> bool\ncontract Src<X>\n    func out(self: ref/Self) -> Option<X>\n" +
+            $"contract Map<K, V>\n    func get(self: ref/Self, {Lines(get, 8, "u")[8..]}" +
+            $"func feed<M, K>(m: ref/M, q: uniq/K, o: ref/i32 during b)\n{Lines($"K is {bound}|M is Map<K, @R>|let r = {call}", 4, "b")}func eat<K>(k: K) => ()\n" +
+            $"func mid<M, K>(m: ref/M, rows: uniq/Array<i32> during a, w: K, k: ref/i32 during b)\n    origin a outlives b\n{Lines($"K is {bound}|M is Map<K, @R>", 4, "b")}" +
+            "    var h = w@move\n    let e: ref/i32 during b = rows@follow[0]@ref\n    feed<M, K>(m, h@uniq, e)\n    rows@follow = [1, 2, 3, 4]\n    eat(h@move)\npublic func main() => ()\n"));
+
+    // SPEC 15.6.4 (native; `f-repairs/ownreq/rv3/p/{k-sei,l-arg,l-stt,l-tup}-{v,w}-i`): where the body keeps what it is given in a Type parameter of the requirement itself, for
+    // which a call gives a Type and no node stands, the Origin that leads there takes. A `see` that relates v to nothing keeps nothing.
+    [Theory]
+    [InlineData("Vs|associate T|func see(self: uniq/Self, v: @R)|    Self.T is @R", "S is Vs|S.T is D", true)]
+    [InlineData("Vs<T>|func see(self: uniq/Self, v: @R)|    T is @R", "S is Vs<D>", true)]
+    [InlineData("Vs|associate T|func see(self: uniq/Self, v: Self.T)", "S is Vs|S.T is D", true)]
+    [InlineData("Vs|associate T|func see(self: uniq/Self, v: @R)|    Self.T is (@R, i32)", "S is Vs|S.T is (D, i32)", true)]
+    [InlineData("Vs<T>|func see(self: uniq/Self, v: @R)", "S is Vs<D>", false)]
+    public void AClauseTakesWhereItLeadsToAnOwnTypeParameterOfTheRequirement(string contract, string clauses, bool owed)
+    {
+        var given = Lines(clauses.Replace("S", "P", StringComparison.Ordinal).Replace("D", "@R", StringComparison.Ordinal), 4, "b");
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            $"contract {Lines(contract, 4, "u")[4..]}contract Give<E, D>\n    func run<S>(self: ref/Self, e: E, s: uniq/S)\n{Lines(clauses, 8, "u")}" +
+            $"func mid<X, P>(x: ref/X, m: uniq/Array<i32> during a, s: uniq/P, k: ref/i32 during b)\n    X is Give<ref/Array<i32> during a, ref/i32 during b>\n    origin a outlives b\n{given}" +
+            "    let e: ref/Array<i32> during a = m@follow@ref\n    x.run<P>(e, s)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.3.2, 8.2.3, 15.6.4 (PLAN G3498; native; `f-repairs/percall/{atk3,rs}/p/{ts1-r,tt1-r,tf3,ts3,rp}-i`): `associate B1 is Mv<X, Self.Ot>` differs by its subject, so each subject that something
+    // names is walked, whatever the walk met before it: a clause names it, or an identity that a Contract on the way supplies (Gq). A chain that repeats a declaration (Gt) is walked as any other.
+    // The requirement and the function that hands its arguments on say the same. Gt's reference relates v to nothing but what its last member takes: one that keeps nothing (Mr) leaves no Loan.
+    [Theory]
+    [InlineData("P is G2<@R>|P.(G2<@R>).C2.(G1<@R>).Ot is T", "P.(G2<@R>).C2.(G1<@R>).B1")]
+    [InlineData("P is G2<@R>|Q is G2<@R>|Q.(G2<@R>).B2.(G1<@R>).Ot is T", "Q.(G2<@R>).B2.(G1<@R>).B1")]
+    [InlineData("P is Gq<@R, T>", "P.(Gq<@R, T>).C2.(G1<@R>).B1")]
+    [InlineData("P is Gt<bool, bool>|P.(Gt<bool, bool>).Out is Gt<@R, T>", "P.(Gt<bool, bool>).Out.(Gt<@R, T>).B1")]
+    public void ABoundIsReadAtEachSubjectThatSomethingNames(string clauses, string member)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mv", "mv(r, v)", "S, ", "s: ref/S, ", "S is Vs<P, Q, T>|", "s.see(h, e)"));
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mv", "mv(r, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)"));
+        Assert.True(!clauses.Contains("Gt", StringComparison.Ordinal) || Run("Mr", "mr(r@follow@ref, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)").Length == 0);
+
+        string Run(string last, string call, string own, string value, string bound, string use) => Records(
+            "contract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" + $"contract G1<X>\n    associate Ot\n    associate B1 is {last}<X, Self.Ot>\n" +
+            "contract G2<X>\n    associate B2 is G1<X>\n    associate C2 is G1<X>\ncontract Gq<X, T>\n    associate B2 is G1<X>\n    associate C2 is G1<X>\n    Self.C2.(G1<X>).Ot is T\n" +
+            $"contract Gt<X, Y>\n    associate Out\n    associate B1 is {last}<X, Y>\ncontract Vs<P, Q, T>\n    func see(self: ref/Self, r: uniq/T, v: ref/i32 during u)\n{Lines(clauses, 8, "u")}" +
+            $"func see<P, Q, T>(r: uniq/T, v: ref/i32 during u)\n{Lines($"{clauses}|{member}.{call}", 4, "u")}func pass<P, Q, T>(r: uniq/T, v: ref/i32 during u)\n{Lines($"{clauses}|see<P, Q, T>(r, v)", 4, "u")}" +
+            $"func mid<{own}P, Q, T>(m: uniq/Array<i32> during a, {value}h: uniq/T, t: ref/i32 during c)\n    origin a outlives c\n{Lines(bound + clauses, 4, "c")}" +
+            $"    let e: ref/i32 during c = m@follow[0]@ref\n    {use}\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n");
+    }
+
+    // SPEC 8.3.3, 15.6.4 (`f-repairs/percall/atk3/p/{ge5,ad2,wp3,tn3f}-v`): a declaration that a chain names again, at another reference, is no recursion, and one in a flat recursive Contract comes to a finite
+    // number of references: neither is a limit.
+    [Theory]
+    [InlineData("contract Wr<X>|    associate In", "T is Wr<i32>|T.(Wr<i32>).In is Wr<bool>|T.(Wr<i32>).In.(Wr<bool>).In is Wr<i32>")]
+    [InlineData("contract Tn<X, Y, Z>|    associate L is Tn<Y, Z, X>|    associate R is Tn<Y, X, Z>", "T is Tn<i32, bool, i64>")]
+    public void ADeclarationThatAChainRepeatsIsWalked(string contract, string clauses)
+        => Assert.Equal(string.Empty, Records(
+            $"{contract.Replace("|", "\n", StringComparison.Ordinal)}\nfunc f<T>(t: ref/T, k: ref/i32) -> bool\n{Lines(clauses, 4, "u")}    return true\nfunc g<T>(t: ref/T, k: ref/i32) -> bool\n{Lines(clauses, 4, "u")}    return f<T>(t, k)\n" +
+            $"func mid<T>(m: uniq/Array<i32> during a, t: ref/T, w: ref/i32 during b)\n    origin a outlives b\n{Lines(clauses, 4, "u")}    let e: ref/i32 during b = m@follow[0]@ref\n    let r = g<T>(t, e)\n" +
+            "    m@follow = [1, 2, 3, 4]\n    let n = r\npublic func main() => ()\n"));
 
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192; `q1570/c5/pr`, 91 for 7 before): what a call hands at a projection of a known Self stands where the associated
     // Type of the conformance that the call proves says, also where the reference that the projection names carries Origins: `F.(Cn<G>).Pl` is Im's G, so
@@ -1327,6 +1415,10 @@ public sealed partial class MirBorrowsTest
             "func put(h: uniq/(ref/i32 during a), v: ref/i32 during a) -> i32 => 0\n" +
             $"func g<s2/U, V, W, F>(x: uniq/(ref/i32 during w), d: s2/U, v: V, h: W, f: F) -> i32\n    origin c.r == w\n    s2 is {cases}\n" +
             $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
+
+    // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R.
+    private static string Lines(string text, int indent, string origin)
+        => string.Concat(text.Replace("@R", $"ref/i32 during {origin}", StringComparison.Ordinal).Split('|').Select(x => $"{new string(' ', indent)}{x}\n"));
 
     // Contracts that give an associated Type of `last` two steps on, by B and by C.
     private static string Associates(string last)

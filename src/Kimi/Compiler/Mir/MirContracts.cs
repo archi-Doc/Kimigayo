@@ -440,6 +440,8 @@ internal sealed class MirContracts(TyCtxt types)
             changed |= row.AddUnseen(own, places, failed);
         }
 
+        changed |= row.AddClauses();
+
         if (changed)
         {
             row.Close();
@@ -562,6 +564,28 @@ internal sealed class ContractRow
         this.unseen.Clear();
         this.unseen.AddRange(this.Premises.StatedUnseen);
         this.linked = null;
+    }
+
+    /// <summary>Adds to the group of a requirement, whose body no one sees, the Origins at which its clauses meet that body (<see cref="ContractFlow.ClausePlaces"/>), as far as
+    /// the row leads: what one gives may lead to the next.</summary>
+    /// <returns>Whether the row changed.</returns>
+    internal bool AddClauses()
+    {
+        var changed = false;
+        for (var more = this.Premises.Itself is not null && this.Premises.ClausePlaces.Length > 0; more; changed |= more)
+        {
+            more = false;
+            var own = this.Premises.Itself!.Value;
+            var nodes = own.Nodes.Union(this.Premises.ClausePlaces.Where(x => this.Gives(x)).Select(static x => x.Node)).ToArray();
+            foreach (var (above, into) in own.Takers.Concat(this.Premises.ClausePlaces.Where(x => this.Takes(x)).Select(static x => (new[] { x.Node }, new[] { x.Node }))).ToArray())
+            {
+                more |= ContractFlow.AddGroup(this.unseen, this.Premises.GroupOf(nodes, above, into));
+            }
+
+            this.linked = more ? null : this.linked;
+        }
+
+        return changed;
     }
 
     /// <summary>Adds what a handed callable's row leaves to the calls (<see cref="ContractFlow.StatedUnseen"/>), at the nodes that it meets this contract

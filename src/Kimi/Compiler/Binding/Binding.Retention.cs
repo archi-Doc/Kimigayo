@@ -87,8 +87,12 @@ public sealed partial class Binding
     private readonly List<BoundType> retentionWalk = new();
     private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
 
-    // The associated declarations at a Contract reference whose bounds that walk reads by one subject for all (HandedAssociated).
-    private readonly HashSet<(BindingSymbol Associated, BoundType Reference)> retentionAssociated = new();
+    // The associated declarations whose bounds that walk has read, each at a Contract reference and a subject that something names; null: one for all others (HandedAssociated).
+    private readonly HashSet<(BindingSymbol Associated, BoundType Reference, BoundType? Subject)> retentionAssociated = new();
+
+    // The Types that a clause or the signature names, or an identity that a walked Contract supplies, and their parts, by form (Name); and the projections that the walk went on to.
+    private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<BoundType> retentionSteps = new(ReferenceEqualityComparer.Instance);
 
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
@@ -112,6 +116,7 @@ public sealed partial class Binding
     // rows are composed by its record (Binding.Retention.Handed.cs).
     private bool retentionErased;
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
+    private bool retentionUnformed; // Whether a side of a premise that the computation read does not form at its instance.
     private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
     private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
     private OriginAtomKind[] retentionNodeKinds = [];
@@ -362,6 +367,13 @@ public sealed partial class Binding
         this.retentionWalk.Clear();
         this.retentionForms.Clear();
         this.retentionAssociated.Clear();
+        this.retentionNamedParts.Clear();
+        this.retentionSteps.Clear();
+        foreach (var type in (BoundType[])[.. signature, .. named, .. this.NamedTypes(scope)])
+        {
+            this.Name(type, scope);
+        }
+
         foreach (var type in (BoundType[])[.. signature, .. named])
         {
             this.Reach(type);
@@ -392,7 +404,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.retentionWalk.Count; i++)
         {
             var type = this.retentionWalk[i];
-            if (!type.ContainsParameter || (i >= own && Recurs(type)) || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
+            if (!type.ContainsParameter || (i >= own && !this.retentionSteps.Contains(type) && Recurs(type)) || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
             {
                 // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
                 // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
@@ -632,32 +644,61 @@ public sealed partial class Binding
             this.Reach(handed[i].Signature!);
         }
 
-        return this.HandedAssociated(subject, contract);
+        return this.HandedAssociated(subject, contract, scope);
     }
 
     // SPEC 8.3.2 (Contract refinement), 15.6.4: `T is C` supplies `T.(C).X is R` for every `associate X is R` of C, at any depth. A requirement without
-    // `self` is called by the Type alone, so a body needs no value of `T.(C).X` to call one of R's: the walk goes on to it. One subject answers for all
-    // at one reference: no signature and no clause names the projection of another, which is walked where one does, and its bounds differ by the
-    // subject alone. False where the chain repeats a declaration (Recurs) at a reference that is new: what it hands is not known.
-    private bool HandedAssociated(BoundType subject, BindingSymbol contract)
+    // `self` is called by the Type alone, so a body needs no value of `T.(C).X` to call one of R's: the walk goes on to it, also where the chain repeats a declaration.
+    // A bound may differ by its subject (`associate B is Mv<X, Self.Ot>`), so each subject that something names is walked; of the others no node speaks, and one answers
+    // for all at a reference. False past FlowBound steps: what the rest hands is not known.
+    private bool HandedAssociated(BoundType subject, BindingSymbol contract, BindingScope scope)
     {
         var declared = contract.Contract!;
+        if (declared.AssociatedTypes.Count == 0)
+        {
+            return true;
+        }
+
+        foreach (var supplied in new ContractSupply(this, declared, subject, scope))
+        {
+            if (supplied.Premise is { Kind: ConstraintKind.TypeIdentity, Subject: { } side, RequiredType: { } other })
+            {
+                this.Name(side, scope);
+                this.Name(other, scope);
+            }
+        }
+
+        var one = this.retentionNamedParts.Contains(this.ClassForm(subject, scope, out _)) ? subject : null;
         for (var i = 0; i < declared.AssociatedTypes.Count; i++)
         {
             var associated = declared.AssociatedTypes[i];
-            if (declared.Declares(associated) && this.retentionAssociated.Add((associated.Symbol, contract.Type!)))
+            if (declared.Declares(associated) && this.retentionAssociated.Add((associated.Symbol, contract.Type!, one)))
             {
                 var projection = this.types.Intern(BoundTypeKind.AssociatedProjection, associated.Symbol, SemanticsKind.Owner, [subject, contract.Type!], originArguments: this.AssociatedParameters(associated.Symbol.Declaration));
-                if (Recurs(projection))
+                if (this.retentionSteps.Count >= TyCtxt.FlowBound)
                 {
                     return false;
                 }
 
+                this.retentionSteps.Add(projection);
                 this.Reach(projection);
             }
         }
 
         return true;
+    }
+
+    // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (HandedAssociated).
+    private void Name(BoundType type, BindingScope scope)
+    {
+        if (type.ContainsParameter && this.retentionNamedParts.Add(type))
+        {
+            this.retentionNamedParts.Add(this.ClassForm(type, scope, out _));
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                this.Name(type.Components[i], scope);
+            }
+        }
     }
 
     // SPEC 8.10, 15.6.4 (design-t 13.2): a Callable premise's signature on its subject F (HandedSignatures), reached, as one entry whose

@@ -112,6 +112,7 @@ internal sealed partial class TyCtxt
                 {
                     var (above, into) = this.ChosenAt(flow, callable, origin, view);
                     flow.AddUnseen(places.Nodes, above, into);
+                    places.Takers.Add((above, into)); // The requirement's own ones take what its clauses give too (ContractRow.AddClauses).
                 }
             }
         }
@@ -256,12 +257,23 @@ internal sealed partial class TyCtxt
     /// <returns>Its atom.</returns>
     internal BoundOrigin Choice(int number) => Atom(this.choices, OriginKind.Static, "some", number);
 
-    /// <summary>Gets the callables that a member's own clauses state, at what its instance gives them.</summary>
-    /// <param name="member">The member.</param>
-    /// <param name="view">The view.</param>
-    /// <returns>The callables; null where one of them does not substitute.</returns>
-    internal List<Binding.HandedCallable>? StatedBy(Subst member, Binding.RetentionView view)
-        => this.StatedIn(member.Target.Declaration, binding.ConstraintScope(member.Target.Declaration), member, view)?.ConvertAll(x => x with { Member = this.Open(x.Member) });
+    // SPEC 15.6.4, 8.6.4: a member with clauses that a contract hands its body, whose own Type parameters no call has given: each call chooses them, so each
+    // stands for itself, and a clause that names one is read. The contract's own instance is told by it too (Binding.FormContract, Itself).
+    internal Subst? Open(Subst? member)
+    {
+        if (!Binding.StatesClauses(member) || !member!.Types.IsEmpty || member.Target.Schema is not { GenericSlots: { Count: > 0 } slots })
+        {
+            return member;
+        }
+
+        var (types, lengths) = (new BoundType?[slots.Count], new BoundLength?[slots.Count]);
+        for (var i = 0; i < slots.Count; i++)
+        {
+            (types[i], lengths[i]) = slots[i].Kind == GenericSlotKind.Length ? (null, this.SlotLength(slots[i].Symbol)) : (slots[i].Symbol.WholeType, (BoundLength?)null);
+        }
+
+        return this.Intern(member.Target, member.Self, member.Declaring, types, lengths, [], []);
+    }
 
     // The atom of a number: one per compilation, so two Types numbered alike are one Type.
     private static BoundOrigin Atom(List<BoundOrigin> atoms, OriginKind kind, string name, int number)
@@ -313,7 +325,8 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.6.4, 15.3.4: where a requirement's clauses, and no input or result of it, name an Origin of the contract that hands it: they meet there by each
-    // Origin that the requirement chooses per call, as far as its own contract leads from the one to the other (HandedPlace.Through).
+    // Origin that the requirement chooses per call, as far as its own contract leads from the one to the other (HandedPlace.Through). The meet of a known subject's
+    // Origins is no position of its Type, so it is met by itself (WholeMeet).
     private List<HandedPlace> MeetClauses(ContractFlow flow, Binding.HandedCallable callable, ContractFlow own, List<HandedPlace> places, Binding.RetentionView view)
     {
         var (met, meets) = (new List<HandedPlace>(), new List<HandedPlace>());
@@ -321,6 +334,10 @@ internal sealed partial class TyCtxt
         for (var i = 0; i < types.Count; i++)
         {
             this.Meet(types[i], own.Clauses[i], OriginVariance.Invariant, own, origin => this.NodeOf(flow, callable, origin), met);
+            if (Binding.IsSubject(types, i) && binding.WholeMeet(types[i]) is { } whole && flow.Node(whole) is >= 0 and var from && binding.WholeMeet(own.Clauses[i]) is { } its && own.Node(its) is >= 0 and var to)
+            {
+                met.Add(new((short)from, (short)to, Given: true, Taken: true));
+            }
         }
 
         foreach (var (node, at, _, _, _) in met.Distinct().ToArray())
@@ -526,24 +543,6 @@ internal sealed partial class TyCtxt
         }
 
         return [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
-    }
-
-    // SPEC 15.6.4, 8.6.4: a member with clauses that a contract hands its body, whose own Type parameters no call has given: each call chooses them, so each
-    // stands for itself, and a clause that names one is read.
-    private Subst? Open(Subst? member)
-    {
-        if (!Binding.StatesClauses(member) || !member!.Types.IsEmpty || member.Target.Schema is not { GenericSlots: { Count: > 0 } slots })
-        {
-            return member;
-        }
-
-        var (types, lengths) = (new BoundType?[slots.Count], new BoundLength?[slots.Count]);
-        for (var i = 0; i < slots.Count; i++)
-        {
-            (types[i], lengths[i]) = slots[i].Kind == GenericSlotKind.Length ? (null, this.SlotLength(slots[i].Symbol)) : (slots[i].Symbol.WholeType, (BoundLength?)null);
-        }
-
-        return this.Intern(member.Target, member.Self, member.Declaring, types, lengths, [], []);
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the

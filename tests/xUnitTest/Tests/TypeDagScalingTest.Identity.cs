@@ -330,7 +330,8 @@ public partial class TypeDagScalingTest
     // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
     // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
     // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of
-    // a family pays nothing for that rule: n applications of one ("free") cost what n plain associated Types do ("plain"). At 8, 16 and 32: 29, 53,
+    // a family pays nothing for that rule: n applications of one ("free") cost what n plain associated Types do and one that nothing names ("plain"), for the walk of
+    // the bounds goes on to each associated declaration itself (PLAN G3440, Binding.HandedAssociated), the family's among them. At 8, 16 and 32: 29, 53,
     // 101 premises; 22, 38, 70 links; 217, 409, 793 applications; 24, 32, 48 free.
     [Theory]
     [InlineData("premises")]
@@ -356,7 +357,7 @@ public partial class TypeDagScalingTest
             {
                 "premises" => "contract Pr<V>: H\n    Self.(H).I is Fa<V>\n",
                 "links" => Each(static i => $"contract C{i}<V>: H\n    Self.(H).I is C{i + 1}<V>\n") + $"contract C{n}<V>: Fa<V>\n",
-                "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
+                "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}    associate Y\ncontract Fk<V>: Fam\n    associate M is Fa<V>\n",
                 _ => $"contract Fam\n    associate X(o)\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X(o)")} is Fa<V>\n",
             };
             var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))

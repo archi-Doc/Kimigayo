@@ -924,7 +924,12 @@ public sealed partial class Binding
     }
 
     // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
-    private BoundType? Instantiated(BoundType type, Subst? types) => types is null ? type : this.types.Apply(type, types).Type;
+    private BoundType? Instantiated(BoundType type, Subst? types)
+    {
+        var instance = types is null ? type : this.types.Apply(type, types).Type;
+        this.retentionUnformed |= instance is null;
+        return instance;
+    }
 
     // A Type identity's premises from its side `side`, when abstract, to the other side `other` (AddConstraintPremises; SPEC 8.2.3, 15.2.3,
     // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
