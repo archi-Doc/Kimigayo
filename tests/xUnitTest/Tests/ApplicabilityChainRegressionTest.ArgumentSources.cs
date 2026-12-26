@@ -923,6 +923,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("layers-i", "layers(if c => (nn, 1) else => (nn@ref, 2))", false)]
     [InlineData("struct", "taken(if c => (s, 1) else => (s, 2))", true)]
     [InlineData("struct-i", "taken(if c => (s, 1) else => (ss, 2))", false)]
+    [InlineData("mixed", "listed([nn, up], x)", true)] // up is a `uniq/(ref/i32)`: a list's places meet at i32 too, as `let b = [nn, up]` does (14.9.2 step 2)
+    [InlineData("mixed-i", "listed([nn, up], n)", false)]
+    [InlineData("ranked", "ranked([n, nn])", true)] // 10.4 step 1: n is Exact at `ref/T`, Read at the first overload's `T`
     public void TheMeetOfReferencesStandsBesideTheOtherEvidence(string form, string call, bool valid)
     {
         const string Header = """
@@ -932,6 +935,9 @@ public partial class ApplicabilityChainRegressionTest
                 public init(v: i32) => self.v = v
             func taken<T>(p: (ref/T during a, i32)) -> i32 => p.1
             func list<T>(p: Array<ref/T during a>) -> i32 => 0
+            func listed<T>(p: Array<ref/T during a>, q: T) -> i32 => 0
+            func ranked<T>(p: Array<T>) -> i64 => 0
+            func ranked<T>(p: Array<ref/T during a>) -> i32 => 0
             func beside<T>(p: (ref/T during a, i32), q: ref/T) -> i32 => p.1
             func place<T>(p: (ref/T during a, T)) -> i32 => 0
             func layers<T>(p: (ref/(ref/T during a) during b, i32)) -> i32 => p.1
@@ -939,6 +945,8 @@ public partial class ApplicabilityChainRegressionTest
                 let x: i32 = 5
                 let nn = m@ref
                 let ss = s@ref
+                var u = m
+                let up = u@uniq
 
             """;
         CompilationTestHelper.AssertRecordsAtLines(form, $"{Header}    return {call}\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: return {call}");
