@@ -131,7 +131,6 @@ public sealed partial class Binding
         this.libraryImportsView = new(own.Imports, layer.Imports);
         this.virtualDeclarationsView = new(own.VirtualDeclarations, layer.VirtualDeclarations);
         this.callableEffectUsesView = new(own.CallableEffectUses, layer.CallableEffectUses);
-        this.contractShapesView = new(own.ContractShapes, layer.ContractShapes);
         this.boundedRequirementsView = new(own.BoundedRequirements, layer.BoundedRequirements);
         this.importDeclarationsView = new(own.ImportDeclarations, layer.ImportDeclarations);
         (this.Issues, this.Obligations, this.LibraryImports, this.DerivedIssues) = (this.issuesView, this.obligationsView, this.libraryImportsView, this.derivedIssuesView);

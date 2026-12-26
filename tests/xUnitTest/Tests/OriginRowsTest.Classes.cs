@@ -48,7 +48,7 @@ public sealed partial class OriginRowsTest
     private const string StructInput = "struct S {a}\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n" +
         "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/S) -> i32 => p.x@follow\n    let s = S.init(q)\n    return h(s@ref)\n";
 
-    // Explicit in-group static Borrows, mutable and immutable, and the mutable one inside a Closure (2a0-D §3 rows 6, 7, 7').
+    // Explicit in-group static Borrows, mutable and immutable, and the mutable one inside a Closure (2a0-D §3 rows 6 and 7).
     private const string Statics = "group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n" +
         "    func reads() -> i32\n        let c = count@ref\n        let l = limit@ref\n        let f = func [c] () -> i32\n            let own = count@ref\n" +
         "            return c@follow + own@follow\n        return f() + l@follow\n";
@@ -140,44 +140,45 @@ public sealed partial class OriginRowsTest
         }
     }
 
-    // Rows 6, 7 and 7': a mutable static's Borrow formed in B is Finite, an immutable one's Inferred, and the enclosing body's Borrow a
-    // Closure captures is Fixed there while the Closure's own Borrow is Finite (2a0-D's rv/st-both: two atoms, per Borrow site). R4-M90
-    // PQ-1 (DECISIONS BU-25): until P42 Binding reports these Borrows as the located Unsupported_Kd, the Closure capturing c resting on c's
-    // record, so the source forms no static atom; rows 7 and 7' keep their witnesses through an accessor's storage
+    // Rows 6 and 7: a mutable static's Borrow formed in B is Finite, and the enclosing body's Borrow a Closure captures is Fixed there
+    // while the Closure's own Borrow is Finite (2a0-D's rv/st-both: two atoms, per Borrow site). R4-M90 PQ-1 (DECISIONS BU-25): until P42
+    // Binding reports these Borrows as the located Unsupported_Kd, the Closure capturing c resting on c's record, and an immutable static's is
+    // `static` (SPEC 11.8), so the source forms no static atom; row 7 keeps its witness through an accessor's storage
     // (AnAccessorsStorageIsClassedByItsProperty), and row 6's Closure case is restored there too
     // (AnAccessorsStorageCapturedByAClosureIsFixedThere).
     [Fact]
     public void AStaticsBorrowFormsNoAtomUntilP42()
     {
         var c = MirBuildTest.Compile(Statics + Main);
-        Assert.Equal(["Unsupported_Kd count@ref", "Unsupported_Kd limit@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.Equal(["Unsupported_Kd count@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
     }
 
-    // Rows 3, 7 and 7' for an accessor's `storage` (DECISIONS R4-M101, BU's B1): a root of its Property's accessors, classed as a static
-    // Borrow formed there by mutability (SPEC 11.3.1, 11.8), or Inferred for an instance Property (it reads through the receiver).
+    // Rows 3 and 7 for an accessor's `storage` (DECISIONS R4-M101, BU's B1): a root of its Property's accessors, Finite for a mutable static
+    // (SPEC 11.3.1) and Inferred for an instance Property (it reads through the receiver); an immutable static's Borrow is `static` itself,
+    // no root (SPEC 11.8).
     [Theory]
-    [InlineData("group Api\n    public var item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n        set(value: i32) -> () => storage = value\n", "Finite")]
-    [InlineData("group Api\n    public let item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n", "Inferred")]
-    [InlineData("struct Api\n    public var item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n        set(value: i32) -> () => storage = value\n    public init() => ()\n", "Inferred")]
-    public void AnAccessorsStorageIsClassedByItsProperty(string source, string kind)
+    [InlineData("group Api\n    public var item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n        set(value: i32) -> () => storage = value\n", "Finite", "Storage")]
+    [InlineData("group Api\n    public let item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n", "Fixed", "None")]
+    [InlineData("struct Api\n    public var item: i32 = 0\n        get() -> i32 => Util.pick(storage@ref, 5@ref)\n        set(value: i32) -> () => storage = value\n    public init() => ()\n", "Inferred", "Storage")]
+    public void AnAccessorsStorageIsClassedByItsProperty(string source, string kind, string role)
     {
         var c = MirBuildTest.Compile(Util + source + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var getter = Bodies(c).Select(x => c.Types.OriginRows(x.Key.Body)).Single(x => x.Rows.Any(y => Site(c, y) == "storage@ref"));
         var storage = getter.Atoms[getter.Rows.First(x => Site(c, x) == "storage@ref").Longer];
-        Assert.Equal((kind, ProjectionRole.Storage), (storage.Kind.ToString(), storage.Role));
+        Assert.Equal((kind, role), (storage.Kind.ToString(), storage.Role.ToString()));
         TheViewBuilds(c);
     }
 
     // Row 6's Closure case through an accessor's storage (DECISIONS BU-25's exception): the getter's Borrow of its Property's storage is
-    // classed by mutability there (rows 7 and 7'), and a Closure the getter evaluates sees it, through its capture of that Borrow, as a root
-    // of its evaluating body, Fixed (row 6). A Closure's own Borrow of `storage` has a static root, Binding's located Unsupported_Kd
-    // (StaticStorageAccess, SPEC 7.7.2), and an accessor's storage is one atom per Property, so rv/st-both's per-Borrow-site pair waits
-    // for P42's static Borrows.
+    // Finite there for a mutable static (row 7), and a Closure the getter evaluates sees it, through its capture of that Borrow, as a root
+    // of its evaluating body, Fixed (row 6); an immutable static's is `static` in both. A Closure's own Borrow of `storage` has a static
+    // root, Binding's located Unsupported_Kd (StaticStorageAccess, SPEC 7.7.2), and an accessor's storage is one atom per Property, so
+    // rv/st-both's per-Borrow-site pair waits for P42's static Borrows.
     [Theory]
-    [InlineData("var", "Finite")]
-    [InlineData("let", "Inferred")]
-    public void AnAccessorsStorageCapturedByAClosureIsFixedThere(string declaration, string kind)
+    [InlineData("var", "Finite", "Storage")]
+    [InlineData("let", "Fixed", "None")]
+    public void AnAccessorsStorageCapturedByAClosureIsFixedThere(string declaration, string kind, string role)
     {
         var setter = declaration == "var" ? "        set(value: i32) -> () => storage = value\n" : string.Empty;
         var c = MirBuildTest.Compile($"group Api\n    public {declaration} item: i32 = 0\n        get() -> i32\n            let c = storage@ref\n" +
@@ -188,8 +189,8 @@ public sealed partial class OriginRowsTest
         var accessor = Bodies(c).Single(static x => x.Key is { Kind: MirBodyKind.Getter, Decl: { } decl } && InProgram(decl.Declaration));
         var getter = Atom(c, accessor.Key.Body, storage, borrow);
         var closure = Atom(c, Bodies(c).Single(IsProgramClosure).Key.Body, storage, borrow);
-        Assert.Equal((kind, ProjectionRole.Storage), (getter.Kind.ToString(), getter.Role));
-        Assert.Equal((OriginAtomKind.Fixed, ProjectionRole.Storage), (closure.Kind, closure.Role));
+        Assert.Equal((kind, role), (getter.Kind.ToString(), getter.Role.ToString()));
+        Assert.Equal((OriginAtomKind.Fixed, role), (closure.Kind, closure.Role.ToString()));
         TheViewBuilds(c);
     }
 

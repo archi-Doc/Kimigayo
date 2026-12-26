@@ -847,6 +847,17 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         return program.Bodies.ToArray().Single(x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == name);
     }
 
+    // A program's MIR as its dump writes it, without the sites.
+    private static string Built(string source)
+    {
+        var program = Compile(source).BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(program.Records(MirRecordClass.Construction));
+        var text = new StringBuilder();
+        MirDump.Write(program, 0, text);
+        return string.Join('\n', text.ToString().Split('\n').Select(static x => x.Split(" @")[0]));
+    }
+
     // A function's view statements as its dump spells them (a Storage; an Add), without their sites, scopes and local numbers.
     private static string Views(MirProgram program, string name)
     {
