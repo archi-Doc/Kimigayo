@@ -173,11 +173,13 @@ public sealed partial class Binding
     // of f is a root of f's body and of each template (f, i) with j < i, and a receiver and a helper borrow of f's body alone (SPEC 7.2.3,
     // ParameterInScope); an environment binding and a call result of their Closure's; a Closure's receiver Origin ρ, where it reaches the
     // body that evaluates the literal through the Closure's Type (an erasure), of that body; an accessor's self and value of the
-    // accessor's; a Property's storage of each of its accessors' (one atom, whichever formed it first). A literal's own temporary is a
-    // Place of the body that formed it.
+    // accessor's; an instance Property's storage of each of its accessors' (one atom, whichever formed it first), and a Borrow of a static
+    // var's `storage`, which a Closure in the accessor may form too, of the body that formed it (BorrowRoot; SPEC 7.7.2, 15.6.5). A
+    // literal's own temporary is a Place of the body that formed it.
     private static bool RootOf(BoundOrigin atom, ProjectionRole role, ExecutableBody body) => role switch
     {
         ProjectionRole.None or ProjectionRole.Place => atom.Body == body,
+        ProjectionRole.Storage when atom.BorrowRoot is not null => atom.Body == body,
         ProjectionRole.Storage => body.Definition?.Declaration is PropertyAccessorKoto { Parent: var property } && ReferenceEquals(property, atom.Binder),
         ProjectionRole.ClosureValue => body.IsBody && EvaluatingBody(new(HirTables.Symbol(atom.Binder!))) == body,
         ProjectionRole.Parameter or ProjectionRole.Receiver or ProjectionRole.Helper when atom.Binder is FunctionKoto
