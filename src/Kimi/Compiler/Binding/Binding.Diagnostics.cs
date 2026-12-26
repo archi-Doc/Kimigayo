@@ -466,9 +466,9 @@ public sealed partial class Binding
 
         // SPEC 8.2.3, 15.6.1 (F's C2 rulings 307 (2), 315): the record reads the pair its walk compared, as the walk's intake formed it
         // and published it with its facts (comparisonRoot), so identity decides the structure and an Origin difference is the Origin
-        // relation's record; a failure whose facts no recording walk published is read as written.
+        // relation's record; a failure whose facts no recording walk published (CollectFitBounds') is read in one form, as its walk read the pair.
         var (walkedActual, walkedExpected) = this.comparisonFacts is [var first, ..] && first.Same(failure) && this.comparisonRoot is (BoundType a, BoundType e)
-            ? (a, e) : (actual.Type, expected.Type);
+            ? (a, e) : actual.Type is { } supplied && expected.Type is { } sought ? this.InOneForm(supplied, sought, this.ConstraintScope(at)) : (actual.Type, expected.Type);
         if (TyCtxt.StorageMatches(walkedExpected, walkedActual) && failure.Kind != ComparisonFailureKind.Shape)
         {
             return failure.Kind == ComparisonFailureKind.None ? this.Record(node, BindingRequirement.Internal, [])

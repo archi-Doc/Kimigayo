@@ -383,7 +383,7 @@ public class ArchitectureRulesTest
         "Binding.Conversions.cs:TakeOmissions=1 read", // PLAN G2467: the operand in the target's form; a target that alone writes a layer keeps its omission (the guard's located Unsupported_Kd, as on dev)
         "Binding.Diagnostics.Operators.cs:ReportOperatorOperand=1 kind",
         "Binding.Diagnostics.cs:FailedCallableClause=1 record",
-        "Binding.Diagnostics.cs:RecordMismatch=1 record", // PLAN G2467: StorageMatches selects the record
+        "Binding.Diagnostics.cs:RecordMismatch=1 read", // PLAN G2467: StorageMatches selects the record, over the walk's root or InOneForm
         "Binding.Diagnostics.cs:SharedObjectAuthorityMismatch=1 record",
         "Binding.Dictionaries.cs:BindDictionaryLiteral=2 kind",
         "Binding.Dictionaries.cs:TryDictionaryLiteralKey=1 kind",

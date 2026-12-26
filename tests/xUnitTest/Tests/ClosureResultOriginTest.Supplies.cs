@@ -208,6 +208,21 @@ public partial class ClosureResultOriginTest
         }
     }
 
+    // The same where the Type that the callee's clause names, `F is Callable<..>`, is written below a pair's layer that admits owner alone, `zt/G` (SPEC 8.1.1, 8.2.3; PLAN G2467): the
+    // clause supplies what it supplies for G. No value of F is handed, whose own Type would supply (SupplyHanded). Fail-before: `layer-i` was accepted, `flat-i` refused.
+    [Theory]
+    [InlineData("flat", "")]
+    [InlineData("layer", "zt/")]
+    public void WhatACalleeMayStoreByAnOwnerLayerIsSupplied(string form, string layer)
+    {
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), "UnprovenOriginRelation_Kd: return f@move()");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+
+        string Program(string premise)
+            => CalleeProgram("    zt is owner\n" + premise, $"may<{layer}((ref/i32 during b, uniq/(ref/i32 during t.s), Option<ref/(ref/i32 during b) during t.s>) -> ()), ref/i32 during b, ref/i32 during t.s, Option<ref/(ref/i32 during b) during t.s>>(z, y@uniq, g)")
+                .Replace("func k(b:", "func may<F, A, Q, W>(x: A, s: uniq/Q, w: W)\n    F is Callable<(A, uniq/Q, W) -> ()>\n    return\nfunc k<zt/Z>(k9: zt/Z, b:", StringComparison.Ordinal);
+    }
+
     // The same by the clause of the Type, or of a Container that encloses it, also where no other path of the program names a Callable (Binding.publishesConditions). The -v forms are
     // VALID (PLAN G3229), refused since landing II; the record owed for -i is the relation at the return.
     [Theory]
