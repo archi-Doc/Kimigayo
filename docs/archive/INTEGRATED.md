@@ -445,6 +445,11 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 - Revision 2026-10-17, at the owner's request after a readiness review: an opening target never resolves through a
   named alias; alias access is the ordinary §9.4.4 API-signature rule at every access level; A1–A2 form a unit of R7's
   resolver consolidation. The text was restructured and duplicated policy removed.
+- Revision 2026-12-26, by the owner's instruction: the separator is `=` (`alias Name = Target`); the start waits for the
+  owner's move to `docs/implementing`, after the As Naming plan, since R7 ended without this work; SPEC §9.5.1's resting
+  rule decides an opening target that reaches a named alias through a base clause; documentation comments and the owning
+  mark are covered; implementation units of at most one hour a phase. Its §6 holds three questions to the owner. Added to
+  the mapping: SPEC §§1.2, 2.3, 5.7, 9.5.1, 15.3.4, 22.1. Its landing A waits for PLAN G3309's closer.
 - Planned mapping: §2.1–2.2 → SPEC §§1, 6.1, 6.7, 9.1–9.3, 9.7.1, 18.2 and Appendix F; §2.3 → §§9.2, 9.5–9.6,
   18.1–18.2, 18.4.1; §2.4 → §§3.3.2, 8.1, 9.7.2, 15.3–15.4 and Appendix F; §2.5 → §§6.3.2, 6.5.2, 9.1, 9.7, 10.8;
   §2.6 → §§9.4, 18.2–18.3 and Appendix D; §2.7 → §§18.2.1, 19.1, 19.4; §3 → affected examples; §§4–5 → implementation,
@@ -812,6 +817,17 @@ to Obsolete as superseded."
   rule (plan B §1.3, §3.3). Its other sections (results and ownership, nesting, Deferred Block, migration,
   implementation plan, mapping) transfer to plan B, which revises them. Its §1 precedence over SPEC lapses with its
   closure.
+
+## 2026-10-20 — As naming syntax
+
+- [As Naming Syntax and Implementation Plan](../proposals/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+  一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
+  unverified, and no support claim follows from this registration.
+- Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
+  `=` in place of `as`. Its precedence covers only its stated changes. Its "PLAN G173" is gone; the accepted
+  `func (x => x)` has no PLAN row yet. Its §7 holds three questions to the owner.
+- Planned mapping: `as` → SPEC §§7.2.1, 7.2.2, 7.3.1, 7.7.1, 8.13.2, 10.1.1, 13.8, 15.7, F.3.1, F.6.1–F.6.3; `=` in an alias → §§1.2, 18.2.1,
+  22.1, F.6.1; Body-only `=>` → §§1.2, 2.1, F.4, F.10. Formal integration requires a later instruction.
 
 ## 2026-10-21 — Implementation-defect plans: M69, S3, premise supply and Transferable, G170 PlanB, G172 (R4's evaluation)
 
