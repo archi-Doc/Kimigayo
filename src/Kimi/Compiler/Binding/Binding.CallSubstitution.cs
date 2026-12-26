@@ -166,7 +166,7 @@ public sealed partial class Binding
 
         internal ReadOnlySpan<BoundLength?> Lengths { get; }
 
-        internal ReadOnlySpan<BoundOrigin> Origins { get; }
+        internal ReadOnlySpan<BoundOrigin> Origins { get; init; }
 
         // The images of the binder's per-call atoms: its inputs and, at a value call of a Closure, its reserved atoms.
         internal PerCallImages Images { get; init; }

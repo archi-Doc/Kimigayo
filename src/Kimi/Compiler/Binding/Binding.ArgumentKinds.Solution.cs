@@ -289,6 +289,32 @@ public sealed partial class Binding
         internal readonly CallSubstitution Substitution(ReadOnlySpan<BoundType?> slots)
             => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs) with { Self = this.Self, Selectors = this.Frame.IsSet ? this.Frame.Selectors : default };
 
+        // Substitution as the trial's Constraints read it (OriginInference.Judged): a slot that `slots` binds, and an Origin, that equalities bind to several regions
+        // stands at their meet.
+        internal readonly CallSubstitution Judged(ReadOnlySpan<BoundType?> slots)
+        {
+            if (this.OriginInference is not { Judged.Count: not 0 } inference)
+            {
+                return this.Substitution(slots);
+            }
+
+            var (types, origins, inputs) = (slots.ToArray(), this.Origins.ToArray(), this.Inputs.ToArray());
+            foreach (var (slot, type) in inference.JudgedSlots)
+            {
+                types[slot] = types[slot] is null ? null : type;
+            }
+
+            foreach (var (variable, origin) in inference.Judged)
+            {
+                if (!IsSlotVariable(variable))
+                {
+                    SetSolved(variable, origin, origins, inputs, []);
+                }
+            }
+
+            return this.Substitution(types) with { Origins = origins, Images = inputs };
+        }
+
         // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
         // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
@@ -505,6 +531,15 @@ public sealed partial class Binding
                 return false;
             }
 
+            var judged = inference.Judged.Count == 0 ? null : slotValues.ToArray();
+            foreach (var (variable, origin) in inference.Judged)
+            {
+                if (IsSlotVariable(variable))
+                {
+                    SetSolved(variable, origin, [], [], judged);
+                }
+            }
+
             var restored = false;
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
             {
@@ -512,6 +547,10 @@ public sealed partial class Binding
                 {
                     this.Frame.SetType(g, solved);
                     restored = true;
+                    if (judged is not null)
+                    {
+                        inference.JudgedSlots.Add((g, this.Binding.SubstituteSlotVariables(skeleton, inference, judged)));
+                    }
                 }
             }
 
@@ -627,7 +666,7 @@ public sealed partial class Binding
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
             var bindings = new CandidateBindings(
-                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.DeclaringType, closedOwner, unbound, constructor)
+                function, HirTables.Symbol(function)!, this.Judged(arguments), this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
                 Opened = kept,

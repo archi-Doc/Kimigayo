@@ -616,6 +616,8 @@ public sealed partial class Binding
         inference.Apart.Clear();
         inference.Fixed.Clear();
         inference.Partners.Clear();
+        inference.Judged.Clear();
+        inference.JudgedSlots.Clear();
         inference.ClassPartners.Clear();
         inference.ClassMembers.Clear();
         inference.ClassShorter.Clear();
@@ -1056,6 +1058,12 @@ public sealed partial class Binding
         // Written with Fixed, before a slot's Origin has its value, so two classes whose slots take one value stay two; a partner that names a slot's
         // Origin is that value once the slots settle (Binding.SettleSlotVariables).
         internal List<(BoundOrigin Variable, BoundOrigin Partner)> Partners { get; } = new();
+
+        // SPEC 15.3.6 (PLAN G3564): the variables of which the trial's Constraints read another Origin than the call's value (Binding.JudgedOrigin), and each Type slot
+        // that one stands in, as they read it. SlotSolution.Judged is the one reader: the selected call's Types, fits and clauses keep the value.
+        internal List<(BoundOrigin Variable, BoundOrigin Origin)> Judged { get; } = new();
+
+        internal List<(int Slot, BoundType Type)> JudgedSlots { get; } = new();
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal by the premises that decide it; its record is the partners' `==`, formed by the fits) and every

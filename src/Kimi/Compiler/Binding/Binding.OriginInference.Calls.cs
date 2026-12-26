@@ -1411,6 +1411,11 @@ public sealed partial class Binding
             var solved = one;
             var kept = inference.Reopens && inference.Kept(region) >= 0;
             var several = alike && !waits && one is not null && this.FixedBySeveral(inference, variable);
+            if (alike && !waits && one is not null && this.JudgedOrigin(inference, variable, one) is var judged && !ReferenceEquals(judged, one))
+            {
+                inference.Judged.Add((variable, judged));
+            }
+
             for (var i = inference.Opened.Count - 1; !kept && i >= 0; i--)
             {
                 if (ReferenceEquals(inference.Opened[i].Region, region))
@@ -1656,6 +1661,24 @@ public sealed partial class Binding
         }
 
         return region is null ? meet ?? exact : exact ?? region;
+    }
+
+    // SPEC 15.3.6 ("Where none gives anything, the row decides"), 10.8 (PLAN G3564, G3335): what the callee's Constraints read of `variable`, whose value is `one`: the
+    // meet of the Origins that equalities bind to it (Partners), so that a proof reads, and rests on (Take), each region that a later line may still end elsewhere,
+    // whichever input comes first. Beside a fixed Origin a region alone gives nothing, and neither does a meet of regions.
+    private BoundOrigin JudgedOrigin(OriginInference inference, BoundOrigin variable, BoundOrigin one)
+    {
+        var named = NamesBodyRegion(one, this.formingBody);
+        foreach (var (member, partner) in inference.Partners)
+        {
+            if (ReferenceEquals(member, variable) &&
+                (NamesBodyRegion(partner, this.formingBody) ? named || partner.Operands.Any(x => !RegionIn(x, this.formingBody)) : named && this.FinalValue(partner) is not null))
+            {
+                one = this.Meet(one, partner);
+            }
+        }
+
+        return one;
     }
 
     // SPEC 15.3.6, 10.8, 8.3 (the owner's O-1183 (B)): whether several Origins, each final here and not all proven equal, fix `variable` (Partners) of a callee
