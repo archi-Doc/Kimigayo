@@ -113,7 +113,9 @@ descriptor, operator or intrinsic table row. Analyses and code generation change
 
 Each concern has one canonical form. Use and extend it; a different form for the same concern replaces the existing one
 in the same unit. Rows give each component's contract and files; its history and details live in the cited DECISIONS
-entries, the code and CODEMAP. Each entry file begins with the component's contract (AGENTS). Paths are under `src/Kimi/Compiler`.
+entries, the code and CODEMAP. A responsibility's code lives in its owning component's files (`Owner.Concern.cs`), and each
+component's entry file begins with its contract: responsibility, inputs, outputs, invariants and prohibitions. Paths are under
+`src/Kimi/Compiler`.
 
 | Concern | Canonical form | Source |
 | --- | --- | --- |
@@ -278,8 +280,11 @@ UnwrapParentheses is restricted to Parsing and Binding.
 
 ## Standing rules
 
-- **Size.** Code size has no caps, stage ceilings or forecasts (DECISIONS Q5). Commits' net size changes and the area
-  sizes of milestones and of the end of the phase of repairs are AGENTS's. `ArchitectureRulesTest` retains its no-growth ratchets.
+- **Size.** Code size has no caps, stage ceilings or forecasts (DECISIONS Q5). Commits' net size changes are
+  AGENTS's. At each milestone and at the end of the phase of repairs, area sizes, change hotspots and duplication candidates are
+  recorded in `artifacts/benchmarks/`; the planning session schedules restructurings from them (DECISIONS Q9). `ArchitectureRulesTest` retains its no-growth ratchets.
+- **Validation.** Each IR has one validator, owned by its producer (MIR: `MirValidator`); consumers trust validated IR, and a broken
+  contract is `InternalInvariant_Kd` without recovery.
 - **Missing facts.** Binding publishes a fact the MIR side lacks as a small view; Mir never re-derives it.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the

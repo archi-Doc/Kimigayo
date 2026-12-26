@@ -900,6 +900,18 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Order (the owner, 21:56, verbatim 「今後の作業は、Intrinsic Contract ParentsとOrigin Brace Notationが最優先です。問題なければ、W-690着地後から作業開始してください。新規のclass 1や漏れの修正作業は開始しません。」): from W-690's landing on, these two plans come before everything else in progress: a seat, a heavy run or a window goes to them first; no running agent is stopped, and what Q44 names goes on in what is left. Contract Parents goes first, on dev; the notation is built beside it on a branch of its own (`claude/f-ob-trunk`) with a tool that never reaches dev, and lands once, converted. OB-N9, N10, S4, S5 and S8 wait for Contract Parents.
   - Origin Brace Notation has two exceptions, which its Q2 (A) holds (the owner, 2026-12-25, verbatim 「Brace Q1〜Q4とQ6を推奨で確定し、開始時期の2問は未決のまま残します。」): one window takes several acceptance movers of one area as one unit, and the oracle and the Middle's consent run once for the whole branch. While it lands, for at most six hours, no other window opens.
 
+- **Q47 AGENTS: a chapter for agents, one proposal in place of options, and shorter design rules** (2026-12-27, the owner in K's dialog; on the
+  Coordinator's evaluation and draft, verbatim 「AGENTS.md の変更案 推奨の内容でOKです。変更作業を開始してください。」; amends the text of Q9, Q11 and
+  Q33, whose rules stand but for what is named here).
+  - Adopted: AGENTS has the chapter Agents (who reviews, work by difference, the second and the third rejection, how the owner is asked, which
+    SPEC changes need no question). Its bullets "First from zero, then by difference" (in full in WORKFLOW, Repairs), "Owner questions", "Fix
+    causes in shared structure", "Share by meaning" and "Structure." go; "One owner per decision" is in their place. What stood in AGENTS alone
+    is in COMPILER_ARCHITECTURE now: the files of a component and the contract at their head, the one validator of an IR, the sizes at a milestone.
+  - Changed rules: two reviews whose findings share a cause no longer go to the owner; from the second rejection on the cause is looked for one
+    level higher, and the third goes to the owner. A question to the owner makes one proposal and lists no options. A disputed reading of SPEC is
+    settled by a sentence that an independent reader accepts; the owner is asked where a valid program that is accepted today would be refused.
+  - Reason (the owner's proposal): fewer rounds and fewer questions, and no rule written twice.
+
 ## Code rules (2026-10-12)
 
 CR-R1 supersedes only the analyzer enforcement, Report and approval requirements in CR-A0–CR-A9b below.
