@@ -65,8 +65,8 @@ tests and plan references use the new IDs; there are no compatibility aliases. P
 | [43](Milestone43.kimi) | 38 | Integrated Properties, inheritance, objects, static state and formatting |
 | [44](Milestone44.kimi) | — | Virtual slots, overrides, direct base calls and dispatch by Dynamic Type through views, Items, erased values and handles |
 
-Programs 1–37 and 44 are complete within their recorded boundaries. The remaining main track is
-**38 (inheritance) → 39 (exclusive objects) → 41 (Weak) → 42 (static storage) → OCC-X → 43 (integration)**.
+Programs 1–37, 42 and 44 are complete within their recorded boundaries. The remaining main track is
+**38 (inheritance) → 39 (exclusive objects) → 41 (Weak) → OCC-X → 43 (integration)**.
 Program **40 (shared objects)** is the alternating track; its strong ownership and nonnull
 Option prerequisites precede Weak. The compiler reduction and owner holds in PLAN still govern
 when implementation resumes. Renumbering does not start or complete any compiler work.
@@ -121,7 +121,7 @@ any explicitly recorded owner decision. The pending diagnostic baselines remain 
 | 39 | YES | FAIL | FAIL (prior native probe) | NOT_RUN | IN_PROGRESS | Binding: `UnresolvedBinding_Kd` at `view.extra`; flow refinement remains incomplete. |
 | 40 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | Original-source O0/O2 passes; U7 defects and completion audit remain in PLAN's [U7 row](../../docs/dev/PLAN.md#shared-object-track-alternating-sessions). |
 | 41 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; Weak and the cyclic factories are declared `#Unsupported` and not implemented (G4). |
-| 42 | YES | PASS | NOT_RUN | NOT_RUN | IN_PROGRESS | Binding passes; Ownership: `Unsupported_Kd` at `Registry`; static initialization/shutdown remain incomplete. |
+| 42 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | First-access initialization, one slot for each storage key and the two phases of shutdown (SPEC §22.4.3, §22.4.4); `StaticInitializationTest` and `FunctionCodegenTest.Statics` cover neighboring forms. |
 | 43 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; also depends on refinement, object accessors and OCC-X. |
 | 44 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Shared `objref` dispatch within the STATUS "Virtual calls" boundary; `Virtual*Test` cover neighboring forms. |
 
@@ -148,12 +148,12 @@ From a source checkout, select the related verification explicitly:
 
 ```powershell
 ./scripts/verify.ps1 -Class MilestoneSourcesTest -Milestone 1
-./scripts/verify.ps1 -Mode Session -Milestone ((1..38) + 40 + 44)
+./scripts/verify.ps1 -Mode Session -Milestone ((1..38) + 40 + 42 + 44)
 ```
 
-The second command selects all 40 existing harnesses, including the executable targets
+The second command selects all 41 existing harnesses, including the executable targets
 38 and 40 whose broader implementation work remains IN_PROGRESS. There are no harnesses
-for 39, 41, 42 or 43 yet. Release is the default compiler configuration; Debug is opt-in.
+for 39, 41 or 43 yet. Release is the default compiler configuration; Debug is opt-in.
 
 Each `test-milestone<N>.ps1` uses the shared original-source harness: one build and one direct
 execution at each of O0/O2, preserving the source bytes and filename. It checks exact UTF-8
@@ -200,8 +200,8 @@ Specification respellings:
   view keeps the section's intent (the outer dependency dropped, the element Origins kept); the output is unchanged.
 
 Earlier specification respellings and authoring corrections remain in Git and PLAN_HISTORY.
-No target was simplified to fit an implementation limit. In particular, the refinement, Weak,
-static-storage and integrated-object targets retain their specified behavior and pending stages.
+No target was simplified to fit an implementation limit. In particular, the refinement, Weak
+and integrated-object targets retain their specified behavior and pending stages.
 
 ## Expected output
 

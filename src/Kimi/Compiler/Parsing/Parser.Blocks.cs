@@ -416,13 +416,12 @@ public static partial class Parser
 
     // Whether a declaration follows an executable item's modifiers: the header table's introducers (Appendix F.6.1), a Container
     // word and `func` only where their declaration starts, and a SpecializationDeclaration's `specialize func` (F.6.3).
-    // `alias` and `rootgroup` are answered apart from the table, as before R9-F6-10: the table holds `rootgroup` and not `alias`,
-    // this reader the reverse. SPEC F.3.2 makes both declaration introducers; the two arms go when both readers read one set.
+    // `rootgroup` is answered apart from the table, as before R9-F6-10, though SPEC F.3.2 makes it a declaration introducer: its arm
+    // goes with the placement record of a misplaced `rootgroup` (PLAN G803).
     private static bool IntroducesDeclaration(ref TokenReader reader)
         => reader.CurrentTokenKind switch
         {
             TokenKind.Func => IsFunctionDefinitionStart(ref reader),
-            TokenKind.Alias => true,
             TokenKind.RootGroup => false,
             var kind => HeaderWords[(byte)kind] switch
             {
