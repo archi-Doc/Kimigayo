@@ -171,6 +171,8 @@ internal sealed partial class TyCtxt
     // PLAN G2883): a function requirement's parameters and result, a Property requirement's present accessors' receiver, input and result, and
     // the declaration binding its per-call Origins (the requirement, or the accessor, else its Property), into `signatures`; whether every one
     // substitutes (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
+    // Each call of a requirement chooses what its own Type parameters are, so where its signature names one they stand for themselves (AsDeclared): only the contract
+    // of a requirement whose body the call does not see reads such a signature (Contract); every other reader stops at the limit (HandedInstances, StatedIn).
     internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
@@ -182,6 +184,8 @@ internal sealed partial class TyCtxt
             }
 
             var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
+            subst = requirement.Symbol.Schema is { GenericSlots.Count: > 0 } && Array.Exists(this.Declared(requirement.Symbol), type => this.Apply(type, subst).Type is null)
+                ? this.AsDeclared(requirement.Symbol, self, contract.Type) : subst;
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -970,7 +974,7 @@ internal sealed partial class TyCtxt
     // callee's instance, one rule for its three callees: a call's Subst, an Item's substitution (SubstOfItem) and a Closure's context
     // (BoundType.InstanceContext; a held callee's holds the holding instance, HeldType); null for none. Its Signature and Instance are read
     // as the instance's inputs are (Instance in `view`), its Member on the Self and declaring
-    // Type (a Contract reference) that instance gives, case-free, by the substitution alone (Apply): they key the call (Intern) and hold no
+    // Type (a Contract reference) and its own Types that instance gives, case-free, by the substitution alone (Apply): they key the call (Intern) and hold no
     // storage the record reads, so a Self past Binding's storage bound is no Limit (design-t section 2), and the requirement's record reads
     // its signature under that Self as its direct call does; false where one does not substitute (CallRetention.Limit). Every entry is in
     // the callee's terms here: the instance's own parts come after it (InstanceParts).
@@ -979,7 +983,7 @@ internal sealed partial class TyCtxt
         var handed = this.retentionBounds;
         for (var i = 0; i < handed.Count; i++)
         {
-            if (this.HandedInstance(handed[i], instance, view) is not { } entry)
+            if (handed[i].Member is { Types.IsEmpty: false } || this.HandedInstance(handed[i], instance, view) is not { } entry)
             {
                 return false;
             }
@@ -997,7 +1001,8 @@ internal sealed partial class TyCtxt
         var value = entry.Instance is null ? null : this.Instance(entry.Instance, instance, view);
         var self = Key(entry.Member?.Self);
         var declaring = Key(entry.Member?.Declaring);
-        if (signature is null || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
+        var types = Array.ConvertAll(entry.Member?.Types.ToArray() ?? [], Key);
+        if (types.AsSpan().Contains(null) || signature is null || (value is null && entry.Instance is not null) || (self is null && entry.Member?.Self is not null) ||
             (declaring is null && entry.Member?.Declaring is not null))
         {
             return null;
@@ -1007,7 +1012,7 @@ internal sealed partial class TyCtxt
         {
             Signature = signature,
             Instance = value,
-            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, [], [], [], []) : null,
+            Member = entry.Member is { } member ? this.Intern(member.Target, self, declaring, types, member.Lengths, [], []) : null,
         };
 
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
