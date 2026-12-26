@@ -53,6 +53,7 @@ public partial class EnumLocalOriginTest
     [InlineData("clause-self", Pair + "struct S {origin h}\n    Self is L\n    associate L.View is Pair{v: static, w: h}\n    public let x: ref{h}/i32\n    public init(x: ref{h}/i32) => self.x = x\n    public func m(self: ref/Self, s: ref{static}/i32) -> i32\n        let e = Self.View.Two(s, self.x)\n        return 0\n()")]
     [InlineData("clause-open-static", "alias Outer{static}\n" + Outer + "func f(s: ref{static}/i32) -> i32\n    let n = 1\n    let e = Under.One(n@ref)\n    let g = Under.Two(s, s)\n    let h = Same.One(s)\n    return 0\n()")]
     [InlineData("clause-open", Outer + "func f(x: ref/i32) -> i32\n    let n = 1\n    let e = Outer.Under.Two(x, n@ref)\n    return 0\n()")]
+    [InlineData("clause-no-payload", "alias Outer{static}\n" + Outer + "func f() -> i32\n    let e = Under.None\n    let g = Same.None\n    return 0\n()")]
     [InlineData("clause-own", Pair + "    public func mk(x: ref{v}/i32, y: ref{w}/i32) -> i32\n        let e = Self.Two(x, y)\n        let g = Pair.Two(y, y)\n        return 0\n()")]
     public void AQualifiersOriginsBearWhatFits(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);

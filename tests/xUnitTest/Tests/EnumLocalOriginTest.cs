@@ -155,6 +155,7 @@ public partial class EnumLocalOriginTest
     [InlineData("clause-equality", Clauses + "func f(x: ref/i32 during p) -> i32\n    let e = (Outer{k}).D.One(x)\n        origin k.o == p\n    return 0\n()")]
     [InlineData("clause-loan", Clauses + "func use<T>(t: T) -> i32 => 0\nfunc f(x: ref/i32 during p) -> i32\n    var n = 1\n    n = 2\n    let e = Outer.C.Two(x, n@ref)\n    let k = use(e@move)\n    n = 3\n    return k + n\n()")]
     [InlineData("payload-bound", Clauses + "func f(x: uniq/(ref/i32 during p) during q) -> uniq/(ref/i32 during p) during q\n    let e = (Outer{k}).M.Mut(x@move)\n        origin k.o == p\n    match e@move\n        .Mut(let b) => return b@move\n        .None => $abort(\"none\")\n()")]
+    [InlineData("clause-no-payload", Clauses + "func f(x: ref/i32 during p) -> i32\n    let e = (Outer{k}).C.None\n        origin k.o == p\n    return 0\n()")]
     public void APathsOriginLeavesTheRestInferred(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
