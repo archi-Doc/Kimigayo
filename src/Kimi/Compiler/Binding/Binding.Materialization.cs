@@ -14,8 +14,9 @@ namespace Kimi.Compiler;
 //   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources, TargetAt, WaitedTypeAt, a join argument's
 //   class (FitComposite) and the borrow of an owned handle (IsOwnerValue) read;
 //   BorrowsOneValue, whether an owner value at a Type is such a temporary, also of a candidate's class (CheckedClass); TargetAt, the
-//   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting); OneValueAt, whether it is one value there, which
-//   TargetAt reads for a declared position and DecideResult for the Target Result Type that a join found itself; ValuePosition, the
+//   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting) and its sources are fitted at (FitsJoin);
+//   WaitedTypeAt, the Type of a waiting source where that is none (BindWaited, FitsPosition); OneValueAt, whether it is one value there,
+//   which TargetAt reads for a declared position and DecideResult for the Target Result Type that a join found itself; ValuePosition, the
 //   position of such a join, a nested one's its outer join's (BeginResult, DecideWaiting).
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
 //   a Dictionary literal (IsAggregateArgument), an untyped literal, a literal-only expression (12.3) or an operation whose operands all
