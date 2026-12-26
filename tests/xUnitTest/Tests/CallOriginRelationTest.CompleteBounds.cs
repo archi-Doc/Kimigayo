@@ -792,6 +792,26 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
 
+    // SPEC 15.3.6 ("an invariant one uses its upper bounds"; "it gives neither itself nor its candidate"), 15.6.4, 8.15.2 (PLAN G3240): the first call's region has one bound that gives, b2's
+    // region above it, so at the body's end it is that region, an inner node, and the second call reaches c.s alone. Left open, it stood in l4 as `(b2.s and x0)`, and the second call
+    // had the value `(c.s and b2.s)`: `c.s outlives r2` was asked (each -v refused). Labels: blind for let-v (artifacts/units/repairs/nocand/design-review.md), the reader's for the others.
+    [Theory]
+    [InlineData("direct-v", "    origin c.s outlives r\n", "    let t = pk(.None, pkk(b2, .Some(hc@move)))\n", "")]
+    [InlineData("direct-i", "", "    let t = pk(.None, pkk(b2, .Some(hc@move)))\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("let-v", "    origin c.s outlives r\n", "    let l4 = pkk(b2, .Some(hc@move))\n    let l2: Option<K{m}> = l4@move\n    let t = pk(.None, l2@move)\n", "")]
+    [InlineData("let-i", "", "    let l4 = pkk(b2, .Some(hc@move))\n    let l2: Option<K{m}> = l4@move\n    let t = pk(.None, l2@move)\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("pair-v", "    origin c.s outlives r\n", "    let l4 = pg(w@move, b2, .Some(hc@move))\n    let t = pk(.None, l4@move)\n", "")]
+    [InlineData("pair-i", "", "    let l4 = pg(w@move, b2, .Some(hc@move))\n    let t = pk(.None, l4@move)\n", "UnprovenOriginRelation_Kd: return t")]
+    public void ACallsRegionThatWaitedForAVarIsReadAsThatRegion(string form, string premise, string body, string records)
+    {
+        var source = "struct K {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func pkk(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> Option<K during x0> => wd@move\nfunc pk(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> ref/i32 during x0 => $abort(\"none\")\n" +
+            "func pg<s2/U>(wa: s2/U during x1, we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> Option<K during x0>\n    s2 is owner or ref\n    return wd@move\n" +
+            "func f<s/T>(w: s/i32 during z, d2: ref/i32 during r2, hc: K{c}, d: ref/i32 during r) -> ref/i32 during r\n    s is owner or ref\n    origin r2 outlives c.s\n" + premise +
+            "    var b2: Option<ref/i32> = .None\n" + body + "    b2 = .Some(d2)\n    return t\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
     // SPEC 15.3.6, 15.4.4, 15.6.5, 8.15.2 (PLAN G3240): l4's call waits for b2 where s is owner, and l2's close has that call's region and c2.s as its lower bounds. The close comes first
     // and reads through the region to vc's c.s, so m is the stronger of c.s and c2.s; solved first, the call was b2's region there, which gives the close no order, and m was c2.s (ordered-v
     // refused). free-i: neither outlives the other, so m has no candidate and a Closure proves nothing of it. Labels: the reviewer's (artifacts/units/g3240/review.md).
