@@ -4,9 +4,9 @@ using Kimi.Compiler.Mir;
 
 namespace Kimi.Compiler.Backend;
 
-// The capability check of operations and declarations (K package 4.7; DECISIONS R4-M8, R5-M53, R5-M54, R5-M82, R5-M126): the capability
-// table read for the operations of a body, at the definition stage (A3b) and in each instance, for an arithmetic shim's operation at each
-// site that requests it (InstanceCollector.Witnesses' Requirement) and for a root-module static's declaration.
+// The capability check of operations (K package 4.7; DECISIONS R4-M8, R5-M53, R5-M54, R5-M126): the capability table read for the
+// operations of a body, at the definition stage (A3b) and in each instance, and for an arithmetic shim's operation at each site that
+// requests it (InstanceCollector.Witnesses' Requirement).
 internal sealed partial class InstanceCollector
 {
     // Whether an operation's Types depend on slots: its first operand's or its result's.
@@ -65,21 +65,6 @@ internal sealed partial class InstanceCollector
         if (operand is not null && (rvalue.Type is null || result is not null) && Capability.Of(rvalue with { Type = result }, operand) is { } gap)
         {
             this.Report(Capability.Code(gap), subject);
-        }
-    }
-
-    // A3b's declaration row (DECISIONS R5-M82): a verified root-module static whose Type may need a drop (MirTypes.MayNeedDrop, a part past
-    // the walk's bound included), which shutdown would run, or whose definition instantiates (a generic container's group,
-    // TyCtxt.Instantiates) is the static-storage gap at its declaration, its StaticInit body's source, whether or not anything reads it; an
-    // unverified one is Binding's error. It reads the declaration and the body's identity (Key, Source) alone, which a finding leaves
-    // intact, so a body with one keeps it (R5-M183).
-    private void CheckStatic(MirBody body)
-    {
-        if (body.Source.Module < this.rootModules &&
-            body.Key is { Kind: MirBodyKind.StaticInit, Decl: { Property.IsVerified: true } definition } &&
-            (definition.Type is not { } type || this.types.Instantiates(definition) || MirTypes.MayNeedDrop(this.types, this.types.Settled(type), [], this.seen)))
-        {
-            this.Report(Capability.Code(CapabilityGap.StaticStorage), body.Source);
         }
     }
 }

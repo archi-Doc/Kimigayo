@@ -81,38 +81,45 @@ public sealed partial class Binding
         return IsArrayHole(shape) && HirTables.State(shape) == BindingState.Invalid ? shape : null;
     }
 
+    // SPEC 4.3.3: a fill is the array literal of one element at its written length: its value is typed as an element is, by the expected
+    // element Type (BindContextualArrayLiteral), else by the place rule, at a classified position as a whole that waits
+    // (BindIndependentArrayLiteral). Its value is bound also where its length fails (SPEC 23.1.2).
     private BoundType? BindArrayFill(ArrayLiteralKoto fill, BindingScope scope, BoundType? expected)
     {
         var length = this.BindLength(fill.FillLength!, scope);
         HirTables.WriteFillCount(fill, length);
-        var element = this.BindNode(fill.Elements[0], scope, expected?.Kind == BoundTypeKind.FixedArray ? expected.Components[0] : null);
-        if (length is not null && element is null && this.Deferred(fill.Elements[0]))
+        if (length is not null)
         {
-            return this.CompleteUntyped(fill); // SPEC 14.9.2 step 3 (DECISIONS BU-43): its element waits for its position's Type, and so does the fill.
+            return expected?.Kind == BoundTypeKind.FixedArray ? this.BindContextualArrayLiteral(fill, scope, expected) : this.BindIndependentArrayLiteral(fill, scope);
         }
 
-        if (length is null || element is null)
-        {
-            // A failed element or length explains the fill (SPEC 23.1.2); a length syntax that binds but is no length keeps
-            // the formation failure.
-            var failed = element is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
-                : length is null && HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
-            return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingRequirement.InvalidTypeFormation, []);
-        }
+        // A failed length explains the fill, as a failed value does; a length syntax that binds but is no length keeps the formation failure.
+        var value = this.BindNode(fill.Elements[0], scope, expected?.Kind == BoundTypeKind.FixedArray ? expected.Components[0] : null);
+        var failed = value is null && HirTables.State(fill.Elements[0]) != BindingState.Resolved ? fill.Elements[0]
+            : HirTables.State(fill.FillLength!) != BindingState.Resolved ? fill.FillLength : null;
+        return failed is not null ? this.CompleteDependent(fill, failed) : this.Record(fill, BindingRequirement.InvalidTypeFormation, []);
+    }
 
-        if (this.ProveCopy(element, this.ConstraintScope(fill), this.CopySite(fill, fill.Elements[0])) is not ConstraintProof.Proven and var copyProof)
+    // The end of an array literal at the Type its elements formed: SPEC 4.3.3: a fill's element Type must be Copy.
+    private BoundType? CompleteArrayLiteral(ArrayLiteralKoto literal, BoundType type)
+    {
+        if (literal.FillLength is not null)
         {
-            if (!this.ProofRestsOnLimit(fill, copyProof))
+            var element = type.Components[0];
+            if (this.ProveCopy(element, this.ConstraintScope(literal), this.CopySite(literal, literal.Elements[0])) is not ConstraintProof.Proven and var copyProof)
             {
-                this.FailConstraint(fill, copyProof == ConstraintProof.Error ? this.TakeFailedCause().Use : null);
+                if (!this.ProofRestsOnLimit(literal, copyProof))
+                {
+                    this.FailConstraint(literal, copyProof == ConstraintProof.Error ? this.TakeFailedCause().Use : null);
+                }
+
+                return null;
             }
 
-            return null;
+            this.OweCopy(element, literal);
         }
 
-        this.OweCopy(element, fill);
-        var type = this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
-        return Complete(fill, type);
+        return Complete(literal, this.EndPlace(literal, type)!);
     }
 
     // SPEC 4.3.1, 12.3.1: the expected element Type is every element's expected Type, so each element is checked against it by the fit's
@@ -176,12 +183,20 @@ public sealed partial class Binding
             this.typeScratch.Return(adapted, clearArray: true);
         }
 
-        if (expected.Kind == BoundTypeKind.FixedArray && (expected.LengthExpression is not null || (expected.Length >= 0 && expected.Length != literal.Elements.Count)))
+        if (literal.FillLength is null && expected.Kind == BoundTypeKind.FixedArray && (expected.LengthExpression is not null || (expected.Length >= 0 && expected.Length != literal.Elements.Count)))
         {
             return this.Record(literal, BindingRequirement.TypeMismatch, GuessedPart(literal, expected.Length) is { } guess ? [this.Cause(guess)] : []);
         }
 
-        return complete ? Complete(literal, this.EndPlace(literal, this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length))!) : this.CompleteUntyped(literal);
+        if (!complete)
+        {
+            return this.CompleteUntyped(literal);
+        }
+
+        var count = expected.Kind == BoundTypeKind.FixedArray ? literal.Elements.Count : expected.Length;
+        var type = HirTables.FillCount(literal) is { } length ? this.FixedArrayType(place, length) // A fill's own length, which its position's fit judges.
+            : this.types.Intern(expected.Kind, expected.Symbol, expected.Semantics, [place], count);
+        return this.CompleteArrayLiteral(literal, type);
     }
 
     private void InferArrayAnnotation(Koto syntax, Koto initializer, BindingScope scope)
@@ -298,9 +313,9 @@ public sealed partial class Binding
 
     // SPEC 4.3.1 Places: a literal no expected Type and no decider reaches (none, or a constructed Type no array literal has, whose fit
     // then fails at the position; TypedByPlaceRule) is a whole's root: its places form its Type (RootType, Places' FormPlaces), an
-    // Array<T>, at which each waiting part is bound (14.9.2 step 3). Call arguments keep candidate-local fitting and never take it: at a
-    // classified position the literal waits whole (WaitsAsWhole). Every element is bound, also after a failed one (SPEC 23.1.2), as a
-    // Dictionary literal's parts are (RootType).
+    // Array<T> or a fill's fixed array, at which each waiting part is bound (14.9.2 step 3). Call arguments keep candidate-local fitting
+    // and never take it: at a classified position the literal waits whole (WaitsAsWhole). Every element is bound, also after a failed one
+    // (SPEC 23.1.2), as a Dictionary literal's parts are (RootType).
     private BoundType? BindIndependentArrayLiteral(ArrayLiteralKoto literal, BindingScope scope)
     {
         // SPEC 10.5.1 ¶1-2, 14.9.2 step 3, 4.3.1 Places (PLAN G924 B2, G394/G443): at a classified position the literal waits whole
@@ -324,7 +339,7 @@ public sealed partial class Binding
 
         // SPEC 23.1.2: an element that fails at the formed Type leaves the literal no Type, as a Dictionary literal's part and a
         // contextual literal's element do (BindDictionaryLiteral, BindContextualArrayLiteral).
-        return complete ? Complete(literal, this.EndPlace(literal, type)!) : this.CompleteUntyped(literal);
+        return complete ? this.CompleteArrayLiteral(literal, type) : this.CompleteUntyped(literal);
     }
 
     // SPEC 4.3.1 Places, 14.9.2 steps 2-3, 23.1.2 (R7-I2 e1): a collecting literal's root, an array or Dictionary literal no expected Type
