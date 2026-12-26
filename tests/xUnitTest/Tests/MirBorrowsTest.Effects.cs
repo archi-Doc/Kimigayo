@@ -802,44 +802,6 @@ public sealed partial class MirBorrowsTest
                 ["counter", "counter", "counter", "refs"],
                 codes: DiagnosticCode.UnsatisfiedOriginRelation_Kd));
 
-    // SPEC 15.6.4's widened effects (tests/diagnostics/spec-cases.json 15.6.4-widened-effects, its Borrow implicit; R4-M87;
-    // AWidenedEffectMeetsTheLiveStaticLoansRooted): a summary that would keep an effect on a projection with a recursive base has unknown
-    // environment effects, which conflict with every live mutable-static Loan. R4-M90 PQ-1: count's receiver Borrow is Binding's
-    // Unsupported_Kd until P42, so the walk meets no Loan.
-    [Fact]
-    public void AWidenedEffectMeetsTheLiveStaticLoans()
-    {
-        var c = MirBuildTest.Compile(EffectTypes + """
-                contract Branch
-                    associate Child is Branch
-                    func child(self: ref/Self) -> Option<Self.Child>
-                        effect confined
-                contract CopyBranch: Branch, Copy
-                    Self.(Branch).Child is CopyBranch
-                group Trees
-                    public func walk<T>(node: T, depth: i32)
-                        T is Branch
-                        if depth == 0 => return
-                        match node.child()
-                            .Some(let next) => Trees.walk(next@move, depth - 1)
-                            .None => return
-                group Counters
-                    public var count: Counter = Counter.init()
-                    public func inspect<T>(value: ref/T) => ()
-                    public func visitCopies<U>(node: U)
-                        U is CopyBranch
-                        let c = count.view()
-                        Trees.walk(node, 2)
-                        inspect(c)
-                struct Nest<T>
-                    public var value: T
-                    public var next: Option<rc/Nest<(T, T)>> = .None
-                    public init(value: T) => self.value = value@move
-
-                """);
-        Assert.Empty(Problems(c, AnalyzeUnsupported(c, ["count"]), LoanCodes));
-    }
-
     // PD31, AGENTS Diagnostics (R4-M92; AnEffectProblemNamesTheFieldItMetRooted): an effect problem records typed facts where it fails: its
     // Loan's anchor, its witness, and the static Field it met, by what decided it; R3's is anchored at its Drop and has no witness, since no
     // value carries the destruction's hold. R4-M90 PQ-1: the other Loans here are receivers' on a static, Binding's Unsupported_Kd until P42,

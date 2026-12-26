@@ -144,9 +144,9 @@ public sealed class ConditionalCaptureTest
     public void ACaptureOverACutReadingIsTheLimits(string premise, string literal, string? code)
     {
         var chain = string.Concat(Enumerable.Repeat("Next.(Pq).", 78));
-        var source = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+        var source = ContractChain.Expand("contract Pq[80]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
             $"func c<T>(x: T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
-            "public func main() -> ()\n    Console.writeLine(\"p\")\n";
+            "public func main() -> ()\n    Console.writeLine(\"p\")\n");
         Assert.Equal(
             code is null ? [] : [(code, source.IndexOf(literal, StringComparison.Ordinal))],
             DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Span!.Value.Start)));
