@@ -422,8 +422,22 @@ internal sealed partial class MirOrigins
         return count;
     }
 
-    // Whether an edge is an operand's into its own meet (`o outlives (o and ...)`, a fact that bounds nothing).
-    private bool OperandEdge(in ClassEdge edge) => this.IsMeet(edge.Head) && this.OperandOf(edge.Head, edge.Tail, edge.Site);
+    // Whether an edge is an operand's into its own meet, or a meet's of its operands alone (`o outlives (o and ...)`, `(o and p) outlives (o and p and ...)`: a fact that bounds nothing).
+    private bool OperandEdge(in ClassEdge edge)
+    {
+        if (!this.IsMeet(edge.Head) || !this.IsMeet(edge.Tail))
+        {
+            return this.IsMeet(edge.Head) && this.OperandOf(edge.Head, edge.Tail, edge.Site);
+        }
+
+        var (at, every) = (this.Operands(edge.Tail, edge.Site), true);
+        for (var i = 0; every && i < this.MeetOperands(edge.Tail); i++)
+        {
+            every = this.OperandOf(edge.Head, this.operandNodes[at + i], edge.Site);
+        }
+
+        return every;
+    }
 
     // Whether `node` is an operand of the meet m (Operands first: it may grow operandNodes).
     private bool OperandOf(int m, int node, SourceRef site)
