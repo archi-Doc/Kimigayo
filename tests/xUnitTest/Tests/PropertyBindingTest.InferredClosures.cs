@@ -28,7 +28,7 @@ public partial class PropertyBindingTest
     // there captures nothing (SPEC 7.7.2) and a Function Item has no environment, so neither asks anything of a struct's parameters: a plain and
     // an explicit empty list, a generic struct with or without `T is Owned`, a signature naming its T (f14gen, f15genT, f23use and their
     // twins), a nested Closure, per-call or static Origins, the Field read and called, a local's twin (q3l), an Item with a bound Type
-    // argument (q4t). A group's static `let` (f9group). An invalid initializer gets its
+    // argument (q4t). A group's static `let` is as valid as a Field (f9group). An invalid initializer gets its
     // local twin's Language or A5 record (k1fitbad, k2a5bad).
     [Theory]
     [InlineData("q3t", "struct S\n    public let p: P = P.init(func (x: i32) -> i32 => x)\n", null)]
