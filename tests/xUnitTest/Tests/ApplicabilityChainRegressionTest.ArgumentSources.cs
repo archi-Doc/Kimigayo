@@ -285,9 +285,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "w12", Sources + SourcesBody + "    r = g(if c => [identity(1), u@ref] else => [2, y])\n    return r\n", "")]
     [InlineData("guard", "w13w", Sources + SourcesBody + "    r = g(if c => [identity(y)] else => [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "w14", Sources + SourcesBody + "    r = g(if c => [2 of y] else => [y, y])\n    return r\n", "")] // The owner's O-346 (a), O-316 (a), O-333 R5 (a): the fill fixes the place (WholeEvidence).
-    [InlineData("G924", "w08a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of y])\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
-    [InlineData("G924", "w09a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of 1])\n    return r\n", "", Explicit = true)]
-    [InlineData("G924", "w18a", Sources + SourcesBody + "    let t = identity(if c => ([2 of u@ref], 1) else => ([2 of y], 2))\n    return r\n", "", Explicit = true)] // V (O-352 (a)); owed: a fill join source is bound whole before the call; its wait needs the length row at a Call-kind join position (mjf).
+    [InlineData("G924", "w08a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of y])\n    return r\n", "")] // V (O-352 (a)): the fills meet at their element place.
+    [InlineData("G924", "w09a", Sources + SourcesBody + "    let t = identity(if c => [2 of u@ref] else => [2 of 1])\n    return r\n", "")] // V (O-352 (a)): the fills meet at their element place.
+    [InlineData("G924", "w18a", Sources + SourcesBody + "    let t = identity(if c => ([2 of u@ref], 1) else => ([2 of y], 2))\n    return r\n", "")] // V (O-352 (a)): the fills meet at their element place.
     [InlineData("guard", "a05", Sources + SourcesBody + "    let t = identity(if c => [y, 1] else => [u@ref])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
     [InlineData("guard", "a05m", Sources + SourcesBody + "    let t = identity(if c => [u@ref] else => [y, 1])\n    return r\n", "")] // SPEC 14.9.2 step 2 at every place, the owner's O-352 (a): accepted (label-p7a.md).
 
@@ -366,6 +366,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "u1t", LengthSources + "    return takeN(if c => [1, 2] else => [3, 4])\n", "")]
     [InlineData("guard", "u2n", LengthSources + "    return takeN(if c => zeros() else => zeros())\n", "UnboundTypeArgument_Kd: return takeN(if c => zeros() else => zeros())")]
     [InlineData("guard", "mjf", LengthSources + "    return takeN(if c => zeros() else => [2 of 0@i64])\n", "")]
+    [InlineData("G3386", "mjl", LengthSources + "    return takeN(if c => zeros() else => [1, 2])\n", "")] // Every array literal of the position gives its length, whatever its order.
+    [InlineData("G3386", "mjk", LengthSources + "    return takeN(if c => zeros() else => (if c => [2 of 1] else => [1, 2, 3]))\n", "NoApplicableOverload_Kd: return takeN(if c => zeros() else => (if c => [2 of 1] else => [1, 2, 3]))")]
 
     // SPEC 10.8, 10.5.1 (PLAN G587): a length slot that no evidence binds is an unbound slot as a Type slot is: the candidate stays applicable, a
     // nested call waits for its position, and a selected call's unbound length is UnboundTypeArgument_Kd. SPEC 4.4.1: a length equation is not
@@ -480,14 +482,15 @@ public partial class ApplicabilityChainRegressionTest
     // position's typed parts are one control-flow argument, adapted at the candidate's Type (value reads, borrows, a shared reference
     // through a uniq slot), and its borrow covers every part's Loan; a waiting Dictionary literal part fits whole (BU-43). Invalid twins:
     // a part that adapts to no common Type, an exclusive/shared mismatch. j14 (layers value-read into a common i32) passes on dev and
-    // must not regress; j15 needs the position's value adapted once (PLAN G729). A position whose one value, of a value
-    // Type, sits at a `ref/U` element inside the join's sources, and such a position is the sources' own (SPEC 3.6, 14.2.1; PLAN G924
-    // rule B, R8 (B1): G729's interim and its whitelist, AdaptsPerSource, deleted): each source adapts its part there, so Places are
-    // borrowed in their sources and accepted (j04, j07, j09 retained, j18), layers are value-read per source (j17, j26), a value beside a
-    // uniq slot is accepted (j27), as are a join inside a Tuple literal argument (j39) and bare handle Places at `objref/U` (j31, j32,
-    // j35-j37); a borrow that conflicts is A5's record: an exclusive borrow of a part beside it (j28), a retained Loan then written
-    // (j09n), and moved handles whose object borrow leaves its source (j33, j34, j38: the source's temporary). A by-value element (j01)
-    // and a borrowed element whose common Type is itself a reference (j05, j29; uniq at uniq, j30) keep their verdicts.
+    // must not regress; j15 adapts each reference at the read Type where they meet (PLAN G3387; j15u, its uniq twin j15un). A position
+    // whose one value, of a value Type, sits at a `ref/U` element inside the join's sources, and such a position is the sources' own
+    // (SPEC 3.6, 14.2.1; PLAN G924 rule B, R8 (B1): G729's interim and its whitelist, AdaptsPerSource, deleted): each source adapts its
+    // part there, so Places are borrowed in their sources and accepted (j04, j07, j09 retained, j18), layers are value-read per source
+    // (j17, j26), a value beside a uniq slot is accepted (j27), as are a join inside a Tuple literal argument (j39) and bare handle
+    // Places at `objref/U` (j31, j32, j35-j37); a borrow that conflicts is A5's record: an exclusive borrow of a part beside it (j28), a
+    // retained Loan then written (j09n), and moved handles whose object borrow leaves its source (j33, j34, j38: the source's
+    // temporary). A by-value element (j01) and a borrowed element whose common Type is itself a reference (j05, j29; uniq at uniq, j30)
+    // keep their verdicts.
     [InlineData("G729", "j01", JoinPositions + "    return pt(if c => (n, 1) else => (m, 2))\n", "")]
     [InlineData("G729", "j02", JoinPositions + "    return pn(if c => ((n, 1), 2) else => ((m, 3), 4))\n", "")]
     [InlineData("G729", "j03", JoinPositions + "    return pt(match o\n        .Some(_) => (n, 1)\n        .None => (m, 2)\n    )\n", "")]
@@ -498,7 +501,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j08", JoinPositions + "    return pn((if c => (n, 1) else => (m, 2), 3))\n", "")]
     [InlineData("G729", "j09", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = pick(if c => (x, 1) else => (y, 2))\n    return q\n", "")]
     [InlineData("guard", "j14", JoinPositions + "    let nn = m@ref\n    return p2(if c => (n, 1) else => (nn, 2))\n", "")]
-    [InlineData("G729", "j15", JoinPositions + "    let nn = m@ref\n    return gr(if c => (n, 1) else => (nn, 2))\n", "", Explicit = true)]
+    [InlineData("G729", "j15", JoinPositions + "    let nn = m@ref\n    return gr(if c => (n, 1) else => (nn, 2))\n", "")]
+    [InlineData("G3387", "j15u", JoinPositions + "    let nn = m@ref\n    return gr(if c => (u, 1) else => (nn, 2))\n", "")]
+    [InlineData("guard", "j15un", JoinPositions + "    let nn = m@ref\n    return gu(if c => (u, 1) else => (nn, 2))\n", "NoApplicableOverload_Kd: return gu(if c => (u, 1) else => (nn, 2))")]
     [InlineData("guard", "j10", JoinPositions + "    return fdt(if c => ([1: 2], v) else => ([3: 4], 5))\n", "")]
     [InlineData("guard", "j11", JoinPositions + "    let d: Dictionary<i32, i32> = [1: 2]\n    return fdt(if c => (d@move, 1) else => ([3: 4], 2))\n", "")]
     [InlineData("guard", "j12", JoinPositions + "    return fdt(if c => ([1: 2], 1) else => ([3: 4], 2))\n", "")]
@@ -851,6 +856,92 @@ public partial class ApplicabilityChainRegressionTest
             var body = $"{before}{join.Replace("{w}", waiting, StringComparison.Ordinal)}\n{after}".Replace("\n", "\n    ", StringComparison.Ordinal);
             CompilationTestHelper.AssertRecordsAtLines($"{form}, {use}", $"{WaitedSource}{result}\n    {body}\n()", records);
         }
+    }
+
+    // SPEC 10.5.1, 14.9.2 step 2, 10.2, 10.2.2 item 1 (PLAN G3387, DECISIONS R7-M720): references of different depth over one read Type at one
+    // place of an argument meet at that Type, so a `ref/T` there binds T = i32 and each is one shared reference at `ref/i32`, whatever forms
+    // the place and whichever part is deeper. The borrow has every part's Origin: returned with a local's, it is refused, as a write is
+    // that conflicts with it. References over two read Types do not meet.
+    [Theory]
+    [InlineData("if", "taken(if c => (n, 1) else => ({w}, 2))")]
+    [InlineData("if-first", "taken(if c => ({w}, 1) else => (n, 2))")]
+    [InlineData("if-deep", "taken(if c => (nn, 1) else => ({w}@ref, 2))")]
+    [InlineData("if-three", "taken(if c => (n, 1) else if d => ({w}, 2) else => (nn@ref, 3))")]
+    [InlineData("match", "taken(match c\n    true => (n, 1)\n    false => ({w}, 2)\n)")]
+    [InlineData("do", "taken(do => if c => (n, 1) else => ({w}, 2))")]
+    [InlineData("loop", "taken(loop => exit if c => (n, 1) else => ({w}, 2))")]
+    [InlineData("tuple", "nested((if c => (n, 1) else => ({w}, 2), 3))")]
+    [InlineData("array", "list([n, {w}])")]
+    [InlineData("array-first", "list([{w}, n])")]
+    [InlineData("fixed", "two([n, {w}])")]
+    [InlineData("fixed-if", "two(if c => [n, n] else => [{w}, {w}])")]
+    [InlineData("fill-if", "two(if c => [2 of n] else => [2 of {w}])")]
+    [InlineData("method", "taker.take(if c => (n, 1) else => ({w}, 2))")]
+    [InlineData("overload", "either(if c => (n, 1) else => ({w}, 2))")]
+    public void ReferencesOfDifferentDepthMeetAtTheirReadType(string form, string call)
+    {
+        const string Header = """
+            func taken<T>(p: (ref/T during a, i32)) -> ref/T during a => p.0
+            func nested<T>(p: ((ref/T during a, i32), i32)) -> ref/T during a => p.0.0
+            func list<T>(p: Array<ref/T during a>) -> ref/T during a => p[0]
+            func two<T>(p: [2 of ref/T during a]) -> ref/T during a => p[0]
+            func either<T>(p: (ref/T during a, bool)) -> bool => true
+            func either<T>(p: (ref/T during a, i32)) -> ref/T during a => p.0
+            struct Taker
+                public init() => ()
+                public func take<T>(self: ref/Self, p: (ref/T during a, i32)) -> ref/T during a => p.0
+            func f(c: bool, d: bool, n: ref/i32 during a, m: ref/i32 during a, k: ref/i64) ->
+            """;
+        const string Locals = "let taker = Taker.init()\nvar x: i32 = 5\nlet y = x@ref\nlet yy = y@ref\nlet nn = m@ref\nlet kk = k@ref\n";
+        Check("read-v", "i32", "yy", "let r = {0}\nreturn r@follow", string.Empty);
+        Check("read-i", "i32", "kk", "let r = {0}\nreturn 0", "NoApplicableOverload_Kd: let r = {0}");
+        Check("return-v", "ref/i32 during a", "nn", "return {0}", string.Empty);
+        Check("return-i", "ref/i32 during a", "yy", "return {0}", "UnsatisfiedOriginRelation_Kd: return {0}");
+        Check("write-v", "i32", "yy", "let r = {0}\nlet e = r@follow\nx = 8\nreturn e", string.Empty);
+        Check("write-i", "i32", "yy", "let r = {0}\nx = 8\nreturn r@follow", "ComparisonLoanConflict_Kd: x = 8");
+
+        void Check(string use, string result, string part, string body, string records)
+        {
+            var at = call.Replace("{w}", part, StringComparison.Ordinal);
+            var program = (Locals + body.Replace("{0}", at, StringComparison.Ordinal)).Replace("\n", "\n    ", StringComparison.Ordinal);
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, {use}", $"{Header} {result}\n    {program}\n()", records.Replace("{0}", at.Split('\n')[0], StringComparison.Ordinal));
+        }
+    }
+
+    // SPEC 10.8, 4.3.1, 10.2.2 (PLAN G3387): the meet beside the call's other evidence and beside what is no reference. A literal and an
+    // owner Place at the place are borrowed at the read Type; a second argument of the slot has to give the same T; a `ref/(ref/T)` takes
+    // no T from a read Type; a struct that is Copy is no read Type (SPEC 3.5.3), so references of different depth to it do not meet.
+    [Theory]
+    [InlineData("literal", "list([n, nn, 1])", true)]
+    [InlineData("literal-i", "list([n, nn, true])", false)]
+    [InlineData("owner", "list([x, nn])", true)]
+    [InlineData("second", "beside(if c => (n, 1) else => (nn, 2), n)", true)]
+    [InlineData("second-i", "beside(if c => (n, 1) else => (nn, 2), nn)", false)]
+    [InlineData("same", "place(if c => (n, x) else => (nn, x))", true)]
+    [InlineData("same-i", "place(if c => (n, k) else => (nn, k))", false)]
+    [InlineData("layers", "layers(if c => (nn, 1) else => (nn, 2))", true)]
+    [InlineData("layers-i", "layers(if c => (nn, 1) else => (nn@ref, 2))", false)]
+    [InlineData("struct", "taken(if c => (s, 1) else => (s, 2))", true)]
+    [InlineData("struct-i", "taken(if c => (s, 1) else => (ss, 2))", false)]
+    public void TheMeetOfReferencesStandsBesideTheOtherEvidence(string form, string call, bool valid)
+    {
+        const string Header = """
+            struct Cell
+                Self is Copy
+                let v: i32
+                public init(v: i32) => self.v = v
+            func taken<T>(p: (ref/T during a, i32)) -> i32 => p.1
+            func list<T>(p: Array<ref/T during a>) -> i32 => 0
+            func beside<T>(p: (ref/T during a, i32), q: ref/T) -> i32 => p.1
+            func place<T>(p: (ref/T during a, T)) -> i32 => 0
+            func layers<T>(p: (ref/(ref/T during a) during b, i32)) -> i32 => p.1
+            func f(c: bool, n: ref/i32, m: ref/i32, k: ref/i64, s: ref/Cell) -> i32
+                let x: i32 = 5
+                let nn = m@ref
+                let ss = s@ref
+
+            """;
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{Header}    return {call}\n()", valid ? string.Empty : $"NoApplicableOverload_Kd: return {call}");
     }
 
     // SPEC 7.4.4, 10.5.1 (PLAN G2353, DeferNestedCall of R7-M221): a nested call to a correlated group (`ow`, `Two.init`) whose argument

@@ -673,7 +673,7 @@ public sealed partial class Binding
                             {
                                 // A Literal waits for its default, which cannot invert a projection or an unresolved selector either. SPEC
                                 // 10.2.2's Literal row, 10.2.1 (PLAN G915): the open position is ranked by the operation the pattern it meets
-                                // needs whatever the slot binds: the borrow of its temporary under a ref layer (TemporaryTarget, as FitLiteral
+                                // needs whatever the slot binds: the borrow of its temporary under a ref layer (Materialization, as FitLiteral
                                 // ranks a closed one), else the Literal fit; so it ties with a candidate that fits the Literal, and step 2 decides.
                                 open.Add(i);
                                 var adaptation = this.Materialization(argument.Node!, met, scope) is null ? ArgumentAdaptation.ExpectedTypeFitting : ArgumentAdaptation.CrossSemanticsBorrow;

@@ -295,16 +295,18 @@ public sealed partial class Binding
         if (expected is not null && !this.ClosureSignatureFits(function, expected, open))
         {
             // SPEC 10.5, 23.1.2: the written header disagrees with the fixed signature; the omitted parameter Types that
-            // signature would have supplied rest on this failure.
-            for (var i = 0; i < function.Parameters.Count; i++)
+            // signature would have supplied rest on this failure (MarkOmittedHeaders). An expected Type with no call signature would have
+            // supplied the body nothing, so the body is bound as it is without one and its own failures are recorded beside the misfit;
+            // the literal has no Type either way.
+            this.FailClosureHeader(function, expected);
+            if (expected.Kind != BoundTypeKind.Function)
             {
-                if (function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
-                {
-                    this.CompleteDependent(inferred, function);
-                }
+                this.BindConcreteClosure(function, scope, null, default);
             }
 
-            return this.FailClosureHeader(function, expected);
+            this.MarkOmittedHeaders(function, function);
+            WriteCompletion(function, null);
+            return null;
         }
 
         // A fixed signature supplies header inference, never a different capture or ownership model. The ordinary

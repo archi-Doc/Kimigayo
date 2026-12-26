@@ -54,7 +54,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsNumericOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
+        return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
             (this.KindOf(core) == PartKind.Join ? !this.HoldsErasedSource(join, referent) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
             ? this.BelowOwnerLayers(referent, scope) : null;
     }
