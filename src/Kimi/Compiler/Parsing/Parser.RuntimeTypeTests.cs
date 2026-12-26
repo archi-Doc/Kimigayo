@@ -49,6 +49,12 @@ public static partial class Parser
             target = ParseGenericsPostfix(ref reader, target);
         }
 
+        if (reader.CurrentTokenKind == TokenKind.OpenBrace && KindAfterOrigins(ref reader, 0) == TokenKind.Dot)
+        {
+            // The target takes no braces (WrittenOrigin); the path that a segment's stand in is read whole, so they are the one record.
+            target = ParseTypeOrigin(ref reader, ParseTypeSuffixes(ref reader, target, disambiguateGenerics: true));
+        }
+
         target = SyntaxNesting.MarkPastLimit(target, reader.Depth); // WrittenOrigin walks it before the module's walk.
         if (WrittenOrigin(target) is { } written)
         {

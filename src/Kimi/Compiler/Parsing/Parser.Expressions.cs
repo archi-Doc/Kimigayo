@@ -89,6 +89,13 @@ public static partial class Parser
                 continue;
             }
 
+            if (tokenKind == TokenKind.OpenBrace && !reader.IsParsingCompileTimeCondition && KindAfterOrigins(ref reader, 0) == TokenKind.Dot)
+            {
+                // SPEC F.9.1 PostfixSuffix := OriginBraces "." ..: any other "{" is no part of an expression, a block's from another language included.
+                left = ParseTypeOrigin(ref reader, left);
+                continue;
+            }
+
             if (tokenKind == TokenKind.Sharp)
             {
                 // An expression takes no attribute (SPEC 6.7); the misplaced one is discarded and the expression continues after it.
@@ -282,12 +289,12 @@ public static partial class Parser
             return false; // follow is consumed as a postfix operation before this point (SPEC 13.1).
         }
 
-        // A slash starts a full Semantics form, an Origin brace keeps the Type parser's diagnostics,
-        // and adjacent generic arguments are not a shorthand. '?' cannot make an operation into a Type.
-        return reader.PeekKind(1) switch
+        // A slash, after Origin braces too, starts a full Semantics form, and adjacent generic arguments are not a shorthand. Neither '?'
+        // nor braces make an operation into a Type; a "{" ends it, as it ends any expression (SPEC F.9.4).
+        return KindAfterOrigins(ref reader, 1) switch
         {
-            TokenKind.Slash or TokenKind.OpenBrace => false,
-            TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
+            TokenKind.Slash => false,
+            TokenKind.LessThan when reader.PeekKind(1) == TokenKind.LessThan => reader.PeekToken(1).Span.Start != token.Span.End,
             _ => true,
         };
     }

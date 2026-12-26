@@ -115,7 +115,7 @@ public static partial class Parser
             var tokenKind = reader.CurrentTokenKind;
             if (tokenKind == TokenKind.Dot)
             {
-                if (left is TypeSemanticsKoto { Type: not null })
+                if (left is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false })
                 {
                     break;
                 }
@@ -152,6 +152,11 @@ public static partial class Parser
                 }
 
                 left = ParseGenericsPostfix(ref reader, left);
+            }
+            else if (tokenKind == TokenKind.OpenBrace && KindAfterOrigins(ref reader, 0) == TokenKind.Dot)
+            {
+                // SPEC 15.3.1: a segment's braces; the last list is the caller's: a Type's, an item's parameters or a subject's.
+                left = ParseTypeOrigin(ref reader, left);
             }
             else if (tokenKind == TokenKind.OpenParenthesis && !disambiguateGenerics &&
                 left is TypeSemanticsKoto { Type: null } or IdentifierNameKoto or MemberAccessKoto or GenericsKoto or SyntaxFormKoto { Akind: KotoKind.RootName })
@@ -331,14 +336,25 @@ public static partial class Parser
         return new ParenthesizedTypeKoto(ref reader, SourceSpan.FromBounds(open, Math.Max(reference.Span.End, close.End)), reference);
     }
 
-    // The head of a ContainerPath read as a Type (SPEC F.5): the node its PathSuffixes and Type arguments continue.
+    // The head of a ContainerPath read as a Type (SPEC F.5): the node its PathSuffixes, Type arguments and segments' braces continue.
     private static Koto ContainerPathHead(Koto path)
     {
-        while (path is MemberAccessKoto or GenericsKoto)
+        while (true)
         {
-            path = path is MemberAccessKoto member ? member.Left : ((GenericsKoto)path).Identifier;
+            switch (path)
+            {
+                case MemberAccessKoto member:
+                    path = member.Left;
+                    break;
+                case GenericsKoto generics:
+                    path = generics.Identifier;
+                    break;
+                case TypeSemanticsKoto { IsTransparentWrapper: true, WritesDuring: false, Type: { } segment }:
+                    path = segment;
+                    break;
+                default:
+                    return path;
+            }
         }
-
-        return path;
     }
 }

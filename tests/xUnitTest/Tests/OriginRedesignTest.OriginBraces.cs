@@ -15,8 +15,10 @@ public partial class OriginRedesignTest
     private const string TwoSlots = "struct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\n";
     private const string Inherited = "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Bare\n        public let q: ref{o}/i32\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\n        OWN\n    public struct Two {origin i, origin j}\n        public let n: ref{i}/i32\n        public let l: ref{j}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, l: ref{j}/i32, m: ref{o}/i32)\n            self.n = n\n            self.l = l\n            self.m = m\n        TWO\n    OUTER\n";
     private const string Projected = "contract Src\n    associate Item\nstruct Box<T>\n    public let v: T\n";
+    private const string ItemOfSlots = "contract Src\n    associate Item\nstruct Cu {origin c}\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\nstruct M {origin w}\n    Self is Src\n    associate Item is Cu{w}\n    public let u: ref{w}/i32\n";
     private const string Box = "struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n";
     private const string Constrained = "contract Src\n    associate Item\ncontract Marker\ncontract Shown\ncontract K<X>\nstruct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\nstruct Box<X>\n    public let n: i32\n    public init(n: i32) => self.n = n\n";
+    private const string Segments = "struct Outer {o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
     // One reference in braces is the Origin that `during` writes: the same Types.
@@ -142,6 +144,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32) -> i32\n    let g = func [x] () -> i32\n        func inner(y: ref{origin x}/i32) -> i32 => y@follow\n        return inner(x)\n    return g()", "3:34 x", "1:8 x")]
     [InlineData("func f(o: Option<ref{origin s}/i32>) -> i32\n    match o\n        .Some(let p)\n            func inner(x: ref{origin p}/i32) -> i32 => 0\n            return inner(p)\n        .None => return 0", "4:38 p", "3:15 let p")]
     [InlineData("struct H<T> {origin h}\n    T is ref{origin j}/i32\n    public let w: ref{h}/i32\n    public func m(self: ref/Self, x: ref{origin j}/i32) -> i32 => 0", "4:49 j", "2:21 j")]
+    [InlineData("struct S\n    public var r: i32\n        set(self: uniq{origin storage}/Self, value: i32) -> () => storage = value\n    public init(r: i32) => self.r = r", "3:31 storage", "2:12 var r: i32")]
     public void ADeclarationHidesNothing(string source, string at, string hidden)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + "\npublic func main() => ()\n").Diagnostics);
@@ -154,7 +157,7 @@ public partial class OriginRedesignTest
     }
 
     // SPEC 9.3, 15.3.4: what no lookup at the signature finds is not hidden: another signature's Origin, a Field, a Type parameter, a later local, a local
-    // whose initializer holds the signature, and the receiver outside its own function.
+    // whose initializer holds the signature, and a contextual binding outside its own callable.
     [Theory]
     [InlineData("func f(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc g(x: ref{origin a}/i32) -> ref{a}/i32 => f(x)", "func f(x: ref/i32 during a) -> ref/i32 during a => x\nfunc g(x: ref/i32 during a) -> ref/i32 during a => f(x)")]
     [InlineData("struct Box\n    public let a: i32\n    public init(a: i32) => self.a = a\n    public func f(self: ref/Self, x: ref{origin a}/i32) -> ref{a}/i32 => x", "struct Box\n    public let a: i32\n    public init(a: i32) => self.a = a\n    public func f(self: ref/Self, x: ref/i32 during a) -> ref/i32 during a => x")]
@@ -164,6 +167,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(r: ref/i32) -> i32\n    let a: i32 = label w: do\n        func inner(x: ref{origin a}/i32) -> i32 => x@follow\n        exit to w inner(r)\n    return a", "func f(r: ref/i32) -> i32\n    let a: i32 = label w: do\n        func inner(x: ref/i32 during a) -> i32 => x@follow\n        exit to w inner(r)\n    return a")]
     [InlineData("func f(r: ref/i32) -> i32\n    let g = func [] (q: ref/i32) -> i32\n        func inner(x: ref{origin g}/i32) -> i32 => x@follow\n        return inner(q)\n    return g(r)", "func f(r: ref/i32) -> i32\n    let g = func [] (q: ref/i32) -> i32\n        func inner(x: ref/i32 during g) -> i32 => x@follow\n        return inner(q)\n    return g(r)")]
     [InlineData("struct S\n    public func f(self: ref/Self, r: ref/i32) -> i32\n        func inner(x: ref{origin self}/i32) -> ref{self}/i32 => x\n        return inner(r)@follow", "struct S\n    public func f(self: ref/Self, r: ref/i32) -> i32\n        func inner(x: ref/i32 during self) -> ref/i32 during self => x\n        return inner(r)@follow")]
+    [InlineData("struct S\n    public var r: i32\n        set(self: uniq/Self, value: i32) -> ()\n            func inner(x: ref{origin storage}/i32) -> ref{storage}/i32 => x\n            storage = inner(value@ref)@follow\n    public init(r: i32) => self.r = r", "struct S\n    public var r: i32\n        set(self: uniq/Self, value: i32) -> ()\n            func inner(x: ref/i32 during storage) -> ref/i32 during storage => x\n            storage = inner(value@ref)@follow\n    public init(r: i32) => self.r = r")]
+    [InlineData("struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref{origin storage}/Self) -> i32 => self.r", "struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref/Self during storage) -> i32 => self.r")]
     public void WhatIsNotVisibleIsNotHidden(string braces, string during)
     {
         Assert.Equal(Formed(during), Formed(braces));
@@ -176,6 +181,8 @@ public partial class OriginRedesignTest
     [InlineData("func size<T>() -> i32 => 0\nfunc f() -> i32 => size<ref{origin b}/i32>()", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func f(p: raw{origin a}/i32, y: ref{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd raw{origin a}/i32")]
     [InlineData("contract Source\n    associate Item\nstruct Z\n    Self is Source\n    associate Item is ref{origin k}/i32", "Unsupported_Kd ref{origin k}/i32")]
+    [InlineData("func f(p: raw{origin a}/u8, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
+    [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> i32\n    let h = func [] (c: Cursor{origin k}) -> i32 => 0\n    return h(Cursor.init(r))", "Unsupported_Kd Cursor{origin k}")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> ref{r}/i32\n    let c: Cursor{origin k} = Cursor.init(r)\n    let z: ref{k}/i32 = c.item\n    return z", "Unsupported_Kd Cursor{origin k}")]
     [InlineData("func pick<T>(a: ref{origin x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{origin x}/i32) -> ref{x}/i32 => a", "Unsupported_Kd ref{origin x}/i32")]
@@ -385,6 +392,14 @@ public partial class OriginRedesignTest
     [InlineData("contract L\n    associate Item is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:23")]
     public void AnUnwrittenSlotOfAConstraintIsQuantified(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 15.3.1, 15.3.4: a refused name that declares nothing covers no later one of its name that is declared: a local's, a path segment's,
+    // a member's under a base clause's.
+    [Theory]
+    [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    let q: ref{origin a}/i32 = r\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8 | Unsupported_Kd ref{origin a}/i32 | DuplicateBinding_Kd a, first declaration")]
+    [InlineData("struct Outer {o}\n    public struct In\nfunc f(p: raw{origin a}/u8, q: Outer{origin a}.In, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8 | Unsupported_Kd Outer{origin a} | DuplicateBinding_Kd a, first declaration")]
+    [InlineData("open struct B {b}\n    public init(v: ref{b}/i32) => ()\nstruct D: B{origin k}\n    public init(v: ref{static}/i32): base(v) => ()\n    public func g(self: ref/Self, x: ref{origin k}/i32) -> ref{k}/i32 => x", "InvalidOriginBinding_Kd k")]
+    public void ANameThatDeclaresNothingCoversNone(string source, string records) => Assert.Equal(records, Unplaced(source));
+
     // Until OB-N16 a signature may mix both notations: one name is one Origin, however it is introduced.
     [Theory]
     [InlineData("func f(x: ref/i32 during a, y: ref{origin a}/i32) -> ref{a}/i32 => x", "f a", "")]
@@ -468,6 +483,32 @@ public partial class OriginRedesignTest
     [InlineData("struct S {own}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     public void ACheckOfTheSlotsRestsOnARefusedHeader(string source, string codes) => Assert.Equal(codes, Codes(source));
 
+    // SPEC 6.1.2, 23.1.2: a slot that a refused header does not write is known from another fragment's header, in either order, and a third header
+    // agrees with that one.
+    [Theory]
+    [InlineData("{origin a, 1}", "{origin a, origin b}")]
+    [InlineData("{a, 1}", "{a, b}")]
+    [InlineData("{origin}", "{origin a, origin b}")]
+    public void ARefusedHeaderTakesTheNamesOfAnother(string refused, string whole)
+    {
+        const string fields = "\n    public let {0}: ref{b}/i32\n    public let {0}2: ref{a}/i32\n";
+        var (first, second) = (fields.Replace("{0}", "v", StringComparison.Ordinal), fields.Replace("{0}", "w", StringComparison.Ordinal));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}"));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {whole}{first}struct S {refused}{second}"));
+        Assert.Equal("ExpectedSyntax_Kd MissingOriginBinding_Kd", Codes($"struct S {refused}{first}struct S {whole}\n    public let w: ref{{c}}/i32\n"));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}struct S {whole}\n"));
+        Assert.Equal("DuplicateBinding_Kd ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}struct S {whole.Replace('b', 'c')}\n"));
+    }
+
+    // SPEC 6.1.2, 23.1.2: a name that a refused header does write and another fragment lacks is a disagreement of its own.
+    [Theory]
+    [InlineData("struct S {origin a, 1}\nstruct S")]
+    [InlineData("struct S {a, 1}\nstruct S")]
+    [InlineData("struct S\nstruct S {origin a, 1}")]
+    [InlineData("struct S {origin a, 1}\nstruct S {origin b}")]
+    [InlineData("struct S {origin a, 1}\nstruct S\nstruct S {origin a}")]
+    public void ARefusedHeaderIsComparedByTheNamesItWrites(string source) => Assert.Equal("DuplicateBinding_Kd ExpectedSyntax_Kd", Codes(source));
+
     // SPEC 9.1, 15.3.1: a struct's `Self` takes braces as the Type's own name does.
     [Fact]
     public void SelfInBracesIsTheTypeOfItsName()
@@ -521,6 +562,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(p: Pair{b: origin k, a: origin l}) -> ref{k}/i32 => p.left", "UnprovenOriginRelation_Kd")]
     [InlineData("func f(p: Pair{a: origin k, b: origin k}) -> i32 => 0", "DuplicateBinding_Kd")]
     [InlineData("func f(p: Pair{c: origin k}, q: ref{k}/i32) -> ref{k}/i32 => q", "InvalidOriginBinding_Kd")]
+    [InlineData(ItemOfSlots + "    public func g(self: ref/Self, x: ref/i32) -> Self.Item{x} => Cu.init(x)", "InvalidOriginBinding_Kd")]
+    [InlineData(ItemOfSlots + "    public func g(self: ref/Self) -> Self.Item => Cu.init(self.u)", "")]
     public void EntriesFillTheSlotsTheyName(string source, string codes)
     {
         Assert.Equal(codes, Codes(TwoSlots + source));
@@ -630,16 +673,19 @@ public partial class OriginRedesignTest
     [InlineData("struct H\n    public let p: Pair{a: origin k, b: nosuch}", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
     [InlineData("struct H\n    public var c: Option<S{origin k}>\n        get\n        set", "InvalidOriginBinding_Kd k")]
     [InlineData("struct H\n    public var c: Pair{a: origin k, b: nosuch}\n        get\n        set", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
+    [InlineData("struct H\n    public let v: ref{origin k}/i32\n    public init(v: ref{k}/i32) => self.v = v", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd k")]
+    [InlineData("open struct Cu {origin c}\n    public init(v: ref{c}/i32) => ()\nstruct Dk {origin a}: Cu{origin k}\n    public init(v: ref{a}/i32): base(v) => ()\n    public func g(self: ref/Self, z: ref{k}/i32) -> i32 => 0", "InvalidOriginBinding_Kd k")]
     public void StorageDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Unplaced(OneSlot + TwoSlots + source));
 
-    // SPEC 15.3.4: in a nested signature's input a slot that braces leave unwritten is a new Origin for each call, which Binding does not form yet
-    // (temporary: PLAN G2974).
+    // SPEC 15.3.4: in a nested signature's input a slot that braces leave unwritten is a new Origin for each call, and in a body's expression it is
+    // inferred; Binding forms neither yet (temporary: PLAN G2974; an expression OB-N10).
     [Theory]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x}) -> i32) -> i32 => 0", "Unsupported_Kd Pair{a: x}")]
     [InlineData("func f(x: ref/i32, cb: (owner/(Pair{a: x})) -> i32) -> i32 => 0", "Unsupported_Kd owner/(Pair{a: x})")]
     [InlineData("func f(x: ref/i32, cb: (Outer.Own{x}) -> i32) -> i32 => 0", "Unsupported_Kd Outer.Own{x}")]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x, b: x}) -> i32) -> i32 => 0", "")]
     [InlineData("struct H {origin k}\n    public let cb: (Pair{a: k}) -> i32", "Unsupported_Kd Pair{a: k}")]
+    [InlineData("func f(x: ref/i32) -> Option<Pair{a: x, b: x}>\n    return Option<Pair{a: x}>.None", "Unsupported_Kd Pair{a: x}")]
     public void WhatBracesLeaveIsUnsupportedOnce(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + Inner("\n", string.Empty) + Projected + source));
 
     // SPEC 15.3.1: a Contract, a group and a length have no slots: no list on their names passes in silence.
@@ -665,6 +711,71 @@ public partial class OriginRedesignTest
     [InlineData("open struct B\n    public init() => ()\n    public virtual func g(self: objref/Self, a: ref/i32 during x) -> ref/i32 during x => a\nstruct D: B\n    public init(): base() => ()\n    override func g(self: objref/Self, a: ref{x}/i32) -> i32\n        let y: ref{x}/i32 = a\n        return 0", "x | x")]
     public void UnreadBracesAreUnsupportedOnce(string source, string at)
         => Assert.Equal(string.Join(" | ", at.Split(" | ").Select(static x => "Unsupported_Kd " + x)), Unplaced(Containers + source));
+
+    // SPEC 15.3.1, 9.7.1: a path's segment is read by its own unit (OB-N10): one record at the segment, whatever its list holds, and the path,
+    // its last list and what uses it rest on that.
+    [Theory]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.In) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.Own{r}) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32, x: ref/Option<::Outer{r}.In>?) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32) -> Option<Outer{r}.In> => .None", "Outer{r}")]
+    [InlineData("func f(x: Outer{nosuch}.In) => ()", "Outer{nosuch}")]
+    [InlineData("func f(x: Outer{origin k}.In, y: ref{k}/i32) => ()", "Outer{origin k}")]
+    [InlineData("func f(r: ref/i32, x: Outer{r, r}.In) => ()", "Outer{r, r}")]
+    [InlineData("func f(r: ref/i32, x: Outer{o: r}.In) => ()", "Outer{o: r}")]
+    [InlineData("func f(r: ref/i32, x: Outer.In) => x@Outer{r}.In", "Outer{r}")]
+    [InlineData("struct S\n    Self is Outer{static}.K", "Outer{static}")]
+    [InlineData("contract P: Outer{static}.K", "Outer{static}")]
+    [InlineData("func f<T>(t: ref/T, r: ref/i32)\n    T is Outer{r}.K\n    return", "Outer{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Outer{r}.In.init()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(r)", "Slot{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{nosuch}.init(r)", "Slot{nosuch}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{origin k}.init(r)", "Slot{origin k}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.init(r)", "Cursor<i32>{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.init(r)", "Cursor{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.nosuch(r)", "Cursor<i32>{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = r{r}.item", "r{r}")]
+    [InlineData("func f(r: ref/i32) -> i32\n    if Slot{r}.one() == 1\n        return 1\n    return 0", "Slot{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = \"\\(Slot{r}.one())\"", "Slot{r}")]
+    public void ASegmentWithBracesIsUnsupportedOnce(string source, string at)
+        => Assert.Equal("Unsupported_Kd " + at, Unplaced(Containers + Segments + source));
+
+    [Theory]
+    [InlineData("alias A => Outer{static}.G", "Unsupported_Kd Outer{static}")]
+    [InlineData("alias Outer{static}.In", "Unsupported_Kd Outer{static}")]
+    [InlineData("alias A => Outer{static}.In", "InvalidTypeFormation_Kd alias | Unsupported_Kd Outer{static}")] // SPEC 18.2.1: a named target is a group.
+    public void AnAliasOverASegmentWithBracesIsUnsupportedOnce(string alias, string records)
+        => Assert.Equal(records, Unplaced(alias + "\n" + Containers + "struct Outer {o}\n    public group G\n        public func n() -> i32 => 0\n"));
+
+    // SPEC 23.1.2: what stands beside the segment keeps its record; a missing member of the path is no question of its Origins.
+    [Theory]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.In, y: Nosuch) => ()", "Unsupported_Kd Outer{r} | UnresolvedBinding_Kd Nosuch")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(nosuch)", "Unsupported_Kd Slot{r} | UnresolvedBinding_Kd nosuch")]
+    [InlineData("contract P: Outer.K{static}", "InvalidConstraint_Kd Outer.K{static}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.nosuch(r)", "InvalidTypeFormation_Kd Cursor,  | Unsupported_Kd Cursor{r}")] // No Type argument.
+    public void AProblemBesideASegmentKeepsItsRecord(string source, string records)
+        => Assert.Equal(records, Unplaced(Containers + Segments + source));
+
+    // SPEC 8.12.1, F.6.2, 15.3.1: the segments before an effect item's Contract take Origins, one record each, wherever the selector writes them
+    // and whether or not the Container has a slot; the item rests on it. The item's own fault keeps its record.
+    [Theory]
+    [InlineData("Outer{static}.K", "Outer{static}.K", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{nosuch}.K", "Unsupported_Kd Outer{nosuch}")]
+    [InlineData("Outer{static}.K", "(Outer{static}.K)", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "(::Outer{static}.K)", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{r s}.K", "ExpectedSyntax_Kd s")]
+    [InlineData("Outer{static}.K", "(::Outer{r s}.K)", "ExpectedSyntax_Kd s")]
+    [InlineData("Outer{static}.K", "Outer{static}.K{static}", "InvalidEffectBound_Kd effect Outer{static}.K{static}.take confined, the Contract K | Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{static}.K<i32>", "InvalidEffectBound_Kd effect Outer{static}.K<i32>.take confined, the Contract K | Unsupported_Kd Outer{static}")]
+    [InlineData("Plain.K", "Plain{static}.K", "Unsupported_Kd Plain{static}")]
+    [InlineData("Plain.K", "(::Plain{static}.K)", "Unsupported_Kd Plain{static}")]
+    [InlineData("Plain.K", "(::Plain{nosuch}.K)", "Unsupported_Kd Plain{nosuch}")]
+    public void AnEffectSelectorsSegmentIsUnsupportedOnce(string parent, string selector, string records)
+    {
+        const string plain = "struct Plain\n    public contract K\n        func take(self: ref/Self) -> i32\n";
+        var source = Containers + Segments + plain + $"contract P: {parent}\n    effect {selector}.take confined";
+        Assert.Equal((parent.StartsWith("Outer", StringComparison.Ordinal) ? "Unsupported_Kd Outer{static} | " : string.Empty) + records, Unplaced(source));
+    }
 
     // SPEC 23.1.2: the names of a malformed list are known too, and a problem beside a refused list keeps its record.
     [Theory]
