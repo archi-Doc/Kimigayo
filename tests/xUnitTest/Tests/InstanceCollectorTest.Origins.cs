@@ -161,7 +161,9 @@ public sealed partial class InstanceCollectorTest
 
     private const string SubtypeView =
         AtStaticHolder + "open struct Vb<T, V>\n    let g: Option<T>\n    public init() => self.g = .None\n    public virtual func h(self: objref/Self) -> i32\n        V is Has<T>\n        return 4\n" +
-        "    public virtual func i(self: objref/Self) -> i32 => 9\nfunc c(o: objref/Vb<" + AtStatic + ", E>) -> i32 => o.h()\nlet o = Vb<" + PerCall + ", E>.init()@obj\nConsole.writeLine(\"\\(c(o@objref))\")\n";
+        "    public virtual func i(self: objref/Self) -> i32 => 9\nfunc c(o: objref/Vb<" + AtStatic + ", E>) -> i32 => o.h()\nlet o = Vb<";
+
+    private const string SubtypeCall = ", E>.init()@obj\nConsole.writeLine(\"\\(c(o@objref))\")\n";
 
     private const string SecondInstance =
         "contract Sel<F>\nstruct D\n    Self is Sel<" + PerCall + ">\n    public init() => ()\nopen struct Sv<T, E>\n    public let n: T\n    public let e: E\n    public init(n: T, e: E)\n        self.n = n@move\n        self.e = e@move\n" +
@@ -169,12 +171,17 @@ public sealed partial class InstanceCollectorTest
         "public func main()\n    let s: " + AtStatic + " = ps\n    let p: " + PerCall + " = pc\n    let a = Sv.init(s@move, D.init())@obj\n    let b = Sv.init(p@move, D.init())@obj\n    Console.writeLine(\"\\(b.f())\")\n";
 
     // SPEC 3.8, 6.4.3 (DECISIONS R7-M659, PLAN G3368): one key has one vtable, so a slot that some Type of the key has is there for each. `SecondInstance`:
-    // `Sv<(ref/i32) -> i32, D>` has `f` and the Type of its key that is created first has none. `SubtypeView`: `Vb<(ref/i32) -> i32, E>` has no `h`, but its
-    // object is viewed as `Vb<(ref/i32 during static) -> i32, E>`, which has one. dev ended with an access violation in both, at O0 and O2.
+    // `Sv<(ref/i32) -> i32, D>` has `f` and the Type of its key that is created first has none. dev ended with an access violation, at O0 and O2.
+    [Fact]
+    public void ASlotOfOneTypeIsThereForItsKey() => ScalarEmissionTest.EmitFixture("KeySlotSecondInstance", SecondInstance, "5\n");
+
+    // SPEC 15.3.5 (PLAN G3447; the owner's O-1232 (A)): `V is Has<T>` of the virtual `h` fixes the quantification of T, so an object of
+    // `Vb<(ref/i32) -> i32, E>`, which has no `h`, is not viewed as `Vb<(ref/i32 during static) -> i32, E>`, which has one; an object made at that Type is.
     [Theory]
-    [InlineData("KeySlotSecondInstance", SecondInstance, "5\n")]
-    [InlineData("KeySlotSubtypeView", SubtypeView, "4\n")]
-    public void ASlotOfOneTypeIsThereForItsKey(string fixture, string source, string output) => ScalarEmissionTest.EmitFixture(fixture, source, output);
+    [InlineData("changed", SubtypeView + PerCall + SubtypeCall, "UnprovenOriginContract_Kd: Console.writeLine(\"\\(c(o@objref))\")")]
+    [InlineData("own", SubtypeView + AtStatic + SubtypeCall, "")]
+    public void AViewKeepsTheQuantificationThatAVirtualsConstraintReads(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     // SPEC 6.4.3, 8.2.3, 8.13.3 (DECISIONS R7-M659; PLAN G2541, G2544, G2706): a condition on an associated Type that names an Origin is read at the
     // instance's key: at a virtual slot, at a requirement whose Contract argument is such a Type, and beside the Loan conflict of an INVALID
