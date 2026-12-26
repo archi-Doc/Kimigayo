@@ -268,7 +268,7 @@ public sealed partial class Binding
         // evaluation (Binding.ForgetDependentCapabilities), so the erasure's Owned owner reads a forgotten subject as Final (OwnedMember).
         internal bool Depends { get; set; }
 
-        // Whether that dependence is the bound body's binding (Binding.BodyBinding: its evaluation read a local region with no answer yet,
+        // Whether that dependence is the bound body's binding (readsBodyBinding: its evaluation read a local region with no answer yet,
         // R7-O2 A1+A2, Revision 3.2, or a program path's Unknown before the pass's final conformance decision, R7-E3 E3e ruling 20, itself
         // or through a work it read): forgotten past the outermost request with its parts kept, only its
         // verdict not cached (Forget), so the erasure's Owned owner classifies its parts as before (OwnedMember: a refuted leaf first) and

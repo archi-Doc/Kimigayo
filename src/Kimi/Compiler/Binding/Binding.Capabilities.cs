@@ -419,7 +419,7 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             this.CapabilityEvaluationWork++;
             var result = this.ComputeCapability(next);
-            var bodyBinding = this.dependence == BodyBinding || this.readsUnboundedRegion;
+            var bodyBinding = this.readsBodyBinding || this.readsUnboundedRegion;
             next.Depends = this.EndAnswer(mark, result);
             next.ReadsBodyBinding = next.Depends && bodyBinding;
             if (next.Depends)

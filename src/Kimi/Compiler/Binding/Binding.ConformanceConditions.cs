@@ -1162,7 +1162,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.6.3 (PLAN G2676): those of the conformances that prove what a use of `requirement` proves beside its own conformance
     // (MemberAtoms), read at the bound reference: no part of the column, since each call through the Contract owes them (OweMemberEvidence), so
-    // the comparison assumes them, and the requirement's record holds them (AddEvidence).
+    // the comparison assumes them, and the requirement's record holds them (AddEvidence). An `or` that the requirement states supplies neither operand (8.3.2), so it gives
+    // the implementation nothing, as it gives a body nothing: the record, which holds nothing of one (OwnWay), has all that the comparison assumed (PLAN G3644).
     private List<OriginRelation>? GivenEvidence(BindingSymbol requirement, in CallSubstitution substitution, BindingScope scope, Koto use, in CallableInstance comparison)
     {
         if (this.publishesConditions != true || this.readsGiven)
@@ -1173,7 +1174,13 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            return this.EvidenceOf([.. this.MemberAtoms(requirement, substitution, null, scope)], new(scope, use, comparison, Given: true));
+            List<BoundConstraint> atoms = [];
+            foreach (var clause in this.MemberAtoms(requirement, substitution, null, scope))
+            {
+                AddConjuncts(atoms, clause);
+            }
+
+            return this.EvidenceOf(atoms.FindAll(static x => x.Kind is not (ConstraintKind.And or ConstraintKind.Or)), new(scope, use, comparison, Given: true));
         }
         finally
         {
@@ -1477,8 +1484,8 @@ public sealed partial class Binding
         }
     }
 
-    // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names; a Callable
-    // one supplies where the use does.
+    // A conjunction has both operands' rows, a disjunction what its alternatives leave (AlternativeRows); an identity has none, a Callable one supplies where the use does, and a
+    // negation has none here: that of a conjunction of negations is an `or` whose rows nobody owes yet (PLAN G3637).
     private List<OriginRelation> EvidenceRows(BoundConstraint constraint, in EvidenceUse at)
     {
         if (at.Supplies && constraint.Kind == ConstraintKind.Callable)
@@ -1489,9 +1496,53 @@ public sealed partial class Binding
         return constraint switch
         {
             { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.EvidenceRows(left, at), .. this.EvidenceRows(right, at)],
+            { Kind: ConstraintKind.Or } => this.AlternativeRows(constraint, at),
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, at),
             _ => [],
         };
+    }
+
+    // SPEC 8.3.2, 8.6.1, 8.9.2 (PLAN G3160): the operands of an `or` are the ways to it as the paths of a conformance are (PathsLeave, AddWays), each with what its own evidence
+    // leaves: each that is Proven at `at`, at a late use an Unknown one too, which is open; of what each way gives (EvidenceUse.ByEach) each that is not Refuted there, an
+    // Unknown one included, by a question that judges nothing, as a path's (Unavailable). One without a relation frees the others, or gives nothing. A premise that states the `or` is one to a use, which its caller has made (PremiseRefines).
+    private List<OriginRelation> AlternativeRows(BoundConstraint constraint, in EvidenceUse at)
+    {
+        var (rows, awaits) = (new List<OriginRelation>(), this.evidenceAwaits);
+        List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways = [];
+        List<BoundConstraint> alternatives = [constraint];
+        for (var i = 0; i < alternatives.Count; i++)
+        {
+            if (alternatives[i] is { Kind: ConstraintKind.Or, Left: { } left, Right: { } right } or)
+            {
+                if (!at.Given && this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), this.ViewOf(at.Scope)).Positive)
+                {
+                    ways.Add(([], [], null));
+                }
+                else
+                {
+                    alternatives.AddRange([left, right]);
+                }
+            }
+            else
+            {
+                var judging = this.JudgingFacts;
+                var proof = this.ProveConstraint(alternatives[i], at.Scope, at.ByEach ? QuerySite.Nested : at.Use);
+                if (at.ByEach)
+                {
+                    this.JudgingFacts = judging;
+                }
+
+                if (proof == ConstraintProof.Proven || (at.ByEach && proof != ConstraintProof.Refuted) || (at.Late && proof == ConstraintProof.Unknown))
+                {
+                    this.evidenceAwaits = [];
+                    ways.Add((this.EvidenceRows(alternatives[i], at), this.evidenceAwaits, at.ByEach || proof == ConstraintProof.Proven ? null : [alternatives[i]]));
+                }
+            }
+        }
+
+        this.evidenceAwaits = awaits;
+        this.AddWays(rows, ways, open: false, at);
+        return rows;
     }
 
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): whoever's condition the evidence of a body's use rests on,
@@ -1665,7 +1716,7 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        var (awaits, reader) = (this.evidenceAwaits, at);
+        var awaits = this.evidenceAwaits;
         var members = this.WaysTo(type, contract.Type!, known, at);
         var ways = this.PathsLeave(members, type, at);
         if (ways.Count == 0 && at.Closed.IsBody && !members.Exists(member => this.impls.PathsOf(member).Any(static path => FailedPath(path) is not null)))
@@ -1673,11 +1724,20 @@ public sealed partial class Binding
             this.RecordPending(this.VerdictUse(at.Use), BindingRequirement.Internal, []); // The Final check accepted the use by one of them.
         }
 
+        this.evidenceAwaits = awaits;
+        this.AddWays(rows, ways, open, at);
+    }
+
+    // SPEC 8.9.2: adds to `rows`, those of one atom or of one `or`, what `ways`, the paths to it or its alternatives, leave to the reader of `at`, and what that rests on; where
+    // all are open, or the atom is (`open`), each row is marked (AddEvidenceRows).
+    private void AddWays(List<OriginRelation> rows, List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways, bool open, in EvidenceUse at)
+    {
+        var reader = at;
         if (ways.TrueForAll(static way => way.Open is null))
         {
             var (left, rests) = this.Owed(ways, at);
             Join(rows, left);
-            awaits.UnionWith(rests);
+            this.evidenceAwaits.UnionWith(rests);
         }
         else
         {
@@ -1687,10 +1747,9 @@ public sealed partial class Binding
             var relations = owed.ConvertAll(x => x.Rows.Select(row => row with { Syntax = reader.Use }).ToHashSet());
             Join(this.openRows, [.. ways.SelectMany(static way => way.Rows)]);
             Join(rows, owed[0].Rows.FindAll(row => relations.TrueForAll(x => x.Contains(row with { Syntax = reader.Use }))));
-            awaits.UnionWith(relations.TrueForAll(x => x.SetEquals(relations[0])) && owed.TrueForAll(x => x.Awaits.SetEquals(owed[0].Awaits)) ? owed[0].Awaits : [new(Undecided: true)]);
+            this.evidenceAwaits.UnionWith(relations.TrueForAll(x => x.SetEquals(relations[0])) && owed.TrueForAll(x => x.Awaits.SetEquals(owed[0].Awaits)) ? owed[0].Awaits : [new(Undecided: true)]);
         }
 
-        this.evidenceAwaits = awaits;
         for (var i = 0; open && i < rows.Count; i++)
         {
             rows[i] = rows[i] with { OnOpenPath = true };

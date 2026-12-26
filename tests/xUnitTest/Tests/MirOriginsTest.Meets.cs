@@ -94,6 +94,53 @@ public sealed partial class MirOriginsTest
     public void AMeetAtAShorterEndOutlivesOneBoundPerOperand(string source, params string[] problems)
         => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 
+    // SPEC 15.3.6 (`a outlives (a and b)`), 15.6.5, 23.1.2 (PLAN G3240): a meet's relation to a longer meet that names each of its operands holds by its
+    // form, so what is above the shorter one is asked there alone: a local's Borrow and a parameter, each refused once, at u; the same behind a
+    // chain of joins, at the relation into its last end; and in each Semantics case. `last` and `held`: the shorter meet is read as x.s, its operand
+    // without a candidate, of which nothing is asked, so what the longer one is read as, (x.s and p), is asked of what is above it: a Closure that
+    // captures u2 holds it as x.s, and without `a outlives g` it handed a borrow out during g that a does not outlive (got 77 of a freed value). There
+    // a relation is refused again at u. `walk`: what bounds v.s stands beyond a chain of such meets, s0 to s2, so the walk from v.s goes through it.
+    [Theory]
+    [InlineData("mfin", "z@ref", "", "UnsatisfiedOriginRelation_Kd z@ref")]
+    [InlineData("mfix", "a", "", "UnprovenOriginRelation_Kd a")]
+    [InlineData("mfix", "a", "    origin a outlives q\n", "")]
+    [InlineData("join", "z@ref", "", "UnsatisfiedOriginRelation_Kd m2")]
+    [InlineData("join", "a", "", "UnprovenOriginRelation_Kd m2")]
+    [InlineData("join", "a", "    origin a outlives q\n", "")]
+    [InlineData("case", "a", "", "UnprovenOriginRelation_Kd a @owner|UnprovenOriginRelation_Kd a @ref")]
+    [InlineData("case", "a", "    origin a outlives q\n", "")]
+    [InlineData("last", "a", "    origin a outlives g\n", "UnprovenOriginRelation_Kd a|UnprovenOriginRelation_Kd u")]
+    [InlineData("last", "a", "    origin a outlives h\n", "UnprovenOriginRelation_Kd u")]
+    [InlineData("held", "a", "    origin a outlives h\n", "UnprovenOriginRelation_Kd u")]
+    [InlineData("held", "a", "    origin a outlives h\n    origin a outlives g\n", "")]
+    [InlineData("walk", "a", "    origin a outlives h\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("walk", "a", "    origin a outlives h\n    origin a outlives g\n", "")]
+    public void AMeetsRelationToALongerMeetOfItsOperandsAsksNothing(string form, string source, string given, string problems)
+    {
+        const string Parameters = "p: ref/i32, q: ref/i32, a: ref/i32, g: ref/i32, h: ref/i32, n: i32";
+        const string Premises = "    origin p outlives q\n";
+        var program = form switch
+        {
+            "mfin" or "mfix" => $"{Slot}func f({Parameters}) -> i32\n{Premises}{given}    let z = 5\n    var c: D{{x}} = D.init(v: p)\n    var k: D{{y}} = D.init(v: h)\n" +
+                $"    let u: ref/i32 during (x.s and q) = {source}\n    let u2: ref/i32 during (x.s and q and y.s) = u\n    return u2@follow\n",
+            "join" => $"func f({Parameters}) -> ref/i32 during q\n{Premises}{given}    let z = 5\n    var b0 = p\n    var b1 = p\n    var b2 = p\n    let m1 = if n == 1 => b0 else => b1\n" +
+                $"    let m2 = if n == 2 => m1 else => b2\n    b0 = {source}\n    return m2\n",
+            "case" => $"{Slot}{G5}func k<s/T>({Parameters}, w: s/i32 during m) -> ref/i32 during q\n    s is owner or ref\n    origin m outlives q\n    origin h outlives q\n{Premises}{given}" +
+                $"    var c: D{{y}} = D.init(v: h)\n    let t = g5<s/i32>(.Some(p), w@move)\n    let u: ref/i32 during (t and q) = {source}\n    let u2: ref/i32 during (t and q and y.s) = u\n    return u2\n",
+            "held" or "walk" => $"{Slot}struct K {{s, t}}\n    origin s outlives t\n    public let v: ref/i32 during s\n    public let w: ref/i32 during t\n    public init(v: ref/i32 during s, " +
+                $"w: ref/i32 during t)\n        self.v = v\n        self.w = w\nfunc f({Parameters}) -> ref/i32 during g\n    origin p outlives g\n{given}    var k: Option<K{{x}}> = .None\n" +
+                "        origin x.t == g\n    var c: Option<D{y}> = .None\n        origin x.s outlives y.s\n        origin y.s outlives h\n" + (form == "held"
+                ? $"    let u: ref/i32 during (x.s and y.s) = {source}\n    let u2: ref/i32 during (x.s and y.s and p) = u\n    let e = func [k@move, u2] () -> ref/i32 during g => u2\n    return e()\n"
+                : "    var d: Option<D{z}> = .None\n        origin x.s outlives z.s\n        origin z.s outlives h\n    var o: Option<K{v}> = .None\n        origin v.t == (x.s and y.s)\n" +
+                $"    let u: ref/i32 during (v.s and p) = {source}\n    let s0: Option<ref/i32 during (x.s and y.s)> = .None\n    let s1: Option<ref/i32 during (x.s and y.s and z.s)> = s0\n" +
+                "    let s2: Option<ref/i32 during (x.s and y.s and z.s and p)> = s1\n    let e = func [k@move, o@move, u] () -> ref/i32 during g => u\n    return e()\n"),
+            _ => $"{Slot}func f({Parameters}) -> i32\n{given}    var c: Option<D{{x}}> = .None\n        origin x.s outlives g\n    var k: Option<D{{y}}> = .None\n        origin x.s outlives y.s\n" +
+                $"        origin y.s outlives h\n    var b: D{{w}} = D.init(v: p)\n    let u: ref/i32 during (x.s and y.s) = {source}\n    let u2: ref/i32 during (x.s and y.s and w.s) = u\n    return u2@follow\n",
+        };
+        var c = MirBuildTest.Compile(program + Main);
+        Assert.Equal(problems, string.Join('|', form == "case" ? OriginsByCase(c) : Origins(c)));
+    }
+
     // PLAN G1975 (SPEC 15.3.6: "Each variable's other bounds are then checked against its candidate"; 15.6.5): an inferred region on the
     // right of a relation in a meet also reaches its candidate, at the place where the value enters the meet; each program leaked a value
     // out during q, or was read as static, when a reader outside the chains (the Closure, `Owned`, the published result) took the region as
@@ -319,6 +366,20 @@ public sealed partial class MirOriginsTest
         Assert.True(MirBorrowsTest.Grows(product, 2), $"product {string.Join(", ", product)}");
         Assert.True(MirBorrowsTest.Grows(calls, 2), $"calls {string.Join(", ", calls)}");
         Assert.True(MirBorrowsTest.Grows(nested, 2), $"nested {string.Join(", ", nested)}");
+    }
+
+    // SPEC 15.3.6 (PLAN G3240): n `var`s with two bounds each and a `let` chain over them, whose i-th slot names i of them in one meet: no call is in it, and
+    // the relation of a slot to the next one took one choice of a bound for each operand, 2^i, so that OwnershipStorageLimit_Kd refused the body from
+    // n = 26 on. It asks nothing, so the work is quadratic, the relations of n operands to n meets: 638, 2,078, 7,358. Each size is valid.
+    [Fact]
+    public void AChainOfJoinsOverRegionsWithTwoBoundsFormsNoChoice()
+    {
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static n => MeetWork("func f(n: i32, d: ref/i32, e: ref/i32, r: ref/i32) -> Option<ref/i32 during r>\n    origin d outlives e\n" +
+            "    origin d outlives r\n" + Each(n, static i => $"    var b{i}: Option<ref/i32> = .None\n    let k{i}: Option<ref/i32 during e> = b{i}\n") + "    let m0 = b0\n" +
+            Each(n - 1, static i => $"    let m{i + 1} = if n == {i} => m{i} else => b{i + 1}\n") + Each(n, static i => $"    b{i} = .Some(d)\n") + $"    return m{n - 1}\n"))];
+        Assert.True(MirBorrowsTest.Grows(work, 4.5), string.Join(", ", work));
+
+        static string Each(int n, Func<int, string> text) => string.Concat(Enumerable.Range(0, n).Select(text));
     }
 
     // +warm: the stratum on meet-law bodies it judged before allocates nothing: a Refuted and an Unknown derived edge (mx_bad, mx_fix), a

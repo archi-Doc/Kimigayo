@@ -93,13 +93,13 @@ public class ConditionalConformanceBindingTest
         """;
 
     // PLAN G831's further forms of an implementation input's pair layer (AnImplementationInputsPairLayerIsProvenWellFormedInEachForm),
-    // `{y}` the required `y2`'s Origin.
+    // `«y»` the required `y2`'s Origin.
     private const string PairTargetInAField = """
         struct Box<E>
             public let item: E
             public init(item: E) => self.item = item@move
         contract M
-            func put<t/U>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, x: t/Box<ref/i32 during j> during q2, y2: t/i32 during {y}) -> t/i32 during q2
+            func put<t/U>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, x: t/Box<ref/i32 during j> during q2, y2: t/i32 during «y») -> t/i32 during q2
                 t is owner or ref
         struct H
             Self is M
@@ -110,7 +110,7 @@ public class ConditionalConformanceBindingTest
 
     private const string NestedPairLayersOfTwoBinders = """
         contract M
-            func put<t/U, s/W>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, r2: ref/i32, x: t/(s/(ref/i32 during j) during q2) during r2, y2: s/i32 during {y}) -> s/i32 during q2
+            func put<t/U, s/W>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, r2: ref/i32, x: t/(s/(ref/i32 during j) during q2) during r2, y2: s/i32 during «y») -> s/i32 during q2
                 t is owner or ref
                 s is owner or ref
                 origin k outlives r2
@@ -124,7 +124,7 @@ public class ConditionalConformanceBindingTest
 
     private const string RenamedImplementationBinder = """
         contract M
-            func put<t/U>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, x: t/(ref/i32 during j) during q2, y2: t/i32 during {y}) -> t/i32 during q2
+            func put<t/U>(self: uniq/Self, j: ref/i32, k: ref/i32, q2: ref/i32, x: t/(ref/i32 during j) during q2, y2: t/i32 during «y») -> t/i32 during q2
                 t is owner or ref
         struct H
             Self is M
@@ -331,7 +331,7 @@ public class ConditionalConformanceBindingTest
     [InlineData(RenamedImplementationBinder, "k", "1*IncompatibleContractImplementation_Kd")]
     [InlineData(RenamedImplementationBinder, "j", "clean")]
     public void AnImplementationInputsPairLayerIsProvenWellFormedInEachForm(string source, string origin, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source.Replace("{y}", origin, StringComparison.Ordinal)));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source.Replace("«y»", origin, StringComparison.Ordinal)));
 
     [Theory]
     [InlineData("i32", ConstraintProof.Proven)]

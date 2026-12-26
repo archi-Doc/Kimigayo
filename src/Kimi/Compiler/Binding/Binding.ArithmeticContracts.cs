@@ -56,6 +56,11 @@ public sealed partial class Binding
         // conformance states (Instance at that declaration, the Contract applied to the counterpart; ReportArithmeticConformance).
         bool Fail(BoundType? type, ArithmeticConformanceCause cause)
         {
+            if (this.InferenceRequestOpen)
+            {
+                return false; // A view (CheckDeclaredConformance) records nothing: the counterpart may name a value that waits.
+            }
+
             var at = SourceRef.Of(path.Use);
             var related = this.FactSite(path.Contract.Declaration);
             ReadOnlySpan<ProblemFact> facts =

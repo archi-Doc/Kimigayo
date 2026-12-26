@@ -133,7 +133,7 @@ public sealed partial class Binding
     private ConstraintProof VerifyConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         var proof = this.CheckConformance(conformance, inheritedProof);
-        this.unreadyReads += proof == ConstraintProof.Unknown ? 1 : 0;
+        this.unreadyReads += proof == ConstraintProof.Unknown || (proof != ConstraintProof.Proven && this.InferenceRequestOpen) ? 1 : 0;
         if (!this.HoldsInferenceLimit(conformance, out var undecided))
         {
             return proof;
@@ -165,12 +165,9 @@ public sealed partial class Binding
             conformance.Unsupported = false;
         }
 
-        if (this.inferenceOpen.Run is not null && this.associatedInference.TryGetValue(conformance.Type, out var definition) && !definition.Published)
+        if (this.InferenceRequestOpen && (conformance.InheritedFrom is null || this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is null))
         {
-            // SPEC 8.6.3, 23.1.2: a run asks an heir's eligibility, and so its source's check, before the source's definition has its values.
-            // Undecided: every later part reads the definition's bindings, and a failure found here would exclude the heir's projection,
-            // so the run's value would be missing and recorded beside the source's own record.
-            return ConstraintProof.Unknown;
+            return this.VerdictInRequest(conformance, inheritedProof);
         }
 
         // SPEC 8.6.2, 8.5.5, 8.3.3 Finality (O-639 (e) A1e, A4-2; DECISIONS R7-M271): an inherited path's eligibility, decided in its phase
@@ -188,6 +185,15 @@ public sealed partial class Binding
 
             return this.VerifyInheritedConformance(conformance);
         }
+
+        return this.CheckDeclaredConformance(conformance, inheritedProof);
+    }
+
+    // A declared conformance's own check. In an inference request (VerdictInRequest) it is a view: the same judgment under the open hold,
+    // the declaration's source state left to the pass's own check, which records nothing and keeps nothing.
+    private ConstraintProof CheckDeclaredConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
+    {
+        var view = this.InferenceRequestOpen;
 
         // SPEC 23.1.2 (G1141-B2): the guard reads the check's own verdicts and its owners' facts, never another check's state of the
         // clause or the identity: the path's records, the clause's own verdict (ClauseFailed), TypeHeight's refusal, the Duplicate group
@@ -260,7 +266,7 @@ public sealed partial class Binding
             var shape = conformance.Contract.Contract!;
             var scope = conformance.Scope;
             var self = this.ConformanceSelf(conformance);
-            var declarationProof = this.ReadSourceState(conformance.Type, conformance.Use, out _);
+            var declarationProof = view ? ConstraintProof.Proven : this.ReadSourceState(conformance.Type, conformance.Use, out _);
 
             // R7-N6 (SPEC 8.6, 23.1.2): every own check of the conformance records and folds into the proof, and the walk continues; the
             // identity verdict, which rests on a failed part, comes last. The eligibility check (SPEC 13.3.3) is the first.
@@ -278,6 +284,11 @@ public sealed partial class Binding
                     if (premises.Operands[p] is IsKoto clause && HirTables.Constraint(clause) is { } constraint &&
                         this.InaccessibleConstraint(constraint, conformance.Type, conformance.Contract) is { } inaccessible)
                     {
+                        if (view)
+                        {
+                            return ConstraintProof.Error;
+                        }
+
                         // The premise's own record; the conditional's and the conformance use's derive from it (RecordAccessOwner).
                         this.RecordAccess(clause, inaccessible, null);
                         this.RecordAccessOwner(premises.Parent!, clause);
@@ -288,7 +299,7 @@ public sealed partial class Binding
 
             if (IntrinsicContract.Of(conformance.Contract.Intrinsic).Judged)
             {
-                // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
+                // SPEC 8.7.1: the capability judgment of `Self is K`; a declared Copy is validated where it opts in.
                 var capability = this.RequestCapability(self, conformance.Contract, scope, conformance.Use);
                 refuted = capability == ConstraintProof.Refuted;
                 var intrinsicProof = CombineProof(proof, capability, true);
@@ -309,7 +320,13 @@ public sealed partial class Binding
             {
                 if (!conformance.AssociatedStorage.ContainsKey(shape.AssociatedTypes[i]))
                 {
-                    if (this.InferenceRequestOpen)
+                    if (view && this.HeadBinding(conformance, shape.AssociatedTypes[i]) is { } stored)
+                    {
+                        conformance.AssociatedStorage[shape.AssociatedTypes[i]] = stored;
+                        continue;
+                    }
+
+                    if (view)
                     {
                         // SPEC 8.5.5, 8.3.3 Finality (O-639 (e) A1e): the pass stores a path's bindings when its requests end
                         // (PrepareAssociatedInference: the inferred ones and the written ones naming them), so inside a request a missing
@@ -445,45 +462,25 @@ public sealed partial class Binding
                 proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, this.ReferenceAt(conformance), conformance.Use));
             }
 
+            // The clauses of the path's own block, one that did not bind and may name any of its bindings included, then the Type's.
             var container = (DeclarationContainerKoto)conformance.Type.Declaration;
-            if (conformance.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block))
+            IReadOnlyList<Koto> own = conformance.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block) ? block.Items : [];
+            for (var i = 0; i < own.Count + container.Members.Count; i++)
             {
-                for (var i = 0; i < block.Items.Count; i++)
+                if ((i < own.Count ? own[i] : container.Members[i - own.Count]) is not IsKoto { IsAssociatedConstraint: true } clause)
                 {
-                    if (block.Items[i] is IsKoto { IsAssociatedConstraint: true } clause)
-                    {
-                        if (HirTables.State(clause) == BindingState.Invalid)
-                        {
-                            specification ??= (clause, null);
-                            continue;
-                        }
-
-                        if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && this.IsPathAssociated(conformance, identity))
-                        {
-                            var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                            proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
-                        }
-                    }
+                    continue;
                 }
-            }
 
-            for (var i = 0; i < container.Members.Count; i++)
-            {
-                // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its
-                // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone; while its
-                // grouping waits the check is Unknown, verified again at its next read.
-                var waiting = false;
-                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
-                    (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance, out waiting) : this.IsPathAssociated(conformance, identity)))
+                var named = this.Specified(conformance, clause, out var waiting);
+                if (HirTables.State(clause) == BindingState.Invalid && (i < own.Count || named is not null))
                 {
-                    if (HirTables.State(clause) == BindingState.Invalid)
-                    {
-                        specification ??= (clause, identity.Symbol.Declaration);
-                        continue;
-                    }
-
+                    specification ??= (clause, i < own.Count ? null : named!.Value.Symbol.Declaration);
+                }
+                else if (named is { } identity)
+                {
                     var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                    proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
+                    proof = Part(proof, this.ProveSpecification(HirTables.Constraint(clause)!, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
                 }
                 else if (waiting)
                 {
@@ -606,7 +603,7 @@ public sealed partial class Binding
             var kept = proof == ConstraintProof.Unknown ? this.ScopeReads.Limit : null; // the verdict's limit, read before the closer pops its slot
             proof = this.EndProof(proof);
             conformance.Completed(proof, kept);
-            if (conformance.Invalid || recorded)
+            if (!view && (conformance.Invalid || recorded))
             {
                 RecordRefuted();
                 FailClause(conformance);
@@ -629,6 +626,11 @@ public sealed partial class Binding
         // verdict's cause is this use, so the clause's own verdict record is none (RequireConstraint's same-node input).
         ConstraintProof Invalid(BindingRequirement failure, ReadOnlySpan<ProblemFact> facts)
         {
+            if (view)
+            {
+                return ConstraintProof.Error;
+            }
+
             conformance.Invalid = true;
             this.RecordNumbered(conformance.Use, failure, facts);
             return this.JoinOrSettle(ConstraintProof.Error, conformance, null);
@@ -663,6 +665,11 @@ public sealed partial class Binding
         // satisfy the requirement), the record is the conformance's own: the requirement (Related, role 1) and the clause (role 0).
         ConstraintProof RestOnSpecification(IsKoto clause, Koto? requirement)
         {
+            if (view)
+            {
+                return ConstraintProof.Error;
+            }
+
             this.Rest(conformance.Use, RestRole.Part, clause);
             Span<ProblemFact> facts = [default, default, this.Cause(clause), clause.Right is { } type ? this.Cause(type) : default];
             if (requirement is not null)
@@ -717,12 +724,12 @@ public sealed partial class Binding
     // its own judgment in ValidateConformances (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
     // where it was first verified (VerifyConformances, or a nested read in ValidateConformances) is not, so its ancestors' limits get no
     // judgment there (PLAN G207 (b)). A Refuted or Error answer rests on no limit (a limit its reads met beside it is no judgment's),
-    // and Proven on none. An intrinsic parent is no such judgment: `contract C: Owned` means `Self is Owned` in C's body (SPEC 8.7.1,
-    // SelfRequirement), a part of the refinement's judgment alone.
+    // and Proven on none. A judged intrinsic ancestor is no such judgment: its conformance is the capability judgment
+    // (SPEC 8.7.1; DECISIONS BU-152), whose limit joins the refinement's as every capability work's does.
     private void FailAncestorLimit(BindingSymbol ancestor, ConstraintProof answer, ICheckCause? own)
     {
         if (answer == ConstraintProof.Unknown && own is not null && this.conformancesDecided && this.OwnVerdictScope &&
-            !IntrinsicContract.Of(ancestor.Intrinsic).SelfRequirement)
+            !IntrinsicContract.Of(ancestor.Intrinsic).Judged)
         {
             this.FailOnLimit(own);
         }
@@ -747,6 +754,17 @@ public sealed partial class Binding
         }
 
         return verdict;
+    }
+
+    // SPEC 8.5.1, 8.6.1 (PLAN G3161): the associated Type of `path` that `clause` of the conforming Type specifies, or null: the path's verification proves the clause whole
+    // (ProveSpecification) and the path's column holds what that evidence needs (AddClauseParts).
+    // SPEC 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its grouping names (HeldNames; ResolveAssociated's held arm),
+    // never of its bind-time projection's identity alone; while its grouping waits (`waiting`) the check is Unknown, verified again at its next read.
+    private BoundRequirement? Specified(BoundConformancePath path, IsKoto clause, out bool waiting)
+    {
+        waiting = false;
+        return clause.IsAssociatedConstraint && HirTables.Constraint(clause) is not null && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
+            (this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)) ? identity : null;
     }
 
     // SPEC 8.5.1, 8.6.3: a conforming Type's specification clause, by conjunction elimination (8.3.2). The identity atom the binding is

@@ -1447,13 +1447,15 @@ public sealed partial class Binding
     // Language record (ContractRestRead). That record joins the open proof's limit, so an answer the valid facts leave open rests on it
     // (8.3.2: an independent Refuted or Error still decides). Read per part: a side holding a rested
     // projection below its root is related part by part. The held sink's one writer (heldPairs): a side with such a record is counted, so a
-    // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is not (as on
-    // dev, whose sink never counts an Undecided binding): the run that decides it (8.3.3 Finality) reads the comparison again.
+    // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is counted
+    // inside an inference request alone, whose evidence would otherwise determine the value it waits for (8.5.5 Completion; PLAN G3554):
+    // outside one the run that decides it (8.3.3 Finality) reads the comparison again.
     // Only a projection whose path was selected has such a record: the other dependents of a failed input are PLAN G1913's.
     private bool HeldSide(BoundType type, bool undecided, BindingScope? scope)
     {
         if (type.Kind is not (BoundTypeKind.RestedProjection or BoundTypeKind.AssociatedProjection) || this.ContractRestRead(scope, type, null) is not { } rest)
         {
+            this.heldPairs += undecided && this.InferenceRequestOpen ? 1 : 0;
             return undecided;
         }
 
