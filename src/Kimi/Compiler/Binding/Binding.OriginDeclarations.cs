@@ -772,14 +772,22 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.1, 15.3.4, 23.1.2: a refused declared name is known, the first of equal names, where its declaration's names are looked up, a
-    // local's in its block too, so a reference to it rests on its record (RefusalOf).
+    // SPEC 15.3.1, 15.3.4, 23.1.2: a refused declared name is known where its declaration's names are looked up, a local's in its block too, so a
+    // reference to it rests on its record (RefusalOf). Of equal names the first is known, but one that hides before one that does not (Hides).
     private void DeclareRefused(IdentifierNameKoto name, Koto owner)
     {
-        this.OriginDeclarationFor(owner).Forming.Declared.TryAdd(name.IdentifierName, name);
+        Add(this.OriginDeclarationFor(owner).Forming.Declared);
         if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
         {
-            (local.Scope.DeclaredOrigins ??= new(StringComparer.Ordinal)).TryAdd(name.IdentifierName, name);
+            Add(local.Scope.DeclaredOrigins ??= new(StringComparer.Ordinal));
+        }
+
+        void Add(Dictionary<string, IdentifierNameKoto> known)
+        {
+            if (!known.TryAdd(name.IdentifierName, name) && this.Hides(name) && !this.Hides(known[name.IdentifierName]))
+            {
+                known[name.IdentifierName] = name;
+            }
         }
     }
 

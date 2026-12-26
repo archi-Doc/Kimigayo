@@ -186,6 +186,12 @@ public partial class OriginRedesignTest
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{origin z} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k", "Unsupported_Kd Cursor{origin z}")]
     public void ADeclarationOutsideASignatureIsOneRecord(string source, string records) => Assert.Equal(records, Unplaced(source));
 
+    // SPEC 15.3.1, 15.3.4: a refused name that declares nothing covers no later one of its name that is declared: a local's, a slot name's list.
+    [Theory]
+    [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    let q: ref{origin a}/i32 = r\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8 | Unsupported_Kd ref{origin a}/i32 | DuplicateBinding_Kd a, first declaration")]
+    [InlineData("struct Pair {a, b}\nfunc f(p: raw{origin a}/u8, q: Pair{a: origin a, b: a}, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8 | Unsupported_Kd Pair{a: origin a, b: a} | DuplicateBinding_Kd a, first declaration")]
+    public void ANameThatDeclaresNothingCoversNone(string source, string records) => Assert.Equal(records, Unplaced(source));
+
     // Until OB-N16 a signature may mix both notations: one name is one Origin, however it is introduced.
     [Theory]
     [InlineData("func f(x: ref/i32 during a, y: ref{origin a}/i32) -> ref{a}/i32 => x", "f a", "")]
@@ -283,6 +289,15 @@ public partial class OriginRedesignTest
         Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}struct S {whole}\n"));
         Assert.Equal("DuplicateBinding_Kd ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}struct S {whole.Replace('b', 'c')}\n"));
     }
+
+    // SPEC 6.1.2, 23.1.2: a name that a refused header does write and another fragment lacks is a disagreement of its own.
+    [Theory]
+    [InlineData("struct S {origin a, 1}\nstruct S")]
+    [InlineData("struct S {a, 1}\nstruct S")]
+    [InlineData("struct S\nstruct S {origin a, 1}")]
+    [InlineData("struct S {origin a, 1}\nstruct S {origin b}")]
+    [InlineData("struct S {origin a, 1}\nstruct S\nstruct S {origin a}")]
+    public void ARefusedHeaderIsComparedByTheNamesItWrites(string source) => Assert.Equal("DuplicateBinding_Kd ExpectedSyntax_Kd", Codes(source));
 
     // SPEC 9.1, 15.3.1: a struct's `Self` takes braces as the Type's own name does.
     [Fact]
