@@ -924,6 +924,9 @@ public sealed partial class Binding
         // completion's outcome; its parent is the Type it stands in.
         internal IdentifierNameKoto? DeclaredAt(string name) => this.declared.GetValueOrDefault(name);
 
+        // These Names, each under its name: what a function's inherited contract takes from its original's.
+        internal DeclaredNameList DeclaredNames => new(this.declared);
+
         // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
         // CloseEqualities), which FixDeclaredRegions records as written ones.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
@@ -1015,6 +1018,12 @@ public sealed partial class Binding
         internal readonly struct SubstitutionList(Dictionary<BoundOrigin, BoundOrigin> pairs)
         {
             public Dictionary<BoundOrigin, BoundOrigin>.Enumerator GetEnumerator() => pairs.GetEnumerator();
+        }
+
+        // The declared Names for `foreach`, as SubstitutionList.
+        internal readonly struct DeclaredNameList(Dictionary<string, IdentifierNameKoto> names)
+        {
+            public Dictionary<string, IdentifierNameKoto>.Enumerator GetEnumerator() => names.GetEnumerator();
         }
     }
 

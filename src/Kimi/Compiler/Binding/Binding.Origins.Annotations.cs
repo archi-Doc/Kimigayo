@@ -668,6 +668,12 @@ public sealed partial class Binding
                 (origin, declared) = (null, null);
             }
 
+            // SPEC 15.3.4, 8.13.2: a name that a header inherits from a Constraint alone is visible in its clauses and its body, not in its Types.
+            if (current.ConstraintNames?.Contains(name) == true && current.Owner is FunctionKoto heir && InHeaderType(HeaderPart(use, heir), heir))
+            {
+                origin = null;
+            }
+
             // SPEC 15.3.4's row of a local: what its annotation declares is visible in its Type, its clauses and the following scope.
             var visibleLocal = current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } localOwner &&
                 (ReferenceEquals(localOwner, owner) || localOwner.Span.End <= use.Span.Start) ? local : null;
