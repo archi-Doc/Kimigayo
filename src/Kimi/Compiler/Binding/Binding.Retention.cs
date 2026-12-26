@@ -2138,6 +2138,16 @@ public sealed partial class Binding
         BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true, BoundType? Formed = null)
     {
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
+
+        /// <summary>Gets what its calls choose by its own Type parameters, in the contract that hands it (Binding.FormContract, which forms it once for all its readers); None in any other list.</summary>
+        internal QuantifiedOrigins Quantified { get; init; } = QuantifiedOrigins.None;
+    }
+
+    // SPEC 15.6.4: of the Origins of a callable's signature, those that a call of it chooses by its own Type parameters alone (Own) and those that none does (Given): what its Self, its
+    // Contract's arguments and its clauses fix. One in neither the signature chooses itself, or is a projection at such a one (FormQuantified).
+    internal sealed record QuantifiedOrigins(HashSet<BoundOrigin> Own, HashSet<BoundOrigin> Given)
+    {
+        internal static QuantifiedOrigins None { get; } = new([], []);
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
