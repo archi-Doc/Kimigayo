@@ -373,7 +373,7 @@ public sealed partial class Binding
         var (given, carriers) = (this.Given(at, output, asked), asked.At.Carriers);
         for (var i = 0; given != LendingAnswer.Yes && i < this.lendingShown.Count; i++)
         {
-            given = this.Shows(at, this.lendingShown[i].Steps, carriers, this.lendingShown[i].Giver) ? LendingAnswer.Yes : given;
+            given = this.lendingShown[i].Giver.Holder != output && this.Shows(at, this.lendingShown[i].Steps, carriers, this.lendingShown[i].Giver) ? LendingAnswer.Yes : given;
         }
 
         if (given != LendingAnswer.Yes)
@@ -387,8 +387,9 @@ public sealed partial class Binding
     // callable which takes nothing that lends lends what it gives. The layer may be one that a callable takes, with names of its own (Given).
     // Nothing is written through a shared layer, so the body may hand on what it was given (Shows): what an input, such a parameter or the result
     // of a callable that the contract hands it (LendingRowPast) shows needs no lender. The input whose storage holds the layer, and each parameter
-    // of a callable on the path that does (`held`), hands on nothing and lends no exclusive borrow of its own whole (SPEC 15.5): the body may
-    // replace what it holds. This is read once the inputs are walked past their shared layers (LendingRowOf).
+    // of a callable on the path that does (`held`), hands on nothing and lends no exclusive borrow of its own whole, nor is a callable that it alone
+    // holds a source (HandedCallable.Holder; SPEC 15.5): the body may replace what it holds. This is read once the inputs are walked past their
+    // shared layers (LendingRowOf).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
         var (own, carriers, inputs, takes, held) = (asked.Own!, asked.At.Carriers, at.Contract.Inputs.Length, new List<BoundType>(), new List<int> { output });
@@ -400,14 +401,15 @@ public sealed partial class Binding
 
         for (var input = 0; input < inputs + takes.Count; input++)
         {
+            var holds = held.Contains(input);
             if (input >= inputs)
             {
                 var taken = this.Rooted(inputs + 1, this.InView(takes[input - inputs], at.View), stored: false, handed: true, split: true);
                 this.Places(taken, at.View, past: true);
-                takes.AddRange(from type in taken.Callables from x in this.types.Callables(type) where !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
+                takes.AddRange(from type in taken.Callables from x in this.types.Callables(type) where !holds && !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
             }
 
-            var (walk, holds) = (this.heldWalks[Math.Min(input, inputs) + 1], held.Contains(input));
+            var walk = this.heldWalks[Math.Min(input, inputs) + 1];
             if (!holds && this.Shows(at, walk.Steps, carriers, null))
             {
                 return true;
