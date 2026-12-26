@@ -251,7 +251,7 @@ public sealed partial class Binding
         var start = this.positionParts.Count;
         this.AddResults(join);
         least = ArgumentAdaptation.Exact;
-        var fits = this.FitsPosition(start, type, ref least);
+        var fits = this.FitsPosition(start, type, this.TargetAt(join, type), ref least);
         this.ClosePosition(start);
         this.TruncateLate(writes, adaptations);
         return fits;
@@ -264,7 +264,7 @@ public sealed partial class Binding
     {
         var start = this.OpenPosition(part);
         var least = ArgumentAdaptation.Exact; // An aggregate part makes its join a value, which ranks by its own fit.
-        var fits = this.FitsPosition(start, type, ref least);
+        var fits = this.FitsPosition(start, type, type, ref least);
         this.ClosePosition(start);
         return fits;
     }
@@ -282,7 +282,7 @@ public sealed partial class Binding
         var start = this.positionParts.Count;
         this.AddResultPart(operand);
         var least = ArgumentAdaptation.Exact;
-        var fits = this.FitsPosition(start, type, ref least);
+        var fits = this.FitsPosition(start, type, type, ref least);
         this.ClosePosition(start);
         this.TruncateLate(writes, adaptations);
         return fits;
@@ -309,7 +309,10 @@ public sealed partial class Binding
     // (Materialization's contract; SPEC 3.6, 14.2.1), its borrow judged after selection (A5). `least` keeps the least favourable class of
     // the position's part fits (SPEC 10.4 step 1: each path performs its own operation; the enum is best-first, an erasure last): Exact
     // for a row that forms no operation of its own (a failed or held part, a shape, a late Type); an aggregate position's are a value's.
-    private bool FitsPosition(int start, BoundType type, ref ArgumentAdaptation least)
+    // `target` is the Target Result Type of the join whose sources meet here (TargetAt), `type` at any other position. Where it is null, at
+    // an `objref/U` that borrows them as one value, a waiting part is checked at the Type at which the join binds it (WaitedTypeAt; SPEC
+    // 14.9.2 steps 2 and 3); with none, at `type`, which excludes candidates by their results (10.3).
+    private bool FitsPosition(int start, BoundType type, BoundType? target, ref ArgumentAdaptation least)
     {
         var end = this.positionParts.Count;
         var typed = false;
@@ -319,7 +322,7 @@ public sealed partial class Binding
         if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)
         {
             var met = this.waitingParts.Count;
-            var fits = this.FitsPosition(start, value, ref inner); // At U, Materialization gives null: one level.
+            var fits = this.FitsPosition(start, value, value, ref inner); // At U, Materialization gives null: one level.
             this.WaitingWithin(met, 0); // The position is the layer's target, as FitComposite's literal is.
             this.argumentMisfit = fits ? this.argumentMisfit : this.argumentMisfit.Within(0);
             return fits;
@@ -335,7 +338,8 @@ public sealed partial class Binding
                 _ when this.PartFailed(part) => true, // SPEC 23.1.2: what only a failed part would cause is dependent.
                 (_, var node) when type.ContainsOpenSlot && this.PlacedAtOpenSlot(node, this.KindOf(node), type, this.ConstraintScope(part)) =>
                     held = true, // SPEC 10.5.1, 10.8 (the place rule; PLAN G814 R): a part placed at a bare atom holds whole, walked no further.
-                _ when this.AwaitsParameterType(part) => this.FitArgumentPart(part, type, this.ConstraintScope(part), part, out operation) != CandidateApplicability.Inapplicable,
+                _ when this.AwaitsParameterType(part) => this.FitArgumentPart(
+                    part, target ?? this.WaitedTypeAt(part, type, common) ?? type, this.ConstraintScope(part), part, out operation) != CandidateApplicability.Inapplicable,
                 (PartKind.Aggregate, TupleLiteralKoto tuple) => this.ShapeFits(TupleShapeAt(tuple, type)),
                 (PartKind.Aggregate, ArrayLiteralKoto array) => this.ShapeFits(this.ArrayShapeAt(array, type)),
                 (PartKind.Aggregate, DictionaryLiteralKoto dictionary) => this.ShapeFits(ExpectedChild(dictionary, 0, type) is not null),
@@ -362,7 +366,7 @@ public sealed partial class Binding
         {
             var child = this.positionParts.Count;
             var met = this.waitingParts.Count;
-            var fits = this.AddChildPosition(start, end, i, type) is { } element && this.FitsPosition(child, element, ref inner);
+            var fits = this.AddChildPosition(start, end, i, type) is { } element && this.FitsPosition(child, element, element, ref inner);
             this.ClosePosition(child);
             var component = LiteralPartChild(shape!, i); // LiteralPart's `child`; the shape's row above fitted `type`.
             this.WaitingWithin(met, component);

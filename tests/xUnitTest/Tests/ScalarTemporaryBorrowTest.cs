@@ -40,6 +40,15 @@ public class ScalarTemporaryBorrowTest
         "func pick(x: i32) -> obj/Box => make(1)\nfunc pick(x: i64) -> i32 => 1\nfunc view(k: i32, x: objref/Box) -> objref/Box => x\nfunc view(k: i64, x: objref/Box) -> i32 => 1\n" +
         "func read(x: objref/Box) -> i32 => 1\nfunc readUnit(x: ref/()) -> i32 => 1\nfunc say() -> () => ()\nfunc t(c: bool) -> i32\n    let q = make(3)\n    let u = ()\n";
 
+    private const string Shared = "func see(x: objref/Cell<i64>) -> i32 => 1\nfunc seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seePart(x: (objref/Cell<i64> during a, i32)) -> i32 => 1\n" +
+        "func either(x: objref/Cell<i32>) -> i32 => 1\nfunc either(x: objref/Cell<i64>) -> () => ()\nfunc both(x: objref/Cell<i64>) -> i32 => 1\nfunc both(x: ref/(obj/Cell<i64>)) -> i32 => 1\n" +
+        "func keep(x: objref/Cell<i64>) -> objref/Cell<i64> during x => x\nfunc none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"n\")\nfunc count(x: i32) -> rc/Cell<i64> => Cell<i64>.init(5)@rc\nfunc count(x: i64) -> obj/Cell<i64> => cell(x)\n" +
+        "func pair(x: ref/(obj/Cell<i64>), y: ref/i64) -> i32 => 1\nfunc pair(x: objref/Cell<i64>, y: i32) -> () => ()\nfunc made<T>(v: T) -> (T) -> T => $abort(\"n\")\nfunc same64(v: i64) -> i64 => v\n" +
+        "func run(f: (i64) -> i64) -> i32 => 1\nfunc seen<T>(v: T, q: ref/i64) -> objref/Cell<T> during q => $abort(\"n\")\n" + Handles;
+
+    private const string Pairs = "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\nfunc five() -> i64 => 5\n" +
+        "func pair(x: ref/(obj/Cell<i64>), y: ref/i64) -> string => \"handle\"\nfunc pair(x: objref/Cell<i64>, y: i32) -> string => \"object\"\n";
+
     private const string Assigns = Boxes + "func t(c: bool, n: i32, u: uniq/Box, q: ref/Box) -> i32\n    let d = Box.init(2)\n    let e = Box.init(3)\n";
 
     private const string FillElements = "func kq(x: (i64, ref/[2 of i64] during a)) -> i32 => 0\nfunc kq32(x: (i64, ref/[2 of i32] during a)) -> i32 => 0\n" +
@@ -108,6 +117,8 @@ public class ScalarTemporaryBorrowTest
     [InlineData("DropHandleJoin", Holds + Drops + "    let h = mk(\"h\")@obj\n    let r = hold(if c => h@move else => mk(\"b\")@obj)\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\nh\nafter\n")]
     [InlineData("DropHandleEdge", Holds + Drops + "    var i = 0\n    while i < 2\n        i = i + 1\n        let r = plus(hold(mk(\"t\")@obj), if i == 1 => continue else => i)\n        Console.writeLine(\"body\")\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\nt\n+\nhold\nplus\nt\nbody\nafter\n")]
     [InlineData("NoDropSources", Holds + Drops + "    var x = mk(\"x\")\n    let y = mk(\"y\")\n    let u = x@uniq\n    let r = plus(use(if c => y else => u), use(if c => u else => y@ref))\n    Console.writeLine(\"after\")\nt(true)", "+\n+\nuse\nuse\nplus\nafter\ny\nx\n")]
+    // SPEC 10.4 step 1 (PLAN G3619): the call chooses among the overloads as with typed sources: `5` fits `i32` directly, `ref/i64` by a borrow.
+    [InlineData("ChosenObject", Pairs + "func t(c: bool) -> ()\n    Console.writeLine(pair(if c => cell(5) else => cell(five()), 5))\nt(true)\nt(false)", "object\nobject\n")]
     public void ExecutesScalarTemporaryBorrows(string name, string source, string output)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -367,6 +378,35 @@ public class ScalarTemporaryBorrowTest
     [InlineData("exit-argument", Handles + "    let k = readUnit(loop => exit)\n", "")]
     [InlineData("end", Handles + "    let p: ref/() = do\n        say()\n        say()\n", "")]
     public void ASourceThatWaitsOrHasNoOperandIsAnOwnerValueByItsResult(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 steps 2 and 3, 10.5.1 (PLAN G3619): a source of a join at an `objref/U` argument that waits for its Type is checked at the common Type
+    // of the typed ones, as at a declared `objref/U`; alone (`alone`), or in a literal that each source has for itself (`parts`), it has only the
+    // position, which excludes candidates and gives no Type; at a Target Result Type (`target`) it is checked at that, not at the typed
+    // source's own Type. The waiting source chooses no candidate; the call chooses as with typed sources (`chosen`, `ambiguous`).
+    [Theory]
+    [InlineData("if", Shared + "    let r = see(if c => cell(5) else => cell(five()))\n", "")]
+    [InlineData("last", Shared + "    let r = see(if c => cell(five()) else => cell(5))\n", "")]
+    [InlineData("nested", Shared + "    let r = see(if c => (if c => cell(5) else => cell(6)) else => (loop => exit cell(five())))\n", "")]
+    [InlineData("moved", Shared + "    let h = cell(five())\n    let r = see(if c => cell(5) else => h@move)\n", "")]
+    [InlineData("slot", Shared + "    let r = seeAny(if c => cell(5) else => cell(five()))\n", "")]
+    [InlineData("tuple", Shared + "    let r = seePart((if c => cell(5) else => cell(five()), 1))\n", "")]
+    [InlineData("case", Shared + "    let r = see(if c => none(.None) else => cell(five()))\n", "")]
+    [InlineData("overload-source", Shared + "    let r = see(if c => count(5) else => cell(five()))\n", "")]
+    [InlineData("overload-shared", Shared + "    let r = see(if c => count(5) else => Cell<i64>.init(6)@rc)\n", "")]
+    [InlineData("overload", Shared + "    let r: () = either(if c => cell(5) else => cell(five()))\n", "")]
+    [InlineData("ambiguous", Shared + "    let r = both(if c => cell(5) else => cell(five()))\n", "AmbiguousBinding_Kd: let r = both(if c => cell(5) else => cell(five()))")]
+    [InlineData("kept", Shared + "    let r = keep(if c => cell(5) else => cell(five()))\n    let k = see(r)\n", "ComparisonLoanConflict_Kd: let r = keep(if c => cell(5) else => cell(five()))")]
+    [InlineData("alone", Shared + "    let r = see(if c => cell(5) else => cell(6))\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => cell(6))")]
+    [InlineData("misfit", Shared + "    let r = see(if c => cell(1.5) else => cell(five()))\n", "NoApplicableOverload_Kd: let r = see(if c => cell(1.5) else => cell(five()))")]
+    [InlineData("other-type", Shared + "    let r = see(if c => cell(5) else => cell(3@i32))\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => cell(3@i32))")]
+    [InlineData("beside-place", Shared + "    let h = cell(five())\n    let r = see(if c => cell(5) else => h)\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => h)")]
+    [InlineData("beside-borrow", Shared + "    let h = cell(five())\n    let r = see(if c => cell(5) else => h@objref)\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => h@objref)")]
+    [InlineData("parts", Shared + "    let r = seePart(if c => (cell(5), 1) else => (cell(five()), 2))\n", "NoApplicableOverload_Kd: let r = seePart(if c => (cell(5), 1) else => (cell(five()), 2))")]
+    [InlineData("chosen", Shared + "    let r: () = pair(if c => cell(5) else => cell(five()), 5)\n", "")]
+    [InlineData("target", Shared + "    let r = run(if c => made(5) else => same64)\n", "")]
+    [InlineData("target-object", Shared + "    var h = cell(five())\n    let w = five()\n    let r = see(if c => seen(5, w) else => h@objuniq)\n", "")]
+    public void AWaitingSourceOfAJoinArgumentTakesTheTypeOfTheTypedOnes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 step 3, 3.6: a Target Result Type `ref/U` that a join finds itself is as a declared one where the position acquires the join: with
