@@ -129,6 +129,17 @@ public class ConformanceConditionTest
     private const string Cw = "func [] (v: Option<Bp<Op<Tw{s}>>>, z: ref/i32 during s.a) -> ref/i32 during s.b => z\n";
     private const string Nw = "    func n(" + Ww + ", z: ref/i32 during u) -> ref/i32 during q\n        origin t.a == u\n        origin t.b == q\n        return z\n";
 
+    // S{a, b} is K, which Pj's binding of X uses, needs `a outlives b`; what a block of ASpecificationHoldsByWhatEachPathThatItSpecifiesGives writes, each E one Type, and the
+    // specification that needs the relation, at the Type's level or in a block.
+    private const string Fixing = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {a, b}\n    Self is K\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+        "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\ncontract Q\n    associate X\nstruct Pj<Y>\n    Self is Q when Y is K\n        associate Q.X is i32\n    public let y: Option<Y>\ncontract Mt\n";
+
+    private const string Bare = "        associate Ds.E is Option<i32>\n";
+    private const string Gives = "        associate Ds.E is Option<i32> and Option<Pj<S{v}>.(Q).X>\n            origin v.a == a\n            origin v.b == b\n";
+    private const string Part = "        associate Ds.E is Option<i32> and Option<Pj<S{v}>.(Q).X>\n            origin v.a == a\n            origin v.b == m\n";
+    private const string Level = "    associate Ds.El(step) is S{r}\n        origin r.a == a\n        origin r.b == (b and step)\n";
+    private const string InBlock = "        associate Ds.El(step) is S{r}\n            origin r.a == a\n            origin r.b == (b and step)\n";
+
     // Z{a} is Conv needs `a outlives static`.
     private const string Z = "struct Z {a}\n    Self is Conv\n    associate Conv.In is ref/i32 during a\n    associate Conv.Out is ref/i32 during static\n    associate Conv.Wit is Option<ref/(ref/i32 during a) during static>\n    public let x: Option<ref/i32 during a>\n" +
         "    public func cv(x: ref/i32 during a, w: Option<ref/(ref/i32 during a) during static>) -> ref/i32 during static => x\n    public func wt() -> Option<ref/(ref/i32 during a) during static> => .None\n";
@@ -1765,6 +1776,42 @@ public class ConformanceConditionTest
             "    public init(x: ref/i32 during c, y: ref/i32 during d)\n        self.x = x\n        self.y = y\n        self.z = .None\n    public func out(self: ref/Self) -> ref/i32 during c => self.x\n" +
             "func each<T>(t: ref/T) -> i32\n    T is C\n    return 0\nfunc use(h: ref/H<ref/i32 during v>) -> i32 => each(h)\n";
         OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+    }
+
+    // SPEC 8.6.1, 8.9.2 (PLAN G3585; `g3471/ow/{rv/p/lc-proj-a-i,sp/p}`): a specification holds for each path that it specifies, by what that path gives, whichever
+    // clause stands first: one at the Type's level for each path of the identity, one in a block for that conformance's alone. K of S{a, b} needs `a outlives b`,
+    // which Gives' condition gives, Part's together with `m outlives b`, and Bare's does not.
+    [Theory]
+    [InlineData("a path that gives nothing", Gives, Bare, Level, "", "UnprovenOriginRelation_Kd S{r}")]
+    [InlineData("each path gives it", Gives, Gives, Level, "", "")]
+    [InlineData("the declaration gives it", Gives, Bare, Level, "    origin a outlives b\n", "")]
+    [InlineData("one path with the declaration", Gives, Part, Level, "    origin m outlives b\n", "")]
+    [InlineData("one path without the declaration", Gives, Part, Level, "", "UnprovenOriginRelation_Kd S{r}")]
+    [InlineData("a block beside another's", Gives + InBlock, Bare + InBlock, "", "", "UnprovenOriginRelation_Kd S{r}")]
+    [InlineData("each block gives it", Gives + InBlock, Gives + InBlock, "", "", "")]
+    public void ASpecificationHoldsByWhatEachPathThatItSpecifiesGives(string form, string first, string second, string level, string declared, string records)
+    {
+        string[] clauses = [$"    Self is Da when T is Mt\n{first}", $"    Self is Db when T is Mt\n{second}"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = Fixing + $"contract Ds\n    associate E\n    associate El(step) is K\ncontract Da: Ds\ncontract Db: Ds\nstruct Bt<T> {{a, b, m}}\n{declared}{paths}{level}" +
+                "    public let t: Option<T>\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n    public let z: Option<ref/i32 during m>\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form}: {paths}", source, records, null);
+        }
+    }
+
+    // SPEC 8.6.1, 8.9.2 (PLAN G3585; `g3471/ow/sp/p/fix-*`): so does what a Contract says of a family that a Contract fixes: Mi's clause is a condition of the path of
+    // Mi, which a use of `Bt is Mi` takes without Ci's. K of Zk<V>{s} needs that V outlives s, which `a outlives static` gives.
+    [Theory]
+    [InlineData("the child's binding", "Ci<ref/i32 during a>.F", "Po<ref/i32 during a>.E", "Unsupported_Kd Self is Ci<ref/i32 during a>")]
+    [InlineData("the parent's binding", "Po<ref/i32 during a>.E", "Ci<ref/i32 during a>.F", "")]
+    public void AFixedFamilysClauseHoldsByWhatItsOwnPathGives(string form, string gives, string bare, string records)
+    {
+        var source = Fixing + "struct Zk<V> {s}\n    Self is K\n    public let x: Option<V>\n    public let y: Option<ref/i32 during s>\n    public func mk(self: ref/Self) -> Option<ref/V during s> => .None\n" +
+                "contract Po<V>\n    associate E\n    associate El(step) is Zk<V>{r}\n        origin r.s == step\ncontract Mi<V>: Po<V>\n    associate Po<V>.El(step) is K\ncontract Ci<V>: Mi<V>\n    associate F\n" +
+                $"struct Bt {{a}}\n    Self is Ci<ref/i32 during a>\n    associate {gives} is Option<i32> and Option<Pj<S{{v}}>.(Q).X>\n        origin v.a == a\n        origin v.b == static\n" +
+                $"    associate {bare} is Option<i32>\n    public let x: Option<ref/i32 during a>\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, source, records, null);
     }
 
     // SPEC 8.9.2, 8.8.2, 15.6.1 (PLAN G2242, G2923; `joint-1222/review/p/rv-every-v`, `rv-ftna-v`, `p-b2/gvf-*`): what the well-formed input of a

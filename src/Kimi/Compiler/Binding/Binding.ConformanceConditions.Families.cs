@@ -253,7 +253,7 @@ public sealed partial class Binding
     // `Self` the conforming Type. What an implementation uses is the comparison's with its requirement (Owe).
     private bool ProvesPlaced(BoundConformancePath path, Koto at, in OriginRelation row)
     {
-        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Cases))
+        if (at is FunctionKoto || this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, new() { Requirement = new(path) }, row.Cases))
         {
             return true;
         }
