@@ -72,7 +72,7 @@ public sealed partial class Binding
             }
 
             evaluation.ExplicitLengths[i] = isLength ? this.BindLength(syntax, scope) : null;
-            if (evaluation.ExplicitLengths[i] is null && this.RecordedFailure(syntax) == BindingRequirement.None)
+            if (!isLength)
             {
                 this.BindType(syntax, scope);
             }
