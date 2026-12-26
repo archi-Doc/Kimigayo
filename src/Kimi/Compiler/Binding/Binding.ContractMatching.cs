@@ -431,39 +431,23 @@ public sealed partial class Binding
                 proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, this.ReferenceAt(conformance), conformance.Use));
             }
 
+            // The clauses of the path's own block, one that did not bind and may name any of its bindings included, then the Type's.
             var container = (DeclarationContainerKoto)conformance.Type.Declaration;
-            if (conformance.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block))
+            IReadOnlyList<Koto> own = conformance.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block) ? block.Items : [];
+            for (var i = 0; i < own.Count + container.Members.Count; i++)
             {
-                for (var i = 0; i < block.Items.Count; i++)
+                if ((i < own.Count ? own[i] : container.Members[i - own.Count]) is not IsKoto { IsAssociatedConstraint: true } clause)
                 {
-                    if (block.Items[i] is IsKoto { IsAssociatedConstraint: true } clause)
-                    {
-                        if (HirTables.State(clause) == BindingState.Invalid)
-                        {
-                            specification ??= (clause, null);
-                            continue;
-                        }
-
-                        if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && this.IsPathAssociated(conformance, identity))
-                        {
-                            var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                            proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
-                        }
-                    }
+                    continue;
                 }
-            }
 
-            for (var i = 0; i < container.Members.Count; i++)
-            {
-                var waiting = false;
-                if (container.Members[i] is IsKoto clause && this.Specified(conformance, clause, out waiting) is { } identity)
+                var named = this.Specified(conformance, clause, out var waiting);
+                if (HirTables.State(clause) == BindingState.Invalid && (i < own.Count || named is not null))
                 {
-                    if (HirTables.State(clause) == BindingState.Invalid)
-                    {
-                        specification ??= (clause, identity.Symbol.Declaration);
-                        continue;
-                    }
-
+                    specification ??= (clause, i < own.Count ? null : named!.Value.Symbol.Declaration);
+                }
+                else if (named is { } identity)
+                {
                     var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
                     proof = Part(proof, this.ProveSpecification(HirTables.Constraint(clause)!, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
                 }
