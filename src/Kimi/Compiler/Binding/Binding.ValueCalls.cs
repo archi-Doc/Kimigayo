@@ -311,12 +311,20 @@ public sealed partial class Binding
             return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read, out instance);
         }
 
-        return this.TryCallableRows(owner, scope, out signature, out receiver, out several, out read);
+        if (!this.TryCallableRows(owner, scope, out signature, out receiver, out several, out read))
+        {
+            return false;
+        }
+
+        signature = this.CallableContractType(signature, scope); // in the call's view, as an item's
+        return true;
     }
 
     // SPEC 10.5.2, 8.10, 8.3.2: the one signature that the Callable Constraints on `owner` give, the available Callable rows its premises
-    // supply, at every depth and whatever its spelling (ContractSolver's FirstRows). It is S for a slot F of a callee: an identity premise
-    // on F gives none, also where it names a Function Type; it is judged on the solution (SPEC 10.1 step 5; PLAN G3481).
+    // supply, at every depth and whatever its spelling (ContractSolver's FirstRows), as a Constraint writes it, its projections completed.
+    // It is S for a slot F of a callee, whose slots are unknowns (SPEC 10.5.2): an identity premise is evidence neither for F, also where it
+    // names a Function Type, nor for a slot in S; it is judged on the solution (SPEC 10.1 step 5; PLAN G3481). It does decide whether
+    // the rows give one signature: they are compared in the view's class form, and the least by Order stands for them, whatever their order.
     private bool TryCallableRows(BoundType owner, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
     {
         several = false;
@@ -331,14 +339,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            var currentSignature = this.CallableContractType(fact.RequiredType!, scope);
-            if (signature is not null && !this.SameCallableSignature(signature, currentSignature))
+            var currentSignature = this.ContractType(fact.RequiredType!, scope);
+            if (signature is not null && !this.SameCallableSignature(this.CallableContractType(signature, scope), this.CallableContractType(currentSignature, scope)))
             {
                 several = true;
                 break;
             }
 
-            signature ??= currentSignature;
+            signature = signature is null || Order(currentSignature, signature) < 0 ? currentSignature : signature;
             if (fact.Mask == SemanticsMask.Ref)
             {
                 receiver = SemanticsKind.Ref;
