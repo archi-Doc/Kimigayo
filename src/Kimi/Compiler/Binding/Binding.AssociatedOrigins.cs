@@ -59,12 +59,12 @@ public sealed partial class Binding
     // Whether `type` is a family's pattern, a chain of projections with such a link: a fact of it holds at every application of it (FactAt).
     private static bool IsFamilyPattern(BoundType? type)
     {
-        while (type is { Kind: BoundTypeKind.AssociatedProjection } && !IsFamilyLink(type))
+        while (type is { Kind: BoundTypeKind.AssociatedProjection, CarriesOrigin: true } && !IsFamilyLink(type))
         {
             type = type.Components[0];
         }
 
-        return type is { Kind: BoundTypeKind.AssociatedProjection };
+        return type is { Kind: BoundTypeKind.AssociatedProjection, CarriesOrigin: true };
     }
 
     private bool HasUnsupportedAssociatedIdentity(BoundConstraint constraint)

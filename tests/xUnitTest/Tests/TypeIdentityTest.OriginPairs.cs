@@ -59,4 +59,34 @@ public partial class TypeIdentityTest
     [InlineData("one-inv-i", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T, U>(a: T, b: U, c: U) -> i32\n    T is not U\n    return 0\nfunc f<A, B, C>(a: Inv<ref/A during oa>, b: Inv<ref/B during ob>, c: Inv<ref/C during oc>) -> i32 => 1\nfunc host(p: ref/i32, r: ref/i32) -> i32\n    origin p outlives r\n    let g: (Inv<ref/i32 during p>, Inv<ref/i32 during r>, Inv<ref/i32 during r>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (Inv<ref/i32 during p>, Inv<ref/i32 during r>, Inv<ref/i32 during r>) -> i32 = f")]
     public void TypesThatDifferInOriginsAloneAreOneWhereEachPairIsProvenEqual(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1418-O1]", program + "()", records);
+
+    // SPEC 8.2.3, 8.5.3 (PLAN G3285): families bound to each other, or to themselves with their Origins turned, are one Type at each application, and
+    // every spelling of it has one form, whichever Contract and whichever family stands first and whether or not a premise names one application:
+    // the call's fit compares two forms. Fail-before (both clauses in the supply): InternalInvariant_Kd at the call. A family that is built of
+    // itself is the premises' own error, and Y is another Type.
+    [Theory]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
+    [InlineData("Y Z X", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
+    [InlineData("X Z Y", "Z(o, p) is Self.(Fam).X(o, p)|X(o, p) is Self.(Fam).Z(o, p)", "X", "", "")]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)", "X", "", "")]
+    [InlineData("X Z Y", "Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "    T.(Fam).X(e, f) is Q\n", "")]
+    [InlineData("Y Z X", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "X", "    T.(Fam).Z(e, f) is Q\n", "")]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(p, o)|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
+    [InlineData("Y Z X", "X(o, p) is Self.(Fam).Z(p, o)|Z(o, p) is Self.(Fam).Y(o, p)|Y(o, p) is Self.(Fam).X(o, p)", "X", "", "")]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(p, o)|Z(o, p) is Self.(Fam).X(o, p)", "X", "    T.(Fam).Z(f, e) is Q\n", "")]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).X(p, o)", "X", "    T.(Fam).X(e, f) is Q\n", "")]
+    [InlineData("X Z Y", "X(o, p) is Self.(Fam).Z(o, p)|Z(o, p) is Self.(Fam).X(o, p)", "Y", "", "NoApplicableOverload_Kd: h<T>(x, q, r)")]
+    [InlineData("X Z Y", "X(o, p) is Option<Self.(Fam).Z(p, o)>|Z(o, p) is Self.(Fam).X(o, p)", "X", "", "InvalidConstraint_Kd: func h<T>(x: ref/T.(Fam).X(z, y), q: ref/i32 during z, r: ref/i32 during y) -> () | InvalidConstraint_Kd: func g<T>(x: ref/T.(Fam).X(e, f), q: ref/i32 during e, r: ref/i32 during f) -> ()")]
+    public void FamiliesBoundToEachOtherHaveOneForm(string families, string clauses, string parameter, string premise, string records)
+    {
+        var bound = clauses.Split('|');
+        var contracts = string.Concat(bound.Select(static (clause, i) => $"contract P{i}: Fam\n    associate Fam.{clause}\n"));
+        var premises = string.Concat(bound.Select(static (_, i) => $"    T is P{i}\n"));
+        var named = string.Concat(families.Split(' ').Select(static name => $"    associate {name}(a, b)\n"));
+        var program = $"contract Q\n    associate N\ncontract Fam\n{named}{contracts}" +
+            $"func h<T>(x: ref/T.(Fam).{parameter}(z, y), q: ref/i32 during z, r: ref/i32 during y) -> ()\n{premises}    ()\n" +
+            $"func g<T>(x: ref/T.(Fam).X(e, f), q: ref/i32 during e, r: ref/i32 during f) -> ()\n{premises}{premise}    h<T>(x, q, r)\n    ()\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{families}: {clauses} [G3285]", program, records);
+    }
 }

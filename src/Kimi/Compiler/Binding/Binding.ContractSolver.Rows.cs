@@ -566,23 +566,30 @@ public sealed partial class Binding
     {
         int? after = index.Serial; // The loop writes nothing but through Reading.
         var typeIdentity = HasTypeIdentity(view.Premises);
-        var start = this.enumerateNormalized.Count;
-        for (var scope = view.Premises; scope is not null; scope = scope.Parent)
+        var (start, readings) = (this.enumerateNormalized.Count, this.BeginReadings());
+        try
         {
-            if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
+            for (var scope = view.Premises; scope is not null; scope = scope.Parent)
             {
-                continue;
-            }
-
-            foreach (var fact in environment.Facts)
-            {
-                if (RowAtom(fact) is { Subject: not null } && ReadingCanDiffer(fact.HasInterpretedPart, typeIdentity) &&
-                    this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
-                    RowAtom(normalized) is { Subject: { } subject })
+                if (scope.Constraints is not { } environment || !ReadingCanDiffer(environment.HasInterpretedPart, typeIdentity))
                 {
-                    this.enumerateNormalized.Add((scope, fact, normalized));
+                    continue;
+                }
+
+                foreach (var fact in environment.Facts)
+                {
+                    if (RowAtom(fact) is { Subject: not null } && ReadingCanDiffer(fact.HasInterpretedPart, typeIdentity) &&
+                        this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
+                        RowAtom(normalized) is { Subject: { } subject })
+                    {
+                        this.enumerateNormalized.Add((scope, fact, normalized));
+                    }
                 }
             }
+        }
+        finally
+        {
+            this.EndReadings(readings);
         }
 
         for (var i = start; i < this.enumerateNormalized.Count; i++)

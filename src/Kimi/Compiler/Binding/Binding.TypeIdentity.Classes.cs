@@ -65,6 +65,7 @@ public sealed partial class Binding
         private readonly List<int> reach = new(); // the connected parts of the nodes (Reach): a node's parent, a part's root minus its size
         private readonly Dictionary<BoundType, int> deep = new(ReferenceEqualityComparer.Instance); // the deep patterns (IsDeep) by the form of each prefix (FileDeep): its first of deepLinks
         private readonly List<(int Pattern, BoundType Prefix, int Next)> deepLinks = new();
+        private readonly List<BoundType> familyWay = new(); // FamilyEnd's ways, a stack of ranges (a step reads its subject's own)
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -582,9 +583,7 @@ public sealed partial class Binding
 
             if (!this.applied.TryGetValue(type, out var answer))
             {
-                HashSet<BoundType>? met = null;
-                var form = this.FamilyForm(type);
-                this.applied[type] = answer = !ReferenceEquals(form, type) && this.LeadsBack(form, type, ref met) ? type : form;
+                this.applied[type] = answer = this.FamilyEnd(type);
             }
 
             return answer;
@@ -799,7 +798,37 @@ public sealed partial class Binding
         private bool IsApplied(BoundType type)
             => this.closed && type.Kind == BoundTypeKind.AssociatedProjection && (type.OriginArguments.Count != 0 || this.deep.Count != 0) && !this.node.ContainsKey(type);
 
-        // What the entry of an application's family gives it (Applied); the Type itself where it has none.
+        // Where the families lead an application, one step (FamilyForm) after the other, so that all on one way answer alike: the Type of no entry,
+        // the last one before a form that leads back to it (LeadsBack), or, where families are bound to each other (`X(o) is Z(o)`, `Z(o) is
+        // X(o)`), the least by Order of those that lead round, all of one class, as a node's class reads (Representative). The way ends: a step
+        // is a member of one of the table's patterns, a finite list, at Origins of `type`, of the patterns and `static`, a finite set too, and a
+        // step into a Type that is built of an earlier one leads back.
+        private BoundType FamilyEnd(BoundType type)
+        {
+            var start = this.familyWay.Count;
+            for (var at = type; ;)
+            {
+                this.familyWay.Add(at);
+                HashSet<BoundType>? met = null;
+                var form = this.FamilyForm(at);
+                var round = this.familyWay.IndexOf(form, start);
+                if (round < 0 && !this.LeadsBack(form, at, ref met))
+                {
+                    at = form;
+                    continue;
+                }
+
+                for (var i = round; i >= 0 && i < this.familyWay.Count; i++)
+                {
+                    at = Order(this.familyWay[i], at) < 0 ? this.familyWay[i] : at;
+                }
+
+                this.familyWay.RemoveRange(start, this.familyWay.Count - start);
+                return at;
+            }
+        }
+
+        // What the entry of an application's family gives it (FamilyEnd); the Type itself where it has none.
         private BoundType FamilyForm(BoundType type)
         {
             if (!this.IsApplied(type))
@@ -906,13 +935,13 @@ public sealed partial class Binding
 
         // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X(o) is S<Self.X(o)>` makes
         // X(o) its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
-        private bool LeadsBack(BoundType form, BoundType type, ref HashSet<BoundType>? met)
+        private bool LeadsBack(BoundType from, BoundType type, ref HashSet<BoundType>? met)
         {
-            for (var i = 0; i < form.Components.Count; i++)
+            for (var i = 0; i < from.Components.Count; i++)
             {
-                var part = this.Target(form.Components[i]);
+                var part = this.Target(from.Components[i]);
                 if (ReferenceEquals(part, type) || (!this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part) &&
-                    this.LeadsBack(this.FamilyForm(part), type, ref met)))
+                    this.FamilyForm(part) is var form && (ReferenceEquals(form, type) || this.LeadsBack(form, type, ref met))))
                 {
                     return true;
                 }

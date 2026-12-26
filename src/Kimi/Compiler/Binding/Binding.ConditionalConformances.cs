@@ -298,6 +298,21 @@ public sealed partial class Binding
         return verdict;
     }
 
+    // A run of readings of one view's facts (SupplyScope's instances, IndexNormalized's readings), whose Types are built of each other: one
+    // query of contractParts spans it as an evidence's does, so a part that many of them have is read once. An evidence in progress goes on. It
+    // holds no obligation pending. Returns the query for EndReadings, 0 where an evidence's serves.
+    private uint BeginReadings()
+        => this.evidenceQuery != 0 ? 0 : this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
+
+    private void EndReadings(uint readings)
+    {
+        if (readings != 0)
+        {
+            this.contractParts.End(readings);
+            this.evidenceQuery = 0;
+        }
+    }
+
     // Whether the evidence in progress holds pending the obligation at `depth` (int.MaxValue: none).
     private bool HeldPending(int depth) => depth < this.heldObligations;
 

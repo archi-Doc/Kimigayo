@@ -45,7 +45,8 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundType Image, BindingScope Scope), PremiseFailure> contractRests = new();
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.1.1): the query of contractParts the innermost requirement's evidence began (BeginEvidence),
-    // spanning every ContractType call until EndEvidence; 0 where none is open, a formation read (BeginFormation) included. Written only
+    // spanning every ContractType call until EndEvidence, or one that a run of readings began outside every evidence (BeginReadings, until
+    // EndReadings); 0 where none is open, a formation read (BeginFormation) included. Written only
     // by ConditionalConformances' brackets.
     private uint evidenceQuery;
 

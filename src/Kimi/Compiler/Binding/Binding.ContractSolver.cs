@@ -757,7 +757,7 @@ public sealed partial class Binding
     // frame at the scope's owner where none is open (a caller's frame keeps them), so a Type past the limit formed there is refused at the owner.
     private void SupplyScope(BindingScope scope)
     {
-        var site = this.OpenQuerySite(scope.Owner);
+        var (site, readings) = (this.OpenQuerySite(scope.Owner), this.BeginReadings());
         try
         {
             if (scope.Owner is ContractKoto contract && ReferenceEquals(this.scopes.GetValueOrDefault(contract), scope))
@@ -821,6 +821,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.EndReadings(readings);
             this.CloseQuerySite(site);
         }
     }
