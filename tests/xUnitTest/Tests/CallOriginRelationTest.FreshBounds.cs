@@ -197,4 +197,29 @@ public partial class CallOriginRelationTest
             $"func k(p: Option<ref/i32 during c>, q: Option<ref/i32 during d>) -> ()\n{clause}    let t = {call}, p@move, q@move, .None)\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines("condition " + call + clause, program, records);
     }
+
+    // SPEC 15.6.4 step 3, 4.8.2, 14.6.2 (PLAN G3603): the solve of a member's call reads the Origins that the member's Type declares as the receiver's Type gives them, a
+    // Slice's `source` too: where the handle is a captured value, its borrow is the Closure's own, and `source` outlives it.
+    [Theory]
+    [InlineData("for", "i32", "() -> i32\n        var n = 0\n        for v in s => n += v\n        return n")]
+    [InlineData("index", "i32", "() -> i32 => s.index(0)@follow")]
+    [InlineData("list", "i32", "[s] () -> i32 => s.index(0)@follow")]
+    [InlineData("iterate", "i32", "() => s.iterate()")]
+    [InlineData("nested", "i32", "() -> i32\n        let g = func () -> i32 => s.index(0)@follow\n        return g()")]
+    [InlineData("abstract", "T", "() -> isize\n        for v in s => return 1\n        return 0")]
+    public void AMembersOriginIsTheReceiversInACapturedSlice(string form, string element, string body)
+    {
+        var program = $"func k<T>(s: Slice<{element}>)\n    let f = func {body}\n    _ = f()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
+    }
+
+    // The element keeps `source`, so it outlives the Closure and the handle, and no storage that the Slice borrows.
+    [Theory]
+    [InlineData("s.slice()", "")]
+    [InlineData("a.slice()", "UnprovenOriginRelation_Kd: return f()")]
+    public void AnElementOfACapturedSliceKeepsItsSource(string view, string records)
+    {
+        var program = $"func k(a: ref/Array<i32> during b, s: Slice<i32> during c) -> ref/i32 during c\n    let t = {view}\n    let f = func () => t.index(0)\n    return f()\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(view, program, records);
+    }
 }

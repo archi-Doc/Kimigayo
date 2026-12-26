@@ -33,8 +33,8 @@ namespace Kimi.Compiler;
 //   value holds no verdict.
 // - Kept two-step reads (PLAN G457 (R1)), open there, no call's substitution and none of them a model for a new site:
 //   - a pattern read before the callee's slots have images, the declaring occurrence's arguments first and the solver's images after:
-//     OriginInference's Project and PropertyCalls' Signature (an accessor's pattern, matched by MatchInputOrigins before its Origins
-//     are solved); a call's and a function reference's frame seeds a method's container slots from the declaring occurrence, and a
+//     AtCall (an end that a member's declaration writes) and PropertyCalls' Signature (an accessor's pattern, matched by
+//     MatchInputOrigins before its Origins are solved); a call's and a function reference's frame seeds a method's container slots from the declaring occurrence, and a
 //     requirement call's frame its Self column from the conforming Type, for inference alone (selfcall F1, PLAN G2798: FixCallSlots,
 //     FrameSlot), and its substitutions read them from that occurrence and from Self, as here;
 //   - a comparison of two signatures, where no call is made: the Origin step of FunctionTypes' Bound (ContractFits; its Type part is
