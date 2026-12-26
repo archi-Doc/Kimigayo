@@ -173,7 +173,7 @@ public class ContractBindingTest
     [Theory]
     [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(1)\n", "clean")] // c1-req
     [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(true)\n", "1*NoApplicableOverload_Kd")] // c1-reqx
-    [InlineData("contract Keyed<K>\n    Self is Copy\n    K is Copy\n    func key(self: ref/Self) -> K\nstruct Box\n    Self is Copy\n    Self is Keyed<i32>\n    var v: i32\n    public func key(self: ref/Self) -> i32 => self.v\nfunc keyOf<M>(m: ref/M) -> i32\n    M is Keyed<i32>\n    return m.key()\n", "clean")] // c1-reqform
+    [InlineData("contract Keyed<K>: Copy\n    K is Copy\n    func key(self: ref/Self) -> K\nstruct Box\n    Self is Copy\n    Self is Keyed<i32>\n    var v: i32\n    public func key(self: ref/Self) -> i32 => self.v\nfunc keyOf<M>(m: ref/M) -> i32\n    M is Keyed<i32>\n    return m.key()\n", "clean")] // c1-reqform
     [InlineData("contract Tag\n    func tag(self: ref/Self) -> i32\ncontract Keyed<K>\n    K is Tag\n    func key(self: ref/Self) -> K\nstruct Plain\n    var v: i32\nfunc keyOf<M>(m: ref/M) -> Plain\n    M is Keyed<Plain>\n    return m.key()\n", "1*InvalidConstraint_Kd")] // c1-reqformx
     [InlineData("contract Source\n    associate Item\n    func take(self: ref/Self, x: Self.Item) -> i32\nfunc pick<S>(s: ref/S) -> i32\n    S is Source\n    S.(Source).Item is i32\n    let i: i32 = 1\n    return s.take(i) + s.take(1)\n", "clean")] // c1-reqassoc
     [InlineData("contract ResetA\n    func reset(self: uniq/Self)\nstruct Counter\n    Self is ResetA\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func reset(self: uniq/Self) => self.n = 0\nfunc resetA<T>(x: uniq/T)\n    T is ResetA\n    x.reset()\nfunc run() -> i32\n    var c = Counter.init(3)\n    resetA(c@uniq)\n    return c.n\n", "clean")] // S8a
@@ -1013,6 +1013,7 @@ public class ContractBindingTest
     // SPEC 8.4.3, 8.7.1: a compiler-intrinsic Contract the capability engine judges is a refinement parent; a conformance to the child
     // entails the parent by the parent's own judgment (SPEC 8.7.2 to 8.7.4), and `T is C` supplies it with what it supplies (PLAN G717).
     // A Contract that requires Copy never opts a conforming Type in: the Type's own `Self is Copy` does (3.5.2).
+    // The rows from NPay on ask the clauses of a Contract's body.
     [Theory]
     [InlineData("contract C: PrimitiveInteger", "")]
     [InlineData("contract C: Kimi.PrimitiveInteger", "")]
@@ -1050,6 +1051,17 @@ public class ContractBindingTest
     [InlineData("contract C\nfunc add<T>(a: T, b: T) -> T\n    T is C\n    return a + b", "UnprovenConstraint_Kd")] // PLAN G1356, Q13: was ArithmeticSelection_Kd
     [InlineData("contract C: PrimitiveInteger\nfunc same<T>(a: T, b: T) -> bool\n    T is C\n    return a == b", "")]
     [InlineData("contract C: PrimitiveInteger\nfunc zero<T>() -> T\n    T is C\n    return 0", "")]
+    [InlineData("contract C: Owned", "")] // HOwned: SPEC 8.7.1
+    [InlineData("contract C: ::Kimi.Copy, Kimi.Owned", "")] // Rooted: SPEC 8.7.1, 9.5
+    [InlineData("contract C\n    Self is not ObjectPayload", "")] // NPay: SPEC 8.7.1, the negation
+    [InlineData("contract Node\n    associate Child\ncontract C: Node, Copy\n    Self.(Node).Child is Copy", "")] // CopyNode: SPEC 8.5.3, a projection of `Self`
+    [InlineData("contract C\n    #if false\n        Self is Copy", "")] // Sel: SPEC 19.4, excluded syntax
+    [InlineData("contract Bag\n    associate Item is Copy\n    func take<T>(self: ref/Self, x: T) -> i32\n        T is Copy", "")] // Of-self: SPEC 8.7.1, no clause on `Self`
+    [InlineData("contract C\n    Self is Copy when Self is Owned", "InvalidConstraint_Kd")] // Cond: SPEC 8.7.1
+    [InlineData("contract C\n    Self is Copy and Owned", "InvalidConstraint_Kd")] // E: SPEC 8.7.1
+    [InlineData("contract C\n    Self is Sealed", "InvalidConstraint_Kd")] // SSealed: SPEC 8.7.1
+    [InlineData("contract C\n    Self is PrimitiveInteger", "InvalidConstraint_Kd")] // BInt: SPEC 8.7.1
+    [InlineData("contract C\n    Self is Callable<(i32) -> i32>", "InvalidConstraint_Kd")] // F: SPEC 8.7.1, 8.10
     public void JudgedIntrinsicParentsRefineOrdinarily(string source, string codes) => AssertBindingCodes(source, codes);
 
     // SPEC 8.4.3, 8.7.1 (DECISIONS R7-M736): a Contract requires a compiler-intrinsic Contract of its `Self` only as a refinement parent, so a Contract-wide
@@ -1090,6 +1102,24 @@ public class ContractBindingTest
     [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-spec
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
+
+    // SPEC 8.8.3, 23.1.2 (DECISIONS R7-M650): a parent's path through a child Contract "has its own verification, which does not rest on the
+    // child's, while the child's conformance rests on it". So where a child's clause fails, by a missing implementation (8.6.3), as a duplicate
+    // (8.6.1) or by a condition that does not prove its parent (8.7.1), a valid clause of the Type that reaches the same parent, an intrinsic or
+    // a user Contract and in either order, has no record. Each row's valid twin (-v) follows it; F-dup-user's is F-user-v.
+    [Theory]
+    [InlineData("F-owned", "contract HC: Owned\n    func get(self: ref/Self) -> i32\nstruct S\n    Self is Owned\n    Self is HC\n    var x: i32\n", "MissingContractImplementation_Kd: Self is HC")]
+    [InlineData("F-owned-v", "contract HC: Owned\n    func get(self: ref/Self) -> i32\nstruct S\n    Self is Owned\n    Self is HC\n    var x: i32\n    public func get(self: ref/Self) -> i32 => 1\n", "")]
+    [InlineData("F-children", "contract A\ncontract B: A\n    func get(self: ref/Self) -> i32\ncontract C: A\n    func put(self: ref/Self) -> i32\nstruct S\n    Self is B\n    Self is C\n    var x: i32\n    public func get(self: ref/Self) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is C")]
+    [InlineData("F-children-v", "contract A\ncontract B: A\n    func get(self: ref/Self) -> i32\ncontract C: A\n    func put(self: ref/Self) -> i32\nstruct S\n    Self is B\n    Self is C\n    var x: i32\n    public func get(self: ref/Self) -> i32 => 1\n    public func put(self: ref/Self) -> i32 => 2\n", "")]
+    [InlineData("F-user-rev", "contract A\ncontract B: A\n    func get(self: ref/Self) -> i32\nstruct S\n    Self is B\n    Self is A\n    var x: i32\n", "MissingContractImplementation_Kd: Self is B")]
+    [InlineData("F-user-rev-v", "contract A\ncontract B: A\n    func get(self: ref/Self) -> i32\nstruct S\n    Self is B\n    Self is A\n    var x: i32\n    public func get(self: ref/Self) -> i32 => 1\n", "")]
+    [InlineData("F-dup-user", "contract A\ncontract B: A\n    func get(self: ref/Self) -> i32\nstruct S\n    Self is A\n    Self is B\n    Self is B\n    var x: i32\n    public func get(self: ref/Self) -> i32 => 1\n", "DuplicateBinding_Kd: Self is B")]
+    [InlineData("F-user-v", "contract A\ncontract B: A\n    func get(self: ref/Self) -> i32\nstruct S\n    Self is A\n    Self is B\n    var x: i32\n    public func get(self: ref/Self) -> i32 => 1\n", "")]
+    [InlineData("X-hcopy", "contract HC: Copy\n    func get(self: ref/Self) -> i32\nstruct H<T>\n    Self is Copy when T is Copy\n    Self is HC when T is Equatable\n    var x: T\n    public func get(self: ref/Self) -> i32 => 1\n", "UnprovenConstraint_Kd: Self is HC when T is Equatable")]
+    [InlineData("X-hcopy-v", "contract HC: Copy\n    func get(self: ref/Self) -> i32\nstruct H<T>\n    Self is Copy when T is Copy\n    Self is HC when T is Copy\n    var x: T\n    public func get(self: ref/Self) -> i32 => 1\n", "")]
+    public void AFailedClauseLeavesNoRecordAtAnotherPathToItsParent(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
     // SPEC 8.3.2, 8.6.4, 9.6: a member call gathers the requirements of every Contract the premises supply for its receiver, a clause row
     // at depth included (d1: C2's at height 4); one requirement reached by two paths is one (8.6.1), a second same-named requirement is

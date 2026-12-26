@@ -521,8 +521,9 @@ public class ComponentSummaryTest
     // their limits (the stored Type's located Unsupported_Kd) settle at its close, and an exact refutation in another part decides: through
     // an ancestor's verification (c5-anc-both, c5-anc-rev), a conditional's (c5-cond) and a requirement's compatibility (c5-eff); an
     // ancestor's Unknown stays the refinement's record (c5-anc-u). The ancestors' verifications are parts of the scope (R7-M258): an
-    // intrinsic parent's conformance is the capability judgment (8.7.1), so its limit is the refinement's alone (rev-own, rev-transferable; alone,
-    // rev-own-v, rev-transferable-v), while an ancestor conformance is also its own judgment (8.6.1), whose limit is its record beside the refinement's
+    // intrinsic parent's conformance is the capability judgment (8.7.1), so its limit is the refinement's alone (rev-own, with a Transferable
+    // parent, 15.2.4, rev-transferable; alone, rev-own-v, rev-transferable-v; Sealed reads no stored Type, 8.7.2, so rev-sealed has no limit and
+    // rev-sealed-v is valid), while an ancestor conformance is also its own judgment (8.6.1), whose limit is its record beside the refinement's
     // refutation (c5-anc-split, two ancestors deep c5-anc-deep, two ancestors each with its own limit c5-anc-two); alone, the limit's
     // (the -v rows; each ancestor's own in c5-anc-two-v). Beside a missing implementation the root fails in the pass's first run, before
     // its answers are verdicts, and is not verified again, so its ancestor's limit has no judgment: c5-anc-item is Explicit at its label
@@ -554,6 +555,8 @@ public class ComponentSummaryTest
     [InlineData("guard", "c5-item-v", SiteNodes + SiteContract + "contract VF\n    associate A is Owned\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is VF\n    associate VF.A is TreeNode<U>\n    public func get(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd: " + Kids)]
     [InlineData("C5", "rev-own", SiteNodes + SiteContract + "contract VO: Owned\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is VO")]
     [InlineData("guard", "rev-own-v", SiteNodes + SiteContract + "contract VO: Owned\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "Unsupported_Kd: " + Kids)]
+    [InlineData("guard", "rev-sealed", SiteNodes + SiteContract + "contract VO: Sealed\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is VO")]
+    [InlineData("guard", "rev-sealed-v", SiteNodes + SiteContract + "contract VO: Sealed\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "")]
     [InlineData("Q1687", "rev-transferable", SiteNodes + SiteContract + "contract VO: Transferable\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is VO")]
     [InlineData("guard", "rev-transferable-v", SiteNodes + SiteContract + "contract VO: Transferable\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "Unsupported_Kd: " + Kids)]
     [InlineData("guard", "c5-item", SiteNodes + SiteContract + "contract VF\n    associate A is Owned\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is VF\n    associate VF.A is TreeNode<U>\n", "MissingContractImplementation_Kd: Self is VF")]
