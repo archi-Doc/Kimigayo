@@ -25,6 +25,7 @@ public sealed partial class Binding
 
     private readonly List<HandedCallable> lendingHanded = new(); // The callables of the case (HandedOf).
     private readonly List<LendingGift> lendingGifts = new(); // What they give.
+    private readonly List<(HandedCallable Giver, List<HeldStep> Steps)> lendingShown = new(); // What the result of each shows, which a body may hand on (Shows).
     private readonly List<BoundType?> lendingPointees = new(); // The pointees of the raw layers that they show.
     private readonly List<HeldLayer> lendingAsked = new(); // The layers that Given has asked.
     private readonly LendingImages lendingFree = new(); // For a Place of the contract, which names no callable's name: an asked name agrees with it.
@@ -37,6 +38,7 @@ public sealed partial class Binding
     {
         this.lendingHanded.Clear();
         this.lendingGifts.Clear();
+        this.lendingShown.Clear();
         this.lendingPointees.Clear();
         this.lendingAsked.Clear();
         this.lendingSame.Clear();
@@ -72,7 +74,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (gift.From.Count == 0 && this.Admitted(at, gift, asked.Own!, images) is ConstraintProof.Proven or ConstraintProof.Error)
+                if (gift.From.Count == 0 && this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, images) is ConstraintProof.Proven or ConstraintProof.Error)
                 {
                     return LendingAnswer.Yes;
                 }
@@ -83,7 +85,7 @@ public sealed partial class Binding
                     {
                         var each = new LendingImages(images);
                         var next = new HeldLayer(this.ImageOf(at, taken.Referent!, each), this.ImageOf(taken.Own!, lasting, each));
-                        var admitted = this.lendingAsked.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift, asked.Own!, each);
+                        var admitted = this.lendingAsked.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, each);
                         if (admitted == ConstraintProof.Error)
                         {
                             return LendingAnswer.Yes; // It rests on a record, as lendingList's.
@@ -154,7 +156,9 @@ public sealed partial class Binding
                 this.CallableValue(at, walks + input, inputs[input]);
             }
 
-            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1]), owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain); // One that states nothing and takes nothing that lends answers for nothing.
+            var result = this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1]);
+            this.lendingShown.Add((giver, [.. result.Steps]));
+            this.HandedBy(result, owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain); // One that states nothing and takes nothing that lends answers for nothing.
             if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
@@ -185,16 +189,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.5, 15.6.4: whether the contract of a gift's callable, and of each whose result hands it, admits a call at the images whose layer
-    // lasts `own`, by the judges that a call asks, proven from the premises of the declaration: its Constraint Clauses, and each relation that
-    // it states (AddCallablePremises) or that the evidence for a clause owes. What a name without an image stands for is the call's to choose, and
-    // whether the body has such an argument is unasked (the owner's O-1204, answer (A)): a clause that names one is, and a relation holds where
-    // the ends that the name lies between are related.
+    // SPEC 15.5, 15.6.4: whether the contract of a callable, and of each whose result hands it, admits a call at the images whose result shows a
+    // part that lasts `own` (null: the part is copied or moved), `bound` its path's, by the judges that a call asks, proven from the premises
+    // of the declaration: its Constraint Clauses, and each relation that it states (AddCallablePremises) or that the evidence for a clause owes.
+    // What a name without an image stands for is the call's to choose, and whether the body has such an argument is unasked (the owner's
+    // O-1204, answer (A)): a clause that names one is, and a relation holds where the ends that the name lies between are related.
     // Error: a clause failed, and its record stands.
-    private ConstraintProof Admitted(in LendingCase at, in LendingGift gift, BoundOrigin own, LendingImages images)
+    private ConstraintProof Admitted(in LendingCase at, in HandedCallable callable, BoundOrigin? bound, BoundOrigin? own, LendingImages images)
     {
         var (scope, use, owed) = (at.View.Premises!, at.Contract.Binder, new List<OriginRelation>());
-        foreach (var giver in gift.Giver.Chain)
+        foreach (var giver in callable.Chain)
         {
             if (giver is not { Binder: FunctionKoto { TypeConstraints: { } clauses } binder, Member: { } member })
             {
@@ -234,7 +238,7 @@ public sealed partial class Binding
             }
         }
 
-        var inputs = gift.Giver.Inputs;
+        var inputs = callable.Inputs;
         for (var i = 0; i < inputs.Length; i++)
         {
             inputs[i] = this.ImageOf(at, inputs[i], images);
@@ -243,9 +247,13 @@ public sealed partial class Binding
         var environment = this.RentRetention(use);
         try
         {
-            this.AddCallablePremises(environment, gift.Giver.Chain, inputs, OriginPremiseRule.Handed);
+            this.AddCallablePremises(environment, callable.Chain, inputs, OriginPremiseRule.Handed);
             this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(owed));
-            this.AddPremise(environment, gift.Place.At.Bound!, own, false, OriginPremiseRule.Handed, RegionCases.Every);
+            if (own is not null)
+            {
+                this.AddPremise(environment, bound!, own, false, OriginPremiseRule.Handed, RegionCases.Every);
+            }
+
             return this.Holds(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Handed) }, environment.Closure, images) ? ConstraintProof.Proven : ConstraintProof.Unknown;
         }
         finally

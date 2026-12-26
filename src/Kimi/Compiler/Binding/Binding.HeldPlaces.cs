@@ -92,13 +92,12 @@ public sealed partial class Binding
         {
             // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place; and each parameter, of which it may
             // write storage as the declaration may of an input.
-            var giver = new HandedCallable(signature, signature, binder, null, types, null);
-            var givers = Array.IndexOf(at.Givers ?? [], giver) < 0 ? [.. at.Givers ?? [], giver] : at.Givers!;
-            var asked = default(HeldAt) with { Stored = true, Givers = givers, Sharing = new(type, null) };
-            this.EnterAsked(held, this.InView(signature.Components[1], view), asked with { Shared = true });
-            foreach (var input in TyCtxt.Inputs(signature))
+            var asked = new AskedCallable(new(signature, signature, binder, null, types, null), type, at.Sharing, -1);
+            this.EnterAsked(held, this.InView(signature.Components[1], view), at.Givers ?? [], asked);
+            var inputs = TyCtxt.Inputs(signature);
+            for (var i = 0; i < inputs.Length; i++)
             {
-                this.EnterAsked(held, this.InView(input, view), asked with { Stored = false });
+                this.EnterAsked(held, this.InView(inputs[i], view), at.Givers ?? [], asked with { Parameter = i });
             }
         }
 
@@ -114,7 +113,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, default(HeldAt) with { Outer = at.Stored ? at.Outer : null, Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(part, own) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(part, own) : null }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
@@ -139,7 +138,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Outer = at.Stored ? at.Outer : null, Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(type, null) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(type, null) : null }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -180,10 +179,14 @@ public sealed partial class Binding
         this.heldHoldings.RemoveRange(start, this.heldHoldings.Count - start);
     }
 
-    // What an asked callable gives or takes, once: a Type that fewer of the path's callables gave is asked with fewer of their parameters already.
-    private void EnterAsked(HeldWalk held, BoundType type, HeldAt at)
+    // What an asked callable gives or takes, once: a Type that fewer of the path's callables gave is asked with fewer of their parameters already,
+    // if each parameter that holds it here and is one of theirs holds it there.
+    private void EnterAsked(HeldWalk held, BoundType type, AskedCallable[] path, AskedCallable last)
     {
-        if (!held.Steps.Exists(x => x.At.Givers is { } met && Array.TrueForAll(met, y => Array.IndexOf(at.Givers!, y) >= 0) && x == new HeldStep(type, at with { Givers = met }, Placed: false)))
+        var givers = Array.IndexOf(path, last) < 0 ? [.. path, last] : path;
+        var at = default(HeldAt) with { Shared = last.Parameter < 0, Stored = last.Parameter < 0, Givers = givers };
+        if (!held.Steps.Exists(x => x.At.Givers is { } met && x == new HeldStep(type, at with { Givers = met }, Placed: false) && Array.TrueForAll(met, y => Array.IndexOf(givers, y) >= 0) &&
+            Array.TrueForAll(givers, y => y.Parameter < 0 || !Array.Exists(met, z => z.Giver == y.Giver) || Array.Exists(met, z => z.Giver == y.Giver && z.Parameter == y.Parameter))))
         {
             this.Enter(held, type, at, placed: false);
         }
@@ -298,17 +301,28 @@ public sealed partial class Binding
 
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: a part, at any
     // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Givers: in what a callable there gives or takes,
-    // which lends the contract nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there. Cased: below a pair layer that no case splits, so
-    // in some of its cases alone. Sharing: on an asked path, what its last shared layer shares: the referent and until when, or with no Origin a
-    // handle, which a shared borrow of it copies, or the callable that gives or takes the part.
-    // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one; an asked path keeps its outermost past one. Origin: past one, that of the borrow that bounds it.
+    // which lends the contract nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there.
+    // Cased: below a pair layer that no case splits, so in some of its cases alone. Sharing: on an asked path, what its last shared layer
+    // after its last callable shares: the referent and until when, or with no Origin a handle.
+    // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.
     // Bound: how long a borrow formed there may last (SPEC 15.6.3): `exchange` hands the last layer out (15.7), so for its own Origin, the
     // longest of the path by well-formedness. Null: a Place of the body, which lasts no Origin of the contract (15.6.5), or, past a shared layer,
     // the payload of an rc or arc handle, which other handles keep past the call.
-    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, HandedCallable[]? Givers, HeldLayer? Sharing)
+    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, AskedCallable[]? Givers, HeldLayer? Sharing)
     {
         internal BoundOrigin? Bound => this.Shared ? this.Origin : this.Layer?.Own;
+
+        // SPEC 15.5: what gives an asked part by being handed on, any one of them: what the last shared layer before the part, or before a
+        // callable of the path, shares, and each such callable.
+        internal HeldLayer[] Carriers => [.. new[] { this.Sharing }.Concat((this.Givers ?? []).SelectMany(static x => new[] { x.Around, new HeldLayer(x.Callable, null) })).OfType<HeldLayer>()];
+
+        // The path's callables, each once.
+        internal HandedCallable[] Callables => [.. (this.Givers ?? []).Select(static x => x.Giver).Distinct()];
     }
+
+    // A callable of an asked path: the value that is called, what the last shared layer before it shares, and which of its parameters has the
+    // storage that holds the part (-1: its result does).
+    private readonly record struct AskedCallable(HandedCallable Giver, BoundType Callable, HeldLayer? Around, int Parameter);
 
     private readonly record struct HeldPlace(HeldPlaceKind Kind, BoundType? Type, HeldAt At, BoundOrigin? Own);
 

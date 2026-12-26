@@ -315,7 +315,7 @@ public sealed partial class Binding
         }
 
         this.LendingPast(at);
-        if (asked.At.Givers is not { } givers)
+        if (asked.At.Givers is null)
         {
             if (asked.At.Sharing is null || !this.LentThrough(at, output, asked))
             {
@@ -325,12 +325,13 @@ public sealed partial class Binding
             return;
         }
 
+        var callables = asked.At.Callables;
         _ = this.HandedOf(at); // Listed by the declaration's premises alone.
         this.retentionEnvironments.Clear();
         var (environment, whole) = (this.LendingEnvironment(at.Contract), new RetentionView(at.View.Premises, [], ShownTypes.Own));
         try
         {
-            this.AddCallablePremises(environment, givers, [.. givers.SelectMany(static x => x.Inputs).Select(x => this.InView(x, whole))], OriginPremiseRule.Input);
+            this.AddCallablePremises(environment, callables, [.. callables.SelectMany(static x => x.Inputs).Select(x => this.InView(x, whole))], OriginPremiseRule.Input);
             _ = this.LendingPremises(environment, at.Contract);
             var inside = at with { Environment = environment };
             if (!this.LentThrough(inside, output, asked))
@@ -369,10 +370,10 @@ public sealed partial class Binding
             return;
         }
 
-        var given = this.Given(at, output, asked);
-        for (var i = 0; asked.At.Sharing is { } sharing && given != LendingAnswer.Yes && i < this.lendingHanded.Count; i++)
+        var (given, carriers) = (this.Given(at, output, asked), asked.At.Carriers);
+        for (var i = 0; given != LendingAnswer.Yes && i < this.lendingShown.Count; i++)
         {
-            given = this.Shows(at, this.CallableValue(at, at.Contract.Inputs.Length + 1, this.lendingHanded[i].Signature.Components[1]), sharing) ? LendingAnswer.Yes : given;
+            given = this.Shows(at, this.lendingShown[i].Steps, carriers, this.lendingShown[i].Giver) ? LendingAnswer.Yes : given;
         }
 
         if (given != LendingAnswer.Yes)
@@ -382,15 +383,21 @@ public sealed partial class Binding
     }
 
     // Whether an asked layer has no row whatever lies past a shared one: an input lends it through no shared layer, or shows there, on a path that
-    // lasts it, a part that decides nothing. The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5), nor does
-    // a callable's parameter that holds it, which its outermost layer names. In a callable's result, or what it writes, its parameters lend as the inputs do, and one that is a callable which takes nothing that lends lends what it gives. The
-    // layer may be one that a callable takes, with names of its own (Given).
+    // lasts it, a part that decides nothing. In a callable's result, or in what it writes, its parameters lend as the inputs do, and one that is a
+    // callable which takes nothing that lends lends what it gives. The layer may be one that a callable takes, with names of its own (Given).
     // Nothing is written through a shared layer, so the body may hand on what it was given (Shows): what an input, such a parameter or the result
-    // of a callable that the contract hands it (LendingRowPast) shows needs no lender. The value that holds the layer is no such one: the body may
-    // replace it. This is read once the inputs are walked past their shared layers (LendingRowOf).
+    // of a callable that the contract hands it (LendingRowPast) shows needs no lender. The input whose storage holds the layer, and each parameter
+    // of a callable on the path that does (`held`), hands on nothing and lends no exclusive borrow of its own whole (SPEC 15.5): the body may
+    // replace what it holds. This is read once the inputs are walked past their shared layers (LendingRowOf).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
-        var (own, inputs, held, takes) = (asked.Own!, at.Contract.Inputs.Length, false, new List<BoundType>((asked.At.Givers ?? []).SelectMany(static x => x.Inputs)));
+        var (own, carriers, inputs, takes, held) = (asked.Own!, asked.At.Carriers, at.Contract.Inputs.Length, new List<BoundType>(), new List<int> { output });
+        foreach (var callable in asked.At.Callables)
+        {
+            held.AddRange(from x in asked.At.Givers! where x.Giver == callable && x.Parameter >= 0 select inputs + takes.Count + x.Parameter);
+            takes.AddRange(callable.Inputs);
+        }
+
         for (var input = 0; input < inputs + takes.Count; input++)
         {
             if (input >= inputs)
@@ -400,10 +407,8 @@ public sealed partial class Binding
                 takes.AddRange(from type in taken.Callables from x in this.types.Callables(type) where !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
             }
 
-            var walk = this.heldWalks[Math.Min(input, inputs) + 1];
-            var holds = input == output || (input >= inputs && !held && asked.At.Outer is { } outer && walk.Steps.Exists(x => x.At.Outer == outer));
-            held |= holds;
-            if (!holds && asked.At.Sharing is { } sharing && this.Shows(at, walk, sharing))
+            var (walk, holds) = (this.heldWalks[Math.Min(input, inputs) + 1], held.Contains(input));
+            if (!holds && this.Shows(at, walk.Steps, carriers, null))
             {
                 return true;
             }
@@ -421,16 +426,25 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a value shows what gives the shared value of an asked path, or the callable that shows the layer: a Place that lasts for a borrow of
-    // it, which the payload of a handle held by value does not, a handle anywhere, and a callable, which nothing copies, through no shared layer.
-    private bool Shows(in LendingCase at, HeldWalk walk, HeldLayer sharing)
+    // Whether the steps of a value show one that gives an asked part by being handed on (HeldAt.Carriers): a Place that lasts for a borrow of it,
+    // which the payload of a handle held by value does not; a handle, or the shared borrow of a View, anywhere; any other callable, which nothing
+    // copies, through no shared layer. `giver`: the callable whose result the value is, at an instance that its contract admits.
+    private bool Shows(in LendingCase at, List<HeldStep> steps, HeldLayer[] carriers, HandedCallable? giver)
     {
-        for (var i = 0; sharing.Referent is { } shared && i < walk.Next; i++)
+        foreach (var carrier in carriers)
         {
-            if (walk.Steps[i] is { Type: { } shown, At: { Cased: false, Givers: null } path } &&
-                (sharing.Own is { } until ? path.Bound is { } bound && this.Outlasts(at, bound, until) : !path.Shared || !TyCtxt.StatesCallable(shared)) && this.HandsOn(at, shown, shared))
+            foreach (var step in steps)
             {
-                return true;
+                if (carrier is { Referent: { } shared, Own: var until } && step is { Type: { } shown, At: { Cased: false, Givers: null } path } &&
+                    (until is null ? !path.Shared || !(shared.Kind == BoundTypeKind.Function || (shared.Semantics.ToMask() & InvariantTargets) != 0) : path.Bound is not null))
+                {
+                    var images = giver is null ? null : new LendingImages();
+                    if (this.HandsOn(at, shown, shared, images) &&
+                        (giver is { } callable ? this.Admitted(at, callable, path.Bound, until, images!) is ConstraintProof.Proven or ConstraintProof.Error : until is null || this.Outlasts(at, path.Bound!, until)))
+                    {
+                        return true;
+                    }
+                }
             }
         }
 
@@ -438,20 +452,29 @@ public sealed partial class Binding
     }
 
     // Whether a value of one Type gives one of another as an argument gives its parameter (SPEC 15.6.1): the fit is the one walk that a selected
-    // call's is (JudgeCallFit), and each Origin relation of it is asked of this contract's premises. Two Function Types are one here, or none.
-    private bool HandsOn(in LendingCase at, BoundType shown, BoundType asked)
+    // call's is (JudgeCallFit), and each Origin relation of it is asked of this contract's premises; a Function part is a whole contract, compared
+    // by the same walk. `images`: those of the callable's names that the shown Type states, as FitOf fills them.
+    private bool HandsOn(in LendingCase at, BoundType shown, BoundType asked, LendingImages? images)
     {
+        if (images is not null)
+        {
+            _ = this.FitOf(at, shown, asked, images);
+            shown = this.ImageOf(at, shown, images);
+        }
+
         var (facts, parts, positions) = (this.comparisonFacts, this.relationParts, this.relationPositions);
         var (fact, part, position) = (facts.Count, parts.Count, positions.Count);
         var fits = new RelationWalk(this, this, at.Contract.Owner, facts, parts, positions, OriginPart.Everywhere).Fits(shown, asked);
         for (var i = position; fits && i < positions.Count; i++)
         {
-            fits = this.Outlasts(at, positions[i].Longer, positions[i].Shorter) && (!positions[i].Equality || this.Outlasts(at, positions[i].Shorter, positions[i].Longer));
+            var (longer, shorter) = (positions[i].Longer, positions[i].Shorter);
+            (longer, shorter) = images is null ? (longer, shorter) : (this.ImageOf(longer, shorter, images), this.ImageOf(shorter, longer, images));
+            fits = this.Outlasts(at, longer, shorter) && (!positions[i].Equality || this.Outlasts(at, shorter, longer));
         }
 
         for (var i = part; fits && i < parts.Count; i++)
         {
-            fits = parts[i].Actual.Kind != BoundTypeKind.Function || this.FitOf(at, parts[i].Actual, parts[i].Expected, null) == LendingFit.Is;
+            fits = parts[i].Actual.Kind != BoundTypeKind.Function || new RelationWalk(this, this, at.Contract.Owner, OriginPart.Contract).Fits(parts[i].Actual, parts[i].Expected, parts[i].Variance);
         }
 
         facts.RemoveRange(fact, facts.Count - fact);
