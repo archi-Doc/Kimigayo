@@ -51,7 +51,7 @@ public partial class ApplicabilityChainRegressionTest
         "func apply<F>(action: F, other: bool = false) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(42)\n" +
         "func apply<G>(action: G, extra: i32 = 0) -> i32\n    G is Callable<owner, (i32) -> i32>\n    return 0\n";
 
-    // A pair layer t whose owner case Reborrows its target beside an invariant case, which Binding.Captures' interim row refuses (PLAN G254c).
+    // A pair layer t whose owner case Reborrows its target beside an invariant case, which Binding.Captures' interim row refuses at a written entry (PLAN G1355).
     private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T>(m: s/T, t: s/(uniq/i32 during b) during a, w: ref/i32 during a, z: ref/i32 during b) -> ()\n    s is owner or uniq\n";
 
     private const string Sink = "func sink<s/T>(q: s/T) -> i32 => 0\n";

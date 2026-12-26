@@ -176,8 +176,8 @@ public sealed partial class Binding
             return source;
         }
 
-        // Interim row, as before G721: a located Unsupported_Kd at a written entry. An omitted list needs Copy (SPEC 7.7.2), which no layer
-        // that Reborrows in a case has: it is asked for it as over any other binding (JudgeOmittedCaptures).
+        // Interim row, as before G721: a located Unsupported_Kd at a written entry. An omitted list asks such a layer for Copy as any other
+        // binding (SPEC 7.7.2, JudgeOmittedCaptures): a case that Reborrows is no Copy, so only a premise that states it (`W is Copy`) proves it.
         // Removal condition: the bare Reborrow rule names an adaptation family (PLAN G254's family limit) and carries its limit
         // (PLAN G1355). A pair layer (SPEC 13.5.5) other than the original `s/T` whose complete plan (SPEC 8.14, BareAcquisition)
         // Reborrows in some admitted case where that rule names no layer (ReborrowedType null: a family, OuterOrigin having no family row)
