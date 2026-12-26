@@ -30,7 +30,7 @@ public sealed partial class Binding
     {
         Shown, // A Place whose Type is stated.
         Any, // A library Loan's storage: a Place of any Type (SPEC 15.3.5). Type: the Loan's argument.
-        Possible, // What an abstract part may be or hold. Own: past a shared borrow in a handed callable's Loan, that borrow's Origin.
+        Possible, // What an abstract part may be or hold.
         Layer, // An exclusive layer, past a shared one too: Type its referent, Own its Origin.
         Undecided, // A part Binding did not bind or refused, whose record stands, or a pair layer that no case splits.
         Left, // A step that PlacesBound left waiting: no record stands.
@@ -153,7 +153,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Abstract:
-                    held.Places.Add(new(HeldPlaceKind.Possible, part, at, at.Loan ? at.Origin : null));
+                    held.Places.Add(new(HeldPlaceKind.Possible, part, at, null));
                     break;
                 case HoldStep.Erased:
                     break; // A Function Type shows no Place.

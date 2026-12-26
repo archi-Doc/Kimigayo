@@ -386,7 +386,7 @@ public sealed partial class Binding
             case HeldPlaceKind.Any:
                 return LendingAnswer.Yes;
             case HeldPlaceKind.Shown:
-                return (side == LendingSide.Excuses ? this.FitOf(at, place.Type!, referent, images) == LendingFit.Is : this.MayLend(at, place.Type!, referent, null)) ? LendingAnswer.Yes : LendingAnswer.No;
+                return (side == LendingSide.Excuses ? this.FitOf(at, place.Type!, referent, images) == LendingFit.Is : this.MayLend(at, place.Type!, referent)) ? LendingAnswer.Yes : LendingAnswer.No;
             case HeldPlaceKind.Possible:
                 return side == LendingSide.Takes || (at.Contract.Bodyless && (side == LendingSide.Excuses ? !this.NamesOwn(place.Type!, at.Contract.Callee) : IsContractSelf(place.Type))) ? LendingAnswer.Yes : side == LendingSide.Accuses ? this.HandsRaw(at) : LendingAnswer.No;
             default:
@@ -396,8 +396,8 @@ public sealed partial class Binding
 
     // Whether a Place of a Type may be lent for a layer of `referent`: one that only a binding makes the asked Type (MayBeOne) is not where it is
     // Owned, as the referent is too under that binding.
-    private bool MayLend(in LendingCase at, BoundType held, BoundType referent, LendingImages? images)
-        => this.FitOf(at, held, referent, images) is var fit && (fit == LendingFit.Is || (fit == LendingFit.May && this.MayBeOne(held, referent, at.View.Premises) && this.ProveOwned(held, at.Contract.Owner) != ConstraintProof.Proven));
+    private bool MayLend(in LendingCase at, BoundType held, BoundType referent)
+        => this.FitOf(at, held, referent, null) is var fit && (fit == LendingFit.Is || (fit == LendingFit.May && this.MayBeOne(held, referent, at.View.Premises) && this.ProveOwned(held, at.Contract.Owner) != ConstraintProof.Proven));
 
     // Whether a borrow formed on a path may last an Origin of the contract (HeldAt.Bound).
     private bool PathLasts(in LendingCase at, in HeldAt path, BoundOrigin own) => path.Bound is { } bound ? this.Outlasts(at, bound, own) : path.Shared;
