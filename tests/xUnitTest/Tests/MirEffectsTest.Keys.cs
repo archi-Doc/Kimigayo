@@ -78,11 +78,10 @@ public sealed partial class MirEffectsTest
         Assert.Equal([0, 1], new[] { effects.Field(statics["x"]), effects.Field(statics["y"]) }.Order());
     }
 
-    // SPEC 15.6.4, 22.4.3, 22.4.4 (Z7, R4-M103): a staticEnsure is its static's first-access initialization. One of a static with one slot
-    // is a summary entry its reader composes: the call of readY has the write of log that y's initializer makes. A static with several
-    // slots keeps the edge into its initializer, so each call's substitution resolves the initializer's atoms: get keeps x's Drop(T),
-    // and user's call makes it Drop(i32), which does nothing, so user's summary has no Unknown (fail-before an entry form for every
-    // static: Unknown, the atom composed unsubstituted at the reader).
+    // SPEC 15.6.4, 22.4.3, 22.4.4 (Z7, PLAN Q-1616): a staticEnsure is its slot's first-access initialization, which its reader joins: the
+    // call of readY has the write of log that y's initializer makes. A slot whose key is open stays an atom of the summary, which each
+    // call's substitution makes the slot of its key: get keeps x's, and user's call makes it Cache<i32>'s, whose initializer destroys an
+    // Option<i32>, which does nothing, so user's summary has no Unknown.
     [Fact]
     public void AStaticsInitializationComposesThroughItsSlots()
     {
@@ -95,7 +94,7 @@ public sealed partial class MirEffectsTest
         var (effects, flow, program) = Analyzed(c);
         Assert.Equal(["readY:log!"], Sites(effects, flow, program, "caller"));
         var get = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "get");
-        Assert.Contains(effects.Items(get, 0, out _).ToArray(), static x => x.Kind == MirEffects.Drop && x.Type!.Name == "T");
+        Assert.Equal("S<T>", TyCtxt.Name(Assert.Single(effects.Items(get, 0, out _).ToArray(), static x => x.Kind == MirEffects.Initializes).Call!.Declaring!));
         var user = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "user");
         Assert.Empty(effects.Items(user, 0, out var classes).ToArray());
         Assert.Equal(0, classes & MirEffects.Unknown);
@@ -184,8 +183,8 @@ public sealed partial class MirEffectsTest
     }
 
     // V16 (Z7 Revision 4, D3): a query that leaves an initialization out walks each node it reaches once, so N sites each reaching a chain
-    // of D members, whose tail ensures v (its initializer is one node more) and z (left out), walk N × (D + 1) nodes, linear in N and in D
-    // (the guard per site; the total over K conflicting locations is an open issue).
+    // of D members, whose tail ensures v (its slot and its initializer are two nodes more) and z (left out), walk N × (D + 2) nodes, linear in
+    // N and in D (the guard per site; the total over K conflicting locations is an open issue).
     [Fact]
     public void AnExcludedQueryWalksItsReachOnce()
     {
@@ -200,7 +199,7 @@ public sealed partial class MirEffectsTest
             text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    public func c{d - 1}()\n        G.v = 1\n        _ = G.z\nfunc sites()\n");
             var (effects, flow, program) = Analyzed(MirBuildTest.Compile(text.Append(string.Concat(Enumerable.Repeat("    H.c0()\n", n))).ToString()));
             Assert.Equal(Enumerable.Repeat("c0:v!", n), Sites(effects, flow, program, "sites", excluded: ["z"]));
-            Assert.Equal(n * (d + 1), effects.Walked);
+            Assert.Equal(n * (d + 2), effects.Walked);
         }
     }
 
@@ -306,6 +305,10 @@ public sealed partial class MirEffectsTest
         return statics;
     }
 
+    // A4's number of the slot of a static with one, by a body that ensures it.
+    private static int Initialization(MirEffects effects, MirProgram program, string name)
+        => program.Bodies.ToArray().SelectMany(x => Enumerable.Range(0, x.Statics.Length).Where(i => x.Statics[i].Symbol.Name == name).Select(i => effects.Initialization(x, i))).First(static x => x >= 0);
+
     // The key row of each Call (other than an intrinsic) and Drop of a function's body in a view, read through each static's Field
     // number, with the initializations of the excluded statics left out: the callee's name ("value" for a callable value, "drop"), the
     // Fields in order, a written one marked !, then its classes.
@@ -313,8 +316,7 @@ public sealed partial class MirEffectsTest
     {
         var body = program.Bodies.ToArray().Single(x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == function);
         var statics = Statics(program);
-        var ids = (excluded ?? []).Select(x => effects.Initialization(statics[x])).ToArray();
-        Assert.All(ids, static x => Assert.True(x >= 0));
+        var ids = (excluded ?? []).Select(x => Initialization(effects, program, x)).ToArray();
         var exclusion = new ulong[ids.Length == 0 ? 0 : (ids.Max() >> 6) + 1];
         foreach (var id in ids)
         {

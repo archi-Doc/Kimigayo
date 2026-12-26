@@ -461,10 +461,11 @@ public sealed partial class Binding
         var (conflict, limited) = (false, false);
         if (ownRun.Usable.TryGetValue(binding, out var owned) && frozenRun.Usable.TryGetValue(binding, out var held))
         {
-            for (var i = 0; i < owned.Count; i++)
+            foreach (var (source, type) in owned)
             {
-                var type = owned[i].Type;
-                if (!this.SuppliesInBoth(owned, i, held))
+                var supplies = this.SuppliesInBoth(entry, ownRun, source, type, held);
+                limited |= supplies == ConstraintProof.Unknown;
+                if (supplies != ConstraintProof.Proven)
                 {
                     continue;
                 }
@@ -473,8 +474,9 @@ public sealed partial class Binding
                 {
                     found = type;
                 }
-                else if (this.SameEvidence(entry, ownRun, found, type, out _) is var same && same != ConstraintProof.Proven)
+                else
                 {
+                    var same = this.SameEvidence(entry, ownRun, found, type, out found); // the representative, as SupplyValue writes it
                     (conflict, limited) = (conflict || same == ConstraintProof.Refuted, limited || same == ConstraintProof.Unknown);
                 }
             }
@@ -623,30 +625,30 @@ public sealed partial class Binding
         return held ? ConstraintProof.Unknown : RelationProof(relation);
     }
 
-    // Whether `own[at]` supplies the same complete Type in the other run. A position's identity across runs is hold-free (design R4 (c)):
-    // its path, its source member and the requirement's part there, with its ordinal among that source's positions at the part; never
-    // a formed Type's reference.
-    private bool SuppliesInBoth(List<(AssociatedEvidence Source, BoundType Type)> own, int at, List<(AssociatedEvidence Source, BoundType Type)> other)
+    // Whether a position of the own run `run` supplies its value in the other run too (SPEC 8.5.5: "the same value" with the values held
+    // pending), decided as the agreement of two sources is (SameEvidence): two holds may write one Type of the head in two forms. A piece of
+    // evidence is one in both runs by what no hold changes: its path, its source member, the requirement's part and what the source wrote
+    // there, never by its place among the run's usable positions, which a pending one leaves, nor by a formed Type's reference. The positions
+    // below a written projection are one piece: that projection gives the value there wherever one of them does.
+    private ConstraintProof SuppliesInBoth(InferenceEntry entry, AssociatedInference run, AssociatedEvidence source, BoundType type, List<(AssociatedEvidence Source, BoundType Type)> other)
     {
-        var (source, type) = own[at];
-        var ordinal = 0;
-        for (var i = 0; i < at; i++)
-        {
-            ordinal += SamePosition(own[i].Source, source) ? 1 : 0;
-        }
-
+        var supplies = ConstraintProof.Refuted;
         foreach (var (position, held) in other)
         {
-            if (SamePosition(position, source) && ordinal-- == 0)
+            if (ReferenceEquals(position.Path, source.Path) && ReferenceEquals(position.Source, source.Source) &&
+                ReferenceEquals(position.Required, source.Required) && ReferenceEquals(position.Written, source.Written))
             {
-                return this.SameCompleteType(held, type);
+                var same = this.SameEvidence(entry, run, held, type, out _);
+                if (same == ConstraintProof.Proven)
+                {
+                    return same;
+                }
+
+                supplies = same == ConstraintProof.Unknown ? same : supplies;
             }
         }
 
-        return false;
-
-        static bool SamePosition(AssociatedEvidence a, AssociatedEvidence b)
-            => ReferenceEquals(a.Path, b.Path) && ReferenceEquals(a.Source, b.Source) && ReferenceEquals(a.Required, b.Required);
+        return supplies;
     }
 
     // A supplying position's Type written to its binding (SPEC 8.5.5 Completion (10c)): the first Type is the value, with its source; a
@@ -972,10 +974,10 @@ public sealed partial class Binding
         var own = this.InferenceRun(entry.Batch, this.HoldWith(empty, index, null), index);
         if (definition.Usable.TryGetValue(binding, out var usable) && own.Usable.TryGetValue(binding, out var owned))
         {
-            for (var i = 0; i < owned.Count; i++)
+            foreach (var (source, type) in owned)
             {
-                var (source, type) = owned[i];
-                if (this.SuppliesInBoth(owned, i, usable) && !this.SupplyValue(entry, own, source, type))
+                var supplies = this.SuppliesInBoth(entry, own, source, type, usable);
+                if (supplies == ConstraintProof.Unknown || (supplies == ConstraintProof.Proven && !this.SupplyValue(entry, own, source, type)))
                 {
                     // OE-128 For F 3, unreachable: (1) a head has no Contract premise, so its Limited reading is its base table's cut,
                     // one for every pair of that key head; (2) publication runs only where no state reached the limit, and its pairs are
@@ -1164,13 +1166,9 @@ public sealed partial class Binding
             var unproven = false; // a pair the head's Limited reading left unproven (SameEvidence's Unknown): a Resource failure
             if (run.Usable.TryGetValue(binding, out var usable))
             {
-                for (var u = 0; u < usable.Count; u++)
+                foreach (var (source, type) in usable)
                 {
-                    var (source, type) = usable[u];
-                    if (this.SuppliesInBoth(usable, u, usable))
-                    {
-                        unproven |= !this.SupplyValue(entry, run, source, type);
-                    }
+                    unproven |= !this.SupplyValue(entry, run, source, type);
                 }
             }
 

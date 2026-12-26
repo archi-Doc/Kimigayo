@@ -9,7 +9,8 @@ namespace Kimi.Compiler.Backend;
 /// <summary>The key of a body instance (R5 PD5; K package KD1): its MIR definition and its erased substitution, null exactly when the
 /// definition does not instantiate (<see cref="TyCtxt.Instantiates"/>), so that a root and an edge to it agree by construction. Every Type
 /// and substitution of a key that this file calls erased is settled (<see cref="TyCtxt.Key"/>, <see cref="TyCtxt.Settled(BoundType)"/>): its
-/// Origins erased and each associated projection its Item, so one value has one key (DECISIONS R7-M659).</summary>
+/// declared Origins erased, what is per call kept and each associated projection its Item, the runtime identity (SPEC 3.3.1; DECISIONS
+/// R7-M659).</summary>
 /// <param name="Def">The definition.</param>
 /// <param name="Erased">The erased substitution, or null for a closed definition.</param>
 internal readonly record struct Instantiation(MirDefKey Def, Subst? Erased);

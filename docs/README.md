@@ -32,5 +32,6 @@ edits files under `docs/`, except `examples/`, which belongs to the implementing
 | Plan history (edited on explicit history maintenance) | [archive/PLAN_HISTORY](archive/PLAN_HISTORY.md) |
 | Closed proposals with integrated content; implementation records | [archive/Changes/](archive/Changes/) |
 | Closed proposals not integrated | [archive/Obsolete/](archive/Obsolete/) |
+| Proposals set aside by the owner, neither adopted nor rejected; nothing is built from them until the owner takes one up again | [archive/Pending/](archive/Pending/) |
 | Earlier designs and decision records | [archive/Design/](archive/Design/), [archive/Decisions/](archive/Decisions/) |
 | Earlier prototypes | [archive/Sketches/](archive/Sketches/) |
