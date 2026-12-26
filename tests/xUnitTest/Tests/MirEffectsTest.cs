@@ -763,7 +763,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 $"        T is {premise}\n        effect confined\n        ()\nstruct Derived<U> : Base<U>\n    override func keep(self: objref/Self, item: U)\n        ()\n"));
 
     // virtual-dispatch 6, SPEC 8.11.4: a virtual witness and a virtual function item dispatch, so their slot's bound decides, never the
-    // original's body. Getter's requirement forms `objref/Self`, so Getter states `Self is ObjectPayload` (SPEC 8.7.3) and Binding
+    // original's body. Getter's requirement forms `objref/Self`, so Getter has the parent ObjectPayload (SPEC 8.7.3) and Binding
     // completes: the rows judge the effect alone.
     [Theory]
     [InlineData(
@@ -775,7 +775,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("        effect confined\n", "", "")]
     public void DispatchedCalleesUseTheirSlotsBound(string bound, string witness, string expected)
     {
-        var c = MirBuildTest.Compile("contract Getter\n    Self is ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\ncontract Reader\n" +
+        var c = MirBuildTest.Compile("contract Getter: ObjectPayload\n    func get(self: objref/Self) -> i32\n        effect confined\ncontract Reader\n" +
             $"    func read(self: ref/Self, value: objref/Base) -> i32\n        effect confined\nopen struct Base\n{witness}    public virtual func get(self: objref/Self) -> i32\n" +
             $"{bound}        return 1\nstruct Probe\n    Self is Reader\n    public func read(self: ref/Self, value: objref/Base) -> i32\n        let operation = Base.get\n" +
             "        return operation(value)\npublic func main() => ()\n");
