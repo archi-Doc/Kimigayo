@@ -848,8 +848,8 @@ public sealed partial class Binding
             }
 
             inference.Source = (0, relation.Syntax, relation.Equality);
-            var longer = Project(relation.Longer);
-            var shorter = Project(relation.Shorter);
+            var longer = this.AtCall(relation.Longer, declaringType);
+            var shorter = this.AtCall(relation.Shorter, declaringType);
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
             AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
@@ -872,7 +872,7 @@ public sealed partial class Binding
         // `pairs` selects (BoundingCase); one on a Type argument's bounds none.
         foreach (var relation in declaration.FormationEvidence)
         {
-            var (longer, shorter) = (Project(relation.Longer), Project(relation.Shorter));
+            var (longer, shorter) = (this.AtCall(relation.Longer, declaringType), this.AtCall(relation.Shorter, declaringType));
             if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } cases)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
@@ -881,9 +881,6 @@ public sealed partial class Binding
         }
 
         inference.Source = default;
-
-        BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
-            this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static])) : origin;
     }
 
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive

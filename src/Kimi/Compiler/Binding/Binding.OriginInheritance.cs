@@ -382,14 +382,7 @@ public sealed partial class Binding
                 this.MemberType(substituted, declaringType) is { } member ? this.ContractType(member, this.scopes[function]) : null;
 
         BoundOrigin BindContractOrigin(BoundOrigin origin)
-        {
-            if (declaringType?.Symbol is { } owner)
-            {
-                origin = this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static]));
-            }
-
-            return this.SubstituteStoredOrigin(origin, definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
-        }
+            => this.SubstituteStoredOrigin(this.AtCall(origin, declaringType), definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
 
         void Reset(Koto syntax)
         {
