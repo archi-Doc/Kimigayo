@@ -209,7 +209,7 @@ public sealed partial class Binding
             return standing; // A place with no part: unbound unless a Type above stands here (u4m, e1).
         }
 
-        if (end - start == 1 && Core(this.positionParts[start]).Node! is RangeKoto range && IsMixedRange(range))
+        if (end - start == 1 && Core(this.positionParts[start]).Node! is RangeKoto range && IsMixedRange(range) && !this.IsCheckedCall(range))
         {
             return standing ?? this.IndependentRangeType(range);
         }
