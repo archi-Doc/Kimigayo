@@ -168,6 +168,26 @@ public class SelectionViewTest
     public void ANegationReadsTheCombinedCases(string id, string program, string records)
         => Assert.Equal((id, records), (id, Records(program)));
 
+    // SPEC 10.1, 8.3.2 (PLAN G2658): two conditional conformances give one Contract at two lifetimes, so in a selection their references are one and every path of both answers, in no order:
+    // the path that holds, `hold`'s, proves it, `not` is refuted there and the second function is selected. The selected first one is asked at the use's Origins, where the path at `a`
+    // gives nothing. The rule's own labels; the negation at (a, a) had an answer for each order of the clauses before.
+    [Theory]
+    [InlineData("is", "static", "a", "")]
+    [InlineData("is", "a", "static", "UnprovenConstraint_Kd ask(d)")]
+    [InlineData("is", "a", "a", "UnprovenConstraint_Kd ask(d)")]
+    [InlineData("is not", "a", "static", "")]
+    [InlineData("is not", "a", "a", "")]
+    public void EveryWayOfAConformanceAnswersASelection(string relation, string hold, string dead, string records)
+    {
+        string[] clauses = ["    Self is A<V> when T is i32\n", "    Self is B<W> when T is string\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = $"contract P<E>\ncontract A<E>: P<E>\ncontract B<E>: P<E>\nstruct D<T, V, W>\n{paths}    public init() => ()\nfunc ask<X>(x: ref/X) -> i32\n    X {relation} P<ref/i32 during static>\n    return 1\n" +
+                $"func ask<X>(x: ref/X, tag: i32 = 0) -> i32 => 2\nfunc go(d: ref/D<i32, ref/i32 during {hold}, ref/i32 during {dead}>, x: ref/i32 during a) -> i32 => ask(d)\n";
+            OriginRelationDiagnosticTest.AssertRecords(paths, source, records, null);
+        }
+    }
+
     private static string Records(string program)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))));
 }

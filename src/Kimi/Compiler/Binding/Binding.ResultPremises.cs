@@ -597,10 +597,9 @@ public sealed partial class Binding
     }
 
     // Whether `type` may hold a place that a Borrow could be stored in: a closed list of the parts that hold none, a Type that stores no Origin, an exclusive borrow of one, as its
-    // slot takes no Borrow but one at `static`, and a shared borrow, a Tuple, an array, fixed or not, and the library's Option, each over such parts. A declared Type passes only
-    // when all that it holds is seen, as it may keep a pointer to a place; Option (the library's known declaration, KimiLibrary.Option) is the one whose Cases this walk opens,
-    // and every other counts as a place. Temporary: its entry goes when SPEC 15.5's check walks what a value of a declared Type holds. An exclusive layer over any other Type, an
-    // abstract Type, a callable and a handle count as one too.
+    // slot takes no Borrow but one at `static`, and a shared borrow, a Tuple, an array, fixed or not, and a struct or enum, each over such parts. A struct or enum is one by itself
+    // where a slot with an argument that stores an Origin is not covariant (SPEC 15.3.5: below an exclusive or raw layer, in a callable, a projection, or Phantom, 15.6's argument that
+    // no Field shows to be stored); a covariant one is only read. An exclusive layer over any other Type, a raw pointer, an abstract Type, a callable, a view and a handle count as one.
     private bool HoldsPlace(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -615,14 +614,22 @@ public sealed partial class Binding
 
         bool Place(BoundType part)
         {
-            var open = part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } or { Kind: BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array } ||
-                (part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq } && !part.Components[0].StoresOrigin) || ReferenceEquals(part.Symbol, this.Library.Option);
-            for (var i = 0; open && i < part.Components.Count; i++)
+            var declared = AdtDef.IsStruct(part) || AdtDef.IsEnum(part);
+            var open = declared || part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } or { Kind: BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array } ||
+                (part is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq } && !part.Components[0].StoresOrigin);
+            var place = !open;
+            for (var i = 0; !place && i < part.Components.Count; i++)
             {
-                open = part.Components[i] is not { StoresOrigin: true } inner || !this.FirstVisit(inner, query) || !Place(inner);
+                place = part.Components[i] is { StoresOrigin: true } inner &&
+                    ((declared && part.Symbol!.Schema!.GenericSlots[i].OriginVariance != OriginVariance.Covariant) || (this.FirstVisit(inner, query) && Place(inner)));
             }
 
-            return !open;
+            for (var i = 0; !place && i < part.OriginArguments.Count; i++)
+            {
+                place = !IsTop(part.OriginArguments[i]) && part.Symbol!.Schema!.Origins[i].Variance != OriginVariance.Covariant;
+            }
+
+            return place;
         }
     }
 
@@ -641,8 +648,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, an input that `at` hands on,
-    // is the contract of a value that the callee may call, whoever converted it, so it supplies what a call of it supplies. Each distinct part once.
+    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): each Function Type in `type`, the Type of an input or
+    // of a place that `at` is given to, is the contract of a value that whoever takes it may call, whoever converted it, so it supplies what a call of it supplies: also an
+    // assignment (PLAN G3445), after which its holder names no callable. A value that holds one by a Field supplies nothing more: it was given to it here. Each distinct part once.
     private void SupplyHanded(BoundType type, Koto at)
     {
         if (!type.CarriesOrigin || !this.formingBody.IsBody)
