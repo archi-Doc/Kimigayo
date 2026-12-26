@@ -1189,8 +1189,9 @@ public sealed partial class Binding
         {
             this.FailUnprovenConstraint(use, null, BindingState.Invalid);
         }
-        else if (HirTables.State(use) != BindingState.Invalid)
+        else if (HirTables.State(use) is not (BindingState.Invalid or BindingState.Unresolved))
         {
+            this.Invalidated(); // A declaration left pending withdraws the Contracts in it (AvailableContractPremise).
             HirTables.WriteState(use, BindingState.Unresolved);
         }
     }

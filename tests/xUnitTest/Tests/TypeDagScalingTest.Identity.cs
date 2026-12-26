@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Verification;
 using Xunit;
 
 namespace XunitTest;
@@ -93,6 +94,23 @@ public partial class TypeDagScalingTest
         Assert.True(large <= 4 * small, $"{small} at 30, {large} at 60");
 
         static int Work(int n) => MinimalEmissionTest.Analyze(PremiseChainSource(n)).Binding.IdentityClassWork;
+    }
+
+    // PLAN G170 (SPEC 8.3.1, 8.3.2): the 3n + 2 Contracts of n refinement diamonds have up to 3n + 1 ancestors, and each one's scope judges
+    // every fact it inherits. Whether a Contract is available is read over its ancestors once until a failure (SourceStates'
+    // standingContracts), so twice the diamonds are at most four times the sources read; read again for each fact they were 6.5 times.
+    [Fact]
+    public void AContractsAncestorsAreReadOnceForAllItsFacts()
+    {
+        var (small, large) = (Work(8), Work(16));
+        Assert.True(large <= 4 * small, $"{small} at 8, {large} at 16");
+
+        static int Work(int n)
+        {
+            var c = CompilationTestHelper.ParseSuccess(PremiseWorkloads.Create("shared", n));
+            Assert.True(PremiseWorkloads.Holds(c, null), MinimalEmissionTest.Describe(c));
+            return c.Binding.SourceReadWork;
+        }
     }
 
     // R7-C3 b (F's V2a2/C3b ruling 3 C3; SPEC 8.6.1, 8.9.1): a Type with n conformances to one Contract declaration, `C<K0>` to `C<Kn-1>`,

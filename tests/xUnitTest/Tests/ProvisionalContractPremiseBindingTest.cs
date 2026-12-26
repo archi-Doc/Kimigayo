@@ -25,6 +25,20 @@ public class ProvisionalContractPremiseBindingTest
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
 
+    // SPEC 8.2.3: a Contract in a declaration whose own clause is pending is no evidence. Box's check reads S.K before S is left pending, so
+    // an answer kept in the pass (SourceStates' standingContracts) ends there.
+    [Fact]
+    public void AContractInAPendingDeclarationDoesNotSupplyEvidence()
+    {
+        var c = Parse("public contract Origin\npublic struct Source\npublic struct S\n    Source is Origin\n    public contract K: Copy\npublic struct Box<U>\n    U is S.K\n    Self is Copy\n    var x: U\ngroup G\n    func inspect<T>(value: T)\n        T is S.K\n        ()");
+        Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
+        var function = Function(c);
+        Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveCopy(function.Parameters[0].Type.TypeOf()!, function));
+        c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "public struct Source\n    Self is Origin"));
+        Assert.True(c.Bind().IsComplete);
+        Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(function.Parameters[0].Type.TypeOf()!, function));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
