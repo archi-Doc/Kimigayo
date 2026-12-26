@@ -45,7 +45,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var proof = inherited ? ConstraintProof.Proven : this.ProveOwned(source, use);
-        var deferred = this.formingBody.IsBody && (proof == ConstraintProof.Unknown ? this.readsUnboundedRegion : !inherited && source.CarriesAnyOrigin);
+        var deferred = this.formingBody.IsBody && (proof == ConstraintProof.Unknown ? this.readsUnboundedRegion : !inherited && source.MayNameOrigin);
         this.readsUnboundedRegion = held;
         if (proof == ConstraintProof.Proven || deferred)
         {

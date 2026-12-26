@@ -4,9 +4,10 @@
 // whether a definition's body is checked once and generated per closed substitution (Instantiates), the null rule of instance keys, the
 // declaration whose instance the code at a scope holds, which a nested definition's instance holds and whose self a direct base call uses
 // (EnclosingDeclaration), a nested definition's chain of enclosing declarations with its slots' column numbering, the one walk of that
-// chain (Chain, its step NextEnclosing, moved here from Binding.CapabilityParts; R7-M153), whether a function's calls dispatch
+// chain (Chain, its step NextEnclosing, R7-M153), whether a function's calls dispatch
 // (Dispatches), the Origin-erased form of a Type (Erase), and the settled form of a Type and a substitution (Settled), the one identity of
-// instance keys, descriptors, glue and layouts (SPEC 3.3.1, 8.13.3), in which the back end holds every Type (DECISIONS R7-M659).
+// instance keys, descriptors, glue and layouts (SPEC 3.3.1, 8.13.3), in which the back end holds every Type (DECISIONS R7-M659), and a
+// static's slot (StaticSlot), the one key of its storage and its initialization (SPEC 22.4.4).
 // Input: a definition's BindingSymbol (a named or anonymous function, an accessor's executing function, a property) once the pass has bound
 // its schemas, or for EnclosingDeclaration a scope; for Erase and Settled, an interned Type or substitution. Output: whether a definition
 // instantiates and its chain, and the settled forms, kept across passes with no edit and discarded at an edit (Binding.Invalidate); an
@@ -27,8 +28,8 @@
 // gives none (Binding.KeptType), which Layout rejects.
 // Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, prove on an
 // erased value what Origins decide (Binding's proofs, which read them), or settle a Type for Binding or a MIR analysis, whose Types keep
-// their Origins. A held closure's context holds its Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context
-// settled.
+// their Origins; a static's slot is a key, so MIR holds it settled beside the static's Type, which keeps them. A held closure's context holds
+// its Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context settled.
 
 using Kimi.Compiler.Parsing;
 
@@ -202,8 +203,8 @@ internal sealed partial class TyCtxt
         => definition.Scope.Owner is DeclarationContainerKoto && definition.Declaration is not FunctionKoto { IsAnonymous: true }
             ? null : this.EnclosingDeclaration(definition.Scope);
 
-    // SPEC 6.1.3, 9.7.3 (R7-M153): a definition's chain of enclosing declarations, the one walk its readers read (Binding.InheritedArguments,
-    // CallSubstitution's one pass): EnclosingDeclaration(definition), then each NextEnclosing, innermost first, up to and including the
+    // SPEC 6.1.3, 9.7.3 (R7-M153): a definition's chain of enclosing declarations, the one walk its readers read (CallSubstitution's
+    // one pass): EnclosingDeclaration(definition), then each NextEnclosing, innermost first, up to and including the
     // first Container; empty for a member or a top-level declaration. Its numbering of columns: the definition's own slots, then each
     // function or accessor level's (Schema.GenericSlots; an accessor or a specialization adds none); a Container's slots have no column
     // (its occurrence, a substitution's Declaring, holds them).
@@ -237,6 +238,17 @@ internal sealed partial class TyCtxt
     // K package KD1, KD2: the key of an instance, the settled substitution of a binder that instantiates; null for one that does not, whose
     // bodies are keyed without a substitution.
     internal Subst? Key(Subst subst) => this.Instantiates(subst.Target) ? this.Settled(subst) : null;
+
+    // SPEC 22.4.4: the slot of a static that a name selects in an occurrence of its container (HirTables.StaticOwner): the Field, and the
+    // occurrence settled where the Field has a slot per occurrence, so two names have one slot exactly where they agree in every Type
+    // argument that a runtime identity tells apart. A static with one slot has no occurrence.
+    internal Subst StaticSlot(BindingSymbol field, BoundType? container)
+        => this.Settled(this.Intern(field, null, this.Instantiates(field) ? container : null, [], [], [], []));
+
+    // SPEC 22.4.4, 8.2.3: a static's Type in the occurrence of its container that a name selects its slot in, as a stored part's under an
+    // instance (Binding.StoredType), with the occurrence's Origins; its declared Type where it has one slot. Null where Binding failed it.
+    internal BoundType? StaticType(BindingSymbol field, BoundType? container)
+        => container is null ? field.Type : binding.StoredType(field.Declaration, container);
 
     // Whether a Type's own Origin erases: a reference's or a Slice's, written or inferred, or any written one.
     private static bool HasOwnOrigin(BoundType type) => type.Origin is not null || type.Kind == BoundTypeKind.Slice ||

@@ -26,8 +26,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): a Type's parts as every relation, identity, inference, rewrite and display
     // walk reads them, in one numbering: its Origin arguments, then its held row's Origin slots (Origins), and its components, then its
-    // held row's Type slots (Types), the held row being the instance a Type-held definition is read in (TyCtxt.HeldInstance), numbered as
-    // InheritedArguments numbers it; a Type with no held instance has only its own. A held entry's variance is HeldSlotVariance's.
+    // held row's Type slots (Types), the held row being the instance a Type-held definition is read in (TyCtxt.HeldInstance); a Type with
+    // no held instance has only its own. A held entry's variance is HeldSlotVariance's.
     internal TypeParts PartsOf(BoundType type)
         => this.types.HeldInstance(type) is { } held ? new(new(type.OriginArguments, held.OriginArguments), new(type.Components, held.Components))
             : new(new(type.OriginArguments, Array.Empty<BoundOrigin>()), new(type.Components, Array.Empty<BoundType>()));
@@ -35,8 +35,8 @@ public sealed partial class Binding
     // SPEC 15.3.5, 15:387, 15:393, 06:80 (R7-P7b-2, R7-P7b-3; DECISIONS R4-M159's Variance bullet): the occurrence of held slot `slot` of
     // a Type-held definition's Type in its definition's signature (HeldSlotPosition's Every.At), its declaring Type's slot in its own frame
     // (SelfType), an Origin slot's atom or a Type slot's parameter; Unused where no Closure signature names it, so always for an Item's.
-    // One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots, then the held Type slots, so PartsOf's held
-    // .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is (parts.Origins.Count - type.OriginArguments.Count) +
+    // One numbering over HeldInstance(type): the held Origin slots, then the held Type slots, so PartsOf's held .Origins[i] is slot
+    // i - type.OriginArguments.Count and its held .Types[i] is (parts.Origins.Count - type.OriginArguments.Count) +
     // i - type.Components.Count; SlotPropertyPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
     // composition yields Unused (ComposeVariance). PartsOf's layout is the own parts, then the held row, and nothing after it: a part
     // appended after the held row (G1466p; B's ruling (z) 7) must bound these held loops and this numbering by HeldInstance's counts.
@@ -213,6 +213,11 @@ public sealed partial class Binding
         BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection => OriginVariance.Invariant,
         _ => OriginVariance.Covariant,
     };
+
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether a Type's component is an argument whose Function Types keep their per-call Origins
+    // whatever its variance (GenericSlot.KeepsQuantification).
+    private static bool KeepsQuantification(BoundType type, int component)
+        => type is { Kind: BoundTypeKind.Constructed, Symbol.Schema: { } schema } && component < schema.GenericSlots.Count && schema.GenericSlots[component].KeepsQuantification;
 
     // SPEC 15.6.1 (K's words, edit 1; PLAN G2498): where a part of a written Type stands, the one rule of both walks that read an applied
     // associated Type's domain there (StateDomains for a signature, ClauseObligationPart for a written Type): component `i` of `type` met at

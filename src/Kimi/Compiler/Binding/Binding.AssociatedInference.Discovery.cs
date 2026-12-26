@@ -1847,7 +1847,7 @@ public sealed partial class Binding
         var owner = this.inferenceOpen.Owner;
         var within = index >= 0 && this.inferenceRequest >= 0
             ? owner < 0 || index == owner || this.ValueReaches(owner, index) ||
-                (this.collectingAssociated is { } run && ReferenceEquals(run.Frozen, run) && ReferenceEquals(read, reader) && index < this.inferenceBindings.Count)
+                (this.inferenceOpen.Run is { } run && ReferenceEquals(run.Frozen, run) && ReferenceEquals(read, reader) && index < this.inferenceBindings.Count)
             : ReferenceEquals(read, reader) || this.Reaches(reader, read);
         if (!within)
         {

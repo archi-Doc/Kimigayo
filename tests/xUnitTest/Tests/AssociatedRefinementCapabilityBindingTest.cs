@@ -2,6 +2,7 @@
 
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Verification;
 using Xunit;
 
 namespace XunitTest;
@@ -71,10 +72,10 @@ public class AssociatedRefinementCapabilityBindingTest
     [InlineData(2)]
     [InlineData(4)]
     [InlineData(8)]
-    public void RecursiveAssociatedRequirementsAreExpandedOnlyAsReferenced(int depth)
+    public void AssociatedRequirementsAreExpandedOnlyAsReferenced(int depth)
     {
         var type = "T.Item" + string.Concat(Enumerable.Repeat(".Next", depth));
-        var c = MinimalEmissionTest.Analyze("public contract Trait: Copy\n    associate Next is Trait\npublic contract Elements\n    associate Item is Trait\ngroup G\n    func inspect<T>(value: " + type + ")\n        T is Elements\n        ()");
+        var c = MinimalEmissionTest.Analyze(ContractChain.Expand("public contract Trait[9]: Copy\n    associate Next is Trait\npublic contract Elements\n    associate Item is Trait\ngroup G\n    func inspect<T>(value: " + type + ")\n        T is Elements\n        ()"));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.True(c.Binding.Result.IsComplete);
         var function = Function(c);
@@ -96,6 +97,51 @@ public class AssociatedRefinementCapabilityBindingTest
                 throw new InvalidOperationException("Associated refinement proof failed.");
             }
         }));
+    }
+
+    // PLAN G170: the inputs that Benchmark --premises measures (PremiseWorkloads): each has its SPEC outcome at every Bind and binds warm without
+    // allocation; an edit program keeps its outcome through the edit of one premise and back, each seen by its Bind, whose index work differs.
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData("depth")]
+    [InlineData("width")]
+    [InlineData("shared")]
+    [InlineData("identity")]
+    [InlineData("uses")]
+    [InlineData("edit")]
+    [InlineData("exhausted")]
+    public void PremiseWorkloadsKeepTheirOutcomeAndRebindWithoutAllocation(string axis)
+    {
+        const int Size = 8;
+        var code = PremiseWorkloads.Axes.Single(x => x.Axis == axis).Code;
+        var c = CompilationTestHelper.ParseSuccess(PremiseWorkloads.Create(axis, Size));
+        Assert.True(PremiseWorkloads.Holds(c, code), MinimalEmissionTest.Describe(c));
+        Assert.Equal(0, AllocationMeasurement.Measure(() =>
+        {
+            if (!PremiseWorkloads.Holds(c, code))
+            {
+                throw new InvalidOperationException("The workload lost its outcome.");
+            }
+        }));
+        if (axis == "edit")
+        {
+            var edit = PremiseWorkloads.Edit(c, CompilationTestHelper.ParseSuccess(string.Empty), Size);
+            var work = Work();
+            for (var i = 0; i < 2; i++)
+            {
+                edit();
+                var edited = Work();
+                Assert.NotEqual(work, edited);
+                work = edited;
+            }
+        }
+
+        int Work()
+        {
+            var before = c.Binding.ClosureIndexWork;
+            Assert.True(PremiseWorkloads.Holds(c, code), MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureIndexWork - before;
+        }
     }
 
     private static FunctionKoto Function(Compilation c)

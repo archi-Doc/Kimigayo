@@ -274,38 +274,42 @@ func closed<U>(x: ref/Option<U>)
 
 ### 8.3.3. Recursion and Finality
 
-**Recursion.** A conformance cannot use itself as evidence: an obligation revisited while it is being proven supplies no evidence, and no coinduction is assumed. So the verification of a conformance path takes as evidence only what is Proven with that verification itself held pending (**Finality**, below): never the path itself, at whatever arguments. The Constraints that the formation of an associated-Type binding needs are no part of it: they are proven after the conformance holds ([§8.6.3](#863-implementation-matching)). The Origin conditions that the path publishes, those of that formation included, are determined with the verification held pending too: a path that is not available there adds none, and a path has no remaining conditions ([§8.9.2](#892-merging-paths-and-cycles)) only where that holds there ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)). Recursive declarations alone are valid; structural analyses such as Owned use [§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins). A Contract `C` is **recursive** when `T is C` supplies ([§8.3.2](#832-proof-rules): `C`'s own and inherited Constraints, with `T` for `Self`), directly or through the Constraints of the Contracts so supplied, a conformance of a projection of `T` to `C`'s declaration, with any Type arguments, or to a Contract that refines it. A recursive Contract is valid unless expanding recursion or an unbounded Type (below) makes it an error, but no concrete Type can be proven to conform.
+**Recursion.** A conformance cannot use itself as evidence: an obligation revisited while it is being proven supplies no evidence, and no coinduction is assumed. So the verification of a conformance path takes as evidence only what is Proven with that verification itself held pending (**Finality**, below): never the path itself, at whatever arguments. The Constraints that the formation of an associated-Type binding needs are no part of it: they are proven after the conformance holds ([§8.6.3](#863-implementation-matching)). The Origin conditions that the path publishes, those of that formation included, are determined with the verification held pending too: a path that is not available there adds none, and a path has no remaining conditions ([§8.9.2](#892-merging-paths-and-cycles)) only where that holds there ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)). Recursive declarations alone are valid, recursive Contracts (below) excepted; structural analyses such as Owned use [§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins).
 
-**Expanding recursion.** Among Contracts that refer to one another, each reference to such a Contract `M` in what `Self is K` supplies to `Self` or a projection of `Self` (an ancestor conformance or a Constraint) passes each parameter `P` of `K`'s binding (its own and its enclosing declarations' Type arguments) to each parameter of `M` whose argument, normalized under `K`'s premises, contains `P`, Contract arguments of projections included: flatly where the argument is `P` itself, expandingly otherwise. A cycle of passes with an expanding one is a Language error at each Contract on it, related to the references forming it; it depends on the declarations alone, never on a limit. As with a revisited refinement path ([§8.9.2](#892-merging-paths-and-cycles)), only Contracts that no concrete Type can conform to lose their abstract uses.
+**Recursive Contracts.** A Contract `C` is **recursive** when `T is C` supplies ([§8.3.2](#832-proof-rules)), directly or through the Contracts so supplied, a Constraint that requires a Type to conform to `C`'s declaration, with any Type arguments, or to a Contract that refines it. No concrete Type can be proven to conform to such a Contract. It is a premise error of category Language ([§8.2.3](#823-type-identity-and-identity-premises)) at each recursive Contract, related to the Constraints that form its cycle. An identity, a requirement that stays under `or` or `not` ([§8.3.1](#831-propositions-and-outcomes)), a Constraint of a function requirement and one of a declaration that encloses a Contract are no such Constraint.
 
 **Unbounded Types.** The **expansion** of a Type replaces each abstract Type in it by a constructed Type identical with it in the scope ([§8.2.3](#823-type-identity-and-identity-premises)), again inside each replacement, entering components and the Contract arguments of projections but never a projection's subject. Premises, a Contract's Constraints included, under which some Type has no finite expansion are a premise error of category Language, reported as [§8.2.3](#823-type-identity-and-identity-premises) states, or an unproven requirement where every unbounded expansion repeats only through pair applications whose admitted sets include `owner`. A Type identical with a proper part of itself is one case; another is a cycle through a projection's arguments, as in `T is Option<U.(K<T>).X>`.
 
-**Limits.** Identities between two projection sequences from one subject (path equations, such as `Self.A.B.A is Self.B.A.B`) are allowed. Proofs and the closure of a declaration's premises are bounded by implementation-defined limits. Reaching one keeps every identity obtained before it, so the Proven and Error results it gave stand; only a Refuted or Unknown judgment that depends on the analysis that reached the limit becomes a resource failure ([§23.1.1](23-compiler-services.md#2311-categories)), never Unknown or Refuted. A resource failure counts as Unknown where the rules of [§8.3.2](#832-proof-rules) combine it, and a judgment depends on the analysis when some result the analysis could have given would prove it: `P and Q`, with `P` resting on the limit and `Q` Unknown independently of it, is Unknown, an unproven requirement, but `not (P and Q)` is a resource failure, as `P` Refuted would prove it. Reaching a limit on the number of premises that a declaration's premises supply about one Type, identities not counted, is a resource failure of the declaration itself, whatever its judgments gave, since contradictory evidence ([§8.3.2](#832-proof-rules)) may lie beyond the limit. Such failures are reported once, naming the limit, at the declaration that reaches it, and the resource failures of declarations depending on it are related to that report ([§23.1.2](23-compiler-services.md#2312-reporting)). Whether a limit is reached never depends on the order of checks, but may depend on declaration names, the only way spelling can matter.
+**Limits.** Proofs and the closure of a declaration's premises are bounded by implementation-defined limits. Reaching one keeps every identity obtained before it, so the Proven and Error results it gave stand; only a Refuted or Unknown judgment that depends on the analysis that reached the limit becomes a resource failure ([§23.1.1](23-compiler-services.md#2311-categories)), never Unknown or Refuted. A resource failure counts as Unknown where the rules of [§8.3.2](#832-proof-rules) combine it, and a judgment depends on the analysis when some result the analysis could have given would prove it: `P and Q`, with `P` resting on the limit and `Q` Unknown independently of it, is Unknown, an unproven requirement, but `not (P and Q)` is a resource failure, as `P` Refuted would prove it. Reaching a limit on the number of premises that a declaration's premises supply about one Type, identities not counted, is a resource failure of the declaration itself, whatever its judgments gave, since contradictory evidence ([§8.3.2](#832-proof-rules)) may lie beyond the limit. Such failures are reported once, naming the limit, at the declaration that reaches it, and the resource failures of declarations depending on it are related to that report ([§23.1.2](23-compiler-services.md#2312-reporting)). Whether a limit is reached never depends on the order of checks, but may depend on declaration names, the only way spelling can matter.
 
 **Finality.** A judgment uses every fact of the program that does not depend on that judgment; the order in which an implementation checks declarations never changes the result. A fact that depends on its own judgment, directly or through other declarations, supplies no evidence; a fact depends on a judgment when it does not hold with that judgment's result held pending, whatever derivation an implementation records. Where proof is required, Unknown is an error (unproven requirement); it is never accepted or treated as Refuted. A generic definition is judged under its declared premises when it is checked; instantiation adds no semantic use condition and never repeats lookup or overload selection, and only layout and representation obligations depend on instantiation ([§8.15.3](#8153-concrete-layout-and-representation)).
 
 ```kimi
 contract Tree
-    associate Child is Tree      // Valid declaration.
+    associate Child is Tree                // Error: Child would have to conform to Tree again, without end.
 
-struct Node
-    Self is Tree                 // Error: proving Node is Tree needs Node is Tree.
-    associate Tree.Child is Node
+contract Leaf
+contract Outline
+    associate Child is Outline or Leaf     // Valid: or supplies neither conformance.
+
+contract Number: Addable<Self>
+    Self.(Addable<Self>).Output is Self    // Valid: an identity. With `is Number`, Number would be recursive.
+
+contract Entity
+    associate Watcher is Store<Self>.Observer    // Valid: T is Entity belongs to Store, not to Observer.
+struct Store<T>
+    T is Entity
+    public contract Observer
 ```
 
 ```kimi
-contract Nested<A>
-    associate Inner is Nested<Option<A>>  // Error: the argument grows; Nested<A> would be flat.
+contract Keyed<K>
+    associate Entry
 
-contract Stream
-    Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>  // Error: Head has no finite expansion.
-    associate Next is Stream
-    associate Head
-
-contract Window
-    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>  // Valid: Self.(Window).Head stays abstract.
-    associate Next is Window
-    associate Head
+func grow<T, U>(value: ref/T) -> ()
+    U is Keyed<T>
+    T is Option<U.(Keyed<T>).Entry>        // Error: T has no finite expansion.
+    ()
 ```
 
 ### 8.3.4. Semantics admitted set
@@ -454,7 +458,7 @@ func readInt<T>(source: ref/T) -> i32
 
 ### 8.5.3. Constraints on inherited associated Types
 
-A child Contract may constrain an inherited associated Type with `Self.(C).Element` for an ancestor `C`, or with a bare name unique among own and inherited declarations; this creates no new Type. It may refine an inherited family with `associate Parent.LentItem(a) is E`, which holds for every `a` in the parent's domain, as `Iterator` does with `associate LendingIterator.LentItem(step) is Item` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). A Contract may also constrain a deeper projection of `Self`, such as `Self.(A).X.(B).Y is A` (which makes `A` recursive, [§8.3.3](#833-recursion-and-finality)) in a Contract `A` that declares `associate X is B`: each step needs the conformance evidence of [§8.5.2](#852-projections), and the Constraint, a condition on the conforming Self, is an implementation requirement ([§6.1.4](06-declarations-and-containers.md#614-constraint-roles)) that `T is A` supplies ([§8.3.2](#832-proof-rules)). Loan independence is checked separately ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
+A child Contract may constrain an inherited associated Type with `Self.(C).Element` for an ancestor `C`, or with a bare name unique among own and inherited declarations; this creates no new Type. It may refine an inherited family with `associate Parent.LentItem(a) is E`, which holds for every `a` in the parent's domain, as `Iterator` does with `associate LendingIterator.LentItem(step) is Item` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). A Contract may also constrain a deeper projection of `Self`, such as `Self.(A).X.(B).Y is Copy` in a Contract `A` that declares `associate X is B`: each step needs the conformance evidence of [§8.5.2](#852-projections), and the Constraint, a condition on the conforming Self, is an implementation requirement ([§6.1.4](06-declarations-and-containers.md#614-constraint-roles)) that `T is A` supplies ([§8.3.2](#832-proof-rules)). Loan independence is checked separately ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
 
 ```kimi
 contract OrderedSource: Source
@@ -1376,7 +1380,7 @@ func pairCapture<s/T>(p: ref/i32, q: ref/i32, marker: s/T) -> i32
     var a: i32 = 1
     let t = a@s
     let c = func [t] (x: ref/i32 during p) -> i32 => 0
-    return run(q, c@move)             // Valid: where s is ref, c holds a Borrow of a, so c is not Owned and the first run is inapplicable.
+    return run(q, c@move)             // Valid: where s is ref, c holds a Borrow of a, so its environment is not Owned and the first run is inapplicable.
 ```
 
 ### 8.15.3. Concrete layout and representation

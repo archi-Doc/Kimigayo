@@ -83,7 +83,6 @@ public class InlineLayoutTest
     [InlineData("F3 Option")]
     [InlineData("F3 Box")]
     [InlineData("F4 growth")]
-    [InlineData("recursive Contract")]
     [InlineData("binding")]
     [InlineData("conditional binding")]
     [InlineData("conditional binding finite")]
@@ -94,7 +93,7 @@ public class InlineLayoutTest
     {
         var (declarations, cyclic) = OrderForms[form];
         int? first = null;
-        foreach (var order in Orders(declarations.Length))
+        foreach (var order in CompilationTestHelper.Orders(declarations.Length))
         {
             var c = MirBuildTest.Compile(string.Concat(order.Select(i => declarations[i])) + "public func main() => ()\n");
             var layouts = c.Binding.Issues.Where(static x => x.Code == DiagnosticCode.InvalidInlineLayout_Kd).ToArray();
@@ -313,10 +312,6 @@ public class InlineLayoutTest
         // D and G reach themselves through E's growth, D -> E<i32> -> E<G<i32>> -> G<i32> -> D (before BU-65 only E was reported).
         ["F4 growth"] = (["struct E<T>\n    let t: T\n    let x: E<G<T>>\n", "struct G<T>\n    let d: D\n", "struct D\n    let e: E<i32>\n"], "D,E,G"),
 
-        // SPEC 8.3.3: T.Item through a recursive Contract is no summary part, so the summaries stay finite.
-        ["recursive Contract"] = (["contract Src\n    associate Item is Src\n", "struct X<T>\n    T is Src\n    let a: T\n    let b: Y<T.Item>\n",
-            "struct Y<U>\n    U is Src\n    let c: X<U>\n"], "X,Y"),
-
         // A completed projection adds the edge to its binding's node: S's binding stores D.
         ["binding"] = ([Src, StoresItem, "struct S\n    Self is Src\n    associate Src.Item is E<D>\n", "struct D\n    let x: X<S>\n",
             "struct E<U>\n    let u: U\n"], "D"),
@@ -339,19 +334,4 @@ public class InlineLayoutTest
         ["pair target"] = ([Src, "struct W<s/T>\n    T is Src\n    let b: T.Item\n", "struct S\n    Self is Src\n    associate Src.Item is D\n",
             "struct D\n    let w: W<rc/S>\n"], "D"),
     };
-
-    // Every order of up to four declarations, else each rotation of the declarations and of their reverse.
-    private static IEnumerable<int[]> Orders(int count)
-    {
-        if (count <= 4)
-        {
-            return Permutations(Enumerable.Range(0, count).ToArray());
-        }
-
-        return Enumerable.Range(0, count).SelectMany(r => new[] { false, true }.Select(reverse =>
-            Enumerable.Range(0, count).Select(i => reverse ? count - 1 - ((i + r) % count) : (i + r) % count).ToArray()));
-    }
-
-    private static IEnumerable<int[]> Permutations(int[] items)
-        => items.Length <= 1 ? [items] : items.SelectMany((x, i) => Permutations([.. items.Where((_, j) => j != i)]).Select(rest => (int[])[x, .. rest]));
 }

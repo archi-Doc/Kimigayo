@@ -107,14 +107,14 @@ public sealed partial class Binding
         if (proven)
         {
             // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
-            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. When no body is bound, a
-            // question without a function is the second one of top-level statements (the Final loop) or MIR's about an instance's Type, whose
-            // Self can hold the Origins of several functions, none of them the instance's (VirtualApplicability): each is read in the function
-            // that binds it or forms its region, with that function's premises and cases, its value being final.
-            if (function is null && this.formingBody.IsBody)
+            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. Any other question without
+            // a function is a declaration's, asked while a function's body is bound (what a Field's Type requires, PLAN G3482), the second one of
+            // top-level statements (the Final loop) or MIR's about an instance's Type, whose Self can hold the Origins of several functions, none
+            // of them the instance's (VirtualApplicability): each is read in the function that binds it or forms its region, with that function's
+            // premises and cases, its value being final.
+            if (function is null && this.formingBody.IsBody && this.formingBody.Definition?.Declaration is not FunctionKoto)
             {
-                function = this.formingBody.Definition?.Declaration is not FunctionKoto ? this.BodyFunction(this.formingBody)
-                    : throw new InvalidOperationException("A function's body being bound asked through a scope that is not its own (InternalInvariant; PLAN G2990).");
+                function = this.BodyFunction(this.formingBody);
             }
             else if (function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
             {
@@ -225,7 +225,7 @@ public sealed partial class Binding
     private CapabilityWork? OwnedWork(BoundType type, BindingScope scope, BorrowPattern slot)
         => this.capabilityNodes.TryGetValue(this.JudgedCapabilityKey(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned)), scope, slot), out var work) ? work : null;
 
-    private sealed class CapabilityWork(BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot)
+    private sealed class CapabilityWork(BoundType type, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot, bool signature)
     {
         internal BoundType Type { get; } = type;
 
@@ -239,6 +239,9 @@ public sealed partial class Binding
 
         // The Condition of the slot the Type's own Origin stands at (CapabilityKey).
         internal BorrowPattern Slot { get; } = slot;
+
+        // Whether the Type stands in a callable's call signature, where a projection has one more proof (CapabilityKey).
+        internal bool Signature { get; } = signature;
 
         // Every work starts with no evidence (SPEC 8.3.3: no coinduction is assumed); its value only rises in the information order.
         internal ConstraintProof Result { get; set; } = ConstraintProof.Unknown;
@@ -286,7 +289,7 @@ public sealed partial class Binding
 
         internal List<CapabilityPart>? Parts { get; private set; }
 
-        // The limit site its own judgment answers where a Closure's signature is unreadable (CallSignature), its Use the literal (DECISIONS
+        // The limit site its own judgment answers where a callable's signature is unreadable (OwnedForm), its Use the definition (DECISIONS
         // BU-73); kept across passes, so a warm rebind allocates nothing.
         internal ComponentSite? Site { get; set; }
 
@@ -321,8 +324,8 @@ public sealed partial class Binding
             }
         }
 
-        // A part read by an Owned judgment, on every path that combines one (G379 R5: a layer's own Origin, a structure's components,
-        // Origin parts and call signature, a declaration's Type and Origin arguments and projections, an abstract Type's evidence): one
+        // A part read by an Owned judgment, on every path that combines one (G379 R5: a layer's own Origin, the components and Origin
+        // parts of a structure's form (OwnedForm), a declaration's Type and Origin arguments and projections, an abstract Type's evidence): one
         // that is not Proven is kept with its member, Origin, Type and the Type's slot; returns the work's Origin so far.
         internal BoundOrigin? Part(int member, ConstraintProof proof, BoundOrigin? origin, BoundOrigin? first, BoundType? type, BorrowPattern slot = default)
         {
@@ -336,9 +339,8 @@ public sealed partial class Binding
         }
     }
 
-    // An Owned part that is not Proven: its member (a Components index; a requirement reference's arguments are member 1; an Origin part
-    // follows the components, a layer's own Origin first; a Closure's call signature is member Components.Count, which the erasure,
-    // judging the environment alone, never reads), its first Origin, and its Type, whose own work at Slot (CapabilityKey) holds its parts
+    // An Owned part that is not Proven: its member (a component's index in the judged form, OwnedForm; an Origin part follows the
+    // components, a layer's own Origin first), its first Origin, and its Type, whose own work at Slot (CapabilityKey) holds its parts
     // (OwnedWork); an Origin part and a limit have none.
     private readonly record struct CapabilityPart(int Member, BoundOrigin? Origin, BoundType? Type, BorrowPattern Slot);
 

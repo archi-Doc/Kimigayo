@@ -181,6 +181,18 @@ public class ConditionalConformanceBindingTest
     public void AgreeingPathsOverANestedSignatureExecute()
         => ScalarEmissionTest.EmitFixture("ConditionalPathsNestedSignature", PathsOverANestedSignature("ref/i32", "Fake", "v.x"), "4096\n");
 
+    // SPEC 8.2.3 ("Other contradictory evidence is an Error only for a proposition obtained directly or queried"), 8.3.2: the Type's own
+    // Constraint is obtained directly, and a path's condition refutes each of its alternatives, whatever D is. That 8.8.2 verifies a path
+    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold.
+    [Theory]
+    [InlineData("string or bool", "i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "Option<D>", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> i32", "(D) -> i32", "clean")]
+    public void APathThatRefutesItsTypesConstraintIsAnError(string constraint, string condition, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Base\n    associate A\ncontract L: Base\n    func make(self: ref/Self) -> Self.A\n" +
+            $"struct P<E, D>\n    E is {constraint}\n    public init() => ()\n    Self is L when E is {condition}\n        associate Base.A is i32\n        public func make(self: ref/Self) -> i32 => 7\n"));
+
     // SPEC 8.9.2, 8.2.3 (Projections; PLAN G3452): at a position of a Function Type `M.(Q).B` and `M2.(Q).B` may be one Type though M and M2
     // differ (both are i32), so both paths can hold and must map Port.Item to one Type. Only values that differ (M3's borrow) take them apart.
     [Theory]
@@ -1484,9 +1496,10 @@ public class ConditionalConformanceBindingTest
     [InlineData(true)]
     public void CircularDeclarationsCannotVerifyOneAnother(bool reverse)
     {
-        var a = "struct A<T>\n    Self is C when T is Copy\n    associate C.E is B<T>\n";
-        var b = "struct B<T>\n    Self is C when T is Copy\n    associate C.E is A<T>\n";
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    associate E is C\n" + (reverse ? b + a : a + b));
+        // A<T> is C needs B<A<T>> is D, which needs A<T> is C.
+        var a = "struct A<T>\n    Self is C when T is Copy\n    associate C.E is B<A<T>>\n";
+        var b = "struct B<T>\n    Self is D when T is C\n";
+        var c = CompilationTestHelper.ParseSuccess("contract D\ncontract C\n    associate E is D\n" + (reverse ? b + a : a + b));
         Assert.False(c.Bind().IsComplete);
     }
 

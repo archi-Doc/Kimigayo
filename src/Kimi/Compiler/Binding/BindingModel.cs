@@ -500,7 +500,6 @@ internal enum AnalysisBound : byte
 {
     PremiseClosure,
     InferenceStates,
-    PassPairs,
 }
 
 /// <summary>A stable in-memory declaration identity, shared by all resolved references.</summary>
@@ -1076,8 +1075,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     // SPEC 15.2.3: whether this subtree may name an Origin of the body it stands in: one it carries, or one that a nested definition in it
     // names in its signature alone. A Closure's Type states only the atoms of enclosing Closures (ClosureType), so in a named function it
     // carries none of that function's. The gate of the readers that enter such a definition or judge what it names again: CarryPart,
-    // JudgeCopiedCaptures and FixedAtoms. The three erasure gates (DecideErasure, CompleteFunctionItem, RequireObjectErasure) judge what it
-    // names too and do not ask this yet, but CarriesAnyOrigin (PLAN G2931).
+    // JudgeCopiedCaptures, FixedAtoms and the three that owe a proof of Owned to the body's end (DecideErasure, CompleteFunctionItem,
+    // RequireObjectErasure).
     internal bool MayNameOrigin => this.CarriesAnyOrigin || this.containsNested;
 
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open): whether this subtree holds a position a split binding decides.

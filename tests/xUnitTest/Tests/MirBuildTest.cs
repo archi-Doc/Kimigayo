@@ -722,6 +722,73 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         Assert.Equal(deciders, string.Join(", ", found.Select(x => body.Consts[x.Terminator.Operand.Arg].Type.ToString())));
     }
 
+    // SPEC 22.4.4 (PLAN Q-1616): each producer of a static's Place roots it at the slot its name selects: a qualified name, an alias's, an
+    // unqualified one, an accessor's storage and a default's copy, in the call's instance; two names that differ in Origins alone select one.
+    [Fact]
+    public void AStaticsPlaceIsRootedAtTheSlotItsNameSelects()
+    {
+        var c = Compile("""
+            alias CS => Cache<i32>.S
+            struct Cache<T>
+                public group S
+                    public var hits: i32 = 0
+                    public var held: i32 = 0
+                        get() -> i32 => storage
+                    public func own() -> i32 => hits + S.hits
+                    public func given(n: i32 = hits) -> i32 => n
+            func named() -> i32 => Cache<i32>.S.hits + CS.hits + Cache<bool>.S.hits
+            func copied() -> i32 => Cache<i32>.S.given() + Cache<bool>.S.given()
+            func origins(x: ref/i32 during a, y: ref/i32 during b) -> i32 => Cache<ref/i32 during a>.S.hits + Cache<ref/i32 during b>.S.hits
+            """);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var bodies = program.Bodies.ToArray().Where(static x => x.Source.Module == 0 && x.Statics.Length > 0).ToArray();
+        Assert.Equal(
+            ["copied: S<i32>.hits 0, S<bool>.hits 0", "given: S<T>.hits 0", "held.Get: S<T>.held 0", "named: S<i32>.hits 0, S<bool>.hits 0", "origins: S<ref/i32>.hits 0", "own: S<T>.hits 0"],
+            bodies.Select(static x => $"{x.Key.Decl!.Name}: {string.Join(", ", x.Statics.ToArray().Select(static s => $"{TyCtxt.Name(s.Slot.Declaring!)}.{s.Symbol.Name} {s.Field}"))}")
+                .Order(StringComparer.Ordinal));
+        Assert.Contains("  static1: S<bool>.hits: i32 mut\n", MirDumpTest.Unsited(program, bodies.Single(static x => x.Key.Decl!.Name == "named")));
+    }
+
+    // SPEC 22.4.4, 8.2.3 (PLAN G3224): a static's Place has the static's Type in the occurrence its name selects, with that occurrence's
+    // Origins, so two names that differ in Origins alone have two entries of one slot; a default's copy has it in the call's instance.
+    // Fail-before: the declared Type, with the container's T, which every reader outside the group got as an InternalInvariant_Kd.
+    [Fact]
+    public void AStaticsPlaceHasItsOccurrencesType()
+    {
+        const string Source = """
+            struct Cache<T>
+                T is Copy
+                public group S
+                    public let item: Option<T> = .None
+                    public func own() -> Option<T> => item
+                    public func given(n: Option<T> = item) -> Option<T> => n
+            func closed() -> Option<i32> => Cache<i32>.S.item
+            func opened<U>(x: ref/U) -> Option<U>
+                U is Copy
+                return Cache<U>.S.item
+            func copied() -> Option<bool> => Cache<bool>.S.given()
+            func both(x: ref/i32 during a, y: ref/i32 during b) -> ()
+                let p = Cache<ref/i32 during a>.S.item
+                let q = Cache<ref/i32 during b>.S.item
+            """;
+        var c = Compile(Source);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var bodies = program.Bodies.ToArray().Where(static x => x.Source.Module == 0 && x.Statics.Length > 0).ToArray();
+        Assert.Equal(
+            ["both: Option<ref/i32> 0, Option<ref/i32> 0", "closed: Option<i32> 0", "copied: Option<bool> 0", "given: Option<T> 0", "opened: Option<U> 0", "own: Option<T> 0"],
+            bodies.Select(static x => $"{x.Key.Decl!.Name}: {string.Join(", ", x.Statics.ToArray().Select(static s => $"{TyCtxt.Name(s.Type!)} {s.Field}"))}")
+                .Order(StringComparer.Ordinal));
+        var both = bodies.Single(static x => x.Key.Decl!.Name == "both").Statics;
+        Assert.Same(both[0].Slot, both[1].Slot);
+        Assert.Equal(
+            "Unsupported_Kd let item: Option<T> = .None",
+            MirBorrowsTest.Records(
+                "struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+                "public func main()\n    let a = Cache<i32>.S.item\n"));
+    }
+
     // A body's TestRecordValue calls, in block order.
     internal static MirTerminator[] Records(MirBody body) => [.. body.Blocks.ToArray().Select(static x => x.Terminator)
         .Where(static x => x is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Intrinsic, Arg: (int)IntrinsicId.TestRecordValue } })];
@@ -778,6 +845,17 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         var program = Compile(source).BuildMir();
         Assert.Empty(program.Findings);
         return program.Bodies.ToArray().Single(x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == name);
+    }
+
+    // A program's MIR as its dump writes it, without the sites.
+    private static string Built(string source)
+    {
+        var program = Compile(source).BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Empty(program.Records(MirRecordClass.Construction));
+        var text = new StringBuilder();
+        MirDump.Write(program, 0, text);
+        return string.Join('\n', text.ToString().Split('\n').Select(static x => x.Split(" @")[0]));
     }
 
     // A function's view statements as its dump spells them (a Storage; an Add), without their sites, scopes and local numbers.

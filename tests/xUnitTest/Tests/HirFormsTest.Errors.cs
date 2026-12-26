@@ -27,7 +27,7 @@ public sealed partial class HirFormsTest
     // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
     // premise closure reaches its limit at its first judgment of that Type against `u8`, `let z: u8 = y@move` (AnalysisLimit_Kd), and each
     // later judgment rests on that one refusal (ReadIdentityLimit).
-    internal const string Pq = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+    internal const string Pq = "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
         "func f<T>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
 
     // The callees of the Keeps rows (ARejectedNodeKeepsWhatItsFormEvaluatesOnEveryPath).
@@ -162,6 +162,7 @@ public sealed partial class HirFormsTest
         "s@move missing")]
     public void ANodeBindingRejectedByRuleWIsAnError(string source, string text, string row, string kept)
     {
+        source = ContractChain.Expand(source);
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         HirTables.Publish(c);
         var node = Reachable(c.Kotonoha).Last(x => source.Substring(x.Span.Start, x.Span.Length) == text);
@@ -526,7 +527,7 @@ public sealed partial class HirFormsTest
     [InlineData("func k(g: (i32) -> i32) -> i32\n    return 0\nfunc f() -> i32\n    return k((func [] (o: bool) => 0))\n", "k((", "")]
     [InlineData(
         "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc h() -> i32\n    if true\n        func q<U>(u: U) -> i32\n            if true\n" +
-        "                func pk() -> i32 => 0\n                return need(pk)\n            return 0\n        return q(1)\n    return 0\n",
+        "                func pk(u: ref/U) -> i32 => 0\n                return need(pk)\n            return 0\n        return q(1)\n    return 0\n",
         "need(pk)",
         "")]
     [InlineData("func f()\n    unsafe\n        var values: [2 of Missing] = noinit\n", "var values", "")]

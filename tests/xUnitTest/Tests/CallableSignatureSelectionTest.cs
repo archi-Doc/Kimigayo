@@ -16,7 +16,7 @@ public class CallableSignatureSelectionTest
     private const string Main = "public func main() -> ()\n    Console.writeLine(\"done\")\n";
 
     // A Contract whose clause makes `Self.(Holder).F` callable, with requirements whose results are that Type at depth 1, 2 and 3.
-    private const string HolderHead = "contract Holder\n    associate Next is Holder\n    associate F\n";
+    private const string HolderHead = "contract Holder[9]\n    associate Next is Holder\n    associate F\n";
 
     private const string HolderResults = "    func near(self: ref/Self) -> ref/Self.(Holder).F\n    func deep(self: ref/Self) -> ref/Self.(Holder).Next.(Holder).F\n" +
         "    func deep3(self: ref/Self) -> ref/Self.(Holder).Next.(Holder).Next.(Holder).F\n";
@@ -173,14 +173,14 @@ public class CallableSignatureSelectionTest
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): an anonymous argument erased in `both<F>` holds F in its
-    // instantiation, so without `F is Owned` its erasure is invalid, beside its body's own failure (the two rows around this one until
-    // G856, accepted then), a parser recovery's included: the erasure's proof reads F, never the body (SPEC 23.1.2; G1141-B5a).
+    // SPEC 7.7.4 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595):
+    // an anonymous argument erased in `both<F>` holds nothing, so without `F is Owned` its erasure is valid as with it (the two rows around
+    // this one), beside its body's own failure, a parser recovery's included (SPEC 23.1.2; G1141-B5a).
     [Theory]
-    [InlineData("n", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd) })]
-    [InlineData("\"bad\"", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.TypeMismatch_Kd) })]
-    [InlineData("(n +)", new[] { nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.ExpectedSyntax_Kd) })]
-    public void AnAnonymousArgumentsErasureNeedsTheEnclosingParameterOwned(string body, string[] codes)
+    [InlineData("n", new string[0])]
+    [InlineData("\"bad\"", new[] { nameof(DiagnosticCode.TypeMismatch_Kd) })]
+    [InlineData("(n +)", new[] { nameof(DiagnosticCode.ExpectedSyntax_Kd) })]
+    public void AnAnonymousArgumentsErasureAsksNothingOfTheEnclosingParameter(string body, string[] codes)
     {
         var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<((i32) -> i32, i32) -> i32>\n    F is Callable<((i64) -> i64, i64) -> i32>\n    return f(func [] (n) => " + body + ", 1@i32)\n" + Main;
         Assert.Equal(codes, DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code));
@@ -361,11 +361,11 @@ public class CallableSignatureSelectionTest
     [InlineData("na0n-none", NeedNot + "func probe<G>(g: ref/G) -> i32\n    return needNot(g)\n", "UnprovenConstraint_Kd: return needNot(g)")]
     [InlineData("na0rn", PickRef + "func probe<G>(g: ref/G) -> i32\n    return pickr(g)\n", "UnprovenConstraint_Kd: return pickr(g)")]
     [InlineData("nw2i", HolderWithoutClause + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    T is Holder\n    U is T\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "")]
-    // SPEC 8.3.2, 8.10 (PLAN G1399): a premise over a generic recursive Contract supplies the negation at its own Type argument.
-    [InlineData("tw11-gen", "contract GHolder<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i32>\n    let g = t.deep()\n    return noCall(g)\nfunc probeD<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    T.(GHolder<i64>).Next.(GHolder<i64>).F is Callable<(i32) -> i32>\n    return 0\n", "")]
-    [InlineData("tw12-genarg", "contract GHolder<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    let g = t.deep()\n    return noCall(g)\n", "UnprovenConstraint_Kd: return noCall(g)")]
+    // SPEC 8.3.2, 8.10 (PLAN G1399): a premise over a chain of generic Contracts supplies the negation at its own Type argument.
+    [InlineData("tw11-gen", "contract GHolder[9]<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i32>\n    let g = t.deep()\n    return noCall(g)\nfunc probeD<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    T.(GHolder<i64>).Next.(GHolder<i64>).F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("tw12-genarg", "contract GHolder[9]<X>\n    associate Next is GHolder<X>\n    associate F\n    Self.(GHolder<X>).F is not Callable<(X) -> i32>\n    func deep(self: ref/Self) -> ref/Self.(GHolder<X>).Next.(GHolder<X>).F\n" + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is GHolder<i64>\n    let g = t.deep()\n    return noCall(g)\n", "UnprovenConstraint_Kd: return noCall(g)")]
     public void AContractsCallableClauseIsSuppliedAtEveryDepth(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program + "public func main() => ()\n"), records);
 
     // SPEC 10.8 call-signature matching, 10.1 (PLAN G2824): only the parts of S holding an unbound slot are matched; a part with none is
     // no evidence and fits by 10.7, the Callable Constraint at F proven at step 5. A candidate whose clause is Unknown there (T against B:

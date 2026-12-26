@@ -117,16 +117,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 13.5.6: @ref, @uniq and the borrow of @raw (SPEC 5.4) borrow the immediately written slot whatever it stores, Never too.
-    private static bool BorrowsWrittenSlot(BoundType type)
-        => AdtDef.IsStruct(type) || AdtDef.IsEnum(type) || type.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Tuple or BoundTypeKind.Closure or BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
-            TyCtxt.IsStoredReference(type) || type.IsPointer || type.IsScalar || IsRuntimeRecordType(type) ||
-            IsBorrow(type.Semantics) || IsObjectSemantics(type.Semantics);
-
-    // Unit, string and Never: the intrinsic Types the runtime's records lay out (IMPL 21.1.3), which are no Scalar (BoundType.IsScalar).
-    private static bool IsRuntimeRecordType(BoundType type)
-        => ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.String) || ReferenceEquals(type, BoundType.Never);
-
     // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
     // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
     // the judge's SameStructuralPart), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
@@ -593,9 +583,9 @@ public sealed partial class Binding
                 return this.BorrowRawPlace(conversion, semantics, operandType);
             }
 
-            if (semantics is SemanticsKind.Ref or SemanticsKind.Uniq && BorrowsWrittenSlot(operandType))
+            if (semantics is SemanticsKind.Ref or SemanticsKind.Uniq)
             {
-                // SPEC 13.5.6: @ref/@uniq borrow the immediately written slot whatever it stores; a stored
+                // SPEC 13.5.6: @ref/@uniq borrow the immediately written slot whatever it stores, Never too; a stored
                 // reference is Reborrowed only through @follow or at a fixed expected Type (SPEC 10.2).
                 var pattern = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [operandType]);
                 if (!this.AdaptInput(conversion.Left, FixedPattern.Open(pattern), operandType, scope, null, null, out var adapted, out _, out _, explicitBorrow: true))

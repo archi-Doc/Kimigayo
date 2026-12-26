@@ -115,7 +115,8 @@ public class ConcreteClosureTest
     // an enclosing function's Origin (written, through a maker's call, a generic pass, an Option or the result), a Type argument's and a
     // nested or aggregate parameter's Origin are fixed. Each such Closure is UnprovenConstraint_Kd at the use (e's
     // only record is Binding's); the twins (per-call, static, `T is Owned`) and the capture controls (g, i) keep dev's verdicts.
-    // v, vf, vn (R7-M561): a projection at a per-call Origin is judged as the one at `static` that a premise names, one at a fixed Origin is not.
+    // v, vf (R7-M561): a projection at a per-call Origin is judged as the one at `static` that a premise names, one at a fixed Origin is not. vn
+    // (SPEC 15.2.3, Unresolved projections; DECISIONS R7-M595): in a call signature it is Owned by its subject too, with no premise that names it.
     [Theory]
     [InlineData("j", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref/i32 during r) => ()\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
     [InlineData("a", "func host() -> ()\n    let outer = func (r: ref/i32) -> i32\n        let inner = func (y: ref/i32 during r) => ()\n        return need(inner)\n    return", "UnprovenConstraint_Kd: need(inner)")]
@@ -139,7 +140,7 @@ public class ConcreteClosureTest
     [InlineData("q2s", "struct S {s}\n    public let data: ref/i32 during s\n\nfunc f() -> i32\n    let c = func (v: ref/(S during static)) => ()\n    return need(c)", null)]
     [InlineData("v", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    T.(K).View(static) is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
     [InlineData("vf", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(x: ref/T during a) -> i32\n    T is K\n    T is Owned\n    T.(K).View(static) is Owned\n    let c = func () -> Option<T.(K).View(a)> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
-    [InlineData("vn", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("vn", "contract K\n    associate View(a)\n    func view(self: ref/Self) -> Self.(K).View(self)\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
     public void AClosureIsOwnedWhenItsFixedSignatureOriginsAreStatic(string id, string declarations, string? record)
         => Assert.Equal(record is null ? [id] : [id, record], [id, .. RawPointerSyntaxTest.Records(NeedOwned + declarations)]);
 

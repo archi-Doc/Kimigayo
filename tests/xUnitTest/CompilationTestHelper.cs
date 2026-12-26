@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
@@ -127,8 +128,8 @@ internal static class CompilationTestHelper
     internal static ConstraintProof Transferable(string declarations, string type, string premises = "")
     {
         var generic = premises.Contains('U', StringComparison.Ordinal) ? "<U>" : string.Empty;
-        var c = ParseSuccess($"{declarations}func needTransferable<T>(x: T)\n    T is Transferable\n    ()\n" +
-            $"func ask{generic}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n");
+        var c = ParseSuccess(ContractChain.Expand($"{declarations}func needTransferable<T>(x: T)\n    T is Transferable\n    ()\n" +
+            $"func ask{generic}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n"));
         var complete = c.Bind().IsComplete;
         var records = BindingErrors(c);
         Assert.Equal(complete, records.Length == 0);
@@ -167,6 +168,25 @@ internal static class CompilationTestHelper
         }
     }
 
+    // The same verdict in every order of the program's definitions and functions (ProgramOrders), and one record set in all of them, the open
+    // ones included: each record as its code, its definition and its line (SPEC 8.3.3 Finality, IMPL A.1).
+    internal static void AssertRecordsInEveryOrder(string form, string program, string records)
+    {
+        string? whole = null;
+        foreach (var ordered in ProgramOrders(program))
+        {
+            var c = MinimalEmissionTest.Analyze(ordered);
+            var errors = PublishedErrors(c);
+            AssertLines(form, ordered, records, errors);
+            var found = string.Join(" | ", errors.Select(x => $"{x.Code} at {DefinitionAt(ordered, x.Span.Start)}: {LineAt(ordered, x.Span.Start)}").Order(StringComparer.Ordinal));
+            Assert.True((whole ??= found) == found, $"{form}: written [{whole}], found [{found}] in\n{ordered}");
+            if (records.Length == 0)
+            {
+                Assert.True(c.Generate(TextWriter.Null), $"{form}: {MinimalEmissionTest.Describe(c)}");
+            }
+        }
+    }
+
     // The same verdict over Binding's own records, for a rule a later phase's Unsupported_Kd would hide.
     internal static void AssertBindingRecordsAtLines(string form, string program, string records)
         => AssertLines(form, program, records, BindingErrors(MinimalEmissionTest.Analyze(program)));
@@ -183,11 +203,55 @@ internal static class CompilationTestHelper
     internal static bool IsUnprovenOrigin(this DiagnosticCode code)
         => code is DiagnosticCode.UnsatisfiedOriginRelation_Kd or DiagnosticCode.UnprovenOriginRelation_Kd;
 
+    // Every order of up to four declarations, else each rotation of the declarations and of their reverse.
+    internal static IEnumerable<int[]> Orders(int count)
+    {
+        if (count <= 4)
+        {
+            return Permutations(Enumerable.Range(0, count).ToArray());
+        }
+
+        return Enumerable.Range(0, count).SelectMany(r => new[] { false, true }.Select(reverse =>
+            Enumerable.Range(0, count).Select(i => reverse ? count - 1 - ((i + r) % count) : (i + r) % count).ToArray()));
+    }
+
     /// <summary>Gets a node's location as its document and start offset; a library document is <c>Kimi/</c> and its file name.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The location, or <c>?</c> without a node.</returns>
     internal static string Location(Koto? node)
         => node is null ? "?" : Document(node) + ":" + node.Span.Start;
+
+    private static IEnumerable<int[]> Permutations(int[] items)
+        => items.Length <= 1 ? [items] : items.SelectMany((x, i) => Permutations([.. items.Where((_, j) => j != i)]).Select(rest => (int[])[x, .. rest]));
+
+    // A program in every order of its definitions and of each declaration's functions, the written one first; past 32 orders, 32 spread over
+    // all of them (by a step near the golden ratio with no factor in common with their number, so none comes twice).
+    private static IEnumerable<string> ProgramOrders(string program)
+    {
+        var groups = new List<int[][]>();
+        _ = Verification.AssociatedInferenceWorkloads.Arranged(program, count =>
+        {
+            groups.Add([.. Orders(count)]);
+            return groups[^1][0];
+        });
+        var total = groups.Aggregate(BigInteger.One, static (x, group) => x * group.Length);
+        var step = total * 618 / 1000;
+        while (!BigInteger.GreatestCommonDivisor(step, total).IsOne)
+        {
+            step++;
+        }
+
+        for (var i = 0; i < 32 && i < total; i++)
+        {
+            var (at, next) = ((i * step) % total, 0);
+            yield return Verification.AssociatedInferenceWorkloads.Arranged(program, _ =>
+            {
+                var group = groups[next++];
+                at = BigInteger.DivRem(at, group.Length, out var order);
+                return group[(int)order];
+            });
+        }
+    }
 
     private static string Document(Koto? node)
     {
@@ -226,6 +290,18 @@ internal static class CompilationTestHelper
         var category = wanted == "Resource" && Enum.TryParse<DiagnosticCode>(code, out var parsed) && DiagnosticEntries.TryGet(parsed, out var written) &&
             written.Category == Kimi.Diagnostics.DiagnosticCategory.Resource;
         return (wanted == code || wanted == "*" || category) && (at == "*" || at == line);
+    }
+
+    // The name line of the top-level declaration that holds the offset.
+    private static string DefinitionAt(string text, int offset)
+    {
+        offset = Math.Min(offset, text.Length - 1);
+        while (offset > 0 && (text[offset - 1] != '\n' || text[offset] is ' ' or '\n'))
+        {
+            offset--;
+        }
+
+        return LineAt(text, offset);
     }
 
     private static string LineAt(string text, int offset)

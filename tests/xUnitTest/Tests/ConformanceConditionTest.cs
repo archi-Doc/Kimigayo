@@ -939,7 +939,8 @@ public class ConformanceConditionTest
 
     // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations. Each is the least fixed point", 8.3.3: a formation that
     // its own occurrence holds at other Origins, at the same Type or at a taller one, needs the conditions of both (`g2242/c2/p/perm`, `tall`); one that grows through it
-    // (`S<(T, T)>`, `S<T.(N).Next>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-ev-v`, `grow-ev-use-v`).
+    // (`S<(T, T)>`, `S<T.(N).Next>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-ev-v`);
+    // through a recursive Contract it ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
     [Theory]
     [InlineData("Nt<i32>", "T")]
     [InlineData("Nt<i32>", "Option<i32>")]
@@ -953,10 +954,10 @@ public class ConformanceConditionTest
     }
 
     [Theory]
-    [InlineData("grow-tt-v", "struct Gt<T> {a, b}\n    Self is M\n    associate M.Item is Option<ref/(ref/i32 during a) during b>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{c}>>\n        origin c.a == a\n        origin c.b == b\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<Gt<i32>{t}> = .None\n        origin t.a == p\n        origin t.b == q\n    return 0\n")]
-    [InlineData("grow-ev-use-v", "contract N\n    associate Next is N\nstruct Gs<T> {a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref/T during a>\n    public let r: ref/T during a\n    public let w: Option<Wk<Gs<T.(N).Next>{c}>>\n        origin c.a == a\nfunc use<T>(x: ref/T during q) -> i32\n    T is N\n    let w: Option<Gs<T>{t}> = .None\n        origin t.a == q\n    return 0\n")]
-    public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source)
-        => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, string.Empty, null);
+    [InlineData("grow-tt-v", "struct Gt<T> {a, b}\n    Self is M\n    associate M.Item is Option<ref/(ref/i32 during a) during b>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{c}>>\n        origin c.a == a\n        origin c.b == b\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<Gt<i32>{t}> = .None\n        origin t.a == p\n        origin t.b == q\n    return 0\n", "")]
+    [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref/T during a>\n    public let r: ref/T during a\n    public let w: Option<Wk<Gs<T.(N).Next>{c}>>\n        origin c.a == a\nfunc use<T>(x: ref/T during q) -> i32\n    T is N\n    let w: Option<Gs<T>{t}> = .None\n        origin t.a == q\n    return 0\n", "CyclicBinding_Kd contract")]
+    public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, records, null);
 
     // SPEC 15.6.4 step 3: a call proves its instantiated inputs, a default's included, its result, and a construction its Type; the
     // callee's Origins are fixed at m and n; what its signature's Types use is located as each of its clauses, at the first input that names the
@@ -1665,7 +1666,6 @@ public class ConformanceConditionTest
     // nothing. A path whose condition is Refuted at the Type (SPEC 8.2.3: heads that differ, whatever Origins stand beside them) is none of them, so the input gives what f owes. One that a use may have proven
     // counts, so it gives nothing: an Origin that is `static` there, an equal one, a Type parameter; f, a definition, chooses CA's and its
     // uses owe the relation (O-829 (D)). One that is Proven leaves f itself nothing.
-    // E is not proven Owned either, which h's conversion records beside the relation (SPEC 7.7.4, 23.1.2).
     [Theory]
     [InlineData("D is MC", "i32", "", "", "")]
     [InlineData("D is Copy", "Pl", "", "", "")]
@@ -1677,8 +1677,8 @@ public class ConformanceConditionTest
     [InlineData("D is Owned", "i32", "", "", "UnprovenOriginRelation_Kd x")]
     [InlineData("D is Owned", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
     [InlineData("T is MD<D>", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
-    [InlineData("D is MC", "E", "<E>", "", "UnprovenConstraint_Kd f<E>; UnprovenOriginContract_Kd f<E>")]
-    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenConstraint_Kd f<E>; UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is MC", "E", "<E>", "", "UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenOriginContract_Kd f<E>")]
     public void ATypeGivesWhatItsAvailablePathsNeed(string condition, string d, string binder, string premises, string records)
     {
         string[] clauses = ["    Self is CA when T is MA\n", $"    Self is CC when {condition}\n"];

@@ -19,9 +19,9 @@ public sealed partial class Binding
     // distinct; cleared at each use's search. Never the candidates (associatedCandidates).
     private HashSet<BoundRequirement>? ambiguousAssociatedMatches;
 
-    // Whether the pass's declaration evidence of conformance bindings is incomplete: before PrepareAssociatedInference has collected it,
-    // or while an inference batch collects (a state-3 verdict then is provisional; PrepareAssociatedInference resolves every binding again).
-    private bool AssociatedEvidencePending => !this.associatedInferenceReady || this.collectingAssociated is not null;
+    // Whether the pass's declaration evidence of conformance bindings is incomplete: before PrepareAssociatedInference has discovered it,
+    // or in a run, whose answers are its hold's (a state-3 verdict then is provisional; PrepareAssociatedInference resolves every binding again).
+    private bool AssociatedEvidencePending => !this.associatedInferenceReady || this.inferenceOpen.Run is not null;
 
     // SPEC 8.4: whether a Type is the Self of a Contract, a Type parameter standing for any conforming Type. It is distinct
     // from every reference to the Contract itself, such as the declaring Contract of a projection.
@@ -518,8 +518,7 @@ public sealed partial class Binding
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, reference.Type!]);
 
     // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
-    // referenced receiver's proved Contract is expanded, so no unbounded chain for recursive associated requirements such as E is
-    // SelfContract is generated eagerly. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
+    // referenced receiver's proved Contract is expanded. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
     // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437).
     private void SupplyUse(BoundType type, BindingSymbol evidence, BindingScope scope, Koto use)
     {
@@ -1898,6 +1897,10 @@ public sealed partial class Binding
 
         internal Koto? ProblemDetail { get; set; }
 
+        // The values on the way from an excluded source (InferenceProblem.Dependency; RecordProblemReads), each with the source that reads it,
+        // its binding and its role (InferenceFacts); null until the binding first fails so.
+        internal List<(BoundType Read, FunctionKoto Source, AssociatedBinding? Binding, byte Role)>? ProblemReads { get; set; }
+
         internal List<AssociatedEvidence> EvidenceSources { get; } = new();
 
         internal byte State { get; set; }
@@ -1919,6 +1922,7 @@ public sealed partial class Binding
             this.Problem = InferenceProblem.None;
             this.ProblemSource = null;
             this.ProblemDetail = null;
+            this.ProblemReads?.Clear();
             this.EvidenceSources.Clear();
             this.State = 0;
             this.FormationScope?.Reset();

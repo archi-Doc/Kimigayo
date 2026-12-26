@@ -266,9 +266,17 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
-                // Two Types whose only inputs are Origins differ where they do without them, whatever these are (as CallableSignatureRefuted).
+                // SPEC 8.2.3, 8.3.2 ("Refuted ... also with unbound Type arguments"): a difference known at a corresponding position, each side
+                // normalized. Two Types whose only inputs are Origins differ where they do without them (Erase), whatever these are and
+                // whatever failed elsewhere. Of two with another input, one that may still make them one is no difference, and a part that
+                // rests on a recorded failure, as a projection whose binding failed, has no Type to differ in (IdentityPremiseErrorRead).
+                // TEMPORARY, until PLAN G2974 (C) with G3422: a nested signature that omits an Origin in a projection's subject holds another
+                // declaration's Origin there and not its own, so a difference that is gone without the Origins is left unproven, never read
+                // as one.
                 var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
-                if (!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _))
+                if (this.IdentityRefuted(left, right, scope, out _) && ((!this.DependentType(left) && !this.DependentType(right)) ||
+                    (this.IdentityRefuted(subject, required, scope, out _) &&
+                    this.IdentityPremiseErrorRead(scope, this.ContractType(subject, scope), this.ContractType(required, scope)) is null)))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -496,13 +504,11 @@ public sealed partial class Binding
             }
         }
 
+        this.CheckRecursiveContracts(); // SPEC 8.3.3: every Contract clause is bound and no premise supplied yet.
         this.PublishIdentityClauses();
         this.ExpandContractPremises();
         this.PublishSourceStates();
         this.PrepareAssociatedBindings();
-        // SPEC 8.3.3: after PrepareAssociatedBindings, where the arguments' normalization exists ("normalized under K's premises"). Uses read
-        // the failure through the failed-context read, the states through VerifyConformances' publication.
-        this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess(0);
     }
@@ -1152,8 +1158,7 @@ public sealed partial class Binding
 
     // J1's one reading of a proposition's Type (SPEC 8.3.1's normalized complete Types; 8.2.3 Structure): its Contract environment read
     // and each completed projection interpreted in the scope (ContractType), then its class's form in the scope's view (ClassForm); W4
-    // met with W7. Read by NormalizeProofConstraint and by SPEC 8.3.3's pass walk (Binding.Contracts.Expansion: "normalized under K's
-    // premises").
+    // met with W7. Read by NormalizeProofConstraint and NormalizedContract.
     private BoundType NormalizedForm(BoundType type, BindingScope scope, out Completion completion)
     {
         var (image, formed) = this.ContractTypeAnswer(type, scope);
