@@ -447,7 +447,7 @@ In a named callable signature, an unbound simple name in a borrow annotation int
   - a `when` list's: that conditional conformance and its implementation block ([§8.8.1](08-generics-constraints-and-contracts.md#881-conditions-and-implementation-blocks));
   - a Contract-wide clause's: that clause alone, since a Contract has no Origins.
 
-  A set that no relation relates quantifies every choice of its Origins.
+  An Origin of a set that no relation of that declaration equates with another quantifies every choice that its relations allow.
 - A named nested function's signature may name visible Origins of enclosing functions. Such a name is a fixed Origin of the nested function, not a new universal one, and captures nothing at run time; the Type of a function value of the nested function names those Origins, but the value carries no Loan in them, and for Loans each call has Origins of its own in their place ([§15.6](#156-borrow-checking)). The nested function is a definition and no nested signature (below): what its signature and clauses need of these Origins is its own premise, which each use of the function proves and the declaration alone does not ask of the body around it ([§15.6.1](#1561-origin-relations-and-well-formedness)).
 
 ```kimi
@@ -528,7 +528,7 @@ func nested(p: ref/i32) -> i32
 
 **Variance.** A safe borrow is covariant in its outer Origin. `uniq`, `obj`, `objuniq` and `raw` are invariant in their target; every other Semantics is covariant in its target, because `ref`, `objref`, `rc` and `arc` grant no mutation ([§15.6.2](#1562-place-overlap-and-conflicts)). In declaration variance the original `s/T`, annotated or not, counts as covariant whatever its binder admits, because it carries the argument `W`'s own layers ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), which give the variance; an `s/U` for another `U` ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)) has no such argument. Every other pair layer, and the original in a generic body, is invariant in its target when the admitted set of its binder ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) contains one of these invariant Semantics, and covariant otherwise. Function parameters reverse polarity. A concrete Closure Type's instantiation Origins and Type arguments take their variance from their occurrences in its call signature ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)) and, beside these, in the Types of its captures, which count as Fields do: equal occurrences keep their variance, and one named at different variances or not in the signature is invariant; a Function Item Type's instantiation Origins and Type arguments are invariant. A Type derives its variance from its storage and, for a struct, its virtual slots. There are no variance annotations.
 
-**Virtual slots.** For variance alone, each virtual slot that a struct declares contributes as a stored Function Type with the original's signature without its receiver parameter, whose Origin stays a per-call one. The rules of Input premises, below, also apply to the Origin premises that the original's `origin` clauses and Constraints and the well-formedness of its result give its body; a Constraint `P is C` from which [§15.2.3](#1523-static-and-owned) bounds an Origin `x` of the reference `C` gives the premise that `x` outlives the meet of OwnedOrigins(P). An inherited slot contributes through the base Type; an override adds no occurrence. These rules preserve the contract of the implementation that the Dynamic Type selects ([§6.4.3](06-declarations-and-containers.md#643-calls-and-conditional-slots)).
+**Virtual slots.** For variance alone, each virtual slot that a struct declares contributes as a stored Function Type with the original's signature without its receiver parameter, whose Origin stays a per-call one. The rules of Input premises, below, also apply to the Origin premises that the original's `origin` clauses and the well-formedness of its result give its body. Every Type parameter and Origin that a Constraint of the original or of an enclosing `when` names, at any depth, with `Self` written out and an enclosing declaration's included, occurs invariantly. Where that Constraint names no Origin that each call of the original chooses, itself or through a set of the original that a relation of the original ties to one, directly or through other such sets, only the quantification of its Type parameters' arguments is invariant: each Function Type in such an argument, at any depth, keeps its per-call Origins, also where another declaration passes its own parameter on there; an override seen through a base view runs on an object whose complete Type is `Owned` ([§15.8.1](#1581-object-payload-erasure)). An inherited slot contributes through the base Type; an override adds no occurrence. These rules preserve the contract of the implementation that the Dynamic Type selects ([§6.4.3](06-declarations-and-containers.md#643-calls-and-conditional-slots)).
 
 **Projections.** An associated-Type projection that Type identity makes one with another Type, by a selected binding or by a premise ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)), has that Type's variance. Where only unresolved projections are identified with each other, each is invariant in its own subject and arguments. Any other is invariant in its subject, its bound Contract's arguments and its Origin arguments. Where an instance of a declared Type resolves a projection that the declaration stores, the instance takes the variance of the Type stored there; in every other respect variance is one per declaration (Fixed points and Phantom Origins, below). The declaration itself is checked from its own premises alone ([§8.15.1](08-generics-constraints-and-contracts.md#8151-universal-verification)).
 
@@ -1383,7 +1383,7 @@ func calls(m: ref/i32)
     inspect(r)
 ```
 
-**Effect summaries.** A callable's **effect summary** lists the static Fields ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)) whose storage, handle payloads included, it may access with its reads, borrows, writes, replacements, destructions and first-access initializations. It includes the effects of its callees, of every implementation in its closed explicit-specialization set ([§12.7.2](12-expressions.md#1272-implementation-families)), and of defaults, accessors, lazy initialization and cleanup. It is computed once per declaration, in terms of its own Type parameters, as the least fixed point over recursive calls. Its **parameter-dependent effects** are those it keeps in terms of a Type parameter or an associated-Type projection: destructions of such a Type not proven Copy ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), the user-code effects of published operations on such a Type ([§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects), [§22.10.1](22-core-execution-and-foreign-functions.md#22101-writer-adapter)) and calls through Callable inputs. When a summary would keep one on a projection one of whose bases (its base, that base's base, and so on) the premises of the summary's declaration prove to conform to a recursive Contract ([§8.3.3](08-generics-constraints-and-contracts.md#833-recursion-and-finality)), it has unknown environment effects instead. The other parameter-dependent effects have a bounded projection depth, so the fixed point is finite. Calls through Callable inputs are recorded once per input and receiver mode and composed with the actual arguments at each use. Conformance effect bounds are checked against the completed summaries ([§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use)).
+**Effect summaries.** A callable's **effect summary** lists the static Fields ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)) whose storage, handle payloads included, it may access with its reads, borrows, writes, replacements, destructions and first-access initializations. It includes the effects of its callees, of every implementation in its closed explicit-specialization set ([§12.7.2](12-expressions.md#1272-implementation-families)), and of defaults, accessors, lazy initialization and cleanup. It is computed once per declaration, in terms of its own Type parameters, as the least fixed point over recursive calls. Its **parameter-dependent effects** are those it keeps in terms of a Type parameter or an associated-Type projection: destructions of such a Type not proven Copy ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), the user-code effects of published operations on such a Type ([§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects), [§22.10.1](22-core-execution-and-foreign-functions.md#22101-writer-adapter)) and calls through Callable inputs. Their projection depth is bounded, since a recursive Contract is an error ([§8.3.3](08-generics-constraints-and-contracts.md#833-recursion-and-finality)), so the fixed point is finite. Calls through Callable inputs are recorded once per input and receiver mode and composed with the actual arguments at each use. Conformance effect bounds are checked against the completed summaries ([§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use)).
 
 - A call or direct static access that conflicts with a live Loan ([§15.6.2](#1562-place-overlap-and-conflicts)) is an error. A slot that a call or direct static access reaches is proved initialized there exactly when every path to the call or access passes a Borrow of that slot ([§22.4.3](22-core-execution-and-foreign-functions.md#2243-static-initialization-and-shutdown); one slot per storage key, [§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)).
 - A call with unknown environment effects, or an erased destruction ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), conflicts with every live Loan anchored in mutable static storage, shared or exclusive, regardless of the Field's visibility. Loans anchored in immutable static storage are never affected. A task call always has unknown environment effects ([§24.3](24-suspension-and-asynchronous-tasks.md#243-task-calls)).
@@ -1409,36 +1409,6 @@ func run(g: () -> ())
     g()           // Error: g's unknown effects conflict with c, used below.
     inspect(c)
     inspect(l)    // l alone would not conflict.
-```
-
-A widened effect conflicts as an unknown call does, even where the caller's premises would classify every effect it replaces:
-
-```kimi
-contract Tree
-    associate Child is Tree       // Recursive (§8.3.3).
-    func child(self: ref/Self) -> Option<Self.Child>
-        effect confined
-
-contract CopyTree: Tree, Copy
-    Self.(Tree).Child is CopyTree // Every U.Child… of a CopyTree U is Copy.
-
-group Trees
-    public func walk<T>(node: T, depth: i32)
-        T is Tree
-        if depth == 0 => return
-        match node.child()
-            .Some(let next) => Trees.walk(next@move, depth - 1)
-            .None => return
-// walk's summary has unknown environment effects: T.Child has the recursive base T.
-
-group Counters
-    public var count: i32 = 0
-
-func visitCopies<U>(node: U)
-    U is CopyTree
-    let c = Counters.count@ref
-    Trees.walk(node, 2)           // Error: walk's environment effects are unknown and conflict with c.
-    inspect(c)
 ```
 
 ### 15.6.5. Judging Origin relations

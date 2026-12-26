@@ -777,7 +777,7 @@ public sealed partial class Binding
         var inferredResult = symbol.Type;
         if (publishes)
         {
-            symbol.Type = this.PublishedResult(function, closureBody, this.ResolveLocalResultOrigins(inferredResult!, closureBody, inferredResult));
+            symbol.Type = this.PublishedResult(function, closureBody, inferredResult!);
         }
 
         // SPEC 23.1.2 (PLAN G1110, DECISIONS R5-M63 (1) as amended): a parameter or result slot that failed (the failed-slot fact) leaves the
@@ -836,7 +836,7 @@ public sealed partial class Binding
         // failed slot has no Type and rests (FitResultSources skips it), any other source is fitted.
         if (publishes)
         {
-            this.FitResultSources(function, closureBody, symbol.Type!, inferredResult!); // A returned value over the call's own storage is Refuted where it returns.
+            this.FitResultSources(function, closureBody, symbol.Type!); // A returned value over the call's own storage is Refuted where it returns.
         }
 
         this.RelateCarriedAnchors(plan, function);

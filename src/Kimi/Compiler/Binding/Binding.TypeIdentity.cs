@@ -23,7 +23,8 @@ namespace Kimi.Compiler;
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
 //   C3c); whether some body of the view can make two Types one, read over its whole premises with every Origin set aside
-//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
+//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); whether two Types of one structure agree in their
+//   per-call Origins, the free ones aside (OneButForFreeOrigins, the Type relation's question; PLAN G3474); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
 //   (HeadIdentityReading), both over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a
 //   view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
@@ -877,6 +878,14 @@ public sealed partial class Binding
         => this.SameCompleteType(this.types.Erase(a), this.types.Erase(b)) ||
             (HasTypeIdentity(scope) && this.PremiseClassesOf(a, b, scope) is { } classes && classes.Same(this.types.Erase(a), this.types.Erase(b)));
 
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure are shown to be one whatever their free Origins, those that no
+    // Function Type in them quantifies: their quantification structures agree (8.2.3's Function row). Where neither has a per-call Origin there is
+    // nothing to compare, and no table is asked; one with a table being built is not shown. Its one reader is the Type relation (RelationWalk).
+    private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
+        => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
+
+    private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false } && IdentityClasses.Quantifies(x));
+
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
     private void PremiseForms(BoundType type, BindingScope scope, List<BoundType> into)
@@ -919,14 +928,13 @@ public sealed partial class Binding
     // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
     // Sized so a finite supply that fans out is read whole to eight levels, 2^8 premises from eight Contracts (fan6-v and fan7-v with a
     // level to spare; nine levels are past it: artifacts/units/g1985/c10/fan<d>), the review's chains and wide supplies far below it; a
-    // clause refused at its Contract's declaration (an expanding supply) is not read.
+    // Constraint that forms a cycle (SPEC 8.3.3) supplies nothing.
     internal const int OriginsAsideBudget = 1 << 12;
 
     // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
-    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
-    // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
-    // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). False past OriginsAsideBudget. Each supply's Completion is the table's.
+    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. It ends, since a clause its Contract's
+    // declaration refuses supplies nothing, one that forms a cycle too (SPEC 8.3.3: FailRecursive), a dependent failure whose record is the
+    // Contract's. False past OriginsAsideBudget. Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         for (var current = scope; current is not null; current = current.Parent)
@@ -950,25 +958,15 @@ public sealed partial class Binding
         {
             var read = this.Supplied(this.suppliedPremises[i], scope, this.suppliedConjuncts);
             into.Read(read);
-            foreach (var supply in this.suppliedConjuncts)
+            foreach (var conjunct in this.suppliedConjuncts)
             {
-                var conjunct = supply;
                 if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
                 {
                     into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
                 }
-                else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
+                else if (conjunct.Kind == ConstraintKind.Contract && this.suppliedMet.Add(conjunct))
                 {
-                    if (EarlierOnChain(supplied) is { } earlier)
-                    {
-                        into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
-                        conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
-                    }
-
-                    if (this.suppliedMet.Add(conjunct))
-                    {
-                        this.suppliedPremises.Add(conjunct);
-                    }
+                    this.suppliedPremises.Add(conjunct);
                 }
             }
 
@@ -980,20 +978,6 @@ public sealed partial class Binding
         this.suppliedPremises.Clear();
         this.suppliedMet.Clear();
         return whole;
-
-        // The nearest projection of `type`'s associated Type on its own subject's chain, else none.
-        static BoundType? EarlierOnChain(BoundType type)
-        {
-            for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
-            {
-                if (!ReferenceEquals(link, type) && ReferenceEquals(link.Symbol, type.Symbol))
-                {
-                    return link;
-                }
-            }
-
-            return null;
-        }
     }
 
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);

@@ -276,7 +276,7 @@ public class UserArithmeticOperatorTest
 
     // `T is P` supplies `T.X.Child.Child.L is LeftAddable<T.X.Child.Child.N>` at Tree's third unrolling (SPEC 8.3.2); Deep's operands are
     // those two projections.
-    private const string Tree3 = "contract Tree\n    associate Child is Tree\n    associate N\n    associate L is LeftAddable<Self.(Tree).N>\ncontract Via<A>\n    A is Tree\n    A.(Tree).Child is Tree\ncontract P\n    associate X is Tree\ncontract Q: P, Via<Self.(P).X>\n";
+    private const string Tree3 = "contract Tree[4]\n    associate Child is Tree\n    associate N\n    associate L is LeftAddable<Self.(Tree).N>\ncontract Via<A>\n    A is Tree\n    A.(Tree).Child is Tree\ncontract P\n    associate X is Tree\ncontract Q: P, Via<Self.(P).X>\n";
     private const string Deep = "u: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).N, v: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).L";
     private const string LeftValue = "struct Value\n    Self is LeftAddable<i32>\n    associate Output is i32\n    public func addedFrom(left: ref/i32, self: ref/Self) -> i32 => left + 1\n";
 
@@ -752,14 +752,14 @@ public class UserArithmeticOperatorTest
     [Theory]
     [InlineData("rest-lp", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    U is LeftAddable<T>\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 3:13 u + missing | UnresolvedBinding_Kd 3:17 missing")]
     [InlineData("rest-np", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 2:13 u + missing | UnresolvedBinding_Kd 2:17 missing")]
-    [InlineData("rest-deep", Tree3 + "func add<T>(" + Deep + ") -> ()\n    T is P\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 13:13 u + missing | UnresolvedBinding_Kd 13:17 missing")]
+    [InlineData("rest-deep", Tree3 + "func add<T>(" + Deep + ") -> ()\n    T is P\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 21:13 u + missing | UnresolvedBinding_Kd 21:17 missing")]
     [InlineData("sh-pq-3", Tree3 + "func add<T>(" + Deep + ") -> T.(P).X.(Tree).Child.(Tree).Child.(Tree).L.(LeftAddable<T.(P).X.(Tree).Child.(Tree).Child.(Tree).N>).Output\n    T is P\n    return u + v\n", "")]
     [InlineData("rev-w", "func f<T, U, W>(u: ref/T, v: ref/U) -> ()\n    W is LeftAddable<T>\n    U is LeftAddable<i32>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 4:13 u + v")]
     [InlineData("rev-wp-i", LeftValue + "func f<T, W>(u: ref/T, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 7:13 u + v")]
     [InlineData("rev-wp-v", LeftValue + "func f<T, W>(u: i32, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "")]
     [InlineData("lp-str-i", "func f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return ()\n", "InvalidConstraint_Kd 1:6 f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return () | NonNumericOperand_Kd 3:13 \"a\" + v")]
     public void ALeftRoutesByItsOwnTypeOrTheRightsEvidence(string form, string program, string records)
-        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + MainLine))}");
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(ContractChain.Expand(program + MainLine)))}");
 
     // SPEC 13.3.4 under 8.2.3 (R7-C2 c3-3 b1a): the right's evidence holds for a left that is the counterpart by an identity premise
     // (lp-id-v, lp-id-out-v, generated at i32 by lp-id-run-v) or by structure, its Origins then checked (o1-v, o1-i), as on the ordinary

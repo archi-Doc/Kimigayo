@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,7 +21,7 @@ internal static class AssociatedInferenceMeasurements
         const int Samples = 5;
         _ = Create("let ready = 1").Bind();
         var results = new List<object>();
-        foreach (var axis in new[] { "declarations", "requirements", "candidates", "depth", "shared", "refinement", "external", "unrelated" })
+        foreach (var axis in new[] { "declarations", "requirements", "candidates", "depth", "shared", "refinement", "external", "refused", "views", "unrelated" })
         {
             foreach (var size in axis is "depth" or "shared" ? new[] { 2, 4, 6 } : new[] { 1, 8, 24 })
             {
@@ -30,12 +31,12 @@ internal static class AssociatedInferenceMeasurements
                     var before = GC.GetAllocatedBytesForCurrentThread();
                     var start = Stopwatch.GetTimestamp();
                     var compilation = Create(source);
-                    Check();
+                    Check(compilation);
                     var coldMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                     var coldBytes = GC.GetAllocatedBytesForCurrentThread() - before;
                     for (var i = 0; i < Warmup; i++)
                     {
-                        Check();
+                        Check(compilation);
                     }
 
                     var milliseconds = new double[Samples];
@@ -47,7 +48,7 @@ internal static class AssociatedInferenceMeasurements
                         start = Stopwatch.GetTimestamp();
                         for (var i = 0; i < Iterations; i++)
                         {
-                            Check();
+                            Check(compilation);
                         }
 
                         milliseconds[sample] = Stopwatch.GetElapsedTime(start).TotalMilliseconds / Iterations;
@@ -61,16 +62,16 @@ internal static class AssociatedInferenceMeasurements
                         before = GC.GetAllocatedBytesForCurrentThread();
                         start = Stopwatch.GetTimestamp();
                         compilation.Kotonoha.AddSource(new("unrelated.kimi", "func unrelated() -> i32 => 1"));
-                        Check();
+                        Check(compilation);
                         editMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                         editBytes = GC.GetAllocatedBytesForCurrentThread() - before;
                     }
 
-                    results.Add(new { axis, size, explicitBinding, sourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))), coldMilliseconds, coldBytes, millisecondsPerIteration = milliseconds, bytesPerSample = bytes, editMilliseconds, editBytes, storage = compilation.Binding.AssociatedMetrics });
+                    results.Add(new { axis, size, explicitBinding, sourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))), coldMilliseconds, coldBytes, millisecondsPerIteration = milliseconds, bytesPerSample = bytes, editMilliseconds, editBytes, records = compilation.Binding.Issues.Count, storage = compilation.Binding.AssociatedMetrics, retainedBytes = RetainedBytes(source, Check) });
 
-                    void Check()
+                    void Check(Compilation compilation)
                     {
-                        if (!compilation.Bind().IsComplete)
+                        if (!AssociatedInferenceWorkloads.Holds(compilation, axis, size, explicitBinding))
                         {
                             throw new InvalidOperationException($"Associated inference workload failed: {axis}/{size}/{explicitBinding}: {string.Join(';', compilation.Binding.Issues)}");
                         }
@@ -113,6 +114,8 @@ internal static class AssociatedInferenceMeasurements
                 configuration = typeof(AssociatedInferenceMeasurements).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
                 runtime = RuntimeInformation.FrameworkDescription,
                 os = RuntimeInformation.OSDescription,
+                tieredCompilation = Environment.GetEnvironmentVariable("DOTNET_TieredCompilation"),
+                processorAffinity = OperatingSystem.IsWindows() ? $"0x{Process.GetCurrentProcess().ProcessorAffinity:X}" : null,
                 warmupIterations = Warmup,
                 iterationsPerSample = Iterations,
                 samples = Samples,
@@ -120,6 +123,18 @@ internal static class AssociatedInferenceMeasurements
                 components,
             },
             new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // The managed heap that one more fresh compilation retains after its Bind, in a frame of its own, so that nothing of it outlives its input.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long RetainedBytes(string source, Action<Compilation> check)
+    {
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var compilation = Create(source);
+        check(compilation);
+        var bytes = GC.GetTotalMemory(forceFullCollection: true) - before;
+        GC.KeepAlive(compilation);
+        return bytes;
     }
 
     private static Compilation Create(string source)
