@@ -9,7 +9,7 @@ namespace XunitTest;
 
 /// <summary>A5's effect rule (SPEC 15.6.4, 15.6.7, 16.3.3, 16.4, 22.4.3; docs/dev/DECISIONS.md R4-M92; prototype round 18's e1–e17): a
 /// Call's or a Drop's effects, by A4's keys, against the live Loans on mutable static roots, in programs that are members of group State.
-/// Its twins on hand-built MIR, from before a static's Borrow was lent, are MirBorrowsTest.Rooted's (R4-M107).</summary>
+/// The initialization proof's paths and forms are MirBorrowsTest.Proofs'.</summary>
 public sealed partial class MirBorrowsTest
 {
     // The effect rule's Types and group State: statics, an initializer that writes another static (x's), destructors that read, write or
@@ -115,14 +115,15 @@ public sealed partial class MirBorrowsTest
     // effect any Loan (e3, e6, e11, adapted, forWriter, e15), a read key a unique one only (e2, e7, forReader); a reservation the call
     // activates is unique at its effects (e4, e5), a Loan in a reservation it does not activate is CallReservationConflict_Kd (e1, e3, e15),
     // an activation's conflict and an effect conflict on one Loan are two problems (e4c); Loans on immutable statics (e11b) and dead ones
-    // (e14) are never met; a compound assignment reserves its target with no Borrow (e1's writeback).
+    // (e14) are never met; a compound assignment reserves its target with no Borrow (e1's writeback). A Loan taken after a generic loop,
+    // whose iterator's store the per-part guard decides (e17), and one a default's copy keeps (copied) are met alike.
     [Fact]
     public void ACallsEffectsMeetTheLiveStaticLoans()
         => Assert.Equal(
             [
                 "e1: g() CallReservationConflict_Kd", "e3: writes() CallReservationConflict_Kd", "e4: counter.bump()",
                 "e4c: counter.reset() CallActivationConflict_Kd", "e4c: counter.reset()", "e6: let g = counter.guard()", "e11: g()",
-                "adapted: takes(count)", "forWriter: clears()", "e15: sink(x@move) CallReservationConflict_Kd",
+                "adapted: takes(count)", "forWriter: clears()", "e15: sink(x@move) CallReservationConflict_Kd", "e17: g()", "copied: g()",
             ],
             Effects(
                 """
@@ -167,6 +168,20 @@ public sealed partial class MirBorrowsTest
                     public func e15b<T>(x: T)
                         T is Copy
                         counter.add(sink(x))
+                    public func e17<T>(a: T, g: () -> ())
+                        T is Copy
+                        var xs: Array<T> = []
+                        xs.append(a)
+                        for e in xs
+                            _ = e
+                        let c = counter.view()
+                        g()
+                        inspect(c)
+                    public func same(x: ref/i32 during a, y: ref/i32 during a = x) -> ref/i32 during a => y
+                    public func copied(g: () -> ())
+                        let r = same(counter.view())
+                        g()
+                        inspect(r)
 
                 """));
 
@@ -209,8 +224,8 @@ public sealed partial class MirBorrowsTest
     // completes, so its own effects on that static conflict, a read (e8) or an erased destruction's unknown effects (e9), at the
     // assignment's Drop, with no Loan issued; a quiet destructor does not (e8b), and one past A4's Deep is the depth limit (e8c; the owner's
     // 「G272: (1)」, R4-M153).
-    // Exchange is the way out, its Loan on the static ending at the call (e9b); an erased destruction of a local meets every live
-    // mutable-static Loan (e9s). Fail-before: e8, e8c and e9.
+    // Exchange is the way out, its Loan on the static ending at the call (e9b, and e9w, whose old value's destructor reads the static); an
+    // erased destruction of a local meets every live mutable-static Loan (e9s). Fail-before: e8, e8c and e9.
     [Fact]
     public void ADestructionMeetsItsOwnStaticAndTheLiveStaticLoans()
         => Assert.Equal(
@@ -225,6 +240,7 @@ public sealed partial class MirBorrowsTest
                     public func e8c() => limited = Limited.init()
                     public func e9() => action = func [] () => ()
                     public func e9b() => _ = Kimi.Intrinsics.exchange(action@uniq, with: func [] () => ())
+                    public func e9w() => _ = Kimi.Intrinsics.exchange(watch@uniq, with: Watch.init())
                     public func e9s(g: () -> ())
                         var local: () -> () = g@move
                         let c = counter.view()
@@ -235,8 +251,10 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4, 22.4.3 (R4, PD12 (ii); R4-M92, Z7, O-456 (a)): a staticEnsure runs its static's initializer, whose effects meet the live
     // Loans unless every path to it passes a Borrow of the ensured static's slot (e10a; e10b and e10f, with none or on one path only, are
-    // the error; e10c meets nothing). A static of a generic container is proved by its slot (PLAN Q-1616): e10e passes a Borrow of x's own
-    // slot, e10d borrows another key's, the error (TheInitializationProofIsEveryPathsBorrowRooted has the other paths).
+    // the error; e10c meets nothing), whatever is live there: the Borrow's Loan has ended (e10g), its holder is reassigned (e10h, e10j), a
+    // Borrow stands on each arm (e10i). A static of a generic container is proved by its slot (PLAN Q-1616): e10e and e10gc pass a Borrow of
+    // x's own slot; e10d and e10dd borrow another key's and e10fc's Borrow is on one path only, the error. Fail-before (Z7's reading of a
+    // static with several slots, R4-M92): e10e, e10d and e10fc the located Unsupported_Kd, e10gc the error.
     [Fact]
     public void AnEnsuresInitializerMeetsTheLiveLoansUnlessABorrowProvesIt()
     {
@@ -261,10 +279,30 @@ public sealed partial class MirBorrowsTest
                             let v = Cache<string>.S.x.n
                             inspect(lx)
                             inspect(ll)
+                        public func e10fc(k: bool)
+                            var o = 1
+                            var lx = o@ref
+                            if k => lx = x.view()
+                            let ll = log.view()
+                            let v = x.n
+                            inspect(lx)
+                            inspect(ll)
+                        public func e10gc()
+                            let lx = x.view()
+                            inspect(lx)
+                            let ll = log.view()
+                            let v = x.n
+                            inspect(ll)
+                        public func e10dd()
+                            let lx = x.view()
+                            inspect(lx)
+                            let ll = log.view()
+                            let v = Cache<string>.S.x.n
+                            inspect(ll)
 
                 """;
         Assert.Equal(
-            ["e10b: x", "e10f: x", "e10d: Cache<string>.S.x"],
+            ["e10b: x", "e10f: x", "e10d: Cache<string>.S.x", "e10fc: x", "e10dd: Cache<string>.S.x"],
             Effects(
                 """
                     public func e10a()
@@ -289,15 +327,47 @@ public sealed partial class MirBorrowsTest
                         let v = x.n
                         inspect(lx)
                         inspect(ll)
+                    public func e10g()
+                        let lx = x.view()
+                        inspect(lx)
+                        let ll = log.view()
+                        let v = x.n
+                        inspect(ll)
+                    public func e10j(k: bool)
+                        var o = 1
+                        var lx = x.view()
+                        if k => lx = o@ref
+                        let ll = log.view()
+                        let v = x.n
+                        inspect(lx)
+                        inspect(ll)
+                    public func e10h()
+                        var o = 1
+                        var lx = x.view()
+                        lx = o@ref
+                        let ll = log.view()
+                        let v = x.n
+                        inspect(lx)
+                        inspect(ll)
+                    public func e10i(p: Option<i32>)
+                        var o = 1
+                        var lx = o@ref
+                        match p
+                            .Some(_) => lx = x.view()
+                            .None => lx = x.view()
+                        let ll = log.view()
+                        let v = x.n
+                        inspect(lx)
+                        inspect(ll)
 
                 """,
                 Cache));
     }
 
-    // SPEC 15.6.4, 22.4.3 (DECISIONS R4-M92, R4-M89's PD12 (ii); AnInitializationProofDecidesWhereverAnInitializerComposesRooted): every
-    // first access of a static is an ensure, which A4 composes into every site that may run it, so the proof applies wherever a conflict's
-    // deciding effect lies in the initializer of a static every path to the site passes a Borrow of (pA, pB, the immutable lim2's pQ, early);
-    // without that Borrow it is the error (pA2, pB2), as at a site that never reaches the initializer (direct).
+    // SPEC 15.6.4, 22.4.3 (DECISIONS R4-M92, R4-M89's PD12 (ii)): every first access of a static is an ensure, which A4 composes into every
+    // site that may run it, so the proof applies wherever a conflict's deciding effect lies in the initializer of a static every path to the
+    // site passes a Borrow of (pA, pB, the immutable lim2's pQ, early, the immutable y5's pQu, whose initializer is Unknown); without that
+    // Borrow it is the error (pA2, pB2), as at a site that never reaches the initializer (direct).
     [Fact]
     public void AnInitializationProofDecidesWhereverAnInitializerComposes()
         => Assert.Equal(
@@ -343,36 +413,60 @@ public sealed partial class MirBorrowsTest
                             let r = XReader.init()
                         inspect(lx)
                         inspect(ll)
+                    public func useY5() -> i32 => State.y5.n
+                    public func pQu()
+                        let ly = y5.view()
+                        let lc = counter.view()
+                        _ = useY5()
+                        inspect(ly)
+                        inspect(lc)
 
                 """));
 
-    // SPEC 15.6.4, PD12 (ii) (R4-M92, the group review's R2-B1; AnUnprovedEffectStillDecidesRooted): the proof makes a conflict U only where
-    // every effect that would decide it lies in a proved initializer; the first effect outside it decides the Language problem: multiImm's
-    // unknown g beside the proved lim2's write of log, and r3Unproved's destructor, which reads w5 while w5 is destroyed (R3, no Loan), beside
-    // the proved immutable y5's unknown initializer.
+    // SPEC 15.6.4, PD12 (ii) (R4-M92, the group review's R2-B1): a conflict is nothing only where every effect that would decide it lies in a
+    // proved initializer; the first effect outside it decides the Language problem: multiImm's unknown g beside the proved lim2's write of
+    // log, r3Unproved's destructor, which reads w5 while w5 is destroyed (R3, no Loan), beside the proved immutable y5's unknown initializer,
+    // and chain1's readsLog, which reads clog under the unique Loan beside the write of clog by cx's initializer, whose slot is proved.
     [Fact]
     public void AnUnprovedEffectStillDecides()
     {
-        var c = MirBuildTest.Compile(Prelude + EffectTypes + """
-                public func multiImm(g: () -> ())
-                    let lm = lim2.view()
-                    let ll = log.view()
-                    both3(g@move)
-                    inspect(lm)
-                    inspect(ll)
-                public func r3Unproved()
-                    let ly = y5.view()
-                    w5 = W5.init()
-                    inspect(ly)
+        const string Chain = """
+            struct Cache<T>
+                public group S
+                    public var cx: Counter = S.makeX()
+                    public var clog: Counter = Counter.init()
+                    public func makeX() -> Counter
+                        clog = Counter.init()
+                        return Counter.init()
+                    public func inspect<U>(value: ref/U) => ()
+                    public func readsLog() -> i32
+                        _ = cx.n
+                        return clog.n
+                    public func chain1()
+                        let lx = cx.view()
+                        let lg = clog.viewU()
+                        let v = readsLog()
+                        lg@follow = 1
+                        inspect(lx)
 
-            """);
-        var program = Analyze(c);
+            """;
         Assert.Equal(
-            ["both3(g@move) ComparisonLoanConflict_Kd EffectUnknown", "w5 = W5.init() ComparisonLoanConflict_Kd EffectRead"],
-            program.Problems.All.ToArray().Select((x, i) => (x, i))
-                .Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && (LoanCodes.Contains(x.x.Code) || x.x.Code == DiagnosticCode.Unsupported_Kd))
-                .Select(x => $"{Line(c, x.x.Subject)} {x.x.Code} {string.Join(",", program.Problems.Facts(x.i).ToArray().Select(static f => f.Kind)
-                    .Where(static k => k is ProblemFactKind.EffectRead or ProblemFactKind.EffectWrite or ProblemFactKind.EffectUnknown))}"));
+            ["multiImm: both3(g@move) EffectUnknown", "r3Unproved: w5 = W5.init() EffectRead", "chain1: readsLog() EffectRead"],
+            Deciders(
+                """
+                    public func multiImm(g: () -> ())
+                        let lm = lim2.view()
+                        let ll = log.view()
+                        both3(g@move)
+                        inspect(lm)
+                        inspect(ll)
+                    public func r3Unproved()
+                        let ly = y5.view()
+                        w5 = W5.init()
+                        inspect(ly)
+
+                """,
+                Chain));
     }
 
     // DIAGNOSTICS A6 `Store` (Z18b, design review 1's R1): the effect rule's Loan problem via E names E's store. A `match` Subject's
@@ -436,112 +530,101 @@ public sealed partial class MirBorrowsTest
     // 3b692162b, f1 and f1e the located Unsupported_Kd, f1c EffectWrite.
     [Fact]
     public void ASubjectLoanOnAStaticMeetsTheInitializationRule()
-    {
-        var c = MirBuildTest.Compile(Prelude + EffectTypes + """
-                public let ox: Option<i32> = State.makeOx()
-                public var olog: Option<i32> = .Some(0)
-                public let oe3: Option<i32> = State.makeOe3()
-                public let olim: Option<i32> = State.makeOlim()
-                public func makeOx() -> Option<i32>
-                    olog = .Some(1)
-                    return .Some(2)
-                public func makeOe3() -> Option<i32>
-                    olog = .Some(3)
-                    return .Some(4)
-                public func makeOlim() -> Option<i32>
-                    olog = .Some(5)
-                    return .Some(6)
-                public func useOx() -> i32
-                    match State.ox
-                        .Some(let w) => return w@follow
-                        .None => return 0
-                public func useOxW() -> i32
-                    olog = .Some(7)
-                    return State.useOx()
-                public func useOxWG(g: () -> ()) -> i32
-                    olog = .Some(8)
-                    g()
-                    return State.useOx()
-                public func useOe3() -> i32
-                    match State.oe3
-                        .Some(let w) => return w@follow
-                        .None => return 0
-                public func f1() -> i32
-                    match State.ox
-                        .Some(let w)
-                            match State.olog
-                                .Some(let v)
-                                    let n = State.useOx()
-                                    return w@follow + v@follow + n
-                                .None => return 0
-                        .None => return 0
-                public func f1b() -> i32
-                    match State.ox
-                        .Some(let w)
-                            match State.olog
-                                .Some(let v)
-                                    let n = State.useOxW()
-                                    return w@follow + v@follow + n
-                                .None => return 0
-                        .None => return 0
-                public func f1c() -> i32
-                    var a = 0
-                    match State.ox
-                        .Some(let w) => a = w@follow
-                        .None => a = 1
-                    match State.olog
-                        .Some(let v)
-                            let n = State.useOx()
-                            return a + v@follow + n
-                        .None => return 0
-                public func f1d() -> i32
-                    match State.olim
-                        .Some(let m)
-                            match State.olog
-                                .Some(let v)
-                                    let n = State.useOe3()
-                                    return m@follow + v@follow + n
-                                .None => return 0
-                        .None => return 0
-                public func f1e(k: bool) -> i32
-                    var o = 1
-                    var r: ref/i32 = o@ref
-                    if k
-                        match State.ox
-                            .Some(let w) => r = w
-                            .None => ()
-                    match State.olog
-                        .Some(let v)
-                            let n = State.useOx()
-                            return r@follow + v@follow + n
-                        .None => return 0
-                public func f1f(g: () -> ()) -> i32
-                    match State.ox
-                        .Some(let w)
-                            match State.olog
-                                .Some(let v)
-                                    let n = State.useOxWG(g@move)
-                                    return w@follow + v@follow + n
-                                .None => return 0
-                        .None => return 0
-
-            """);
-        var program = Analyze(c);
-        Assert.Equal(
+        => Assert.Equal(
             [
                 "f1b: State.useOxW() EffectWrite", "f1d: State.useOe3() EffectWrite", "f1e: State.useOx() EffectWrite",
                 "f1f: State.useOxWG(g@move) EffectWrite",
             ],
-            program.Problems.All.ToArray().Select((x, i) => (x, i))
-                .Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && (LoanCodes.Contains(x.x.Code) || x.x.Code == DiagnosticCode.Unsupported_Kd))
-                .Select(x => $"{Function(c.SyntaxOf(x.x.Subject))}: {Line(c, x.x.Subject)} {Decider(x.i, x.x.Code)}"));
+            Deciders(
+                """
+                    public let ox: Option<i32> = State.makeOx()
+                    public var olog: Option<i32> = .Some(0)
+                    public let oe3: Option<i32> = State.makeOe3()
+                    public let olim: Option<i32> = State.makeOlim()
+                    public func makeOx() -> Option<i32>
+                        olog = .Some(1)
+                        return .Some(2)
+                    public func makeOe3() -> Option<i32>
+                        olog = .Some(3)
+                        return .Some(4)
+                    public func makeOlim() -> Option<i32>
+                        olog = .Some(5)
+                        return .Some(6)
+                    public func useOx() -> i32
+                        match State.ox
+                            .Some(let w) => return w@follow
+                            .None => return 0
+                    public func useOxW() -> i32
+                        olog = .Some(7)
+                        return State.useOx()
+                    public func useOxWG(g: () -> ()) -> i32
+                        olog = .Some(8)
+                        g()
+                        return State.useOx()
+                    public func useOe3() -> i32
+                        match State.oe3
+                            .Some(let w) => return w@follow
+                            .None => return 0
+                    public func f1() -> i32
+                        match State.ox
+                            .Some(let w)
+                                match State.olog
+                                    .Some(let v)
+                                        let n = State.useOx()
+                                        return w@follow + v@follow + n
+                                    .None => return 0
+                            .None => return 0
+                    public func f1b() -> i32
+                        match State.ox
+                            .Some(let w)
+                                match State.olog
+                                    .Some(let v)
+                                        let n = State.useOxW()
+                                        return w@follow + v@follow + n
+                                    .None => return 0
+                            .None => return 0
+                    public func f1c() -> i32
+                        var a = 0
+                        match State.ox
+                            .Some(let w) => a = w@follow
+                            .None => a = 1
+                        match State.olog
+                            .Some(let v)
+                                let n = State.useOx()
+                                return a + v@follow + n
+                            .None => return 0
+                    public func f1d() -> i32
+                        match State.olim
+                            .Some(let m)
+                                match State.olog
+                                    .Some(let v)
+                                        let n = State.useOe3()
+                                        return m@follow + v@follow + n
+                                    .None => return 0
+                            .None => return 0
+                    public func f1e(k: bool) -> i32
+                        var o = 1
+                        var r: ref/i32 = o@ref
+                        if k
+                            match State.ox
+                                .Some(let w) => r = w
+                                .None => ()
+                        match State.olog
+                            .Some(let v)
+                                let n = State.useOx()
+                                return r@follow + v@follow + n
+                            .None => return 0
+                    public func f1f(g: () -> ()) -> i32
+                        match State.ox
+                            .Some(let w)
+                                match State.olog
+                                    .Some(let v)
+                                        let n = State.useOxWG(g@move)
+                                        return w@follow + v@follow + n
+                                    .None => return 0
+                            .None => return 0
 
-        // A limit record's code, a Loan problem's effect fact.
-        string Decider(int problem, DiagnosticCode code) => code == DiagnosticCode.Unsupported_Kd ? $"{code}" : string.Join(
-            ",",
-            program.Problems.Facts(problem).ToArray().Select(static f => f.Kind)
-                .Where(static k => k is ProblemFactKind.EffectRead or ProblemFactKind.EffectWrite or ProblemFactKind.EffectUnknown));
-    }
+                """));
 
     // SPEC 15.6.2, 15.6.4 (Z7, the code review's R1): a Loan on a slot of a generic container's static (Cache<T>.S.log) proves the slot's
     // initialization, never the call's own write under the live Subject Loan: ComparisonLoanConflict_Kd (g1, and g1b, whose callee matches
@@ -678,89 +761,78 @@ public sealed partial class MirBorrowsTest
     // Unsupported_Kd.
     [Fact]
     public void AnExcludedRowHoldsWhatTheCallRuns()
-    {
-        var c = MirBuildTest.Compile(Prelude + EffectTypes + """
-                public var hlog: Option<i32> = .Some(0)
-                public func dropsW() -> i32
-                    let w = HW.init()
-                    return 1
-                public func writesLog() -> i32
-                    hlog = .Some(2)
-                    return 2
-                public func callsItem() -> i32
-                    let f = State.writesLog
-                    return f()
-                public func callsClosure() -> i32
-                    let f: () -> () = func [] () => State.hlog = .Some(8)
-                    f()
-                    return 1
-                public func pingAll<C>(c: ref/C, seen: bool = c.ping()) -> i32
-                    C is HPinged
-                    return 1
-                public func pings() -> i32
-                    let n = HNoisy.init()
-                    return State.pingAll(n@ref)
-                public func h1() -> i32
-                    match State.hlog
-                        .Some(let v)
-                            let n = State.dropsW()
-                            return v@follow + n
-                        .None => return 0
-                public func hItem() -> i32
-                    match State.hlog
-                        .Some(let v)
-                            let n = State.callsItem()
-                            return v@follow + n
-                        .None => return 0
-                public func hWitness() -> i32
-                    match State.hlog
-                        .Some(let v)
-                            let n = State.pings()
-                            return v@follow + n
-                        .None => return 0
-                public func h2() -> i32
-                    match State.hlog
-                        .Some(let v)
-                            let n = State.callsClosure()
-                            return v@follow + n
-                        .None => return 0
-                public func h3() -> i32
-                    match State.hlog
-                        .Some(let v)
-                            let n = State.writesLog()
-                            return v@follow + n
-                        .None => return 0
-            struct HW
-                public var n: i32 = 0
-                public init() => ()
-                drop => State.hlog = .Some(9)
-            contract HPinged
-                func ping(self: ref/Self) -> bool
-            struct HNoisy
-                Self is HPinged
-                public var n: i32 = 0
-                public init() => ()
-                public func ping(self: ref/Self) -> bool
-                    State.hlog = .Some(5)
-                    return true
-
-            """);
-        var program = Analyze(c);
-        Assert.Equal(
+        => Assert.Equal(
             [
                 "h1: State.dropsW() EffectWrite", "hItem: State.callsItem() EffectWrite", "hWitness: State.pings() EffectWrite",
                 "h2: State.callsClosure() EffectUnknown", "h3: State.writesLog() EffectWrite",
             ],
-            program.Problems.All.ToArray().Select((x, i) => (x, i))
-                .Where(static x => !x.x.IsRecord && x.x.Subject.Module == 0 && (LoanCodes.Contains(x.x.Code) || x.x.Code == DiagnosticCode.Unsupported_Kd))
-                .Select(x => $"{Function(c.SyntaxOf(x.x.Subject))}: {Line(c, x.x.Subject)} {Decider(x.i, x.x.Code)}"));
+            Deciders(
+                """
+                    public var hlog: Option<i32> = .Some(0)
+                    public func dropsW() -> i32
+                        let w = HW.init()
+                        return 1
+                    public func writesLog() -> i32
+                        hlog = .Some(2)
+                        return 2
+                    public func callsItem() -> i32
+                        let f = State.writesLog
+                        return f()
+                    public func callsClosure() -> i32
+                        let f: () -> () = func [] () => State.hlog = .Some(8)
+                        f()
+                        return 1
+                    public func pingAll<C>(c: ref/C, seen: bool = c.ping()) -> i32
+                        C is HPinged
+                        return 1
+                    public func pings() -> i32
+                        let n = HNoisy.init()
+                        return State.pingAll(n@ref)
+                    public func h1() -> i32
+                        match State.hlog
+                            .Some(let v)
+                                let n = State.dropsW()
+                                return v@follow + n
+                            .None => return 0
+                    public func hItem() -> i32
+                        match State.hlog
+                            .Some(let v)
+                                let n = State.callsItem()
+                                return v@follow + n
+                            .None => return 0
+                    public func hWitness() -> i32
+                        match State.hlog
+                            .Some(let v)
+                                let n = State.pings()
+                                return v@follow + n
+                            .None => return 0
+                    public func h2() -> i32
+                        match State.hlog
+                            .Some(let v)
+                                let n = State.callsClosure()
+                                return v@follow + n
+                            .None => return 0
+                    public func h3() -> i32
+                        match State.hlog
+                            .Some(let v)
+                                let n = State.writesLog()
+                                return v@follow + n
+                            .None => return 0
+                struct HW
+                    public var n: i32 = 0
+                    public init() => ()
+                    drop => State.hlog = .Some(9)
+                contract HPinged
+                    func ping(self: ref/Self) -> bool
+                struct HNoisy
+                    Self is HPinged
+                    public var n: i32 = 0
+                    public init() => ()
+                    public func ping(self: ref/Self) -> bool
+                        State.hlog = .Some(5)
+                        return true
 
-        // A limit record's code, a Loan problem's effect fact.
-        string Decider(int problem, DiagnosticCode code) => code == DiagnosticCode.Unsupported_Kd ? $"{code}" : string.Join(
-            ",",
-            program.Problems.Facts(problem).ToArray().Select(static f => f.Kind)
-                .Where(static k => k is ProblemFactKind.EffectRead or ProblemFactKind.EffectWrite or ProblemFactKind.EffectUnknown));
-    }
+                """));
 
     // SPEC 15.6.2, 15.6.4 (R4-M92; DECISIONS BU-18): an explicit Borrow of a qualified static's part is a Loan on that static, which a writer's
     // call meets (qp1) and a reader's does not (qp1r).
@@ -782,10 +854,9 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["qp1: State.bumpPair()"], Problems(c, Analyze(c), LoanCodes));
     }
 
-    // AGENTS Diagnostics, R4-M10 (A4's classes, R4-M91; ADeepEffectIsTheDepthLimitAndADerivedEffectReportsNothingRooted): A4's Deep
-    // (Lim's destruction past the walk's bound, R4-M153) is the depth limit where a live mutable-static Loan would be met (e12a), nothing
-    // where none is (e12b), and an unknown effect beside it decides (e12c); a callee's dependent of an error (Derived) reports nothing by
-    // itself (e13a), a key beside it stays checked (e13b).
+    // AGENTS Diagnostics, R4-M10 (A4's classes, R4-M91): A4's Deep (Lim's destruction past the walk's bound, R4-M153) is the depth limit
+    // where a live mutable-static Loan would be met (e12a), nothing where none is (e12b), and an unknown effect beside it decides (e12c); a
+    // callee's dependent of an error (Derived) reports nothing by itself (e13a), a key beside it stays checked (e13b).
     [Fact]
     public void ADeepEffectIsTheDepthLimitAndADerivedEffectReportsNothing()
     {
@@ -828,14 +899,20 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["e13b: opaqueWrite()"], RejectedProblems(EffectTypes + Derived));
     }
 
-    // SPEC 15.6, 15.1.3, 15.6.3 (G136, DECISIONS R4-M92, OQ-F5-1 (a); AStaticsLoanNamesEAndAWholeWriteEndsItRooted): a whole write of a
-    // static ends its Field's Loans, so a write that meets a live Loan is one problem however often it is written again (e16b), and a dead
-    // Loan meets nothing (e16c). y's borrow cannot outlive the `static` of refs' elements, a failure of its own at append's argument, and
-    // the static keeps it, so y's write meets it (stored).
+    // SPEC 15.6, 15.1.3, 15.6.3 (G136, DECISIONS R4-M92, OQ-F5-1 (a)): a whole write of a static ends its Field's Loans, so a write that
+    // meets a live Loan is one problem however often it is written again (e16b), and a dead Loan meets nothing (e16c). y's borrow cannot
+    // outlive the `static` of refs' elements, a failure of its own at append's argument, and the static keeps it, so y's write meets it
+    // (stored); a call's written argument that is the static's own Borrow keeps it alike (putStatic, the A5 value redesign's U3a), also where
+    // the same call writes a local holder (putStaticTwo: the array may keep the Loan of z that t carries, so z's storage end meets it too, and
+    // t, whose region is z's, is no holder of a `static` Borrow).
     [Fact]
     public void AStaticsLoanNamesEAndAWholeWriteEndsIt()
         => Assert.Equal(
-            ["e16a: counter = Counter.init()", "e16b: counter = Counter.init()", "stored: y@ref UnsatisfiedOriginRelation_Kd", "stored: y = 2"],
+            [
+                "e16a: counter = Counter.init()", "e16b: counter = Counter.init()", "stored: y@ref UnsatisfiedOriginRelation_Kd", "stored: y = 2",
+                "putStatic: y@ref UnsatisfiedOriginRelation_Kd", "putStatic: y = 2", "putStaticTwo: y@ref UnsatisfiedOriginRelation_Kd",
+                "putStaticTwo: t@uniq UnsatisfiedOriginRelation_Kd", "putStaticTwo: y = 2", "putStaticTwo: var z = 0",
+            ],
             Effects(
                 """
                     public func e16a()
@@ -855,13 +932,26 @@ public sealed partial class MirBorrowsTest
                         var y = 1
                         refs.append(y@ref)
                         y = 2
+                    public func put(a: uniq/Array<ref/i32 during p>, v: ref/i32 during p) => ()
+                    public func put2(a: uniq/Array<ref/i32 during p>, b: uniq/(ref/i32 during p), v: ref/i32 during p) => ()
+                    public func putStatic()
+                        var y = 1
+                        State.put(refs@uniq, y@ref)
+                        y = 2
+                    public func putStaticTwo()
+                        var y = 1
+                        var z = 0
+                        var t: ref/i32 = z@ref
+                        State.put2(refs@uniq, t@uniq, y@ref)
+                        y = 2
+                        inspect(t)
 
                 """,
                 codes: DiagnosticCode.UnsatisfiedOriginRelation_Kd));
 
-    // PD31, AGENTS Diagnostics (R4-M92; AnEffectProblemNamesTheFieldItMetRooted): an effect problem records typed facts where it fails: its
-    // Loan's anchor, its witness, and the static Field it met, by what decided it, a write key, else Unknown, else a read key; R3's is
-    // anchored at its Drop and has no witness, since no value carries the destruction's hold.
+    // PD31, AGENTS Diagnostics (R4-M92): an effect problem records typed facts where it fails: its Loan's anchor, its witness, and the static
+    // Field it met, by what decided it, a write key, else Unknown, else a read key; R3's is anchored at its Drop and has no witness, since no
+    // value carries the destruction's hold.
     [Fact]
     public void AnEffectProblemNamesTheFieldItMet()
     {
@@ -890,9 +980,9 @@ public sealed partial class MirBorrowsTest
                 $"{Line(c, x.x.Subject)}: {string.Join(", ", program.Problems.Facts(x.i).ToArray().Select(f => $"{f.Kind} {Line(c, f.Site)}"))}"));
     }
 
-    // R4-M11 (R4-M91, R4-M92; AnEffectConflictHasTheViewsWhoseKeysMeetItRooted): a body no view decides is checked once for its views, but
-    // its calls' keys are each view's: forward's owner case destroys the Noisy it moves into hold, whose destructor writes G.x while c lives,
-    // and its reference case does not, so the conflict has view 0 only.
+    // R4-M11 (R4-M91, R4-M92): a body no view decides is checked once for its views, but its calls' keys are each view's: forward's owner
+    // case destroys the Noisy it moves into hold, whose destructor writes G.x while c lives, and its reference case does not, so the conflict
+    // has view 0 only.
     [Fact]
     public void AnEffectConflictHasTheViewsWhoseKeysMeetIt()
     {
@@ -1022,5 +1112,17 @@ public sealed partial class MirBorrowsTest
     {
         var c = MirBuildTest.Compile(Prelude + EffectTypes + members + declarations);
         return Problems(c, Analyze(c), [.. LoanCodes, .. codes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]);
+    }
+
+    // As Effects over State's members, each Loan problem with the effects that decided it (DIAGNOSTICS A6).
+    private static string[] Deciders(string members, string declarations = "")
+    {
+        var c = MirBuildTest.Compile(Prelude + EffectTypes + members + declarations);
+        var program = Analyze(c);
+        return [.. program.Problems.All.ToArray().Select((x, i) => (Problem: x, Index: i))
+            .Where(static x => !x.Problem.IsRecord && x.Problem.Subject.Module == 0 && (LoanCodes.Contains(x.Problem.Code) || x.Problem.Code == DiagnosticCode.Unsupported_Kd))
+            .Select(x => $"{Function(c.SyntaxOf(x.Problem.Subject))}: {Line(c, x.Problem.Subject)}{Suffix(x.Problem.Code)} " +
+                string.Join(",", program.Problems.Facts(x.Index).ToArray().Select(static f => f.Kind)
+                    .Where(static k => k is ProblemFactKind.EffectRead or ProblemFactKind.EffectWrite or ProblemFactKind.EffectUnknown)))];
     }
 }
