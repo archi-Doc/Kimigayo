@@ -678,9 +678,9 @@ public sealed partial class MirBorrowsTest
     // the requirement's own clause owes too, which each call of it proves and the comparison of its implementation assumes, by the clause or by
     // the Types that rest on it. Pair{t} is Keeper owes `a outlives b`, by which Hx's member gives e at R, so what `use` writes keeps c's
     // Loan. A clause about the requirement's own Type parameter beside it, alone or with B, takes nothing from it. So it does where a Type of the
-    // signature rests on the clause: Shelf<B> needs `B is Keeper`. There B stands in an input of the requirement, so what use is given comes to p's Pair{m}
-    // too, whose slots no Field shows (15.6: they stand where the value stands, given by value); m.a and m.b are fixed Origins of k, live to its end, so r's
-    // last use before the write frees nothing.
+    // signature rests on the clause: Shelf<B> needs `B is Keeper`. B is an argument of use's own `X is Ho<E, B, R>` too, so in each row what use is given at e also comes to p's
+    // Pair{m} (15.6.4; PLAN G3471), whose slots no Field shows, so they are invariant (15.3.5) and stand where the value stands; m.a and m.b are fixed Origins of k, live to its
+    // end, so r's last use before the write frees nothing (blind label; `g3471/p/ho-{param,built}-v`). Where k builds p its slots are k's own, and that use frees c.
     [Theory]
     [InlineData("func look(self: ref/Self, e: E) -> R\n        B is Keeper", "look(self: ref/Self, e: @A) -> @A => e", "s@follow = x.look(e@move)")]
     [InlineData("func put(self: ref/Self, s: uniq/R, e: E)\n        B is Keeper", "put(self: ref/Self, s: uniq/(@B), e: @B) => s@follow = e", "x.put(s, e@move)")]
@@ -710,10 +710,13 @@ public sealed partial class MirBorrowsTest
                 $"{relay}func use{use}{call}\n" +
                 "func k(c: uniq/Array<i32> during q, o: ref/i32 during w, p: Option<Pair{m}>, h: ref/Hx{s}) -> i32\n    origin q outlives w\n    origin m.a == q\n    origin m.b == w\n    origin s.a == q\n    origin s.b == w\n" +
                 "    var r: ref/i32 during w = o\n    use(h, r@uniq, c@follow[0]@ref, p@move)\n").Replace("@A", "ref/i32 during a").Replace("@B", "ref/i32 during b").Replace("@O", "\n        origin u.a == a\n        origin u.b == b\n");
-            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n")));
-            Assert.Equal(
-                (heir, requirement.Contains("Shelf<B>", StringComparison.Ordinal) ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty),
-                (heir, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n")));
+            const string After = "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n", Before = "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n";
+            const string Parts = "    origin m.a == q\n    origin m.b == w\n";
+            var built = source.Replace(", p: Option<Pair{m}>", string.Empty).Replace(Parts, string.Empty).Replace("    use(h, r", "    let p: Option<Pair{m}> = .Some(Pair.init())\n        origin m.a == q\n        origin m.b == w\n    use(h, r");
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + After)));
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(source + Before)));
+            Assert.Equal((heir, "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]"), (heir, Records(built + After)));
+            Assert.Equal((heir, string.Empty), (heir, Records(built + Before)));
         }
     }
 
