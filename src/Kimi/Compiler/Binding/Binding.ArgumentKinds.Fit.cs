@@ -240,17 +240,17 @@ public sealed partial class Binding
     // SPEC 10.5.1, 10.5.4, 14.9.2 (DECISIONS BU-43): a join its call classifies fits position by position, each position taking the parts
     // its sources hold there (PositionKind, ChildPositions), as its evidence does: a failed part fits every candidate (SPEC 23.1.2); a
     // waiting part (a Call, Case, Function or Reference that awaits its call) fits as an argument part (FitArgument: SPEC 10.5.1 classifies
-    // each source as that argument), at any position; an Aggregate position by each part's shape and then its child positions; a Typed
-    // one by each typed part's own Type whole, by the typed row (FitTyped: its Place-ness and Loans its own), as its evidence adapts it
+    // each source as that argument), at any position; an Aggregate position by each part's shape and then its child positions; a typed
+    // part, whether or not the position has a common Type, by its own Type whole, by the typed row (FitTyped: its Place-ness and Loans its own), as its evidence adapts it
     // (AdaptPart; SPEC 10.5.1 last paragraph, PLAN G729: a typed Tuple or array literal part is typed whole, BU-43); an aggregate literal
-    // part of a Typed or waiting position by its own parts (FitsWholeAt, rule A); any other part (a typed part of a waiting position:
-    // typed parts with no common Type, U1.6g (a)) by its late Type's structural part (LateType, FitsStructuralPartAt: R7-P7b-2 C2),
+    // part of a Typed or waiting position by its own parts (FitsWholeAt, rule A); any other part by its late Type's structural part
+    // (LateType, FitsStructuralPartAt: R7-P7b-2 C2),
     // which applies no late write: the writes the late Types record are dropped per candidate, as no reader applies them (TryPropagate
     // computes its own). Every row is a pre-selection fit: the structural part alone, an erasure's Origin and Loan contract the
     // conversion's after selection (LateAdaptation reads ErasureSignatureFits; SPEC 15.6.1; ArgFlow ruling 184). It records no position:
-    // the join ranks as the one value it is (FitComposite; SPEC 10.4 step 1, PLAN G814-V). `least` is the least favourable class of its
-    // root position's part fits, by which a join that is no value ranks (10.4 step 1's last sentence; PLAN G814-L): a typed one taken
-    // through its sources reads it (FitTyped).
+    // a join that is one value ranks as that value (SPEC 10.4 step 1, PLAN G814-V). `least` is the least favourable class of its root
+    // position's part fits, by which a join that is no value ranks (10.4 step 1's last sentence; PLAN G814-L): one its call classifies
+    // (FitComposite) and a typed one taken through its sources (FitTyped).
     private bool FitsJoin(Koto join, BoundType type, out ArgumentAdaptation least)
     {
         var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
@@ -348,7 +348,7 @@ public sealed partial class Binding
                 (_, var node) when this.TypedPositionPart(part) is not null =>
                     this.FitTyped(part, node, type, this.ConstraintScope(part), part, out operation) == CandidateApplicability.Applicable,
                 _ when this.IsAggregatePart(part) => this.FitsWholeAt(part, type),
-                _ => this.LateType(part, type) is { } late && this.FitsStructuralPartAt(late, type, part), // A typed part (SPEC 10.1, 15.6.1).
+                _ => this.LateType(part, type) is { } late && this.FitsStructuralPartAt(late, type, part), // SPEC 10.1, 15.6.1.
             };
             if (!fits)
             {
@@ -390,9 +390,9 @@ public sealed partial class Binding
     // at its position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner
     // temporary of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit
     // (Expected-Type fitting by value, or a borrowed temporary: ExpectedTypeClass) and by each part position its fit visits (Positions,
-    // FitElement), recursively; a fill's element is no position (it stays one argument). A join is one value (SPEC 14.9.2 step 3) and
-    // ranks by its own fit alone, at every Type, never by the operations inside its sources: its fit (FitsJoin) writes no position
-    // (PLAN G814-V).
+    // FitElement), recursively; a fill's element is no position (it stays one argument). A join that is one value (SPEC 14.9.2 step 3,
+    // HoldsOwnerValue) ranks by its own fit alone, at every Type, never by the operations inside its sources (PLAN G814-V); one of Places and
+    // borrow values only by the least favourable of its sources' (PLAN G814-L). Its fit (FitsJoin) writes no position.
     private CandidateApplicability FitComposite(Koto part, Koto node, BoundType type, BindingScope scope, out BoundArgumentOperation operation)
     {
         var valueType = this.ExpectedValueType(node, type, scope, out var temporary, out var borrow);
