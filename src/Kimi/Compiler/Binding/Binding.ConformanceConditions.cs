@@ -90,7 +90,7 @@ public sealed partial class Binding
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
 
-    // The uses that rest on more conditions than Supply reads (SupplyLimit): each a limit (JudgeOpenUses).
+    // The uses that rest on more conditions than Supply reads (SupplyLimit), or on one of several references that only the Final check tells apart (AddEvidenceRows): each a limit (JudgeOpenUses).
     private readonly List<Koto> unreadSupplies = new();
 
     // SPEC 15.6.4 (PLAN G3188): what leads to a callable (PublishLeading): each declared conformance whose evidence does, by its Type's declaration and by none, for a subject that names no
@@ -1834,12 +1834,16 @@ public sealed partial class Binding
             selected = this.KnownConformance(type, contract.Type!, out known)?.Identity;
         }
 
-        var undecided = open && selected is null && known.Count != 0; // Which of several references it is, the Final check knows, and what it owes: here the use supplies what any of them hands on.
-        if (undecided)
+        if (open && selected is null && known.Count != 0)
         {
-            this.evidenceAwaits.Add(new(Undecided: true));
+            this.evidenceAwaits.Add(new(Undecided: true)); // Which of several references it is, the Final check knows; what it hands on is not worked out here.
+            if (at.Supplies && this.RecordsFacts)
+            {
+                this.unreadSupplies.Add(at.Use);
+            }
         }
-        else if (selected is not { Invalid: false })
+
+        if (selected is not { Invalid: false })
         {
             // No declared conformance: a Type that no declaration states, a per-call callable, whose comparison is its proof, or a Type parameter's atom that
             // PrimitiveInteger or a Wrapping supplies (SPEC 8.7.4, ProveConformance).
@@ -1864,11 +1868,6 @@ public sealed partial class Binding
         var (awaits, reader) = (this.evidenceAwaits, at);
         var members = this.WaysTo(type, contract.Type!, known, at);
         var ways = this.PathsLeave(members, type, at);
-        if (undecided)
-        {
-            ways = [];
-        }
-
         if (ways.Count == 0 && at.Closed.IsBody && !members.Exists(member => this.impls.PathsOf(member).Any(static path => FailedPath(path) is not null)))
         {
             this.RecordPending(this.VerdictUse(at.Use), BindingRequirement.Internal, []); // The Final check accepted the use by one of them.

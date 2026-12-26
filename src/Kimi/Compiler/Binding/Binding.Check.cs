@@ -179,7 +179,7 @@ public sealed partial class Binding
         {
             if (this.VerdictUse(unread) is var use && !this.Refused(use))
             {
-                this.RecordPending(use, BindingRequirement.Unsupported, []); // What it supplies past SupplyLimit is not worked out.
+                this.RecordPending(use, BindingRequirement.Unsupported, []); // What it supplies is not worked out (unreadSupplies).
             }
         }
 
