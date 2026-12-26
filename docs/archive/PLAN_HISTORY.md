@@ -1419,3 +1419,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3496** (Back; class 4; the plan of G172) by Q-1662 (W-687, DECISIONS R7-M717): a definition that reads a value of a refused conformance has one record set in every order of acyclic bindings; the 28 programs `artifacts/units/f-repairs/g3496/rv/p/{ct-pr,ct-prok}.*`, which G1796's fault hid until W-685, too.
   - **G836** (Middle; class 3; the plan Post-Reduction, C4g) by Q-1665 (W-687, DECISIONS R7-M718): `open` is an ordinary Name outside a modifier header (SPEC F.3, F.3.3).
   - **G1000** (Middle; class 3; the plan Post-Reduction, C4g) by Q-1665 (W-687, DECISIONS R7-M718): the same defect as G836, seen in the lexer.
+  - **G3385** (Front; class 3; the plan Expected Types and Argument Temporaries) by Q-1602 (W-687, DECISIONS R7-M719): a range waits for its position's Type as an operation does.
+  - **G3386** (Front; class 3; the plan Expected Types and Argument Temporaries) by Q-1603 (W-687, DECISIONS R7-M719): a fill is typed as an array literal of one element.
+  - **G3384** (Front; class 3; the plan Expected Types and Argument Temporaries) by Q-1603 (W-687, DECISIONS R7-M719): a fill whose element never completes fits its element Type; `take([2 of stop()])` still meets G1768's uninitialized Place.
+  - **G3387** (Front; class 3; the plan Expected Types and Argument Temporaries) by Q-1604 (W-687, DECISIONS R7-M720): the parts of one place meet at their read Type before a reference to an open slot takes them.
+  - **G1025** (Front; class 3): both forms, `run(q, ([n], q))` and its fill twin, are accepted on dev 9b80748e4 without a change of their own (run by the Coordinator, `artifacts/units/k-owner/et-rows/p/g1025b`).

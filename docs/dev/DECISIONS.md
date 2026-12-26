@@ -30613,6 +30613,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     and then 1.033 times A (36.1-36.2 us to 37.4 us, about +1.2 us; null bounds 1.021 and 1.026); warm Bind on Hello 1.015 and 1.000;
     Interpolation cold and warm within (1.002-1.007); allocation equal (cold 207,776 B, warm 0); O2 PASS, code differs in 0. Not
     attributed per unit.
+  - Completed by R7-M719: a fill is one of the wholes too, typed by the binders of an array literal.
 - **R7-M268 R7-I2 d2 U34: a join that holds a whole forms once at its root, over its flattened parts (PLAN G394/G443)** (2026-12-08;
   Back seat for Front (d2); Q-1145 with R7-M267; Major; designs `artifacts/units/r7-i2d2/` design-r8b, design-u34-r12,
   design-u34-r14; F's I2D2-16, -21, -26, -31, -34 C3, -36, -49 items 2 and 6, -50 item 2) SPEC 4.3.1 Places, 10.5.1, 14.9.2 steps 1-3, 23.1.2.
@@ -42548,6 +42549,31 @@ current plan's prefix (R7-M* during R7).
   - `unsafe` differs by F.3.2: it starts an UnsafeStatement before `=>` or the line's end. The parser reads it so inside an
     expression too, where F.3.2 makes it a Name (PLAN G3539).
   - **Rejected:** `open` as a contextual token kind below `Alias` (a second way to recognize one of five words of one rule).
+- **R7-M719 A range waits as an operation does; a fill is an array literal of one element (Q-1602, Q-1603; PLAN G3385, G3386, G3384)**
+  (Q-1602, Q-1603, W-687; Front, 2026-12-26; an acceptance mover) SPEC 4.3.1, 4.3.3, 4.6.2, 10.5.1, 12.3.1, 14.9.2.
+  - **Range.** `IsOperation` (Binding.OperandTypes) holds for a range beside the built-in operations: at a classified position it asks
+    its written boundaries for their own Types and waits where one has none and none is Never (`WaitsAtBoundary`). `OperandTypesAt` is
+    the one reader of the Types that a position gives the operands: a range's S and E, an operation's operand Type. The direct
+    argument's own probe of a waiting boundary goes. A range is no whole of places (4.3.1), so two waiting sources form no Type.
+  - **Fill.** `BindArrayFill` binds the length alone. Its value is typed by the two binders of every array literal: against the expected
+    element Type (`BindContextualArrayLiteral`), else as a whole that waits or by its places (`BindIndependentArrayLiteral`). The proof
+    that the element Type is Copy stands at the literal's one end (`CompleteArrayLiteral`), so a fill that waits proves it once, at the
+    Type it is bound at.
+  - **Completes R7-M267,** whose rule names the fill among the wholes and whose reader list left it out.
+  - **Rejected:** a WaitsAsWhole call inside `BindArrayFill` beside its own element rule: a third copy of that rule, which G858 names as
+    the cause, and it leaves the Never element (G3384) open.
+  - **A position's length** is read from every array literal and fill there (`InferComposite`), not from its first part: a fill that
+    waits is no typed evidence of its length any more, and the list twin was order-dependent before.
+- **R7-M720 The operand of `^` takes its Type from the position** (O-1254 (A); Q-1604, W-687; Front, 2026-12-26; an acceptance mover) SPEC 4.6.1, 12.3.1, 12.3.3, 10.2, 10.5.1.
+  - `^x` is an operation whose operand may wait (`IsOperation`, Binding.OperandTypes). `OperandTypesAt`, the one reader of the Types that a position gives the operands, has its row: the T of an expected `FromEnd<T>` whose T is an integer, else nothing. `WaitsAtPosition`, `AlonePositionType` and `BindPositionOperand` are the range's own members, now of both.
+  - An index and a slice written with `^x` are no position of a `FromEnd<T>`: the operand takes its own Type there, as before.
+  - A misfit is recorded at the operand, as a range's is at its boundary. As a nested call at `T`, a position that waits ranks no overload: `f(^idf(1))` with `FromEnd<i64>` beside `T` is ambiguous, as `f(^1)` is.
+  - **Rejected:** an arm for `^` in the argument classification: a second place that knows an operation's operands.
+  - **Second part (Q-1604): the parts of one place meet at their read Type before a reference to an open slot takes them** (PLAN G3387) SPEC 10.2, 10.2.2 item 1, 10.5.1, 14.9.2 step 2.
+  - `InferParts` passes the position's Type (`PositionType`) to `InferAdaptedParts`. Where the pattern is a `ref` over a slot the candidate leaves open and that Type is a read Type below the references' layers, each reference part adapts at the reference to it, as it does where the candidate fixes the Type. T binds that Type; the borrow's Origin is the region of every part's Loan.
+  - **Amends BU-43** (as amended by G729) only in the Type that a reference part adapts at. A literal, an owner Place, a `uniq` pattern and a fixed slot are as before.
+  - **Two answers move beside dev W-686** (Q13; the reader's finding 1; words of set 1225ir): with `pp: ref/(ref/i32)` and `up: uniq/(ref/i32)` in one list the place's Type is `i32`, as it is for `let b = [pp, up]` and for the join `if c => pp else => up` at the same parameter on dev already. So `fy([pp, up], n)` with `fy<T>(p: Array<ref/T during a>, y: T)` and `let r: ref/(ref/i32) = fg([pp, up])` are refused now (`NoApplicableOverload_Kd`), and `fy([pp, up], 1)` is accepted. And `ov([n, pp])` with `ov<T>(p: Array<T>)` beside `ov<T>(p: Array<ref/T during a>)` runs the second overload (10.4 step 1: `n` is Exact there), dev the first.
+  - **Rejected:** meeting the adapted parts a second time by depth in `InferFrom`: a second owner of 14.9.2's step 2.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
