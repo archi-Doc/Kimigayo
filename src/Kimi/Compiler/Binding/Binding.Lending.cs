@@ -383,7 +383,7 @@ public sealed partial class Binding
         {
             if (input >= inputs)
             {
-                var taken = this.Rooted(inputs + 1, this.InView(takes[input - inputs], at.View), stored: false, handed: false, split: true);
+                var taken = this.Rooted(inputs + 1, this.InView(takes[input - inputs], at.View), stored: false, handed: true, split: true);
                 this.Places(taken, at.View, past: true);
                 takes.AddRange(from type in taken.Callables from x in this.types.Callables(type) where !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
             }
@@ -402,9 +402,10 @@ public sealed partial class Binding
     }
 
     // Whether a Loan alone shows a place of an input: it excuses no layer until O-1251 is answered (Q-1661), but one of the Loan's argument itself,
-    // one that a callable takes (not Stored) from that argument, and what the argument shows past a shared layer, while its holder lasts (LendingRowOf).
+    // one that a callable takes (not Stored) from that argument, one that a Loan of the result names (it may be this one), and what the argument
+    // shows past a shared layer, while its holder lasts (LendingRowPast).
     private bool LoanAlone(in LendingCase at, in HeldPlace place, in HeldPlace asked)
-        => place.At.Holder is null ? place.Kind == HeldPlaceKind.Any && this.FitOf(at, this.types.Erase(place.Type!), this.types.Erase(asked.Type!), null) != LendingFit.Is : asked.At.Stored;
+        => place.At.Holder is null ? place.Kind == HeldPlaceKind.Any && this.FitOf(at, this.types.Erase(place.Type!), this.types.Erase(asked.Type!), null) != LendingFit.Is : asked.At is { Stored: true, Holder: null };
 
     // Whether the walk's bound left a step of some input through no shared layer waiting: it might excuse any layer.
     private bool LeftUnshared(in LendingCase at)

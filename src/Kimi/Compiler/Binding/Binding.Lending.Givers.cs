@@ -312,7 +312,7 @@ public sealed partial class Binding
     // in an exclusive layer that the callable gives, none in a Loan's storage. Each layer answers for itself, a Loan's argument as the borrow that
     // it names: one that lies in no other, or in a given one, is given where no input lends it, or one does through no shared layer. With a gift,
     // the outermost exclusive layers through which an input lends the first of its layers that one lends. Whether each part was read, as far as it
-    // could decide a layer.
+    // could decide a layer. A Loan's storage among the parameters may lend each layer and is no source: such a layer is not given (O-1251, Q-1661).
     private bool Gifts(LendingCase at, HandedCallable giver, int first, int result)
     {
         var lent = this.heldWalks[first..result].SelectMany(static x => x.Places).ToArray();
@@ -334,9 +334,9 @@ public sealed partial class Binding
                 }
 
                 var lenders = Array.FindAll(lent, x => this.PathLasts(at, x.At, own) && this.Lends(at, x, referent, LendingSide.Takes, null) != LendingAnswer.No);
-                var sources = (from x in lenders where x.At is { Shared: false, Outer: { Referent: not null, Own: not null } } select x.At.Outer!.Value).ToHashSet();
+                var sources = (from x in lenders where x is { Kind: not HeldPlaceKind.Any, At: { Shared: false, Outer: { Referent: not null, Own: not null } } } select x.At.Outer!.Value).ToHashSet();
                 read &= sources.Count > 0 || !open;
-                if (sources.Count > 0 || !(open || Array.Exists(lenders, static x => x.At.Shared)))
+                if (sources.Count > 0 || !(open || Array.Exists(lenders, static x => x.At.Shared || x.Kind == HeldPlaceKind.Any)))
                 {
                     given.Add((new(referent, own), given[i].From.Count > 0 ? given[i].From : sources));
                 }
