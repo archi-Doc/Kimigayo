@@ -124,6 +124,8 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a = [(Box<i32>.Helpers.N + 1) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Box<i32>.Helpers.N + 1)")]
     [InlineData("struct S\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> ()\n        let a = [Self.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 5:18 Self.Helpers.N")]
     [InlineData("struct S<T>\n    public let t: T\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> ()\n        let a = [Self.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 6:18 Self.Helpers.N")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate Item is Box<i32>\nfunc f() -> ()\n    let a = [S.(C).Item.Helpers.N of 0]\n", "InvalidTypeFormation_Kd 7:14 S.(C).Item.Helpers.N")]
+    [InlineData("struct S\n    public group Helpers\n        public let N: isize = 1\n    public func f() -> i32 => Q.g<Self.Helpers.N>()\ngroup Q\n    public func g<length M>() -> i32 => 0\n", "NoApplicableOverload_Kd 4:31 Q.g<Self.Helpers.N>(), g | InvalidTypeFormation_Kd 4:35 Self.Helpers.N")]
     [InlineData("func f() -> i32 => g<Box<i32>.Helpers.N>()\n", "NoApplicableOverload_Kd 1:20 g<Box<i32>.Helpers.N>(), g | InvalidTypeFormation_Kd 1:22 Box<i32>.Helpers.N")]
     [InlineData("func f() -> i32\n    let h = g<(Outer during nosuch).Helpers.N>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 (Outer during nosuch).Helpers.N")]
     [InlineData("func f<length M>() -> i32\n    let h = g<M during nosuch>\n    return h()\n", "InvalidTypeFormation_Kd 2:15 M during nosuch")]
@@ -137,12 +139,15 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a: [(Box<i32>.Helpers.N + 1) of i32] = [1]\n", "ExpectedSyntax_Kd 2:17 <")]
     public void ALengthTakesOnlyNames(string source, string records) => AssertLengthRecords(source, records);
 
-    // SPEC 23.1.2: a length whose name failed rests on that name's record, in a group and under an operator too; a name that stands but gives no
-    // length leaves the verdict to the length.
+    // SPEC 23.1.2: a length whose name failed rests on that name's record, in a group too, and under an operator whose other operand stands or rests on a
+    // name of its own; an operand or a name that is by itself no length leaves the verdict to the length.
     [Theory]
     [InlineData("func f() -> ()\n    let a = [(nosuch) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch")]
     [InlineData("func f() -> ()\n    let a = [(nosuch + 1) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch")]
-    [InlineData("func f() -> ()\n    let a = [(nosuch + nope) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch")]
+    [InlineData("func f() -> ()\n    let a = [(nosuch + nope) of 0]\n", "UnresolvedBinding_Kd 2:15 nosuch | UnresolvedBinding_Kd 2:24 nope")]
+    [InlineData("func f() -> ()\n    let a = [(Box<i32>.Helpers.N + nosuch) of 0]\n", "InvalidTypeFormation_Kd 2:14 (Box<i32>.Helpers.N + nosuch) | UnresolvedBinding_Kd 2:36 nosuch")]
+    [InlineData("func f() -> ()\n    let a = [(nosuch + 4 / 0) of 0]\n", "InvalidTypeFormation_Kd 2:14 (nosuch + 4 / 0) | UnresolvedBinding_Kd 2:15 nosuch")]
+    [InlineData("func f(p: isize) -> ()\n    let a = [(p + nosuch) of 0]\n", "InvalidTypeFormation_Kd 2:14 (p + nosuch) | UnresolvedBinding_Kd 2:19 nosuch")]
     [InlineData("func f() -> ()\n    let a: [(1 - (-nosuch)) of i32] = [1]\n", "UnresolvedBinding_Kd 2:20 nosuch")]
     [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n", "InvalidOriginBinding_Kd 2:14 Outer.Helpers")]
     [InlineData("func f() -> ()\n    let a = [(Outer.Helpers.N + 1) of 0]\n", "InvalidOriginBinding_Kd 2:15 Outer.Helpers")]

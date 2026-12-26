@@ -551,7 +551,7 @@ public sealed partial class Binding
             !this.EvaluateLength(syntax, scope, type ?? BoundType.ISize, out var value, out var symbolic))
         {
             // SPEC 23.1.2: a length whose name failed rests on that name's record, also below a group or an operator; else the verdict is its own.
-            if (failed is null || (ReferenceEquals(failed, syntax) && this.RecordedFailure(syntax) != BindingRequirement.None) || !this.FailureReported(failed))
+            if (failed is null || (ReferenceEquals(failed, syntax) && this.RecordedFailure(syntax) != BindingRequirement.None))
             {
                 this.RecordFirst(syntax, BindingRequirement.InvalidTypeFormation);
             }
@@ -588,8 +588,8 @@ public sealed partial class Binding
     }
 
     // Probe established integer Types before fitting any literal-only subtree.
-    // Normal name/member binding supplies lookup, accessibility and capture checks. `failed` is the name that gave no integer Type; null where
-    // the syntax is none of LengthExpression's forms (F.5), which is the length's own verdict.
+    // Normal name/member binding supplies lookup, accessibility and capture checks. `failed` is the name whose record explains that there is no
+    // length; null where a part is no length by itself, which is the length's own verdict.
     private bool LengthTypeEvidence(Koto syntax, BindingScope scope, ref BoundType? type, ref Koto? failed)
     {
         if (syntax is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } wrapper)
@@ -626,7 +626,20 @@ public sealed partial class Binding
 
         if (syntax is BinaryKoto binary && binary.Akind is KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent)
         {
-            return this.LengthTypeEvidence(binary.Left, scope, ref type, ref failed) && this.LengthTypeEvidence(binary.Right, scope, ref type, ref failed);
+            // SPEC 23.1.2: each operand is judged, also beside a name that failed; one that is no length leaves the verdict to the length.
+            var left = this.LengthTypeEvidence(binary.Left, scope, ref type, ref failed);
+            Koto? other = null;
+            var right = this.LengthTypeEvidence(binary.Right, scope, ref type, ref other);
+            if (left != right)
+            {
+                failed = this.EvaluateLength(left ? binary.Left : binary.Right, scope, type ?? BoundType.ISize, out _, out _) ? failed ?? other : null;
+            }
+            else if (other is null)
+            {
+                failed = null;
+            }
+
+            return left && right;
         }
 
         if (syntax is not (IdentifierNameKoto or MemberAccessKoto or TypeSemanticsKoto { Type: null }))
@@ -643,7 +656,7 @@ public sealed partial class Binding
         if (established is not { IsInteger: true, Semantics: SemanticsKind.Owner } || this.RecordedFailure(syntax) != BindingRequirement.None ||
             (type is not null && !ReferenceEquals(type, established)))
         {
-            failed = syntax;
+            failed = this.FailureReported(syntax) ? syntax : null; // A name that stands and gives no length leaves the verdict to the length.
             return false;
         }
 
@@ -854,7 +867,7 @@ public sealed partial class Binding
             var symbol = this.Supported(member, length.Member);
             if (symbol is null || !IsConstantName(member))
             {
-                return null; // No constant's name: nothing here forms the Types on its path, so it would be published as a use of the static without its container's occurrence.
+                return null; // No constant's name: published, it would count as a use of the static without its container's occurrence. Goes with PLAN G36xx (SyntaxUses.Named).
             }
 
             var result = this.BindReference(member, symbol, scope);
