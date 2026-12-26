@@ -426,67 +426,65 @@ A closed condition that depends on no declaration parameter is a definition-time
 
 ### 15.3.4. Names, scope and quantification
 
-In a named callable signature, an unbound simple name in a borrow annotation introduces a universally quantified Origin, also when it appears only in the result. Relations, Constraints and local annotations only reference Origin names. An `origin` clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. Specializations and inherited stored accessors keep the original contract.
+A bare name in Origin braces or in a relation only references an Origin. A declaration `origin a` in Origin braces introduces `a` ([§15.3.1](#1531-origin-braces)); each name is declared once in its scope, and within that scope references may precede the declaration. In a named callable signature, that is a function's, constructor's, explicit accessor's, function requirement's or Property requirement's, a declared Origin is universally quantified, also when it appears only in the result, as in `func empty<T>() -> Slice<T>{origin s}`. Relations only reference names; a Constraint and a local's annotation may declare them too. No Origin is named `origin` or `own`, and a value so named is no Origin. An `origin` clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. Specializations and inherited stored accessors keep the original contract; a specialization or override header references the inherited names and declares none ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
 
-| Name owner | Visible in |
+| Declared in | Visible in |
 | --- | --- |
-| Callable signature Origin or set, or a set named in a Constraint or in a signature's or Constraint's Function Type or Callable | Its declaration's scope (the bullet below), in any order |
-| Type slot | Type declaration and inherited members |
-| Field, Case or associated-specification set | That declaration and its clauses |
-| Base occurrence set | The Constraint region of the fragment that writes the base clause ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)) |
-| Associated-Type Origin parameter | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
-| Local set | Its Type, clauses and the following scope |
-| Set named in another expression of a body | That expression's statement |
-| Container alias set | Its clauses and the document's alias scope |
+| A named callable signature, also inside its Function Types and Callables, or a Constraint | Its declaration's scope (the bullet below), in any order |
+| A struct or enum header (a Type slot) | Type declaration and inherited members |
+| An associated-Type declaration or specification (an Origin parameter) | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
+| An associated-Type declaration's or specification's right-hand side or formation Type | That declaration and its clauses |
+| A local's annotation, also inside its Function Types and Callables | Its Type, clauses and the following scope |
 
-- Lookup searches scopes inside out and stops at the first scope with an Origin-context candidate; a same-scope conflict among value, Origin and set roles is an error, and a wrong-role match never falls back outward. Bare Fields are no candidates without a receiver. Type-parameter names are a separate namespace.
-- A new Origin or set name cannot hide a visible Origin, set, parameter or local; duplicates are errors, but mutually invisible names may repeat (Field-local sets, the sets of two `when` lists). Resolution does not depend on declaration order.
-- A set named in a Constraint belongs to the declaration whose Constraint it is ([§8.2.1](08-generics-constraints-and-contracts.md#821-constraint-clauses)):
-  - a function's, constructor's or function requirement's, as its signature's sets: its signature, clauses and body;
-  - a struct's or enum's: its clauses and the members of every fragment, and nested Types lexically, as a Type slot is seen. In storage, such as a Field Type, the set's slot is valid only where a relation makes it a public Origin, as `origin s.at == h` does; an unrelated one is a hidden Origin, which storage completion rejects ([§15.3.2](#1532-type-schemas-and-storage));
+Fields, a Property's Type, payloads, base clauses, parent lists, Container aliases, expressions and anonymous functions declare no Origins; they reference visible ones. An Origin that an associated Type's right-hand side or formation Type declares and that no relation of that declaration equates with another quantifies, in a Contract's declaration, every choice that its relations allow; in a conforming Type's specification it is a hidden Origin, an error.
+
+- Lookup searches scopes inside out and stops at the first scope with an Origin-context candidate; a same-scope conflict between value and Origin roles is an error, and a wrong-role match never falls back outward. Bare Fields are no candidates without a receiver. Type-parameter names are a separate namespace.
+- A declared Origin cannot hide a visible Origin, parameter or local; duplicates are errors, but mutually invisible names may repeat (the declarations of two `when` lists). Resolution does not depend on declaration order.
+- An Origin declared in a Constraint belongs to the declaration whose Constraint it is ([§8.2.1](08-generics-constraints-and-contracts.md#821-constraint-clauses)):
+  - a function's, constructor's or function requirement's, as its signature's Origins: its signature, clauses and body. Where its own input or result names it, it is an Origin of the signature, as if declared there;
+  - a struct's or enum's: its clauses and the members of every fragment, and nested Types lexically, as a Type slot is seen. In storage, such as a Field Type, such an Origin is valid only where a relation makes it a public Origin, as `origin s == h` does for an `s` declared in the Type's Constraint region; an unrelated one is a hidden Origin, which storage completion rejects ([§15.3.2](#1532-type-schemas-and-storage));
   - a `when` list's: that conditional conformance and its implementation block ([§8.8.1](08-generics-constraints-and-contracts.md#881-conditions-and-implementation-blocks));
   - a Contract-wide clause's: that clause alone, since a Contract has no Origins.
 
-  An Origin of a set that no relation of that declaration equates with another quantifies every choice that its relations allow.
+  Any other Origin declared in a Constraint that no relation of that declaration equates with another quantifies every choice that its relations allow, also where a member's signature names one that its Type's Constraint or a `when` list declares.
 - A named nested function's signature may name visible Origins of enclosing functions. Such a name is a fixed Origin of the nested function, not a new universal one, and captures nothing at run time; the Type of a function value of the nested function names those Origins, but the value carries no Loan in them, and for Loans each call has Origins of its own in their place ([§15.6](#156-borrow-checking)). The nested function is a definition and no nested signature (below): what its signature and clauses need of these Origins is its own premise, which each use of the function proves and the declaration alone does not ask of the body around it ([§15.6.1](#1561-origin-relations-and-well-formedness)).
 
 ```kimi
 // Source and Cursor as in §15.3.1; Marker and Shown are Contracts without members.
 func check<T, U>(value: ref/T, other: ref/U, y: ref/i32) -> i32
-    origin k.at == y                            // k is the set of the Constraint below.
+    origin k == y
     T is Source
     U is Source
-    T.(Source).Item is (Cursor{k}).Item
-    // U.(Source).Item is (Cursor{k}).Item      // Error: a second set k of check.
-    let z: ref/i32 during k.at = y              // The body sees k.
+    T.(Source).Item is Cursor{origin k}.Item
+    // U.(Source).Item is Cursor{origin k}.Item   // Error: a second declaration of k.
+    let z: ref{k}/i32 = y                         // The body sees k.
     return 0
 
-struct Holder<T, U, V, W> {h}
-    origin s.at == h
+struct Holder<T, U, V, W> {origin h}
     T is Source
     U is Source
-    T.(Source).Item is (Cursor{s}).Item
-    U.(Source).Item is (Cursor{j}).Item         // No relation relates j.
-    Self is Marker when V is (Cursor{m}).Item   // This m belongs to this conformance,
-    Self is Shown when W is (Cursor{m}).Item    // so this one is no duplicate.
-    public let w: ref/i32 during s.at           // Valid: s.at is h.
-    // public let v: ref/i32 during j.at        // Error: j.at is a hidden Origin.
-    public func item(self: ref/Self) -> ref/i32 during s.at => self.w
+    T.(Source).Item is Cursor{h}.Item
+    U.(Source).Item is Cursor{origin j}.Item      // No relation relates j.
+    Self is Marker when V is Cursor{origin m}.Item    // This m belongs to this conformance,
+    Self is Shown when W is Cursor{origin m}.Item     // so this one is no duplicate.
+    public let w: ref{h}/i32
+    // public let v: ref{j}/i32                   // Error: j is a hidden Origin.
+    public func item(self: ref/Self) -> ref{h}/i32 => self.w
 
 contract Lens
     associate Item
-    Self.Item is (Cursor{n}).Item               // n belongs to this clause alone.
-    // func read(self: ref/Self) -> ref/i32 during n.at  // Error: n is not visible here.
+    Self.Item is Cursor{origin n}.Item            // n belongs to this clause alone.
+    // func read(self: ref/Self) -> ref{n}/i32     // Error: n is not visible here.
 ```
 
-**Nested signatures.** Function Types, Callable and anonymous functions introduce no named Origins, and a set named in one belongs, with its slots, to the enclosing declaration or, in an expression of a body, as [§15.4.4](#1544-locals-and-independent-type-expressions) says. Each other Origin that an input omits ([§15.4.2](#1542-position-rules)) is a per-call Origin of the signature, unless an expected call signature supplies it ([§7.7.1](07-functions-and-callable-values.md#771-syntax-and-inference)); an Origin written in an input, also as a projection's Origin argument, is fixed and names no per-call Origin of that signature. Results have their own elision ([§15.4.3](#1543-result-defaults)): `(Option<ref/i32>) -> Option<ref/i32>` returns `static`. Inner per-call Origins cannot escape their binder. A nested signature's result Type, written or inferred, is a Type of the declaration that contains it: it must be well-formed where it occurs, for every choice of its per-call Origins, under that declaration's premises and the well-formed inputs of the nested signature (where several paths give or may give a conformance there, only what each gives, [§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)) and of every nested signature around it, and an input gives only what it needs outside the nested signatures in it. In a Type that a conformance publishes for, a condition that those premises and inputs do not give, and that is not on a per-call Origin, is published by the conformance instead ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)). The result Type's well-formedness is never a premise of the containing body. Elsewhere, a relation among the enclosing Origins that none of these gives is declared with an `origin` clause; a relation of a per-call Origin must follow from the inputs of the signature that quantifies it.
+**Nested signatures.** Function Types, Callable and anonymous functions introduce no names for their per-call Origins; an anonymous function's result may name one through a parameter ([§15.8.2](#1582-closure-dependencies)). An Origin declared with `origin` inside a Function Type or Callable belongs to the enclosing declaration (a named signature, a Constraint or a local's annotation) and is fixed for every call; an anonymous function declares none. Each Origin that an input omits ([§15.4.2](#1542-position-rules)), a slot that written braces leave unwritten included, is a per-call Origin of the signature, unless an expected call signature supplies it ([§7.7.1](07-functions-and-callable-values.md#771-syntax-and-inference)); an Origin written in an input, also as a projection's Origin argument, is fixed and names no per-call Origin of that signature. Results have their own elision ([§15.4.3](#1543-result-defaults)): `(Option<ref/i32>) -> Option<ref/i32>` returns `static`. Inner per-call Origins cannot escape their binder. A nested signature's result Type, written or inferred, is a Type of the declaration that contains it: it must be well-formed where it occurs, for every choice of its per-call Origins, under that declaration's premises and the well-formed inputs of the nested signature (where several paths give or may give a conformance there, only what each gives, [§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)) and of every nested signature around it, and an input gives only what it needs outside the nested signatures in it. In a Type that a conformance publishes for, a condition that those premises and inputs do not give, and that is not on a per-call Origin, is published by the conformance instead ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)). The result Type's well-formedness is never a premise of the containing body. Elsewhere, a relation among the enclosing Origins that none of these gives is declared with an `origin` clause; a relation of a per-call Origin must follow from the inputs of the signature that quantifies it.
 
 ```kimi
 func run(test: (Option<ref/i32>) -> bool) -> bool
     let one: i32 = 1
     return test(.Some(one@ref))   // Valid: the nested Origin is new for each call.
 
-func clearBoth(names: uniq/Array<ref/string during a>, tags: uniq/Array<ref/string during b>)
+func clearBoth(names: uniq/Array<ref{origin a}/string>, tags: uniq/Array<ref{origin b}/string>)
     let empty = func [] (list: uniq/Array<ref/string>) => list.clear()
     empty(names)
     empty(tags)                   // Valid: a second call, with a second nested Origin.
@@ -495,32 +493,31 @@ func clearBoth(names: uniq/Array<ref/string during a>, tags: uniq/Array<ref/stri
 ```
 
 ```kimi
-func useView<T>(x: View<T>, callback: (View<T>{c}) -> ())
-    origin c.source == x.source   // Fixed by the outer call.
+func useView<T>(x: View<T>, callback: (View<T>{x.source}) -> ())
     callback(x@move)
 
-func narrow(q: ref/i32, r: ref/i32, make: () -> Option<ref/(ref/i32 during q) during r>) -> ref/i32 during r
+func narrow(q: ref/i32, r: ref/i32, make: () -> Option<ref{r}/ref{q}/i32>) -> ref{r}/i32
     origin q outlives r           // Required: make's result needs q outlives r (Error without it).
     return q                      // Valid by the clause, never by make's Type.
 
 func use(source: uniq/i32, bound: ref/i32) -> i32
     origin source outlives bound
-    func pass(value: uniq/i32 during bound) -> uniq/i32 during bound => value
+    func pass(value: uniq{bound}/i32) -> uniq{bound}/i32 => value
     let child = pass(source)      // bound is a fixed Origin of pass, and an Origin of use's signature.
     child@follow = 42
     return child@follow           // `return source@follow` is valid too: child has an Origin of its own, which bound only bounds, and is not used again (§15.6).
 ```
 
 ```kimi
-struct U {a}
-    public let x: ref/i32 during a
-    public init(x: ref/i32 during a) => self.x = x
+struct U {origin a}
+    public let x: ref{a}/i32
+    public init(x: ref{a}/i32) => self.x = x
 
 func nested(p: ref/i32) -> i32
-    let c1 = func [] (x: ref/i32, y: U during x) -> i32 => 0                               // Error: y's set names x's per-call Origin.
-    let c2 = func [] (x: ref/i32, y: ref/(ref/i32 during x) during static) -> i32 => 0     // Error: a nested layer names x's per-call Origin.
-    let c3 = func [] (x: ref/i32, y: ref/i32 during x) -> i32 => 0                         // Error: y names x's per-call Origin.
-    let c4 = func [] (x: ref/i32, y: ref/(ref/i32) during static) -> i32 => 0              // Valid: the nested layer's Origin is omitted.
+    let c1 = func [] (x: ref/i32, y: U{x}) -> i32 => 0                    // Error: U's braces name x's per-call Origin.
+    let c2 = func [] (x: ref/i32, y: ref{static}/ref{x}/i32) -> i32 => 0  // Error: a nested layer names x's per-call Origin.
+    let c3 = func [] (x: ref/i32, y: ref{x}/i32) -> i32 => 0              // Error: y names x's per-call Origin.
+    let c4 = func [] (x: ref/i32, y: ref{static}/ref/i32) -> i32 => 0     // Valid: the nested layer's Origin is omitted.
     return 0
 ```
 
@@ -614,11 +611,11 @@ Inference variables are placed only at unresolved positions, constrained by vari
 func needOwned<T>(value: T) -> ()
     T is Owned
 
-struct Kept {s}
+struct Kept {origin s}
     Self is Copy
     origin s outlives static
-    public let p: Option<ref/i32 during s>
-    public init(p: Option<ref/i32 during s>) => self.p = p
+    public let p: Option<ref{s}/i32>
+    public init(p: Option<ref{s}/i32>) => self.p = p
 
 unsafe func keptBorrow(p: raw/i32)
     unsafe
@@ -628,28 +625,28 @@ unsafe func keptBorrow(p: raw/i32)
 ```
 
 ```kimi
-struct D {s}
-    public let v: ref/i32 during s
+struct D {origin s}
+    public let v: ref{s}/i32
 
-func wellFormedOnly(q: ref/i32, w: ref/i32 during a) -> i32
-    let b: (Option<D{y}>, Option<ref/(ref/i32 during q) during y.s>) = (.None, .None)
-    let e: Option<ref/i32 during y.s> = .Some(w)   // Valid: q outlives y.s alone gives y.s no candidate, and a outlives y.s holds on its inferred region.
+func wellFormedOnly(q: ref/i32, w: ref/i32) -> i32
+    let b: (Option<D{origin y}>, Option<ref{y}/ref{q}/i32>) = (.None, .None)
+    let e: Option<ref{y}/i32> = .Some(w)           // Valid: q outlives y alone gives y no candidate, and w outlives y holds on its inferred region.
     return 0
 
-func layerJoins(w: ref/(ref/i32 during c) during a, u: ref/(ref/i32 during c) during o) -> i32
-    let y: ref/(ref/i32 during o) = w              // Valid: w gives y's outer Origin the bound a, and the layer's bound o joins it: (a and o).
+func layerJoins(w: ref/ref{origin c}/i32, u: ref/ref{c}/i32) -> i32
+    let y: ref/ref{u}/i32 = w                      // Valid: w gives y's outer Origin the bound {w}, and the layer's bound {u} joins it: {w and u}.
     return 0
 
 func ownCycle(x: D, p: ref/i32) -> i32             // C as in perCase.
-    let b: (D{w}, Option<C{k}>) = (x@move, .None)
-        origin k.s outlives w.s                    // k.s has no bound but w.s, which reads k.s: it has no candidate and is read as w.s.
-    let e: Option<ref/i32 during w.s> = .Some(p)   // Error: w.s is x.s, and p outlives x.s is not proven.
+    let b: (D{origin w}, Option<C{origin k}>) = (x@move, .None)
+        origin k outlives w                        // k has no bound but w, which reads k: it has no candidate and is read as w.
+    let e: Option<ref{w}/i32> = .Some(p)           // Error: w is x.s, and p outlives x.s is not proven.
     return 0
 
 func laterPosition(a: ref/i32) -> i32              // C as in perCase.
-    var k: Option<C{v}> = .None                    // v.s is at a contravariant position only.
-    let g: Option<ref/(ref/i32 during a) during v.s> = .None   // A later use: the upper bound a, and no position.
-    let d = func [k@move] (w: ref/i32 during a) -> ref/i32 during v.s => w   // Error: v.s has no lower bound, so no candidate, and a outlives v.s is not proven.
+    var k: Option<C{origin v}> = .None             // v is at a contravariant position only.
+    let g: Option<ref{v}/ref{a}/i32> = .None       // A later use: the upper bound a, and no position.
+    let d = func [k@move] (w: ref{a}/i32) -> ref{v}/i32 => w   // Error: v has no lower bound, so no candidate, and a outlives v is not proven.
     return 0
 ```
 
@@ -659,40 +656,40 @@ The solver uses exactly these rules: reflexivity; transitivity; `static` outlive
 func choose<T>(x: ref/T, y: ref/T) -> ref/T  // Result Origin: (x and y).
     return x                                 // Valid: x outlives (x and y).
 
-// later(w: ref/i64 during a) -> (ref/i64 during a) -> i32: a is covariant; both positions give an upper bound.
+// later(w: ref/i64) -> (ref{w}/i64) -> i32: {w} is covariant; both positions give an upper bound.
 ```
 
 ```kimi
-struct C {s}
-    public let call: (ref/i32 during s) -> i32
-    public init(call: (ref/i32 during s) -> i32) => self.call = call@move
+struct C {origin s}
+    public let call: (ref{s}/i32) -> i32
+    public init(call: (ref{s}/i32) -> i32) => self.call = call@move
 
 func perCase<s/T>(hr: C, z: ref/i32) -> i32
     s is owner or ref
     origin z outlives hr.s
-    var b: (C{x}, Option<s/i32 during x.s>) = (hr@move, .None)
-        origin z outlives x.s
-    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during z => w   // Error: where s is owner, x.s's candidate is hr.s, and hr.s outlives z is not proven.
+    var b: (C{origin x}, Option<s{x}/i32>) = (hr@move, .None)
+        origin z outlives x
+    let d = func [b@move] (w: ref{x}/i32) -> ref{z}/i32 => w   // Error: where s is owner, x's candidate is hr.s, and hr.s outlives z is not proven.
     return 0
 ```
 
 ```kimi
-func newest(own: ref/i32 during q, other: Option<ref/i32 during q>) -> ref/i32 during q => own
-func first(own: ref/i32 during a, other: Option<ref/i32 during b>) -> ref/i32 during (a and b) => own
+func newest(own: ref{origin q}/i32, other: Option<ref{q}/i32>) -> ref{q}/i32 => own
+func first(own: ref{origin a}/i32, other: Option<ref{origin b}/i32>) -> ref{a and b}/i32 => own
 
-func noOther(value: ref/i32) -> ref/i32 during value
+func noOther(value: ref/i32) -> ref{value}/i32
     let other: Option<ref/i32> = .None                          // other's region has no candidate.
-    let best = newest(value, other)                             // It gives q nothing, as `.None` written here does: best is during value.
-    let get = func [best] () -> ref/i32 during value => best    // Valid.
-    let same = first(value, other)                              // It gives (a and b) nothing either: same is during value too.
-    let getSame = func [same] () -> ref/i32 during value => same    // Valid.
+    let best = newest(value, other)                             // It gives q nothing, as `.None` written here does: best is {value}.
+    let get = func [best] () -> ref{value}/i32 => best          // Valid.
+    let same = first(value, other)                              // It gives (a and b) nothing either: same is {value} too.
+    let getSame = func [same] () -> ref{value}/i32 => same      // Valid.
     return get()
 
-func nearOther(value: ref/i32) -> ref/i32 during value
+func nearOther(value: ref/i32) -> ref{value}/i32
     let near: i32 = 3
     let other: Option<ref/i32> = .Some(near@ref)
     let best = newest(value, other)                             // q's candidate is the meet of value and the borrow of near.
-    let get = func [best] () -> ref/i32 during value => best    // Error: the borrow of near is not proven to outlive value.
+    let get = func [best] () -> ref{value}/i32 => best          // Error: the borrow of near is not proven to outlive value.
     return get()
 ```
 
@@ -701,32 +698,32 @@ func nearOther(value: ref/i32) -> ref/i32 during value
 func pick<T>(a: Inv<T>, b: Inv<T>) -> i32
     T is not Owned
     return 0
-func pick<A, B>(a: Inv<ref/A during x>, b: Inv<ref/B during y>) -> i32 => 1
+func pick<A, B>(a: Inv<ref{origin x}/A>, b: Inv<ref{origin y}/B>) -> i32 => 1
 
-func several(s: ref/i32 during static, q: ref/i32) -> i32
-    let i = pick(Inv<ref/i32 during s>.init(), Inv<ref/i32>.init())           // Valid: the omitted Origin gives nothing, so T is Owned and only the second applies.
-    return pick(Inv<ref/i32 during s>.init(), Inv<ref/i32 during q>.init())   // Error: static and q are not proven equal, so T is not Owned is Unknown and the call is ambiguous.
+func several(s: ref{static}/i32, q: ref/i32) -> i32
+    let i = pick(Inv<ref{s}/i32>.init(), Inv<ref/i32>.init())      // Valid: the omitted Origin gives nothing, so T is Owned and only the second applies.
+    return pick(Inv<ref{s}/i32>.init(), Inv<ref{q}/i32>.init())    // Error: static and q are not proven equal, so T is not Owned is Unknown and the call is ambiguous.
 ```
 
 ```kimi
-func pick<s/T>(w: ref/i32 during p0, v: s/T during a0) -> ref/i32 during q
+func pick<s/T>(w: ref/i32, v: s{origin a0}/T) -> ref{origin q}/i32
     s is owner or ref
-    origin p0 outlives q
+    origin w outlives q
     origin a0 outlives q
     return w
 
-func perCaseCall<s/T>(w: ref/i32 during p, v: s/i32 during a, x: ref/i32 during c) -> i32
+func perCaseCall<s/T>(w: ref/i32, v: s{origin a}/i32, x: ref/i32) -> i32
     s is owner or ref
-    origin c outlives a
-    let t = pick<s/i32>(w, v@move)                // Where s is owner, v gives a0 no bound, so nothing shortens q: t is p.
-    let e: Option<ref/i32 during t> = .Some(x)    // Error: where s is owner, c outlives p is not proven.
+    origin x outlives a
+    let t = pick<s/i32>(w, v@move)                // Where s is owner, v gives a0 no bound, so nothing shortens q: t is {w}.
+    let e: Option<ref{t}/i32> = .Some(x)          // Error: where s is owner, x outlives w is not proven.
     return 0
 ```
 
 ```kimi
-struct H {a}
+struct H {origin a}
     public let n: i32
-    public init(x: ref/i32 during a) => self.n = 1
+    public init(x: ref{a}/i32) => self.n = 1
 
 struct Stored
     public let n: i32 = H.init($abort("x")).n    // Valid: the call's region is a local region of the initializer.
@@ -736,29 +733,29 @@ struct Stored
 
 Well-formedness is a definition premise and a use-site obligation ([§15.6.1](#1561-origin-relations-and-well-formedness)). Slots have declaration-bound identity.
 
-- **Equality** compares normalized structure, quantification, conditions, bindings and guarantees, each side normalized under its own premises. Origin or set spelling alone distinguishes neither overloads nor specializations. Slot names are API.
+- **Equality** compares normalized structure, quantification, conditions, bindings and guarantees, each side normalized under its own premises. Origin spelling alone distinguishes neither overloads nor specializations. Slot names are API; a header's slot order is not. An associated Type's Origin parameter order is API.
 - **Compatibility** admits every call the requirement allows and gives at least its result guarantees. Required universal Origins are rigid; only the implementation's instantiable call Origins may be solved, in each admitted Semantics case ([§15.3.6](#1536-origin-inference)). Inputs are checked as `required <: implementation` and results as `implementation <: required` ([§3.8](03-types-and-values.md#38-type-relations-and-operations)), and implementation conditions are proven from the requirement's premises, in a conformance from those of its conformance scope ([§8.8.2](08-generics-constraints-and-contracts.md#882-verification-and-use)), except as [§15.6.1](#1561-origin-relations-and-well-formedness) judges a comparison made in an executable body. Receivers, environments, authority and Loans are checked separately, in every admitted Semantics case.
 
 ```kimi
 func use(p: ref/i32, q: ref/i32) -> i32
     let h = func [] (o: Option<ref/i32>) -> i32 => 0           // o's inner Origin w is a per-call Origin (§15.3.4).
-    let k: (Option<ref/i32 during p>) -> i32 = h@move          // Valid: w is solved as p.
-    let f = func [] (o: Option<ref/i32 during p>) -> i32 => 0
-    let g: (Option<ref/i32>) -> i32 = f@move                   // Error: g's omitted Origin is new for each call, f's is p. Write `during p`, or no Type.
-    let s: (Option<ref/i32 during q>) -> i32 = func [] (o: Option<ref/i32 during p>) -> i32 => 0
+    let k: (Option<ref{p}/i32>) -> i32 = h@move                // Valid: w is solved as p.
+    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0
+    let g: (Option<ref/i32>) -> i32 = f@move                   // Error: g's omitted Origin is new for each call, f's is p. Write `{p}`, or no Type.
+    let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0
                                                                // Error: q outlives p is not proven (fixed Origins).
     return 0
 ```
 
 ```kimi
 contract Picker
-    func pick<s/T>(value: s/i32 during q, other: ref/i32, note: Option<s/T>) -> ref/i32
+    func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref/i32
         s is owner or ref
 
 struct First
     Self is Picker
     public init() => ()
-    public func pick<s/T>(value: s/i32 during q, other: ref/i32, note: Option<s/T>) -> ref/i32 during (q and other)
+    public func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32
         s is owner or ref
         return other                       // Valid: where s is ref, q is the requirement's q; where s is owner, nothing bounds q from above, and q is other.
 ```
@@ -767,21 +764,21 @@ Origins add no runtime arguments or lifetime tags; the only ones that show at ru
 
 ## 15.4. Origin completion and elision
 
-A contract is completed once, at definition: inherited complete Types are kept, names resolved, annotations and relations normalized, and the remaining omitted positions completed by the rules below. Naming a binding set does not suppress omission, except in a nested signature ([§15.3.4](#1534-names-scope-and-quantification)), and a named function's contract is never inferred from its body.
+A contract is completed once, at definition: inherited complete Types are kept, names resolved, annotations and relations normalized, and the remaining omitted positions completed by the rules below. A slot that braces leave unwritten is omitted, like one of a Type written without braces, and a named function's contract is never inferred from its body.
 
 ### 15.4.1. Explicit result relations
 
 For an ordinary callable's aggregate result slots:
 
-1. Keep established complete or inherited bindings and positions fixed by an annotation or by equality with an existing Origin expression.
-2. Universally quantify the unbound result slots that remain in nontrivial `outlives` relations after the explicit `origin` clauses are normalized, subject to those relations.
-3. Apply result elision ([§15.4.3](#1543-result-defaults)) to the remaining slots. Equalities that connect only unresolved result slots form one class, and every position in a class must receive the same default. If the defaults differ, or a position has no default, the declaration is an error and needs an explicit result relation.
+1. Keep established complete or inherited bindings and positions fixed by a reference in braces or by equality with an existing Origin expression.
+2. An Origin declared in the result with `origin` is universally quantified, subject to the explicit `origin` clauses.
+3. Apply result elision ([§15.4.3](#1543-result-defaults)) to each remaining unwritten slot independently. If a slot has no default, the declaration is an error and needs an explicit Origin. Slots that should share a default write it, as in `Join{left: self, right: self}`.
 
 Well-formedness alone never makes an omitted slot universal. Tautologies such as `static outlives x` and `x == x` change neither omission nor quantification.
 
 ### 15.4.2. Position rules
 
-After aliases, grouping and redundant owner prefixes are normalized, an omitted Origin of a safe-borrow layer or aggregate slot is completed by its position; a raw layer states no Origin, so none is completed for it ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)).
+After aliases, grouping and redundant owner prefixes are normalized, an omitted Origin of a safe-borrow layer or aggregate slot, including a slot that a multi-slot Type's braces leave unwritten, is completed by its position; a raw layer states no Origin, so none is completed for it ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)).
 
 | Position | Omitted Origin |
 | --- | --- |
@@ -789,10 +786,12 @@ After aliases, grouping and redundant owner prefixes are normalized, an omitted 
 | Function result | [§15.4.3](#1543-result-defaults); an omitted whole result Type is Unit |
 | Local | Inferred ([§15.4.4](#1544-locals-and-independent-type-expressions)) |
 | Field, payload | Must be complete from explicit information |
-| Type in a Constraint, outside a Function Type | Must be complete from explicit information |
+| Type in a Constraint, outside a Function Type | Must be complete from explicit information, except a slot that written braces leave unwritten (below) |
 | Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and aggregate slots default to `static`; an exclusive layer is an error |
 | Accessor, specialization or override | The inherited contract first, for a stored accessor its storage Type ([§11.3](11-properties.md#113-accessor-functions)); otherwise a getter's result uses its receiver |
 | Adaptation Target, test or cast target, except the per-call Origins of a Function Type in it | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) |
+
+In a Type in a Constraint, outside a Function Type, a slot that written braces leave unwritten is quantified like an Origin declared there that nothing else uses ([§15.3.4](#1534-names-scope-and-quantification)); a Type written there without braces still needs complete explicit information.
 
 Input completion recurses through Type arguments, Tuple and array elements and Semantics targets, not through Fields, complete Types or callable boundaries; distinct inputs, slots and layers stay independent. Constructors keep the Type's result contract. An original `s/T` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)) keeps its bindings, and a reconstructed `s/U` keeps conditional slots ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)).
 
@@ -817,38 +816,38 @@ Each remaining omitted result Origin is completed independently:
 
 Where rule 1 applies, a declaration whose body returns a borrow of an argument's storage formed through a raw pointer ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) must write that argument's Origin in its result: the omission names the receiver alone, and no check sees the difference.
 
-Conditional direct-borrow inputs are evaluated in every admitted Semantics case. In each case only the inputs that are direct borrows in that case contribute their outer Origins: a conditional direct-borrow input contributes none in a case where its binder is not a borrow, even where its Type writes one (`a: s2/i32 during q`). The Origin so written and the Origin relations written on it still exist in that case ([§15.3.4](#1534-names-scope-and-quantification)). Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T? during a) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`.
+Conditional direct-borrow inputs are evaluated in every admitted Semantics case. In each case only the inputs that are direct borrows in that case contribute their outer Origins: a conditional direct-borrow input contributes none in a case where its binder is not a borrow, even where its Type writes one (`a: s2{origin q}/i32`). The Origin so written and the Origin relations written on it still exist in that case ([§15.3.4](#1534-names-scope-and-quantification)). Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T?) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`.
 
 ```kimi
-func first<T>(x: ref/T) -> ref/T => x                 // during x
-func choose<T>(x: ref/T, y: ref/T) -> ref/T => y      // during (x and y)
+func first<T>(x: ref/T) -> ref/T => x                 // {x}
+func choose<T>(x: ref/T, y: ref/T) -> ref/T => y      // {x and y}
 func view<T>(x: ref/T) -> View<T> => makeView(x)      // source: x
 func invalid<T>(x: View<T>) -> View<T> => x@move      // Error: a result relation is required.
 
 struct Prices
     var values: Array<i32> = [1]
     public init() => ()
-    public func find(self: ref/Self, name: ref/string) -> ref/i32 => self.values[0]@ref   // during self: the caller may change name while it uses the result.
+    public func find(self: ref/Self, name: ref/string) -> ref/i32 => self.values[0]@ref   // {self}: the caller may change name while it uses the result.
 
-func pq<s2/U>(a: s2/U during q, b: ref/i32) -> ref/i32   // during (q and b) where s2 is ref; during b where s2 is owner
+func pq<s2/U>(a: s2{origin q}/U, b: ref/i32) -> ref/i32   // {q and b} where s2 is ref; {b} where s2 is owner
     s2 is owner or ref
     return b
 ```
 
 ### 15.4.4. Locals and independent Type expressions
 
-A local's declaration fixes its Type and inference variables; later uses constrain them without reopening inference, and later assignments must fit the same contract. For the Origins inferred for a `let` local's Type, the assignments that initialize it count as its initializer. Unresolved obligations are decided under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)); uncertainty never becomes an invented `static` or an erased dependency. Attached clauses are collected with the Type annotation; in them, `view.source` names the declared Type's slot. A Type expression in a body is bound by attaching relations to its declaration; an intermediate Container qualifier is named `(Outer<T>{o}).Inner<U>`. A set named in a local's initializer, but not in a Body there ([§14.2.1](14-control-flow.md#1421-body-forms)), belongs to the local declaration and is visible after it. Any other set named in an expression of a body, an assignment that initializes a local included, belongs to that expression's statement. A slot that the local's own Type has is a region of that local, `let` or `var`; every other slot is inferred and read as a `let` local's ([§15.6.5](#1565-judging-origin-relations)). Leading function clauses cannot name body Type occurrences. A Container alias's clauses cannot reference runtime values or another file's bindings.
+A local's declaration fixes its Type and inference variables; later uses constrain them without reopening inference, and later assignments must fit the same contract. For the Origins inferred for a `let` local's Type, the assignments that initialize it count as its initializer. Unresolved obligations are decided under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)); uncertainty never becomes an invented `static` or an erased dependency. Attached clauses are collected with the Type annotation; in them, `view.source` names the declared Type's slot. A Type expression in a body is bound by attaching relations to its declaration. A Type written in an expression, an initializer included, takes references only. An Origin that it omits outside a nested signature ([§15.3.4](#1534-names-scope-and-quantification)) and an adaptation target ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets)), a slot that its braces leave unwritten included, is a region of the local, `let` or `var`, where it is an Origin of that local's own Type; every other one is inferred and read as a `let` local's ([§15.6.5](#1565-judging-origin-relations)), also in the initializer of a `var`. To name an Origin of an expression's Type, give the value a local and declare the Origin in its annotation, as in `let c: Outer<T>{origin o}.Inner<U> = …`. Leading function clauses cannot name body Type occurrences.
 
 ```kimi
-func either(first: bool, a: ref/i32, b: ref/i32) -> ref/i32 during (a and b)
-    let chosen: ref/i32       // Inferred from both assignments, as from `if first => a else => b`: during (a and b).
+func either(first: bool, a: ref/i32, b: ref/i32) -> ref{a and b}/i32
+    let chosen: ref/i32       // Inferred from both assignments, as from `if first => a else => b`: {a and b}.
     if first
         chosen = a
     else
         chosen = b
     return chosen             // Valid.
 
-func eitherNear(first: bool, a: ref/i32) -> ref/i32 during a
+func eitherNear(first: bool, a: ref/i32) -> ref{a}/i32
     let near: i32 = 3
     let chosen: ref/i32       // Inferred: the meet of a and the borrow of near.
     if first
