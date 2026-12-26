@@ -400,7 +400,7 @@ public sealed partial class Binding
             return this.Record(range, BindingRequirement.TypeMismatch, []); // SPEC 4.6.2: an inclusive end cannot be omitted.
         }
 
-        if (expected is null && this.WaitsAtBoundary(range, scope))
+        if (expected is null && this.WaitsAtPosition(range, scope))
         {
             return this.CompleteUntyped(range, range.Start, range.End);
         }
@@ -447,32 +447,33 @@ public sealed partial class Binding
         return this.BindSynthesizedCall(range, call, scope) is null ? this.CompleteUntyped(range, call) : Complete(range, type);
     }
 
-    // SPEC 10.5.1, 4.6.2: whether a range at a classified position waits for its position's Type, as an operation whose operands wait does
-    // (BindOperands): it asks each written boundary that is not literal-only for its own Type, and one of them has none, beside no Never
-    // (whose range is Never). Its Alone is the range of its boundaries' own ones.
-    private bool WaitsAtBoundary(RangeKoto range, BindingScope scope)
+    // SPEC 10.5.1, 4.6.1, 4.6.2: whether a range or `^x` at a classified position waits for its position's Type, as an operation whose
+    // operands wait does (BindOperands): it asks each written operand that is not literal-only for its own Type, and one of them has
+    // none, beside no Never (whose range or position is Never). Its Alone is that of its operands' own ones.
+    private bool WaitsAtPosition(Koto operation, BindingScope scope)
     {
-        if (!this.AtClassifiedPosition(range))
+        if (!this.AtClassifiedPosition(operation))
         {
             return false;
         }
 
         var waits = false;
         var never = false;
-        foreach (var boundary in (ReadOnlySpan<Koto?>)[range.Start, range.End])
+        var (first, second) = OperandsOf(operation);
+        foreach (var operand in (ReadOnlySpan<Koto?>)[first, second])
         {
-            if (boundary is not null && !IsUnfittedLiteral(boundary))
+            if (operand is not null && !IsUnfittedLiteral(operand))
             {
-                never |= ReferenceEquals(this.BindOperand(range, boundary, scope), BoundType.Never);
-                waits |= this.Deferred(boundary);
+                never |= ReferenceEquals(this.BindOperand(operation, operand, scope), BoundType.Never);
+                waits |= this.Deferred(operand);
             }
         }
 
-        return waits && !never && this.DeferNestedCall(range, null, this.AloneRangeType(range, scope));
+        return waits && !never && this.DeferNestedCall(operation, null, this.AlonePositionType(operation, scope));
     }
 
     // SPEC 10.5.1, 4.6.2: a mixed range as an argument part, prepared under its own probe: it waits for its call where a boundary waits
-    // (WaitsAtBoundary); else its typed boundary keeps its own Type and its literal-only one is fitted at each candidate's S or E. False
+    // (WaitsAtPosition); else its typed boundary keeps its own Type and its literal-only one is fitted at each candidate's S or E. False
     // when a boundary failed.
     private bool PrepareRange(RangeKoto range, BindingScope scope)
     {
@@ -480,7 +481,7 @@ public sealed partial class Binding
         this.argumentProbe = range;
         try
         {
-            if (this.WaitsAtBoundary(range, scope))
+            if (this.WaitsAtPosition(range, scope))
             {
                 this.CompleteUntyped(range, range.Start, range.End);
                 return true;
@@ -496,10 +497,15 @@ public sealed partial class Binding
         static bool Prepared(Koto? boundary) => boundary is null || IsUnfittedLiteral(boundary) || HirTables.TypeOf(boundary) is not null;
     }
 
-    // SPEC 14.9.2 step 3, 4.6.2: the Type a range that waits has when it is resolved alone, by the defaults of the literals inside it: a
-    // waiting boundary's alone, a typed one's own, and a literal-only one's by rules 2 and 3; null where a waiting one has none.
-    private BoundType? AloneRangeType(RangeKoto range, BindingScope scope)
+    // SPEC 14.9.2 step 3, 4.6.1, 4.6.2: the Type a range or `^x` that waits has when it is resolved alone, by the defaults of the literals
+    // inside it: a waiting operand's alone, a typed one's own, and a literal-only one's by rules 2 and 3; null where a waiting one has none.
+    private BoundType? AlonePositionType(Koto operation, BindingScope scope)
     {
+        if (operation is not RangeKoto range)
+        {
+            return Own(((FromEndIndexKoto)operation).Operand, BoundType.Never) is { } offset ? this.FromEndType(offset) : null;
+        }
+
         var start = Own(range.Start, this.StartType);
         var end = Own(range.End, this.EndType);
         start ??= IsUnfittedLiteral(range.Start!) ? this.OtherBoundaryType(range.Start!, end) : null;
@@ -522,10 +528,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = expected is not null ? this.RequireType(boundary, scope, expected)
-            : HirTables.State(boundary) == BindingState.Unresolved && this.Deferred(boundary)
-            ? this.ReadReferent(boundary, this.BindAside(boundary, scope, this.OperandsType(range, boundary, null))) // It waited: its own Type now.
-            : this.BindPositionKey(boundary, scope);
+        var type = this.BindPositionOperand(range, boundary, scope, expected);
         if (type is null || ReferenceEquals(type, BoundType.Never))
         {
             failed = type is null;
@@ -550,6 +553,14 @@ public sealed partial class Binding
         return type;
     }
 
+    // SPEC 12.3.1, 4.6.1, 4.6.2: a range's boundary or the operand of `^`, not literal-only: at the S, E or T that its position gives it, else
+    // its own Type, read through references; one that waited takes the Type it has alone.
+    private BoundType? BindPositionOperand(Koto operation, Koto operand, BindingScope scope, BoundType? expected)
+        => expected is not null ? this.RequireType(operand, scope, expected)
+            : HirTables.State(operand) == BindingState.Unresolved && this.Deferred(operand)
+            ? this.ReadReferent(operand, this.BindAside(operand, scope, this.OperandsType(operation, operand, null)))
+            : this.BindPositionKey(operand, scope);
+
     private BoundType? FitRangeBoundary(Koto boundary, BindingScope scope, BoundType? expected, BoundType? other)
     {
         var integer = other ?? BoundType.I32;
@@ -561,9 +572,19 @@ public sealed partial class Binding
     // SPEC 4.6.1: `^x` constructs FromEnd<T> from an operand of any PrimitiveInteger Type T, read through references.
     private BoundType? BindFromEnd(FromEndIndexKoto node, BindingScope scope, BoundType? expected)
     {
+        if (expected is null && this.WaitsAtPosition(node, scope))
+        {
+            return this.CompleteUntyped(node, node.Operand);
+        }
+
         var offset = this.FromEndOffset(node, scope, expected);
         if (offset is null || ReferenceEquals(offset, BoundType.Never))
         {
+            if (offset is null && this.AwaitsCall(node))
+            {
+                this.EndAwait(node); // As BindOperands: it gets no Type, so it rests on the operand that failed (PartFailed).
+            }
+
             return offset is { } never ? Complete(node, never) : this.CompleteUntyped(node, node.Operand);
         }
 
@@ -571,15 +592,17 @@ public sealed partial class Binding
         return this.BindSynthesizedCall(node, call, scope) is null ? this.CompleteUntyped(node, call) : Complete(node, this.FromEndType(offset));
     }
 
-    // The T of `^x`: a literal-only operand takes the T of an expected FromEnd<T>, else i32 (SPEC 4.6.2).
+    // SPEC 12.3.1, 4.6.1: the T of `^x`: its operand is bound at the T of an expected FromEnd<T> (at `ref/U`, U's), else at its own Type, a
+    // literal-only one at i32.
     private BoundType? FromEndOffset(FromEndIndexKoto node, BindingScope scope, BoundType? expected)
     {
+        var given = this.ExpectedTypeOf(expected) is { } type && this.OperandTypesAt(node, type, scope, out var at, out _) ? at : null;
         if (IsUnfittedLiteral(node.Operand))
         {
-            return this.RequireType(node.Operand, scope, this.FromEndOffsetType(expected) ?? BoundType.I32);
+            return this.RequireType(node.Operand, scope, given ?? BoundType.I32);
         }
 
-        var offset = this.BindPositionKey(node.Operand, scope);
+        var offset = this.BindPositionOperand(node, node.Operand, scope, given);
         return offset is null || ReferenceEquals(offset, BoundType.Never) || this.TakesOffset(node, offset, scope, node) ? offset : null;
     }
 

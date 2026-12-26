@@ -675,7 +675,6 @@ public sealed partial class Binding
     //   pass replaces (BodyBound) and the next pass's reset clears (ClosureDef.ResetPass; the result contexts are per pass). A literal
     //   with written entries (they record at the literal) is skipped.
     // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, PublishClosure, Complete).
-    //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim row refuses fails the literal (PLAN R1e (6)).
     private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
     {
         var body = closure.Body ?? closure.ExpressionBody;

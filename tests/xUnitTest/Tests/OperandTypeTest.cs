@@ -303,6 +303,8 @@ public class OperandTypeTest
     [InlineData("make(1)..n", "make(small)..n", "Range<i64, i64>")]
     [InlineData("r..parse(\"5\")", "r..make(small)", "Range<i64, i64>")]
     [InlineData("make(1)..^1", "make(small)..^1", "Range<i64, FromEnd<i64>>")]
+    [InlineData("2..^make(1)", "2..^make(small)", "Range<i64, FromEnd<i64>>")]
+    [InlineData("^make(1)..n", "^make(small)..n", "Range<FromEnd<i64>, i64>")]
     [InlineData("(1 + make(2))..3", "(1 + make(small))..3", "Range<i64, i64>")]
     [InlineData("(if c => 1 else => make(2))..3", "(if c => 1 else => make(small))..3", "Range<i64, i64>")]
     public void ARangeWaitsForItsPositionsTypeWhereABoundaryDoes(string range, string misfit, string type)
@@ -341,6 +343,92 @@ public class OperandTypeTest
         }
     }
 
+    // SPEC 12.3.1, 4.6.1 (the owner's O-1254 (A); DECISIONS R7-M720): the operand of `^` takes the T that its position's `FromEnd<T>` gives,
+    // as the operand of `-` its Type, wherever a Type reaches it. The invalid twin has an operand of another Type.
+    [Theory]
+    [InlineData("make(1)", "small")]
+    [InlineData("make(make(1))", "make(small)")]
+    [InlineData("(-make(1))", "make<i32>(1)")]
+    [InlineData("(make(1) + 2)", "(small + 2)")]
+    [InlineData("(if c => 1 else => 2)", "(if c => 1 else => small)")]
+    [InlineData("(match c\n        true => 1\n        false => make(2)\n    )", "(match c\n        true => 1\n        false => small\n    )")]
+    [InlineData("(do => make(1))", "(do => small)")]
+    [InlineData("(loop => exit 1)", "(loop => exit small)")]
+    [InlineData("parse(\"5\")", "make(\"5\")")]
+    public void TheOperandOfAFromEndPositionTakesItsPositionsType(string operand, string misfit)
+    {
+        const string Header = """
+            struct Holder
+                public var place: FromEnd<i64>
+                public init(place: FromEnd<i64>) => self.place = place
+            func at(x: FromEnd<i64>) -> () => ()
+            func atRef(x: ref/FromEnd<i64>) -> () => ()
+            func atPair(x: (FromEnd<i64>, i32)) -> () => ()
+            func atOption(x: Option<FromEnd<i64>>) -> () => ()
+            func atEnd<E>(x: Range<i64, E>, y: E) -> ()
+                E is Position
+                ()
+            func atOffset<T>(x: FromEnd<T>, y: T) -> ()
+                T is PrimitiveInteger
+                ()
+            func beside(x: FromEnd<i64>) -> () => ()
+            func beside(x: Range<i64, i64>) -> () => ()
+            func g(c: bool, small: i32, n: i64, typed: FromEnd<i64>) -> FromEnd<i64>
+                var place = typed
+
+            """;
+        string[] uses =
+        [
+            "let k: FromEnd<i64> = #", "let k: ref/FromEnd<i64> = #", "place = #", "at(#)", "atRef(#)", "atPair((#, 1))", "atOption(.Some(#))", "atEnd(1..#, typed)",
+            "atOffset(#, n)", "beside(#)", "Holder.init(#)", "let k: [2 of FromEnd<i64>] = [#, typed]", "let k: [2 of FromEnd<i64>] = [2 of #]",
+            "let k = [typed, #]", "let k = typed == (#)", "let k: Range<i64, FromEnd<i64>> = 2..#", "at(if c => # else => typed)", "let k = if c => typed else => #",
+        ];
+        foreach (var use in uses)
+        {
+            Assert.Empty(Records(use.Replace("#", "^" + operand) + "\n    return typed", Header));
+            Assert.NotEmpty(Records(use.Replace("#", "^" + misfit) + "\n    return typed", Header));
+        }
+
+        Assert.Empty(Records("return ^" + operand, Header));
+        Assert.NotEmpty(Records("return ^" + misfit, Header));
+    }
+
+    // SPEC 12.3.1, 4.6.1: a Type that is no `FromEnd<T>` gives the operand nothing, a value has to fit the T, and where no Type reaches it the
+    // operand has its own by its literals' defaults. As a nested call at `T`, a position that waits ranks no overload (SPEC 10.4 step 2).
+    [Theory]
+    [InlineData("let k: FromEnd<u8> = ^make(200)")]
+    [InlineData("let k: FromEnd<u8> = ^make(300)", "NoApplicableOverload_Kd make(300)")]
+    [InlineData("let k: i64 = ^make(1)", "TypeMismatch_Kd ^make(1)")]
+    [InlineData("let k: Range<i64, i64> = ^make(1)", "TypeMismatch_Kd ^make(1)")]
+    [InlineData("let k: FromEnd<i64> = ^small", "TypeMismatch_Kd small")]
+    [InlineData("let k: FromEnd<i64> = ^(nope, 2)", "UnresolvedBinding_Kd nope")]
+    [InlineData("let k = ^make(1)\n    let t: FromEnd<i32> = k")]
+    [InlineData("let k = ^(if c => 1 else => 2)\n    let t: FromEnd<i32> = k")]
+    [InlineData("let k = n..^make(1)\n    let t: Range<i64, FromEnd<i32>> = k")]
+    [InlineData("let k: FromEnd<i32> = spread(^make(1))")]
+    [InlineData("let k = ^parse(\"5\")", "UnboundTypeArgument_Kd parse(\"5\")")]
+    [InlineData("let k = values[^make(1)]")]
+    [InlineData("let k = values[^make(2)..^make(1)]")]
+    [InlineData("choice(^make(1))", "AmbiguousBinding_Kd choice(^make(1))")]
+    [InlineData("choice(^make(300))")]
+    [InlineData("either(^make(1))", "AmbiguousBinding_Kd either(^make(1))")]
+    [InlineData("either(if c => ^make(1) else => ^2)", "AmbiguousBinding_Kd either(if c => ^make(1) else => ^2)")]
+    public void AFromEndPositionWithoutATypeOrWithAnotherOne(string statement, params string[] records)
+    {
+        const string Header = """
+            func spread<T>(x: FromEnd<T>) -> FromEnd<T>
+                T is PrimitiveInteger
+                return x
+            func choice(x: FromEnd<i64>) -> () => ()
+            func choice(x: FromEnd<u8>) -> () => ()
+            func either(x: FromEnd<i64>) -> () => ()
+            func either<T>(x: T) -> () => ()
+            func g(c: bool, n: i64, small: i32, values: ref/Array<i32>)
+
+            """;
+        Assert.Equal(records, Records(statement, Header));
+    }
+
     // SPEC 10.5.1, 14.9.2 step 3: at an open position, or where nothing gives it a Type, such a range takes its own by its literals'
     // defaults; it is no whole of places (SPEC 4.3.1), so two sources give no Type that neither has.
     [Theory]
@@ -358,7 +446,10 @@ public class OperandTypeTest
     [InlineData("let k = if c => make(1)..n else => n..make(2)", "TypeMismatch_Kd if c => make(1)..n else => n..make(2)")]
     [InlineData("choice(make(1)..3)", "AmbiguousBinding_Kd choice(make(1)..3)")]
     [InlineData("choice(if c => make(1)..3 else => make(2)..make(4))", "AmbiguousBinding_Kd choice(if c => make(1)..3 else => make(2)..make(4))")]
+    [InlineData("choice(if c => make(1)..3 else => make(2)..4)", "AmbiguousBinding_Kd choice(if c => make(1)..3 else => make(2)..4)")] // Each source fits both: a join answers as each direct argument does.
     [InlineData("choice(if c => make(1)..n else => make(2)..make(4))")]
+    [InlineData("either(make(1)..3)", "AmbiguousBinding_Kd either(make(1)..3)")] // SPEC 10.4 step 2: a waiting argument ranks no candidate.
+    [InlineData("either(if c => make(1)..3 else => 0..3)", "AmbiguousBinding_Kd either(if c => make(1)..3 else => 0..3)")]
     [InlineData("choice(make(1)..=3)", "NoApplicableOverload_Kd choice(make(1)..=3)")]
     [InlineData("choice(make(1)..)", "NoApplicableOverload_Kd choice(make(1)..)")]
     [InlineData("choice(if c => nope(5)..make(1) else => make(2)..n)", "UnresolvedBinding_Kd nope")]
@@ -371,6 +462,8 @@ public class OperandTypeTest
                 ()
             func choice(x: Range<i32, i32>) -> () => ()
             func choice(x: Range<i64, i64>) -> () => ()
+            func either(x: Range<i64, i64>) -> () => ()
+            func either<T>(x: T) -> () => ()
             func g(c: bool, n: i64)
 
             """;

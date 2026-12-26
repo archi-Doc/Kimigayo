@@ -41,6 +41,10 @@ public class ScalarTemporaryBorrowTest
 
     private const string Sources = SourceCallees + SourceBody;
 
+    private const string Drops = "struct Res\n    public let name: string\n    public init(name: string) => self.name = name@move\n    drop => Console.writeLine(self.name)\n" +
+        "func mk(name: string) -> Res\n    Console.writeLine(\"+\")\n    return Res.init(name@move)\nfunc from(x: ref/Res, name: string) -> Res => Res.init(name@move)\n" +
+        "func use(x: ref/Res) -> i32\n    Console.writeLine(\"use\")\n    return 1\nfunc plus(x: i32, y: i32) -> i32\n    Console.writeLine(\"plus\")\n    return x + y\nfunc t(c: bool)\n";
+
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
     [InlineData("Call", Read + "require read(one()) else => $abort(\"value\")", "called\n")]
@@ -67,6 +71,15 @@ public class ScalarTemporaryBorrowTest
     [InlineData("ArrayElement", "func sum(p: (ref/[2 of i32] during a, i32)) -> bool\n    let items: [2 of i32] = p.0@follow\n    return items[0] + items[1] + p.1 == 6\nrequire sum(([1, 2], 3)) else => $abort(\"array\")", "")]
     [InlineData("StringElement", "func show(p: (ref/(string, i32) during a, i32)) -> bool\n    Console.writeLine(p.0.0)\n    return p.1 == 2\nlet s = \"text\"\nrequire show(((s@move, 1), 2)) else => $abort(\"string\")", "text\n")]
     [InlineData("LetJoin", "let c = true\nlet v: i32 = 2\nlet x: ref/i32 = if c => v@ref else => 1\nlet y: ref/i32 = if c => 1 else => 2\nConsole.writeLine(\"done\")", "done\n")]
+
+    // SPEC 3.6, 10.2, 14.9.2, 16.2 (the plan Expected Types, 4.1): a join of owner values at a `ref/T` is one temporary of the call: only the
+    // selected source is built, the source's own temporaries end with the source, and the temporary is destroyed after the call's statement
+    // (two of them in reverse order), also where a source moves a Place into it.
+    [InlineData("DropJoin", Drops + "    let r = use(if c => mk(\"a\") else => mk(\"b\"))\n    Console.writeLine(\"after\")\nt(true)", "+\nuse\na\nafter\n")]
+    [InlineData("DropSource", Drops + "    let r = use(if c => from(mk(\"t\"), \"a\") else => mk(\"b\"))\n    Console.writeLine(\"after\")\nt(true)", "+\nt\nuse\na\nafter\n")]
+    [InlineData("DropLoop", Drops + "    let r = use(loop => exit from(mk(\"t\"), \"a\"))\n    Console.writeLine(\"after\")\nt(true)", "+\nt\nuse\na\nafter\n")]
+    [InlineData("DropNest", Drops + "    let r = plus(use(if c => mk(\"a\") else => mk(\"d\")), use(mk(\"b\")))\n    Console.writeLine(\"after\")\nt(true)", "+\nuse\n+\nuse\nplus\nb\na\nafter\n")]
+    [InlineData("DropMoved", Drops + "    let x = mk(\"x\")\n    let r = use(if c => x@move else => mk(\"b\"))\n    Console.writeLine(\"after\")\nt(true)", "+\nuse\nx\nafter\n")]
     public void ExecutesScalarTemporaryBorrows(string name, string source, string output)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -274,6 +287,20 @@ public class ScalarTemporaryBorrowTest
     [InlineData("value-tup", "func kt(v: (ref/i64 during x, ref/i64 during x)) -> i64 => 0\n" + Sources + "    let h = kt\n    us(h(((if a => n else => m), sr)))\n", "")]
     public void AJoinOfPlacesIsBorrowedSourceBySource(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 10.2, 14.9.2 (the plan Expected Types, the owner's R9 (a)): a join of handle values at an `objref/U` is one handle temporary whose
+    // object is borrowed once, for each handle Semantics and form of join; beside such a value a Place is not acquired by value, but moved
+    // where it says so, and Places alone are borrowed source by source. An owner value gives no `objuniq` borrow.
+    [Theory]
+    [InlineData("values", "let r = look(if c => Box.init(1)@obj else => Box.init(2)@obj)", "")]
+    [InlineData("place-i", "let r = look(if c => Box.init(1)@obj else => first)", "TransferRequired_Kd: let r = look(if c => Box.init(1)@obj else => first)")]
+    [InlineData("moved", "let r = look(if c => Box.init(1)@obj else => first@move)", "")]
+    [InlineData("places", "let r = look(if c => first else => second)\n    let s = look(first)", "")]
+    [InlineData("shared", "let r = look(match c\n        true => Box.init(1)@arc\n        false => Box.init(2)@arc\n    ) + look(do => Box.init(1)@rc) + look(loop => exit Box.init(1)@obj)", "")]
+    [InlineData("uniq-i", "let r = change(Box.init(1)@obj)", "NoApplicableOverload_Kd: let r = change(Box.init(1)@obj)")]
+    public void AJoinOfHandlesAtAnObjectReferenceIsOneTemporary(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc look(x: objref/Box) -> i32 => 0\n" +
+            "func change(x: objuniq/Box) -> i32 => 0\nfunc t(c: bool) -> i32\n    let first = Box.init(3)@obj\n    let second = Box.init(4)@obj\n    " + statement + "\n    return 0\n()", records);
 
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a function value's call takes the Place Origin of every borrowed temporary that waits for its
     // solve as an input of its Origins, as a direct call does: a fill, a mixed range or a Tuple literal at the root, a fill at an

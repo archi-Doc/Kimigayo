@@ -205,7 +205,7 @@ Prefix `^` and range syntax are the only constructors of `FromEnd<T>`, `Start`, 
 
 [Specification: Slice operations](spec/04-arrays-indexing-and-slices.md#482-slice-operations) and [storage and permissions](spec/04-arrays-indexing-and-slices.md#481-slice).
 
-A Copy view of contiguous elements with a shared backing Loan. Copying the handle does not copy elements. Elements cannot be written, moved or exclusively borrowed through a Slice.
+A Copy view of contiguous elements with a shared backing Loan. Copying the handle does not copy elements. Elements cannot be written, moved or exclusively borrowed through a Slice. Slice conforms to `Indexable<isize>` (§2.4) with `Element` = `T`, stated in its source.
 
 In the table, `source` means the backing Origin `self.source`, not a borrow of the handle.
 
@@ -214,6 +214,7 @@ In the table, `source` means the backing Origin `self.source`, not a borrow of t
 | `length: isize`, `isEmpty: bool`, `indices: ResolvedRange` | Metadata without element access. |
 | `s[i]`, where i is a position | The referent of `ref/T during source`; invalid element bounds Abort. |
 | `s[r]`, where r is a range | `Slice<T> during source`; invalid range bounds Abort. |
+| `index(self: ref/Self, key: ref/isize) -> ref/T during source` | Shared Indexable element access; invalid bounds Abort. |
 | `slice(self: Self) -> Slice<T> during source` | Copies the whole shared view, without element copies. |
 | `slice<R>(self: Self, range: R) -> Slice<T> during source`, `R is PositionRange` | Shared subview, equivalent to range subscripting. O(1), no allocation. |
 | `toArray(self: Self) -> Array<T>`, `T is Copy` | Independent element storage, one ordered shallow Copy per element. O(n), at most one element-storage allocation (zero when empty), no intermediate growth. Inner element dependencies remain. |

@@ -882,10 +882,11 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - PLAN G1842: a conformance check records each failed part with its proposition in the phase of repairs. Until then `RecordRefuted` stays and the second of two failures appears once the first is repaired; no verdict differs. Supersedes the stage "R7-E5 rw-id's later step" of S1's C1. Rejected (B): in R7, as a unit of its own.
   - R9 is done, as far as its marks go, when no `[Transitional]` of R0 to R9 is left. Each other mark names the PLAN row whose work removes it, and a test fixes their places and number (R9's X1). At dev f982f32bf five stand outside R0 to R9: P42, PLAN G2705, G1589, G2962 and G262. Rejected (B): no mark at all, which holds R9's end and the phase of repairs until five later works have landed, P42's design among them.
 - **Q42 A plan that the owner moves to `docs/implementing` goes before PLAN's items; each session keeps one design seat and one implementer's seat for class 1 and leaks** (2026-12-26, the owner in K's dialog, verbatim 「「Proposalsから実装段階に移行、実装作業を行って、完了したらChangesへ移動」を考えています。PLANの1項目よりも優先したい。つまり、実装段階の計画書が優先、残りのエージェント枠にclass1/漏れを割り当てる。ということ。」, and to O-1237 「O-1237 A」)
-  - Rule: a proposal moves from `docs/proposals` to `docs/implementing` on the owner's instruction alone, with the decisions and the SPEC instruction that it needs given before; at most four stand there at once. Their units go before PLAN's items. What is found on the way and is not the plan's goes to PLAN; the plan's scope does not grow.
+  - Rule: a proposal moves from `docs/proposals` to `docs/implementing` on the owner's instruction alone, with the decisions and the SPEC instruction that it needs given before; how many stand there at once is the owner's to decide. Their units go before PLAN's items. What is found on the way and is not the plan's goes to PLAN; the plan's scope does not grow.
   - Seats (design/implementation): Front 4/3, Middle 3/3, Back 3/3; in each session one of each stays with class 1 and leaks and the rest go to the plans (the owner, 2026-12-26, 00:39, verbatim 「不具合（class 1, 漏れ）修正に各セッション設計1/実装1ずつ割り当て、残りを計画書に割り当ててください。」). A seat for which the plans have no work ready goes to class 1 and leaks. An agent that is at work goes on to its end. Four long runs on the machine, as before.
   - Progress stands in `docs/implementing/README.md` alone (order, session, what is left, why something rests), written by the Coordinator at each landing; PLAN links to it.
-  - Complete: a reader who built none of it has checked every item; the Coordinator reports to the owner, then the file moves to `docs/archive/Changes` with its INTEGRATED entry.
+  - Complete: a reader who built none of it has checked every item; the Coordinator reports to the owner, then the file moves to `docs/archive/Changes` with its INTEGRATED entry, and its row leaves the README.
+  - Amended 2026-12-26 (the owner in Back's dialog, verbatim 「implementing/README.md について。計画書が完了したら、README.mdから削除して。「決まり」の 1. 同時に進めるのは 4 件までとする。 →これは私が決めるので、削除して 担当の枠（設計/実装）も、上位で配分するべきだから、削除して。」): the limit of four plans is gone, a finished plan's row leaves the README, and the README no longer states the seats; their numbers above stand until the owner gives others.
   - Reason: a plan's units stood among some hundred open issues, so no plan ended; the folder shows the stage and the order to the owner and to every session.
   - Amends Q40's order of the phase of repairs: its three steps go on in the seats left. Rejected: no seat kept for leaks, since leaks in safe code are still found.
 - **Q43 Nobody waits for a long check** (2026-12-26, the owner in Front's dialog, verbatim 「決まりを明文化して、抜けないようにする必要がある。担当エージェントと、各セッションの管理エージェント、Coordinatorすべてが対象です。」; the text in K's dialog, O-1241 (A)). [WORKFLOW](WORKFLOW.md#long-checks), Long checks, holds the rule.
@@ -2040,6 +2041,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   the MIR builder; lending written Borrows too (a clause per arm, BU-18); failing the call (G121 drops its operands' records).
   Temporary: P42's static-Borrow unit replaces the denial and the U with SPEC 11.8's Origins.
   - Superseded in part by R7-M711 (Q-1649): for an immutable static, its denial, its U and its residual.
+  - Superseded by R7-M715 (Q-1654): its located `Unsupported_Kd` for a Borrow of a static.
 - **BU-26** (superseded in part by BU-62: the judge's pre-filter and its clause "derived when that end's binder failed"; superseded in
   part by R4-M155: a nested Function Type part's result well-formedness for an owner without a named declaration (the owner's (A));
   superseded in part by BU-89: its E2 test "whose resolved ends are declaration atoms"; superseded in part by BU-102: a remaining row
@@ -8002,6 +8004,12 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     7.7.3): cap-let-r; row 30 BU-177's records. R3's domain keeps row (1)'s record at the entry (o1u-cl-loc, rw-cl-loc, n-o1u,
     n-o1u-i, o1u-cl-st).
   - Amended by R7-M658: the reads of a frame that it names are the record's `Cause` facts now.
+  - Amended by Q-1664 (Post-Reduction C3d, 12-26): the interim row is a written entry's alone. The sentence "an omitted list's use gets
+    `InvalidCaptureBinding_Kd` (the function-level `Unsupported` surfaces no record)" was not true: both records were published. An
+    omitted list captures such a layer as any other binding, and `JudgeOmittedCaptures` refuses it with one `TransferRequired_Kd` at the
+    literal unless a premise states that the layer's Type is Copy. A bare use of the layer in the body keeps its own limit (PLAN G1355),
+    as a use of any captured binding keeps its own record. Rejected: dropping the use's limit because its capture will fail (an analysis
+    of dependence beyond the inputs that the check reads).
 - **BU-183 A built-in sequence with a declaration states its Indexable conformance in Kimigayo (PLAN G715 part a)** (2026-11-12;
   Front, the library and Binding; Major; implementation reviews 1 and 2 REVISE, 3 ACCEPT WITH NOTES by the Back's reviewer; split by
   the owner's O-197 (a)) SPEC 4.7.1, 8.5.2, 22.1, 3.4.3.
@@ -8020,6 +8028,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: Slice's `index` with `during self` (narrower than SPEC 4.7.1's table); compiler-provided Array conformance rows (the
     library can state it); an interim `Unsupported_Kd` gate for the fixed array (a second copy of the row's fact, which would also
     answer the invalid `Indexable<i32>`).
+  - Amended by Q-1664 (Post-Reduction C4b, 12-26): Slice states `Indexable<isize>`, `Element` and `index` in `Slice.kimi`; `index` returns
+    `ref/T during source`, the dependence that 4.7.1's table gives, which implements the requirement's `during self`.
 
 - **BU-177 A short adaptation's family is interned only when no pair application has its cases; an object layer is read by one fact,
   `Binding.ObjectCases` (PLAN G759, G760)** (2026-11-12; Front, Binding; Major; design `front\G759\design.md`, review 5 ACCEPT;
@@ -20450,6 +20460,7 @@ Closure row of `MirCases.Branch`).
   the owner's O-573 (a) in K's dialog, verbatim 「(a) 例外にする」, after K showed `artifacts\units\m-z7z13\owner-q-z7.md`'s
   `Cache<T>.S` program and each option's records; Middle; R7 stream Z's Z7; DECISIONS Q22 Rule 1; PLAN G1200, G396 (3)) SPEC 15.6.4,
   22.4.4.
+  - Superseded by R7-M714 (Q-1653): the exception is closed; `Holds`, Q and the located limits M4 and M7 are gone.
   - **The exception.** Under Q22 Rule 1 the owner approved and named this task's exception: R7 exits with Z7's rest open. A5's
     initialization proof for a static with several slots (a generic container group's, one slot per static region key) keeps Z7's
     live-candidate reading (Q, `Holds`) and Q's two located `Unsupported_Kd` arms, M4 and M7 (`MirBorrows.Effects`). In the
@@ -41800,6 +41811,8 @@ current plan's prefix (R7-M* during R7).
     that stands today. A second table for callees alone: 0.25 % of one program for a second store of one concept.
 - **R7-M642 `T is Transferable` is judged over Owned's components, and A4 asks it of an immutable static (PLAN G124)** (2026-12-24; the
   Front's design, the Middle; Major; Q-1567; design `artifacts/units/g124-2b4/design-1224.md`) SPEC 15.2.4, 8.11.2, 15.2.3, 15.3.5, 8.7.1.
+  - Amended by R7-M713 (Q-1651): under "Until P42", a proof that met a summary's limit is a located limit at the obligation.
+  - Superseded in part by R7-M714 (Q-1653): "Until P42" for an unproven Type: Unknown is `Environment`.
   - **Rule.** Transferable is one more row of the capability engine. Two columns of `IntrinsicContract` say what the engine asked by
     `== Owned`: `Components` (Owned, Transferable: K is judged over the components whose OwnedOrigins a Type has) and `StaticOrigins` (Owned
     alone: each Origin of those components is `static`), so Transferable reads no Origin. An `rc` or raw layer and a common Function Type
@@ -41926,6 +41939,8 @@ current plan's prefix (R7-M* during R7).
   keys alone), and with it BU-60's clause "Exception to KD3". R4-M180's decision stands untouched (an erased substitution
   binds no Origin); its closing remark of fact, "No proof runs on an erased value", rested on KD3 and goes with it: the
   collector's selections now read erased values, Binding's proofs do not.
+  - Amended by R7-M716 (Q-1644): the key keeps the per-call Origins of a Function Type; what is said below of a key that erases a quantification, and
+    rule 1b's price of 17 names, holds for declared Origins alone; four names are left (PLAN G3361).
   - Since R7-M710 (Q-1634) the view that changes a kept quantification (`KeySlotSubtypeView`) is refused, `UnprovenOriginContract_Kd`; an object made at the view's Type is the way out.
   - **Rule 1, the instance.** `TyCtxt.Settled` is `Erase` and then, inside out, each associated projection on a closed subject replaced by its Item, itself settled. Every Type,
     substitution and length that a body writes is held in the form `Settled(Apply(Settled(type), representative))` (`TypeOf`, `In`, `LengthOf`, `Instantiable`, `Edge`), and a key is
@@ -42348,6 +42363,7 @@ current plan's prefix (R7-M* during R7).
     copy of `CheckStatic`'s rule, which hides what the initializer and the uses do wrong.
 - **R7-M701 A static `var` of a scalar Type outside a generic container is supported** (Middle, 2026-12-26; Q-1650, S-2 of the plan Static Slots, W-681;
   PLAN P42; an acceptance mover) SPEC 11.8, 22.4.3, 22.4.4, 15.2.3, 15.6.5. Amends R5-M82, R5-M106 and BU-279.
+  - Narrowed by R7-M713 (Q-1651): `CheckStatic` refuses a static whose Type may need a drop or whose definition instantiates.
   - **The limit.** `CheckStatic` refuses a static whose Type is no Scalar or whose definition instantiates; that it can be set is no limit any more.
   - **The slot.** A constant initializer makes it an `internal global` with that value, without state or ensure; R5-M106's `unnamed_addr constant` is kept
     for a static without a setter, since a `var` is written and two equal ones are two slots (SPEC 22.4.4). Every other one keeps C7b's state and ensure
@@ -42419,7 +42435,7 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** a finite atom valued `static` at the solve (a second class for a fixed Origin, and Binding's own checks, such as Owned, read the atom before it); a test on the last name of the path (`G.p.x` is anchored in `p`); `unnamed_addr` kept where no address is seen (a second owner of that question; LLVM derives the attribute itself).
 - **R7-M705 A document's root functions stand in its execution scope, `public main` among them; a declaration's question asked beside a function's body is read in the declaration** (Q-1656, W-685; 2026-12-26; Back; Binding; PLAN G3491 class 1, G3482 class 2) SPEC 6.1.1, 9.1, 9.5, 22.4.2, 15.2.3, 8.5. `DeclareFunction` declared `public main` in the module's scope, a rule of the text before the owner's SPEC revision of 2026-10-15 (72fb4b7913); it goes. Startup selection never read that scope: it walks the declarations (`Binding.Startup`, `IsRootMain`). `StaticOrigin` held every question without a function, asked while a function's body is bound, for a broken contract; a declaration's one (`forming.Definition` is no function: a Field's Type, asked by `Owned` over its struct) takes the arm of top-level statements.
   - **Rejected:** `public main` in both scopes with a second check for the duplicate (two owners of one fact).
-- **R7-M583 SPEC 8.3.3's recursive Contract is an error at its declaration, found by one walk over the pass's Contracts** (Q-1476, W-683; Back and Front,
+- **R7-M583 SPEC 8.3.3's recursive Contract is an error at its declaration, found by one walk over the pass's Contracts** (Q-1476, W-685; Back and Front,
   2026-12-26; PLAN G2978; the owner's O-1106 (8); an acceptance mover; supersedes R7-M112, R7-M228, R4-M87, BU-65's Bound and the join of R7-M306) SPEC 6.1.4, 8.2.3, 8.3.1,
   8.3.2, 8.3.3, 15.6.4, 23.1.2.
   - **Rule.** An edge K -> D says that `T is K` supplies a conformance of some Type to D: D is an ancestor of K, or a Contract that the
@@ -42450,6 +42466,45 @@ current plan's prefix (R7-M* during R7).
   - **Tests.** `RecursiveContractTest.ARecursiveContractIsItsDeclarationsError` and `ARecursiveContractIsFoundWhateverItsArguments`;
     `TypeDagScalingTest.TheRecursiveContractsAreFoundInOneLinearWalk`. A test about depth or a limit states a finite chain
     (`ContractChain`, `contract R[n]`).
+- **R7-M713 A static whose Type needs no drop is supported** (Q-1651, S-3 of the plan Static Slots, W-686; Middle, 2026-12-26; PLAN P42; an acceptance mover; the owner's O-1237 (A)) SPEC 11.8, 22.4.3, 22.4.4, 8.11.2. Narrows R5-M82 and R7-M701, changes R7-M642's "Until P42", keeps R5-M106 for Scalars.
+  - **Rule.** `InstanceCollector.CheckStatic` refuses a static whose Type may need a drop (`MirTypes.MayNeedDrop`, a part past the walk's bound included) or whose definition instantiates. Tuples, fixed arrays, structs and enums without destruction, raw pointers, Unit, Never, Borrows and Slices pass (a stored Borrow is Owned only where its Origin is `static`, which Binding asks: R7-M699). It replaces R5-M82's "is not a scalar". What is left of the row is destruction (S-4) and a generic container's key (S-5).
+  - **Fold.** Only a Scalar's constant initializer starts the slot (R5-M106). A constant of another Type (Unit, a raw pointer's null) keeps state and ensure as any initializer does, so one rule decides which slots have a state. A slot of size 0 is `[0 x i8]`: an address without storage.
+  - **The place writer** (R5-M83; the hunk is S-4's C3, by Back, landed with this unit): a static's root is one more root of `FunctionCodegen.Address`, whose steps follow as below a local. It returned the slot's address for every Place of a static root, its projection unread. That was right while a static was a Scalar, which has no part; with an aggregate every part was the first byte and an index went unchecked.
+  - **A proof that met a limit** (R7-M642, last paragraph; the hunk is S-4's C3, by Back, landed with this unit): the Transferable proof of an immutable static says whether its Unknown rests on a component summary's located limit (`Binding.ProveTransferable`, `TyCtxt.Transferable`). `MirEffects.ImmutableAccess` answers that with a class of its own, `Limit`: the located `Unsupported_Kd` at the obligation. An Error stays Derived, since Binding's record stands. An Unknown of a generic container's static stays Derived, since the declaration has its own record until S-5. The one answer that is left, an Unknown of a non-generic static that rests on no limit, is an environment effect; no program is known that reaches it (34 VALID ones with hidden Type heights tried). A5 does not read the class. Fail-before: `confined` was accepted unproven.
+  - **Rejected.** "Scalar or Tuple or ..." (a shape allowlist); folding Unit and null too (a second kind of slot without a state, for no measured gain); `Deep` for such a proof (it names the depth limit for what is another limit, and A5 reads it: a false record at a call that writes nothing).
+- **R7-M715 A static Field is lent as any root Place** (Q-1654, S-6's commit 3 of the plan Static Slots, W-686; Middle, 2026-12-26; PLAN P42; an acceptance mover; the owner's O-1249 (A); SPEC 15.6.2, 11.8, 15.6.4, 15.6.5, 7.7.2) Supersedes BU-25's located `Unsupported_Kd` for a Borrow of a static and BU-18's "part (b)" of it; R4-M109 stands (an update's receiver whose own call fails at its `T is Owned` clause is its live case: `own(r).item += 1`); amends R4-M101 (an accessor's `storage`).
+  - **Rule.** Binding lends a static, written or implicit, by `LendsPlace` alone, as a local. What a `var`'s Borrow may meet is decided where a local's is: its finite Origin (15.6.5) by the Origin rows, its Loan (15.6.4) by A5. Neither has a clause for statics that a Borrow reaches first from here.
+  - **Removed.** `BorrowsStaticRoot`, `BorrowablePlace`, the `Unsupported` arm of `BorrowFailure`, the first arm and the bool of `JudgeSelectedInput`, `StaticRoot` in the lending fold, `CalleeOutcome.LendsHandle`.
+  - **Rejected.** A gate per form of Borrow (each form would need its row until the last one); a clause for `storage` in the Loan judge (the Origin was wrong, not the Loan).
+- **R7-M714 An initialization is its slot's: A4 composes it as an atom, and A5 proves it by the slot** (Q-1653, S-5's commits 2 and 1 of the plan Static Slots, W-686; Middle, 2026-12-26; Q-1616; PLAN G1200, G300) SPEC 15.6.4, 22.4.4, 7.7.4, 8.11.2, 8.15.3, 16.4.
+  - **Supersedes** R7-M161 (the R7 exception), what R4-M103 left open of the initialization proof, R5-M82's `EnclosingInstance` row (its static-storage row leaves with commit 3), and the "Until P42" item of the entry on `TyCtxt.Transferable` for an unproven Type (its limit stays S-4's).
+  - **One table.** `MirEffects` numbers slots (`TyCtxt.StaticSlot`), never Fields: a static of no container is the slot without `Declaring`, with no rule of its own. A `staticEnsure` leaves the atom `Initializes`; `Initialize` reads it at every place. A slot that no instance makes another (`BoundType.VariesByInstance`: by a Type or by a length alone, `Cache<[N of i32]>`) is one node, whoever reads it. An open slot is one node per definition, because its premises resolve the atoms of its initializer, and stays in the body's summary, so that each call makes the slot of its own key.
+  - **When.** The slots' nodes are evaluated after the bodies' fixed point, each once: no body's classes read a slot's. A body that a slot needs is so demanded in a round, never while an obligation is judged.
+  - **A5.** P is a set of slots. A conflict past P is the Language record; the live-candidate reading (Q), `Holds`, `Unproved` and the two located limits (M4, M7) are gone. A body whose slot's container has a pair layer is checked per view.
+  - **Bounds** (8.15.3: a recursion that enlarges a key is valid and may reach a limit), the collector's two numbers in its two meanings: a key's height 128; 1,024 slots of one Field in one evaluation, counted along the chain that made them, not over the program. Past one the class is `Deep`, never "no effect"; a function that nothing asks limits no other.
+  - **`TyCtxt.Settled` keeps a Type parameter's own Type**, by which the premises of a definition are found; it interned a second one, so an open key's `T is Copy` was not seen.
+  - **`Transferable`** is asked at the read's own occurrence under the reading definition's premises: Unknown is `Environment` (8.11.2).
+  - **A group of a generic container has an instance** (`TyCtxt.HasInstance`: a struct, an enum, or a declaration with generic slots, its own or inherited). A Closure in a group static's initializer is closed in the slot's occurrence; a missing instance is a broken contract.
+  - **A static's bare name** (SPEC 9.5, 9.7.1, 18.2.2; dccd254488): `BindPropertyCall` and `MemberRead` ask `DeclaringOccurrence` for a Property's declaring Type, the one supplier for every spelling, no longer the member access's own table: an accessor called by its bare name has its container's instance, also through an opening alias of a container with arguments. A bare function name as a value in a generic container still has none (`ReferenceDeclaringType`; PLAN G3519, class 3).
+  - **Rejected.** All reached slots in each caller (quadratic along a chain); one bit per Field (not SPEC's rule where one of two slots is proved); a context on each edge of the excluded query; composing an open slot at the site (its body would be demanded in `Judging`); a count over the program (one function's keys would limit another's).
+- **R7-M716 The runtime identity of a Type keeps the per-call Origins of its Function Types** (2026-12-26; Front; Q-1644, W-686; owner O-1224, O-1226, O-1227, O-1248 (A)) SPEC 3.3.1, 3.8, 6.4.3, 8.13.3, 13.6.2, 15.3.4, 16.3.3.
+  Supersedes in R7-M659: "Rejected: a key that keeps the quantification" (rule 3), and in rule 1b "every Type that is it but for Origins", now "but for declared Origins"; its price goes from 17 names to 4.
+  - **Rule.** `TyCtxt.Settled`, the one key after Binding, makes every declared Origin `static` and keeps each per-call one (`BoundOrigin.IsPerCall`) at its own place (`BoundOrigin.Slot`) under one binder per nesting height
+    (`BoundType.Nesting`) and number of inputs, the first Function Type syntax met for them. The number is part of the key because `Binding.ClosedSignature` counts a binder's inputs. So two spellings are one Type, a settled
+    Function Type is a Function Type, and every relation reads it as one. A meet keeps its per-call operands (`Binding.MeetImage`, in the one order of a meet). The place is the Origin's own among those of the signature, not the
+    index of its input, so nothing changes here when an input gets several (PLAN G2963, G2974).
+  - **What has no memo.** A part that names an Origin of a signature around it has its form there alone (`TyCtxt.named`); such parts are written in that signature's syntax, which bounds them. Every other part has one. A
+    substitution is a scope of its own. The binders go where the settled Types go (`ResetDispatch`), so no form depends on a tree that an edit removed.
+  - **Two broken contracts are checked.** A projection that Binding left in a signature and whose Item is itself a Function Type may raise the height that chose the binder: the Type stays open, `InternalInvariant_Kd` at its site.
+    A signature whose Origin is named inside another with the same settled binder: `InvalidOperationException` (InternalInvariant). No program is known for either: Binding answers a closed projection before.
+  - **A value may pass between two keys** (3.8), which was R7-M659's reason against this rule. It does not hold: layouts and conventions read no Origin; an object keeps the key of its construction, and a view, a virtual call and a
+    test read its descriptor; a direct call and a destruction in place have the key of the Place; and a view keeps the per-call Origins of each argument that a virtual's Constraint names (Q-1634, which therefore lands first).
+  - **The one Place whose key the compiler does not know is the target of a shared handle** (`rc`, `arc`; `obj` is invariant, 15.3.5). `BoundType.IdentityVaries` says whether two runtime identities of a Type may meet at one shared
+    handle: a Function Type in it has an Origin in an input. `DropGlue.Parts` then gives no `Payload`, so the release goes through the object's descriptor (16.3.3), and `GlueKey` and code generation follow `Parts`. Every other
+    handle keeps the direct call. Without it a handle that a Move widened ran the `drop` of the Type that it names.
+  - A requirement and its implementation, which may differ by 3.8, are compared by `Erase(Settled(x))`; `Erase` alone leaves a projection. Specializations are selected without Origins (8.13.3), as before.
+  - Rejected: numbered atoms that every relation reads as `static` (Binding then calls two keys one Type); identities passed at run time (15.3.7; O2); two keys only where a body forms an identity (a fixed point over the call
+    graph before the keys); a second computation of the height after the parts are settled; a direct call of the payload's glue chosen at run time.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)

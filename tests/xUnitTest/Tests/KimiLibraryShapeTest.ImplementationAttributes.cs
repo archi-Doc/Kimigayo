@@ -125,8 +125,8 @@ public partial class KimiLibraryShapeTest
         Assert.True(declared.SetEquals(flagged));
         // PLAN G71: 23 declarations (its commits' messages list them); the Time unit: Time.readCounterFrequency; O-412 (1):
         // Array.sort(by:), which destroys `by`, a Kimi destructor's owner, inside the operation (SPEC 22.5.1); R8-X1:
-        // Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share (PLAN G970).
-        Assert.Equal((108, 108), (declared.Count, flagged.Length));
+        // Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share (PLAN G970); Slice.index (PLAN G715).
+        Assert.Equal((109, 109), (declared.Count, flagged.Length));
     }
 
     // A bound library's Attributes of one kind, each with the declaration it is written on, in source order.
