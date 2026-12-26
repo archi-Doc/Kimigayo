@@ -412,17 +412,28 @@ public sealed partial class Binding
     internal BoundOrigin ChoiceOf(BoundOrigin origin, Koto? binder, Koto? inner)
         => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, this.SummaryOf(hidden).Nodes, binder, inner))! : origin;
 
-    // Whether an Origin of a member's signature stands there for the member's own Type parameters alone: in a Type that a call gives for one of them, not
-    // in its Self or its Contract's arguments. The signature may name `static` itself.
-    internal bool Quantifies(Subst? member, BoundOrigin origin)
+    // Whether an Origin of a member's signature or clauses stands there for the member's own Type parameters alone (OwnParameter).
+    internal bool Quantifies(Subst? member, BoundOrigin origin) => this.OwnParameter(member, origin) is not null;
+
+    // The Origin of a member's own Type parameter that an Origin stands for: one in a Type that a call gives for a parameter; or that of a projection's subject, for
+    // what a call gives for a parameter decides each projection of it too (`I.(Gen).Item`). Null for any other, and for one in the member's Self or its Contract's
+    // arguments, where it is fixed. The signature may name `static` itself.
+    private BoundOrigin? OwnParameter(Subst? member, BoundOrigin origin)
     {
-        var own = false;
-        for (var i = 0; origin.Kind != OriginKind.Static && !own && i < (member?.Types.Length ?? 0); i++)
+        if (member is not { Types.IsEmpty: false } || origin.Kind == OriginKind.Static || StandsIn(member.Self) || StandsIn(member.Declaring))
         {
-            own = StandsIn(member!.Types[i]);
+            return null;
         }
 
-        return own && !StandsIn(member!.Self) && !StandsIn(member.Declaring);
+        foreach (var given in member.Types)
+        {
+            if (StandsIn(given))
+            {
+                return origin;
+            }
+        }
+
+        return origin.Projection is { Components: [var subject, ..] } && this.OwnedOrigin(subject) is { } root ? this.OwnParameter(member, root) : null;
 
         bool StandsIn(BoundType? type)
         {
@@ -739,20 +750,19 @@ public sealed partial class Binding
         }
 
         // What its clauses name and lead to whatever a call gives (`F is Self.(Hd).H`) is fixed, also where a call gives that very Type for a Type parameter: it leads.
-        // Not seen yet (PLAN G3575): an identity that a clause's Contract supplies, one of a requirement that is handed on, and a clause at a projection of its own parameter.
+        // Not seen yet (PLAN G3575): an identity that a clause's Contract supplies, and one of a requirement that is handed on.
         var declared = itself.Member is { Types.IsEmpty: false } ? this.types.AsDeclared(itself) : itself;
         var linked = this.LinkedOrigins(declared, view); // Null: not known, so each one leads.
         var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Free(linked?.Contains(origin) == false ? itself.Member : declared.Member, origin));
         return [.. leading.SelectMany(x => chosen.Select(u => new HandedPlace((short)x, (short)x, u.Value.Given, u.Value.Taken, u.Key)))];
 
         // Whether a call of `member` chooses it. A Type that a call gives for a Type parameter may be an argument of the Contract too; then what it holds is fixed (Quantifies).
-        bool Free(Subst? member, BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(member, origin) ||
-            (origin.Projection is { Components: [var subject, ..] } && this.OwnedOrigin(subject) is { } root && Free(member, root));
+        bool Free(Subst? member, BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(member, origin);
     }
 
     // SPEC 15.6.4: the Origins to which the clauses of a callable that a requirement hands lead from one of its signature that a call of it chooses, or gives for a Type
-    // parameter of its own, in one step or several. Each clause is a step between the Origins that it names: what it hands in turn, which may be larger each time, is
-    // not asked. Null where a Type of one does not substitute.
+    // parameter of its own, in one step or several. Each clause is a step between the Origins that it names, and a parameter of its own is one with each projection
+    // of it: what names the one names the others. What it hands in turn, which may be larger each time, is not asked. Null where a Type of one does not substitute.
     private List<BoundOrigin>? LinkedOrigins(HandedCallable callable, RetentionView view)
     {
         if (this.ClauseTypes(callable.Member, view) is not { } clauses)
@@ -760,10 +770,10 @@ public sealed partial class Binding
             return null;
         }
 
-        var (linked, signature, steps) = (new List<BoundOrigin>(), this.CallableOrigins(callable.Signature), new List<List<BoundOrigin>>());
+        var (linked, signature, steps) = (new List<BoundOrigin>(), WithOwn(this.CallableOrigins(callable.Signature)), new List<List<BoundOrigin>>());
         for (var i = 0; i < clauses.Count; i += 2)
         {
-            steps.Add(this.ClauseOrigins(clauses.GetRange(i, 2)));
+            steps.Add(WithOwn(this.ClauseOrigins(clauses.GetRange(i, 2))));
         }
 
         for (var count = -1; count != linked.Count;)
@@ -779,6 +789,8 @@ public sealed partial class Binding
         }
 
         return linked;
+
+        List<BoundOrigin> WithOwn(List<BoundOrigin> origins) => [.. origins, .. origins.Select(x => this.OwnParameter(callable.Member, x)).OfType<BoundOrigin>().Except(origins)];
     }
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function

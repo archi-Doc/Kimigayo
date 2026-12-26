@@ -858,7 +858,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4 (PLAN G3592; `repairs/srctie/q`: n3, n17, n23, w10, w5, z1; `f-repairs/percall/e1/p`: tw, ps, len): a requirement with parameters of its own is read as it is declared, each of
     // them for itself, so its clauses are known where one names Self or a part of it. What they name and lead to whatever a call gives is fixed, also where the call gives that very Type
-    // for such a parameter, as an identity makes it do (three other ways to it stay open: PLAN G3575); where no clause leads there from the signature, the call's giving it relates nothing.
+    // for such a parameter, as an identity makes it do (two other ways to it stay open: PLAN G3575); where no clause leads there from the signature, the call's giving it relates nothing.
     [Theory]
     [InlineData("func run<S, F>(self: ref/Self, e: E, s: uniq/S)|    F is Self.Own|    S is Take<F>", "T is @Own|S is Take<T>", "x.run<S, T>(e, g@uniq)", true)]
     [InlineData("func run<S, F>(self: ref/Self, e: E, s: uniq/S)|    F is Self.Own|    F is Num", "T is @Own|T is Num", "x.run<S, T>(e, g@uniq)", false)]
@@ -874,6 +874,26 @@ public sealed partial class MirBorrowsTest
         const string Give = "Give<ref/Array<i32> during a, ref/i32 during b, W>";
         Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
             $"associate Own|{requirement}", string.Empty, $"X is {Give}|{clauses.Replace("@Own", $"X.({Give}).Own", StringComparison.Ordinal)}", $"var g = s@move|{call}", "let n = g@move")));
+    }
+
+    // SPEC 15.6.4 (`f-repairs/percall/rv6/p`: ex1, kp; `f-repairs/percall/atk6/p`: c1, k3): a clause at a projection of a requirement's own Type parameter relates the parameter, for a
+    // projection and its subject are related; so what it leads to takes what comes at the parameter, also where the signature names the projection alone, and where the requirement that
+    // has the clause is one that a clause hands (`extend`). Where such a clause names nothing else, it relates nothing.
+    [Theory]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Sink<E>", "|S is Sink<ref/Array<i32> during a>", "var g = s@move|x.run<S>(e, g@uniq)", true)]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Sums", "|S is Sums", "var g = s@move|x.run<S>(e, g@uniq)", false)]
+    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    B.(Src).Item is Self.Own", "", "var g = Bag.init(x.own())|x.run(e, g@uniq)", true)]
+    [InlineData("func run<B>(self: ref/Self, e: E, b: uniq/B)|    B is Src|    B.(Src).Item is Num|    Self.Own is Num", "|@Own is Num", "var g = Bag.init(x.own())|x.run(e, g@uniq)", false)]
+    [InlineData("func run<B>(self: ref/Self, e: E, h: uniq/B.(Src).Item)|    B is Src|    B.(Src).Item is Self.Own", "", "var g = x.own()|x.run<Bag<@Own>>(e, g@uniq)", true)]
+    public void AProjectionOfARequirementsOwnTypeParameterIsOneWithIt(string requirement, string clauses, string call, bool owed)
+    {
+        const string Give = "Give<ref/Array<i32> during a, ref/i32 during b, W>";
+        const string Own = $"X.({Give}).Own";
+        const string Declared = "contract Sink<E>\n    func extend<I>(self: uniq/Self, it: I)\n        I is Src\n        I.(Src).Item is E\n" +
+            "contract Sums\n    func extend<I>(self: uniq/Self, it: I)\n        I is Src\n        I.(Src).Item is Num\n" +
+            "struct Bag<V>\n    Self is Src\n    associate Item is V\n    public var v: V\n    public init(v: V) => self.v = v@move\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
+            $"associate Own|func own(self: ref/Self) -> Self.Own|{requirement}", Declared, $"X is {Give}{clauses.Replace("@Own", Own, StringComparison.Ordinal)}", call.Replace("@Own", Own, StringComparison.Ordinal), "let n = g@move")));
     }
 
     // SPEC 15.6.4 (PLAN G3518; `f-repairs/g3517/p`: bn, bn3, c1h, bfh): what a requirement leaves at an Origin that each call of it chooses goes on, where a generic function hands the
