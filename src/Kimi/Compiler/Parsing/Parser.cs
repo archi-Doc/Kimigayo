@@ -40,6 +40,9 @@ public static partial class Parser
 
     private const int RangeRightBindingPower = 9;
 
+    // SPEC F.3.3: the modifiers that only `func` admits, a header at most one.
+    private const ModifierKind FunctionModifiers = ModifierKind.Unsafe | ModifierKind.Virtual | ModifierKind.Override;
+
     // Per-token-kind tables replace switch chains: on the expression hot path, and for the words of a header line (Parser.ItemPrefixes).
     private static readonly byte[] InfixLeftBindingPower = new byte[TokenHelper.MaxTokens];
 
@@ -104,7 +107,7 @@ public static partial class Parser
 
         Mark(
             HeaderWords,
-            [TokenKind.Public, TokenKind.Internal, TokenKind.Private, TokenKind.Protected, TokenKind.Open, TokenKind.Static],
+            [TokenKind.Public, TokenKind.Internal, TokenKind.Private, TokenKind.Protected, TokenKind.Static],
             HeaderWord.Modifier);
 
         Mark(
@@ -115,8 +118,8 @@ public static partial class Parser
         Mark(
             HeaderWords,
             [
-                TokenKind.RootGroup, TokenKind.Func, TokenKind.Init, TokenKind.Drop, TokenKind.Let, TokenKind.Var, TokenKind.Computed,
-                TokenKind.Property, TokenKind.Associate,
+                TokenKind.Alias, TokenKind.RootGroup, TokenKind.Func, TokenKind.Init, TokenKind.Drop, TokenKind.Let, TokenKind.Var,
+                TokenKind.Computed, TokenKind.Property, TokenKind.Associate,
             ],
             HeaderWord.DeclarationIntroducer);
 

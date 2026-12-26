@@ -132,6 +132,35 @@ public sealed partial class MirBuildTest
         Assert.All(sites, static x => Assert.Equal(0, x.Count));
     }
 
+    // SPEC 13.7.1, 23.1.2: a setter's call stands whatever its value gives, so a selection, a `do` or a `loop` no source supplied a candidate
+    // to is delivered into its parameter's slot: the write has its value's record alone (fail-before: InternalInvariant_Kd too, an operand of
+    // no Type).
+    [Theory]
+    [InlineData("if c => [2 of w] else => [2 of 1]")]
+    [InlineData("match c\n        true => [2 of w]\n        false => [2 of 1]")]
+    [InlineData("do => [2 of w]")]
+    [InlineData("loop => exit [2 of w]")]
+    [InlineData("if c => [w, 1] else => [1, 1]")]
+    [InlineData("match c\n        true => [w, 1]\n        false => [1, 1]")]
+    [InlineData("do => [w, 1]")]
+    [InlineData("loop => exit [w, 1]")]
+    public void ASettersFailedValueIsDeliveredIntoItsParametersSlot(string value)
+    {
+        var source = $"""
+            struct S
+                public init() => ()
+                public computed v: [2 of i32]
+                    get(self: ref/Self) -> [2 of i32] => [2 of 0]
+                    set(self: uniq/Self, value: [2 of i32]) -> () => ()
+            func f(c: bool, w: i64) -> ()
+                var s = S.init()
+                s.v = {value}
+            public func main() => ()
+
+            """;
+        CompilationTestHelper.AssertRecordsAtLines(value, source, "TypeMismatch_Kd: *");
+    }
+
     // SPEC 13.2: a unary plus on an operand other than a number literal (a direct literal is one Literal, SPEC 12.3.2) is that operand's
     // value, unchanged: no operation is built (MirBuilder.Primitive's PrefixPlus row).
     [Fact]

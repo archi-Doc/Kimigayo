@@ -147,7 +147,7 @@ public static partial class Parser
         if (kind.HasFlag(ModifierKind.Open))
         {
             builder.EnsureTrailingSpace();
-            builder.Append(TokenKind.Open.ToText());
+            builder.Append("open");
         }
 
         if (kind.HasFlag(ModifierKind.Unsafe))
