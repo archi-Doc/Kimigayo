@@ -136,9 +136,11 @@ internal sealed partial class MirBuilder
                 if ((first is not null && ReferenceEquals(argument.Source, first)) == (pass == 0))
                 {
                     // The prepared position takes the expansion's value, located at the call's node; a written argument its given value
-                    // or its own code.
+                    // or its own code. SPEC 23.1.2: one that Binding gave no Type and that is no Error (a setter's value, whose call stands
+                    // whatever it gives; its temp has no Type, DECISIONS R7-M140) is delivered into its parameter's slot as a jump delivers it.
                     var at = i == call.Prepared ? node : argument.Source!;
-                    var slot = defaults ? this.Slot(argument.ParameterType, at) : (MirPlace?)null;
+                    var untyped = i != call.Prepared && KnownType(at) is null && HirTables.Op(at) != HirOp.Error;
+                    var slot = defaults || untyped ? this.Slot(argument.ParameterType, at) : (MirPlace?)null;
                     var operand = i == call.Prepared ? prepared!.Value : GivenOperand(given, argument.Source) ?? this.Operand(
                         argument.Source!,
                         argument.AdaptedType ?? argument.ParameterType,
