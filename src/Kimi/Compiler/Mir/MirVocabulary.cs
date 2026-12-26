@@ -17,7 +17,9 @@ internal enum MirStatementKind : byte
     Assign, // Place = Rvalue.
     StorageLive, // The storage of a Var or Temp local begins; its value is uninitialized.
     StorageDead, // The storage of a Var or Temp local ends, or that of every Arg local but a PreparedInput (a parameter's begun at the body's entry).
-    FakeRead, // The Place is read for the analyses only (a guard's Subject, a constructor's exit request, a part a rejected form reads,
+    Deliver, // What was built in the Place is delivered: a construct's value after the last scope the construct ends (SPEC 16.2.2), a constructor's
+    // object at its exit request (6.3.5). A read for the analyses only, checked where the runtime edges reach it (14.10.3); nothing is generated.
+    FakeRead, // The Place is read for the analyses only (a guard's Subject, a part a rejected form reads,
     // DECISIONS R4-M21, Z17); nothing is generated.
     EndBorrow, // A use of a reference local, after which its carrying ends (an abandoned comparison or reservation, which ends unactivated);
     // at a guard candidate's cleanup its guard-local Origin ends, so no value used afterwards may keep it (design A3 E7).
