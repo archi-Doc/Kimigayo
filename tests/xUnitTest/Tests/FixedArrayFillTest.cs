@@ -119,6 +119,14 @@ public class FixedArrayFillTest
     public void AFillsElementTypeIsCopyAlsoWhereItsValueNeverCompletes(string statement, bool valid)
         => Assert.Equal(valid, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze($"func take(x: [0 of i32]) -> () => ()\nfunc stop() -> Never => $abort(\"stop\")\nfunc f(text: string) -> ()\n    {statement}\npublic func main() => ()\n")).Length == 0);
 
+    // SPEC 4.3.3, 15.6.4: a fill's value is checked against the expected element Type with its Origins, as an array literal's element is: a
+    // borrow of a local that ends in the body does not reach the caller's Origin that the operator's right input names.
+    [Theory]
+    [InlineData("n", "")]
+    [InlineData("a@ref", "UnsatisfiedOriginRelation_Kd: let x = v + [2 of a@ref]")]
+    public void AFillsValueReachesTheExpectedElementTypesOrigins(string value, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(value, $"func f<V>(v: ref/V, n: ref/i32 during z) -> ()\n    V is Addable<[2 of ref/i32 during z]>\n    let a = 1\n    let x = v + [2 of {value}]\npublic func main() => ()\n", records);
+
     [Fact]
     public void FillCodeSizeDoesNotDependOnTheLength()
     {
