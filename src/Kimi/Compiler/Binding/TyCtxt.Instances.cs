@@ -345,7 +345,7 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 8.10, 15.3.4: a Function Type that quantifies Origins of its inputs, settled in its own signature. A projection that Binding left in it
-    // and whose Item is a Function Type may raise its height, by which its binder is chosen: a broken contract, for which it stays open.
+    // and whose Item is a Function Type may change its height, by which its binder is chosen: a broken contract, for which it stays open.
     private BoundType SettleSignature(BoundType form)
     {
         var key = (form.Nesting, form.Components[0].Components.Count);

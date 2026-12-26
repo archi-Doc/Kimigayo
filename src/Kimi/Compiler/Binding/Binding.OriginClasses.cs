@@ -593,21 +593,35 @@ public sealed partial class Binding
             return plan.Walk;
         }
 
-        var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? BorrowPattern.None);
+        var (carried, varying) = (plan.Walk, this.VaryingBinders(function) ?? BorrowPattern.None);
         carried.Clear();
         plan.WalkVarying = varying;
-        var at = -1;
+        this.CarryEntries(plan, function, varying, carried);
+        this.CarryInTurn(varying, carried);
+        plan.WalkVersion = this.regionVersion;
+        this.OriginProofMetrics?.CarriedWalk();
+        return carried;
+    }
+
+    // The walk's start: each region that the own entries of `function`'s Closure name and that is admitted, joined to `carried`.
+    private void CarryEntries(ClosureDef plan, Parsing.Koto function, BorrowPattern varying, List<(BoundOrigin Region, ulong Cases)> carried)
+    {
+        var (evaluating, at) = (this.symbols[function].DeclaringBody, -1);
         foreach (var entry in plan.Carried)
         {
             Carry(carried, entry.Origin, PatternsIn(varying, new(entry.Cases.Fixed)) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
+    }
 
+    // The walk's rest: what each region of `carried` names in turn, joined to it; of one Closure (CarriedRegions) or of all that a body forms (BindCarried).
+    private void CarryInTurn(BorrowPattern varying, List<(BoundOrigin Region, ulong Cases)> carried)
+    {
         var (borrows, pattern, path, start, scratch) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count, this.RentRegionScratch());
         try
         {
             do
             {
-                for (at = 0; at < carried.Count; at++)
+                for (var at = 0; at < carried.Count; at++)
                 {
                     var (region, cases) = carried[at];
                     if ((cases & pattern) == 0)
@@ -636,9 +650,6 @@ public sealed partial class Binding
         }
 
         path.RemoveRange(start, path.Count - start);
-        plan.WalkVersion = this.regionVersion;
-        this.OriginProofMetrics?.CarriedWalk();
-        return carried;
     }
 
     // SPEC 15.6.5, 8.15.2: what is read with `region` where it is read as its value in the case whose borrows are `borrows` of `varying`, appended to `into`:

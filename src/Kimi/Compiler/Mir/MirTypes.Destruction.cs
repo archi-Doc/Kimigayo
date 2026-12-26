@@ -160,6 +160,9 @@ internal static partial class MirTypes
     /// whose own destruction runs; otherwise null, an erased destruction, whatever the View Target is: an abstract one too, proven Copy or
     /// not, since a more-derived Type opts into Copy on its own (DECISIONS R4-M170). The one classification of a handle's payload that A4's
     /// effect summaries and A5's destructions read.</summary>
+    /// <remarks>The object of an rc or arc handle may be of another runtime identity than its View Target (<see cref="BoundType.IdentityVaries"/>), and
+    /// its drop may then call another member of a requirement. The two have one set of effects because A4 gives a requirement call on an abstract Self
+    /// unknown effects, whatever the member is (SPEC 8.11.3); a summary that composes the member asks IdentityVaries first, as DropGlue.Parts does.</remarks>
     /// <param name="handle">The owning handle's Type.</param>
     /// <param name="types">The Type context, whose Sealed proofs Binding publishes.</param>
     /// <param name="definition">The definition whose premises prove Sealed.</param>
