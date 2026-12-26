@@ -57,8 +57,7 @@ public struct WriteWindow {source}
     ///
     /// - abort: `maximum` is below `written`.
     #CallerLocation
-    public func limit(self: owner/Self, maximum: isize) -> Self{r}
-        origin r.source == self.source
+    public func limit(self: owner/Self, maximum: isize) -> WriteWindow during self.source
         if maximum < self.written => Storage.argumentOutOfRange()
         var window = self@move
         // `0 <= written <= maximum` bounds the difference.

@@ -145,7 +145,7 @@ public sealed partial class Binding
     // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
     // has no schema.
     private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { BindingSetName: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
+        => origin.Binder is TypeSemanticsKoto { DeclaredOrigin: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
             ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.

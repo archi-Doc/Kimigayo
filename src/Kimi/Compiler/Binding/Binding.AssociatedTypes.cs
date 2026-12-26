@@ -477,7 +477,7 @@ public sealed partial class Binding
         if (this.UnappliedFamily(associated.Declaration, applyingOrigins))
         {
             recorded = syntax;
-            return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
+            return this.FailUnappliedFamily(syntax);
         }
 
         var evidence = ProjectionEvidence(in search, qualifier);
@@ -562,6 +562,21 @@ public sealed partial class Binding
 
     // SPEC 8.5: a family with Origin parameters names a Type only once its Origin arguments are applied.
     private bool UnappliedFamily(Koto declaration, bool applyingOrigins) => !applyingOrigins && this.AssociatedParameters(declaration).Length != 0;
+
+    // The failure of a family's use that UnappliedFamily finds. Braces around it apply its arguments, which Binding does not read yet: the use is
+    // Unsupported_Kd, or rests on the record of a list that was refused (temporary: OB-N9 binds the application).
+    private BoundType? FailUnappliedFamily(Koto use)
+    {
+        for (var node = use; node.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } wrapper; node = wrapper)
+        {
+            if (wrapper is { HasOrigin: true, WritesDuring: false })
+            {
+                return this.RefusedOrigins(wrapper) ? this.CompleteDependent(use, wrapper) : this.Record(use, BindingRequirement.Unsupported, []);
+            }
+        }
+
+        return this.Record(use, BindingRequirement.InvalidAssociatedType, []);
+    }
 
     // A projection is normalized through the available Constraints, except while Constraint Types are bound or before the
     // Origin arguments that the caller applies. The written Type it publishes holds no rested projection (TyCtxt.Unrested; the owner's

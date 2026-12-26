@@ -7,7 +7,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class OriginRedesignTest
+public partial class OriginRedesignTest
 {
     private const string RegionPrelude = "contract Source\n    associate Item\ncontract Marker\ncontract Shown\nstruct Cursor {at}\n    Self is Source\n" +
         "    associate Item is ref/i32 during at\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\n" +
@@ -142,8 +142,6 @@ public class OriginRedesignTest
     [InlineData("struct S\n    init {s}(x: ref/i32 during s) => ()")]
     [InlineData("struct S {a : b, b}")]
     [InlineData("func f(x: View<i32>{source => static}) => ()")]
-    [InlineData("func f(x: View<i32>{static}) => ()")]
-    [InlineData("func f(x: View<i32>{a.source}) => ()")]
     [InlineData("func f(x: View<i32>{}) => ()")]
     [InlineData("func f(x: ref/i32)\n    ()\n    origin x == x")]
     public void RejectsRemovedOrMisplacedSyntax(string source)

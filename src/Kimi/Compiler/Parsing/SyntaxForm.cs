@@ -120,12 +120,12 @@ public enum SyntaxForm : ushort
     /// <summary>The base list of a struct with other than one base.</summary>
     BaseList,
 
-    /// <summary>The InheritanceReference of a base clause or a Contract parent (SPEC F.6.1, F.6.2, F.5): a Container path and at most a
-    /// binding set or a BorrowOrigin.</summary>
+    /// <summary>The InheritanceReference of a base clause or a Contract parent (SPEC F.6.1, F.6.2, F.5): a Container path and at most
+    /// Origin braces or a BorrowOrigin.</summary>
     InheritanceReference,
 
     /// <summary>A ContractReference (SPEC F.6.2 ContractReference := ContainerReference := NamedReference, F.5): a Container path and at
-    /// most a binding set, in a ConditionalConformance's head, a grouped Contract and a ContractSelector.</summary>
+    /// most Origin braces, in a ConditionalConformance's head, a grouped Contract and a ContractSelector.</summary>
     ContractReference,
 
     /// <summary>A grouped Contract after <c>.</c> with its member Name (SPEC F.5 PathSuffix <c>"." "(" ContractReference ")" "." Name</c>).</summary>
@@ -288,7 +288,7 @@ public enum SyntaxForm : ushort
     /// <summary>The bound of an effect item: confined.</summary>
     EffectBound,
 
-    /// <summary>A slot Name in a struct or enum Origin header, which names at least one slot.</summary>
+    /// <summary>A slot Name: in a struct or enum Origin header, which names at least one slot, or before the ':' of an entry of Origin braces.</summary>
     OriginSlotName,
 
     /// <summary>'&amp;&amp;', recognized but no operator (SPEC 2.4, 13.8); logical conjunction is 'and'.</summary>

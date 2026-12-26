@@ -9,56 +9,24 @@ using Xunit;
 
 namespace XunitTest;
 
-public sealed class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
+public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
 {
-    [Theory]
-    [InlineData("View<i32>{}", "{}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{static}", "{static}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{_}", "{_}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a.source}", "{a.source}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a and b}", "{a and b}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a, b}", "{a, b}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a => static}", "{a => static}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a, b => static}", "{a, b => static}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a => static, b}", "{a => static, b}", "OriginBindingSetName_Kd")]
-    [InlineData("(ref/i32){a}", "{a}", "OriginBindingSetTarget_Kd")]
-    [InlineData("[2 of i32]{a}", "{a}", "OriginBindingSetTarget_Kd")]
-    [InlineData("ref{a}/i32", "{a}", "LegacyBorrowOrigin_Kd")]
-    [InlineData("s{a}/i32", "{a}", "LegacyBorrowOrigin_Kd")]
-    public void ExplainsBindingSetSuffixAtTheSuffix(string type, string marked, string code)
-    {
-        var source = $"func f(x: {type}) => ()";
-        var error = Assert.Single(Parse(source).Diagnostics.Finalize(rejected: true).Diagnostics);
-        Assert.Equal(code, error.Code);
-        Assert.Equal(new SourceSpan(source.IndexOf(marked, StringComparison.Ordinal), marked.Length), error.Span);
-        Assert.Equal(DiagnosticCategory.Language, error.Category);
-        Assert.False(string.IsNullOrWhiteSpace(error.Label));
-    }
-
-    [Theory]
-    [InlineData("View<i32>{set}")]
-    [InlineData("View<i32>{set,}")]
-    [InlineData("(View<i32>{set})")]
-    [InlineData("ref/View<i32>{set} during a")]
-    public void BindingSetsStillNameOneOccurrence(string type)
-        => Assert.Empty(Parse($"func f(x: {type}) => ()").Diagnostics.Finalize().Diagnostics);
-
     [Fact]
-    public void BindingSetRecoveryKeepsIndependentProblems()
+    public void BracesRecoveryKeepsIndependentProblems()
     {
-        const string source = "func f(x: (ref/i32){static}, y: ref{a}/i32, z: ref/i32 during b?) => ()\nlet n = (1";
+        const string source = "func f(x: (ref/i32){}, y: ref{a, b}/i32, z: ref/i32 during b?) => ()\nlet n = (1";
         var errors = Parse(source).Diagnostics.Finalize(rejected: true).Diagnostics;
-        Assert.Equal(["OriginBindingSetName_Kd", "OriginBindingSetTarget_Kd", "LegacyBorrowOrigin_Kd", "BorrowOriginSuffixOrder_Kd", "MissingSyntax_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal(["OriginBracesTarget_Kd", "ExpectedSyntax_Kd", "DuplicateBorrowOrigin_Kd", "BorrowOriginSuffixOrder_Kd", "MissingSyntax_Kd"], errors.Select(static x => x.Code));
     }
 
     [Fact]
-    public void LegacyBindingSetRecoveryKeepsIndependentBindingErrors()
+    public void BracesRecoveryKeepsIndependentBindingErrors()
     {
-        const string source = "func f(x: ref{a}/i32) => ()\nlet n: i32 = true";
+        const string source = "func f(x: ref{a, b}/i32) => ()\nlet n: i32 = true";
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         var result = c.Diagnostics.Finalize(rejected: true);
-        Assert.Equal(["LegacyBorrowOrigin_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
+        Assert.Equal(["DuplicateBorrowOrigin_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
         Assert.False(c.Generate(TextWriter.Null));
         c.Bind();
         c.Binding.ReportDiagnostics();
@@ -113,7 +81,7 @@ public sealed class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [InlineData("owner/ref/i32 during a", "during", "BorrowOriginSemantics_Kd")]
     [InlineData("(ref/i32)? during a", "during", "BorrowOriginTarget_Kd")]
     [InlineData("(ref/i32 during a) during b", "during b", "BorrowOriginTarget_Kd")]
-    [InlineData("View<i32>{v} during a", "during", "BorrowOriginBindingSet_Kd")]
+    [InlineData("View<i32>{v} during a", "during", "DuplicateBorrowOrigin_Kd")]
     [InlineData("ref/i32 during a?", "?", "BorrowOriginSuffixOrder_Kd")]
     [InlineData("ref/i32 during a during b", "during b", "DuplicateBorrowOrigin_Kd")]
     public void ExplainsAnnotationFailureAtItsSyntax(string type, string marked, string code)
@@ -183,7 +151,7 @@ public sealed class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     [Theory]
     [InlineData("func f(x: ref/i32 during a?) => ()", "An optional suffix cannot follow an Origin annotation in the same Type", "optional suffix follows the annotation")]
     [InlineData("func f(x: ref/i32 during a and b) => ()", "An Origin intersection after 'during' requires parentheses", "intersection is outside parentheses")]
-    [InlineData("func f(x: View<i32>{a, b}) => ()", "A Type binding-set suffix contains one new set Name, not Origin values, lists or mappings", "expected one binding-set Name in braces")]
+    [InlineData("func f(x: (ref/i32){a}) => ()", "Origin braces must attach directly to a Semantics word or a named Type", "this Type form cannot carry Origin braces")]
     [InlineData("func f(x: objref/Animal) -> bool => x is Slot<raw/i32 during static>", "Unexpected Origin annotation in a runtime Type-test target", "not permitted here")]
     public void CliAndLspExplainAnnotationOrder(string source, string message, string label)
     {

@@ -151,11 +151,11 @@
     Phrase="base list with other than one base"
 
   + Name="Syntax.InheritanceReference"
-    Description="a base and a Contract parent are inheritance references: a Container path with at most a binding set or a during binding"
+    Description="a base and a Contract parent are inheritance references: a Container path with at most Origin braces or a during binding"
     Phrase="inheritance reference"
 
   + Name="Syntax.ContractReference"
-    Description="a Contract reference is a Container path with at most a binding set: no Semantics prefix, group, '?', during binding, operator or other Type"
+    Description="a Contract reference is a Container path with at most Origin braces: no Semantics prefix, group, '?', during binding, operator or other Type"
     Phrase="contract reference"
 
   + Name="Syntax.ContractMember"
@@ -387,7 +387,7 @@
     Phrase="effect item"
 
   + Name="Syntax.OriginSlotName"
-    Description="an Origin header names each own slot"
+    Description="an Origin header, and the braces of a Type with several slots, name each slot"
     Phrase="Origin slot Name"
 
   + Name="Syntax.AmpersandAmpersand"

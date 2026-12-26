@@ -1062,8 +1062,7 @@ public class ArchitectureRulesTest
             "Parsing/Parser.Syntax.cs|ParsePattern|\"_\"",
 
             // The Origin names static and _ (SPEC 15.2.1, 15.2.3).
-            "Parsing/Parser.Origins.cs|ParseTypeOrigin|\"static\"",
-            "Parsing/Parser.Origins.cs|ParseTypeOrigin|\"_\"",
+            "Parsing/Parser.Origins.cs|ParseOriginEntry|\"_\"",
             "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"static\"",
             "Parsing/Parser.AssociatedTypes.cs|ValidateAssociatedParameters|\"_\"",
         ];

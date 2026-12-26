@@ -9,7 +9,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public sealed class HoverProjectionTest
+public sealed partial class HoverProjectionTest
 {
     [Fact]
     public void DeclarationsAndResolvedUsesShareDetachedContractsAndComments()

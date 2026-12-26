@@ -8,7 +8,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class BorrowOriginSuffixTest
+public partial class BorrowOriginSuffixTest
 {
     [Theory]
     [InlineData("ref/T during a")]
@@ -52,8 +52,6 @@ public class BorrowOriginSuffixTest
     }
 
     [Theory]
-    [InlineData("ref{a}/T")]
-    [InlineData("s{a}/T")]
     [InlineData("(ref/T)? during a")]
     [InlineData("(ref/T?) during a")]
     [InlineData("(ref/T during a) during b")]
@@ -93,7 +91,7 @@ public class BorrowOriginSuffixTest
     [InlineData("x@(raw/(ref/T during a))", false)]
     [InlineData("x@raw/T during a", false)]
     [InlineData("x@View<T>{v} / y", true)]
-    [InlineData("x@s{a}/T", true)]
+    [InlineData("x@s{a}/T", false)]
     public void AdaptationBoundariesAreSyntactic(string expression, bool valid)
     {
         var diagnostics = TestDiagnostics.Of(ParseTestHelper.Parse("let result = " + expression));
@@ -102,9 +100,7 @@ public class BorrowOriginSuffixTest
 
     [Theory]
     [InlineData("View<T>{v}")]
-    [InlineData("s{a}")]
-    [InlineData("ref{a}")]
-    public void ACompletedBindingSetLeavesTheSlashAsDivision(string target)
+    public void CompletedBracesLeaveTheSlashAsDivision(string target)
     {
         var tree = ParseTestHelper.ParseSuccess($"let result = x@{target} / y");
         var declaration = Assert.IsType<FieldKoto>(Assert.Single(tree.GeneratedFunction!.Body!.Items));
@@ -189,19 +185,5 @@ public class BorrowOriginSuffixTest
         Assert.Equal(2, functions.Length);
         Assert.Equal("first", Assert.IsType<TypeSemanticsKoto>(functions[0].Parameters[0].Type).OriginName);
         Assert.NotEmpty(TestDiagnostics.Of(tree));
-    }
-
-    [Fact]
-    public void ATypeNamedLikeSemanticsKeepsItsBindingSetRole()
-    {
-        const string Source = "struct ref {source}\n    let item: ref/i32 during source\nfunc f(x: ref{input})\n    let result = x@ref{output} / 1\n        origin output.source == input.source";
-        var c = MinimalEmissionTest.Analyze(Source);
-        var function = Assert.Single(ParseTestHelper.GetChildren(c.Kotonoha.RootKoto).OfType<FunctionKoto>());
-        var field = Assert.IsType<FieldKoto>(Assert.Single(function.Body!.Items));
-        var division = ParseTestHelper.Binary(KotoKind.Slash, field.InitializerKoto);
-        var conversion = Assert.IsType<ConversionKoto>(division.Left);
-        Assert.Equal(BindingSymbolKind.Type, conversion.Right.SymbolOf()?.Kind);
-        c.Binding.ReportDiagnostics();
-        Assert.DoesNotContain(TestDiagnostics.Of(c, "Hello.kimi"), d => d.Message.Contains("brace borrow", StringComparison.Ordinal));
     }
 }

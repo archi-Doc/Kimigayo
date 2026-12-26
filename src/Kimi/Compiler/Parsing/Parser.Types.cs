@@ -33,9 +33,6 @@ public static partial class Parser
         /// <summary>An AnnotatedType, which leaves a following <c>-&gt;</c> to its enclosing construct.</summary>
         AnnotatedType,
 
-        /// <summary>An expression's grouped Type, such as a BoundContainerQualifier: Origin and suffix, no PathSuffix (the expression's).</summary>
-        Qualifier,
-
         /// <summary>An adaptation's OpenTarget (SPEC F.9.4): <c>&lt;</c> takes Type arguments only adjacent; no OriginApplication or BorrowOrigin;
         /// a group or a fixed array is a DelimitedTarget, which takes no PathSuffix.</summary>
         Target,
@@ -127,12 +124,11 @@ public static partial class Parser
         var delimitedTarget = context is TypeContext.Target or TypeContext.TargetOperand && (grouped || reader.CurrentTokenKind == TokenKind.OpenBracket);
         if (grouped)
         {
-            // SPEC F.5: a grouped head takes suffixes only as ContinuesGroupedType allows; an expression continues a Qualifier itself.
-            var path = !delimitedTarget && context != TypeContext.Qualifier;
-            var qualifier = path && IsBoundContainerQualifier(ref reader, out _);
+            // SPEC F.5: a grouped head takes suffixes only as ContinuesGroupedType allows.
+            var qualifier = !delimitedTarget && IsBoundContainerQualifier(ref reader);
             type = ParseBareParenthesizedType(ref reader);
             parameterList = true;
-            if (path && ContinuesGroupedType(ref reader, type, qualifier))
+            if (!delimitedTarget && ContinuesGroupedType(ref reader, type, qualifier))
             {
                 type = ParseTypeSuffixes(ref reader, type, target);
                 parameterList = false;
@@ -160,7 +156,7 @@ public static partial class Parser
             type = new TypeSemanticsKoto(ref reader, SourceSpan.FromBounds(start, type.Span.End), type);
         }
 
-        var annotated = ParseTypeOrigin(ref reader, type, reportLegacyBorrow: !target);
+        var annotated = ParseTypeOrigin(ref reader, type);
         // An Origin annotation or a preceding Container suffix both stop this
         // parenthesized list from acting as a Function Parameter List (SPEC 3.2).
         parameterList &= ReferenceEquals(annotated, type);
@@ -171,6 +167,19 @@ public static partial class Parser
 
         parameterList &= !(reader.CurrentTokenKind == TokenKind.Question || reader.IsCurrentIdentifier("during") || reader.IsCurrentIdentifier("from"));
         return ParseOptionalSuffix(ref reader, annotated, parseBorrowOrigin: !target);
+    }
+
+    // SPEC F.5 SemanticsType := Semantics OriginBraces? "/" SemanticsType: whether the Name just read is a Semantics prefix: "/" follows it, or
+    // follows its braces. A second list is an error of the prefix's (ParseOriginBraces).
+    private static bool EndsSemanticsPrefix(ref TokenReader reader)
+    {
+        var i = 0;
+        while (i >= 0 && reader.PeekKind(i) == TokenKind.OpenBrace)
+        {
+            i = SkipBalanced(ref reader, i, TokenKind.OpenBrace, TokenKind.CloseBrace);
+        }
+
+        return i >= 0 && reader.PeekKind(i) == TokenKind.Slash;
     }
 
     // A Type's head (SPEC F.5): a root-qualified path, a fixed array, a Name, a primitive Type or Self, or a Semantics prefix and its
@@ -229,7 +238,7 @@ public static partial class Parser
 
         reader.Advance();
 
-        if (token.Kind.IsIdentifierOrContextualKeyword() && reader.CurrentTokenKind == TokenKind.Slash)
+        if (token.Kind.IsIdentifierOrContextualKeyword() && EndsSemanticsPrefix(ref reader))
         {// Attachment is chosen by the enclosing AnnotatedType, not this recursion.
             var semantics = reader.GetSpan(token);
             string? semanticsParameter = default;
@@ -244,6 +253,14 @@ public static partial class Parser
                 }
 
                 semanticsParameter = reader.GetIdentifier(token);
+            }
+
+            OriginEntries? origins = null;
+            DiagnosticKey? malformed = null;
+            if (reader.CurrentTokenKind == TokenKind.OpenBrace)
+            {
+                origins = ParseOriginBraces(ref reader, out malformed);
+                malformed = CheckLayerOrigin(ref reader, origins, semanticsKind, malformed);
             }
 
             reader.Advance(); // The slash that selected this path.
@@ -265,6 +282,12 @@ public static partial class Parser
                 type,
                 semanticsKind,
                 semanticsParameter);
+            if (origins is not null)
+            {
+                result.SetOrigins(origins);
+                RecoverItem(ref reader, result, malformed);
+            }
+
             reader.Hover(result, token.Span);
             return result;
         }

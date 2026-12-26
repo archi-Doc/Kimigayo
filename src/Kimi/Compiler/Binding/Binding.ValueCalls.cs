@@ -108,7 +108,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            this.Found |= node is TypeSemanticsKoto { HasOrigin: true, BindingSetName: null };
+            this.Found |= node is TypeSemanticsKoto { HasOrigin: true };
             if (!this.Found)
             {
                 node.VisitChildren(this);

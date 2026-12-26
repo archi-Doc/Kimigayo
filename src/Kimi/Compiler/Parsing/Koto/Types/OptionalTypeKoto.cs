@@ -39,7 +39,7 @@ public sealed class OptionalTypeKoto : TypeKoto
         }
 
         var annotated = body as TypeSemanticsKoto;
-        if (annotated is { IsTransparentWrapper: false, Type: not null, HasOrigin: true } or { IsSlotBinding: true })
+        if (annotated is { WritesDuring: true })
         {
             annotated.WriteTypeTo(ref builder, writeBorrowOrigin: false);
         }

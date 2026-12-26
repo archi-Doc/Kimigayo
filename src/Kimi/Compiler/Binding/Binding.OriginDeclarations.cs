@@ -228,8 +228,9 @@ public sealed partial class Binding
 
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
-    // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
-    private bool RepeatedSet(TypeSemanticsKoto set) => this.RecordedFailure(set) == BindingRequirement.Duplicate;
+    // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser, in the pass's gate
+    // (PrepareOriginDeclarations) or as a DuplicateBinding_Kd: a name that it declares, and what its Origins apply to, rest on it.
+    private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
@@ -550,7 +551,7 @@ public sealed partial class Binding
     // SPEC 15.3.4: whether a use is a binding set named in a Constraint (not an associated specification) that its declaration holds.
     private bool ConstraintSet(Koto use)
     {
-        if (use is not TypeSemanticsKoto { BindingSetName: { } label } || OriginOwner(use) is not { } owner ||
+        if (use is not TypeSemanticsKoto { DeclaredOrigin: { } label } || OriginOwner(use) is not { } owner ||
             this.originDeclarations.GetValueOrDefault(owner)?.Set(label) is not { } set || !ReferenceEquals(set, use))
         {
             return false;
@@ -605,7 +606,7 @@ public sealed partial class Binding
 
         bool Pending(Koto syntax) => syntax switch
         {
-            IdentifierNameKoto name => declaration.Set(name.IdentifierName) is { } occurrence && HirTables.TypeOf(occurrence) is null,
+            IdentifierNameKoto name => declaration.Set(name.IdentifierName) is { } occurrence && HirTables.TypeOf(occurrence) is null && !this.RefusedOrigins(occurrence),
             ParenthesizedKoto parentheses => Pending(parentheses.Operand),
             MemberAccessKoto member => Pending(member.Left),
             BinaryKoto binary => Pending(binary.Left) || Pending(binary.Right),
@@ -640,36 +641,34 @@ public sealed partial class Binding
                 this.OriginDeclarationFor(node);
             }
 
-            if (node is not TypeSemanticsKoto annotation || OriginOwner(node) is not { } owner)
+            if (node is not TypeSemanticsKoto { OriginEntries: { } entries } annotation)
             {
                 continue;
             }
 
-            if (annotation.BindingSetName is { } label)
+            var declarer = OriginOwner(node);
+
+            if (!entries.IsSingle)
             {
-                // SPEC 15.3.1, 15.3.4, 23.1.2 (R7-E5 b2-set; PLAN G1375): a set repeating a set its declaration, or its local's block, names
-                // first is one DuplicateBinding_Kd naming the set it repeats, its declaration's own before its block's (RecordReusedName).
-                var sets = this.OriginDeclarationFor(owner).Forming.Sets;
-                var repeated = sets.TryAdd(label, annotation) ? null : sets[label];
-                if (owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local)
+                // SPEC 15.3.1: the one gate of the lists that Binding cannot read yet, a declaration, a slot's name or several entries: one
+                // Unsupported_Kd at the Type, before any reader of the pass (temporary: the units of the plan Origin Brace Notation that read
+                // each form, OB-N4 to OB-N11, take it out of the gate). A malformed list has its syntax Error.
+                if (!IsRecovery(annotation, out _))
                 {
-                    local.Scope.OriginSets ??= new(StringComparer.Ordinal);
-                    if (!local.Scope.OriginSets.TryAdd(label, annotation))
-                    {
-                        repeated ??= local.Scope.OriginSets[label];
-                    }
+                    this.Record(annotation, BindingRequirement.Unsupported, []);
                 }
 
-                if (repeated is not null)
+                if (declarer is not null)
                 {
-                    this.RecordReusedName(annotation, repeated, null, 1);
+                    Declare(entries, annotation, declarer);
                 }
 
                 continue;
             }
 
-            // SPEC 5.7 (design-final §0, bu19): a raw layer's Origin belongs to an input's borrow, a slot or static, so it introduces no name.
-            if (annotation.OriginExpression is not { } expression || annotation.SemanticsKind == SemanticsKind.Raw)
+            // Braces only reference; `during` introduces the names that nothing binds (SPEC 15.3.4). SPEC 5.7 (design-final §0, bu19): a raw
+            // layer's Origin belongs to an input's borrow, a slot or static, so it introduces no name.
+            if (!annotation.WritesDuring || annotation.SemanticsKind == SemanticsKind.Raw || declarer is not { } owner)
             {
                 continue;
             }
@@ -688,7 +687,22 @@ public sealed partial class Binding
                 continue;
             }
 
-            Discover(expression, owner);
+            Discover(annotation.OriginExpression!, owner);
+        }
+
+        // SPEC 15.3.1, 15.3.4, 23.1.2: a name that a refused list declares is known, the first of equal names, where its declaration's names are
+        // looked up, a local's in its block too, so a reference to it rests on the list's record.
+        void Declare(OriginEntries list, TypeSemanticsKoto annotation, Koto owner)
+        {
+            var blocks = owner is VariableKoto and not PropertyKoto && HirTables.Symbol(owner) is { } local ? local.Scope.OriginSets ??= new(StringComparer.Ordinal) : null;
+            foreach (var entry in list.Items)
+            {
+                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto { IdentifierName: var name } })
+                {
+                    this.OriginDeclarationFor(owner).Forming.Sets.TryAdd(name, annotation);
+                    blocks?.TryAdd(name, annotation);
+                }
+            }
         }
 
         static bool IsSignature(Koto node, FunctionKoto function)
@@ -811,7 +825,7 @@ public sealed partial class Binding
                 {
                     // SPEC 15.3.4 (R7-E5 b2-set; PLAN G1375): the innermost scope that binds the name holds the binding the set would hide, and the
                     // record names it. A set repeating an earlier set has its one record from the pass's start (PrepareOriginDeclarations).
-                    if (!this.RepeatedSet(entry.Value))
+                    if (!this.RefusedOrigins(entry.Value))
                     {
                         var (at, part, role) = ScopeBinding(current, scalar, value, set);
                         this.RecordReusedName(entry.Value, at, part, role);
@@ -842,10 +856,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.1, 23.1.2: a name that resolves to a binding set that failed as a repeat names neither that set nor the outer
-    // declaration it repeats, so the Origin it would denote, as in a clause attached to the same declaration or `during a` beside
-    // it, rests on that DuplicateBinding_Kd and reports nothing of its own; it never resolves to the outer name.
-    private void RestOnRepeatedSet(Koto use, TypeSemanticsKoto set)
+    // SPEC 15.3.1, 23.1.2: a name that resolves to a declaration in a refused Type (RefusedOrigins) names neither that Origin nor an outer
+    // one, so the Origin it would denote, as in a clause attached to the same declaration or `during a` beside it, rests on the Type's record
+    // and reports nothing of its own; it never resolves to an outer name.
+    private void RestOnRefusedOrigins(Koto use, TypeSemanticsKoto set)
     {
         if (this.RecordedFailure(use) == BindingRequirement.None)
         {

@@ -4,14 +4,24 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Parsing;
 
-/// <summary>What an entry of a written Origin list says (SPEC 15.3.1).</summary>
+/// <summary>What an entry of a written Origin list says (SPEC 15.3.1); a place that takes entries admits a union of kinds.</summary>
+[Flags]
 public enum OriginEntryKind : byte
 {
     /// <summary>An Origin after <c>during</c> or in parentheses: its place decides whether an unbound name declares an Origin.</summary>
-    Name,
+    Name = 1,
 
-    /// <summary>A binding set <c>{s}</c>.</summary>
-    Set,
+    /// <summary>An Origin in braces, which only references visible Origins.</summary>
+    Reference = 2,
+
+    /// <summary>A declaration <c>origin a</c> in braces, whose value is its Name.</summary>
+    Declaration = 4,
+
+    /// <summary>The owning mark <c>own</c> of a raw layer (SPEC 5.7), whose value is that word and no Origin.</summary>
+    Own = 8,
+
+    /// <summary>An unused parameter <c>_</c> of an associated Type's specification (SPEC 8.5.4), whose value is that token and no Origin.</summary>
+    Unused = 16,
 }
 
 /// <summary>One entry of a written Origin list.</summary>
@@ -55,6 +65,9 @@ public sealed class OriginEntries
     /// <summary>Gets the entries, those without a slot name first; empty only in an associated Type's list after a syntax Error.</summary>
     public OriginEntry[] Items { get; }
 
+    /// <summary>Gets a value indicating whether the list is one Origin, or the owning mark, without a slot name.</summary>
+    internal bool IsSingle => this.Items is [{ Slot: null, Kind: not OriginEntryKind.Declaration }];
+
     /// <summary>Makes the list of Origins written in parentheses (SPEC 8.5.4).</summary>
     /// <param name="span">The parentheses.</param>
     /// <param name="values">The Origins as written.</param>
@@ -88,12 +101,10 @@ public sealed class OriginEntries
 
     internal void WriteTo(ref IndentedStringBuilder builder, char open, char close)
     {
-        // A malformed set that also names slots is written by its named entries alone.
-        var first = this.Items is [{ Slot: null }, { Slot: not null }, ..] ? 1 : 0;
         builder.Append(open);
-        for (var i = first; i < this.Items.Length; i++)
+        for (var i = 0; i < this.Items.Length; i++)
         {
-            if (i > first)
+            if (i > 0)
             {
                 builder.AppendCommaAndSpace();
             }
@@ -101,7 +112,12 @@ public sealed class OriginEntries
             if (this.Items[i].Slot is { } slot)
             {
                 builder.Append(slot);
-                builder.Append(" => ");
+                builder.Append(": ");
+            }
+
+            if (this.Items[i].Kind == OriginEntryKind.Declaration)
+            {
+                builder.Append("origin ");
             }
 
             this.Items[i].Value.WriteTo(ref builder);

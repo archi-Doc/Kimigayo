@@ -10,7 +10,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class OriginRecoveryTest(ITestOutputHelper output)
+public partial class OriginRecoveryTest(ITestOutputHelper output)
 {
     private const string Prelude = "struct View<T> {source}\n    let value: ref/T during source\n";
 
@@ -28,13 +28,11 @@ public class OriginRecoveryTest(ITestOutputHelper output)
     private const string SecondAlias = "alias H2 => Outer<bool>.Helpers\n    origin source = static\n";
 
     [Theory]
-    [InlineData("View<i32>{}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{static}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{_}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a and b}", "OriginBindingSetName_Kd")]
-    [InlineData("View<i32>{a => static}", "OriginBindingSetName_Kd")]
-    [InlineData("(ref/i32){a}", "OriginBindingSetTarget_Kd")]
-    [InlineData("[2 of i32]{a}", "OriginBindingSetTarget_Kd")]
+    [InlineData("View<i32>{}", "ExpectedSyntax_Kd")]
+    [InlineData("View<i32>{_}", "ExpectedSyntax_Kd")]
+    [InlineData("View<i32>{a => static}", "ExpectedSyntax_Kd")]
+    [InlineData("(ref/i32){a}", "OriginBracesTarget_Kd")]
+    [InlineData("[2 of i32]{a}", "OriginBracesTarget_Kd")]
     [InlineData("ref/i32 during a and b", "BorrowOriginIntersection_Kd")]
     [InlineData("i32 during a", "BorrowOriginTarget_Kd")]
     [InlineData("ref/i32 during a?", "BorrowOriginSuffixOrder_Kd")]
@@ -88,7 +86,7 @@ public class OriginRecoveryTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(Prelude + Source);
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
-        Assert.Equal(["UnresolvedBinding_Kd", "OriginBindingSetName_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal(["UnresolvedBinding_Kd", "ExpectedSyntax_Kd"], errors.Select(static x => x.Code));
     }
 
     [Theory]
@@ -100,7 +98,7 @@ public class OriginRecoveryTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         var errors = c.Diagnostics.Finalize(rejected: true).Diagnostics;
         output.WriteLine(string.Join("\n", errors.Select(static x => x.Code + " " + x.Span + " " + x.Message)));
-        Assert.Equal([source.Contains("origin a = b", StringComparison.Ordinal) ? "OriginRelationOperator_Kd" : "OriginBindingSetTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
+        Assert.Equal([source.Contains("origin a = b", StringComparison.Ordinal) ? "OriginRelationOperator_Kd" : "OriginBracesTarget_Kd", "TypeMismatch_Kd"], errors.Select(static x => x.Code));
     }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G530): a function reference whose structure fits and whose comparison names no fact read
@@ -293,7 +291,7 @@ public class OriginRecoveryTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize(rejected: true);
-        Assert.Equal(["OriginBindingSetTarget_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
+        Assert.Equal(["OriginBracesTarget_Kd", "TypeMismatch_Kd"], result.Diagnostics.Select(static x => x.Code));
         Assert.Equal(new SourceSpan(Source.IndexOf("{a}", StringComparison.Ordinal), 3), result.Diagnostics[0].Span);
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(result, string.Empty);
