@@ -23,6 +23,7 @@ internal sealed class MirContracts(TyCtxt types)
 {
     private readonly Dictionary<ContractFlow, ContractRow> rows = new(ReferenceEqualityComparer.Instance);
     private readonly MirFormed formed = new(types, new MirCases(types));
+    private readonly List<FlowPair> heldPlaces = new();
 
     // The rows being computed, in Tarjan's order, each with the lowest one that its computation reached and whether one asked for it open;
     // `asker` is the one whose computation asks (-1: none). Empty between questions.
@@ -205,6 +206,47 @@ internal sealed class MirContracts(TyCtxt types)
                     if (from != to && row.Edge(from, to) && this.Shows(origins[to], body))
                     {
                         pairs.Add((origins[from], origins[to]));
+                    }
+                }
+            }
+        }
+
+        var trial = Environment.GetEnvironmentVariable("KIMI_OAB") ?? string.Empty;
+        var held = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+        foreach (ref readonly var local in body.Locals)
+        {
+            foreach (var closure in local.Type is { } type && trial.Length > 0 ? types.HandedCallables(type, out _) : [])
+            {
+                if (closure.Kind != BoundTypeKind.Closure || !held.Add(closure) || types.ClosureEnvironment(closure) is not { } environment)
+                {
+                    continue;
+                }
+
+                types.Pair(closure, environment, OriginVariance.Invariant, this.heldPlaces);
+                this.heldPlaces.RemoveAll(x => !this.Shows(x.Left, body) || !this.Shows(x.Right, body));
+                if (trial.Contains('a'))
+                {
+                    foreach (var (at, origin, _) in this.heldPlaces)
+                    {
+                        if (!ReferenceEquals(at, origin))
+                        {
+                            pairs.Add((at, origin));
+                            pairs.Add((origin, at));
+                        }
+                    }
+                }
+                else if (trial.Contains('f'))
+                {
+                    var row = this.Formed(program, closure.Symbol!);
+                    foreach (var (at, origin, _) in this.heldPlaces)
+                    {
+                        foreach (var (to, other, _) in this.heldPlaces)
+                        {
+                            if (!ReferenceEquals(at, to) && row.Premises.Node(origin) is >= 0 and var a && row.Premises.Node(other) is >= 0 and var b && (row.Edge(a, b) || row.LinksAny(a, b)))
+                            {
+                                pairs.Add((at, to));
+                            }
+                        }
                     }
                 }
             }
@@ -429,6 +471,11 @@ internal sealed class MirContracts(TyCtxt types)
         {
             this.Work++;
             var own = this.Row(contract);
+            if (Environment.GetEnvironmentVariable("KIMI_OABT") is not null && own.State != FlowState.Whole)
+            {
+                Console.Error.WriteLine($"STATE {own.State} of {contract.Callee?.Name ?? contract.Callee?.Declaration?.GetType().Name ?? "value"} (stage 1 {contract.State}, {contract.Origins.Length} nodes) in {row.Premises.Callee?.Name}");
+            }
+
             changed |= row.Join(own.State);
             foreach (var given in places)
             {
@@ -667,6 +714,8 @@ internal sealed class ContractRow
         this.linked = null;
         this.Enter();
     }
+
+    internal bool LinksAny(int from, int to) => this.Links(from, to);
 
     // Whether one node leads to another by the edges and by what the callables may do that the contract hands its body, whatever a call decides of them.
     private bool Links(int from, int to)

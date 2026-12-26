@@ -360,6 +360,13 @@ internal sealed partial class MirBorrows
 
             this.groupPairs.Clear();
             this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
+            if (Environment.GetEnvironmentVariable("KIMI_OABT") is not null)
+            {
+                var (callee, names) = (call.Callee.Symbol?.Name ?? "value", nodes.ToArray());
+                Console.Error.WriteLine($"GROUP at a call of {callee}: ends " + string.Join("; ", this.groupEnds.Select(x => $"{(x.Member < 0 ? "taker" + ~x.Member : names[x.Member].Name + "#" + x.Member)} = {(x.Origin is null ? "any" : x.Origin.Name + "/" + x.Origin.Kind)}")));
+                Console.Error.WriteLine("  pairs " + string.Join(" ", this.groupPairs.Select(x => $"{x.From}->taker{~x.To}")) + "; formed " + string.Join(" ", this.formedPairs.Select(x => x.From.Name + "/" + x.From.Kind + "->" + x.To.Name + "/" + x.To.Kind)));
+            }
+
             foreach (var (from, to) in this.groupPairs)
             {
                 this.AddUnseenPairs((short)from, row, first + (~to * size));

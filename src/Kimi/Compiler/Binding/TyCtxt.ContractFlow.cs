@@ -551,6 +551,11 @@ internal sealed partial class TyCtxt
         var key = this.ContractKey(null, closure, instance, new(this.InstanceScope(instance, definition, premises), this.CasesOf(closure, cases)), closure.Symbol, receiver);
         if (!this.contracts.TryGetValue(key, out var flow))
         {
+            if (Environment.GetEnvironmentVariable("KIMI_OABT") is not null)
+            {
+                Console.Error.WriteLine($"CLOSURE formed {this.SignatureFormed(closure.Symbol!)} signature {binding.ClosureDefinitionSignature(closure) is not null} environment {this.ClosureEnvironment(closure) is not null} context {instance?.Target.Name} signatures {binding.HandedSignatures(definition, this.Declared(closure.Symbol!), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases))} bounds " + string.Join(", ", this.retentionBounds.Select(x => $"{x.Member?.Target.Name} of {x.Member?.Self} by {x.Member?.Declaring} [{x.Signature}] -> {this.HandedInstance(x, instance, this.InstanceView(definition, [.. this.Declared(closure.Symbol!), .. this.DefinitionEnvironment(definition)], instance, key.View)) is not null}")));
+            }
+
             flow = ContractFlow.PastStorage;
             if (this.SignatureFormed(closure.Symbol!) && binding.ClosureDefinitionSignature(closure) is { } signature &&
                 this.ClosureEnvironment(closure) is { } environment &&
@@ -593,7 +598,8 @@ internal sealed partial class TyCtxt
             handed.Add(itself);
         }
 
-        return [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
+        var trial = Environment.GetEnvironmentVariable("KIMI_OAB") ?? string.Empty;
+        return [.. handed.Select((x, i) => (i < unseen && !(this.RowOf(x) == Binding.HandedRow.Visible ? trial.Contains('v') : trial.Contains('c')) ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
     }
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
