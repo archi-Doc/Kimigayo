@@ -434,22 +434,22 @@ A bare name in Origin braces or in a relation only references an Origin. A decla
 | Declared in | Visible in |
 | --- | --- |
 | A named callable signature, also inside its Function Types and Callables, or a Constraint | Its declaration's scope (the bullet below), in any order |
-| A struct or enum header (a Type slot) | Type declaration and inherited members |
+| A struct or enum header (a Type slot) | Type declaration. A derived struct's own declaration does not see the slots of its base by name; in an inherited member the base path gives what stands for them |
 | An associated-Type declaration or specification (an Origin parameter) | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
 | An associated-Type declaration's or specification's right-hand side or formation Type | That declaration and its clauses |
 | A local's annotation, also inside its Function Types and Callables | Its Type, clauses and the following scope, but not the local's own initializer, as for its Name ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)) |
 
-Fields, a Property's Type, payloads, base clauses, parent lists, Container aliases, expressions and anonymous functions declare no Origins; they reference visible ones. What an accessor's signature declares is not visible in its Property's Type. An Origin that an associated Type's right-hand side or formation Type declares and that no relation of that declaration equates with another quantifies, in a Contract's declaration, every choice that its relations allow; in a conforming Type's specification it is a hidden Origin, an error.
+Fields, a Property's Type, payloads, base clauses, parent lists, Container aliases, expressions and anonymous functions declare no Origins; they reference visible ones. What an accessor's signature declares is not visible in its Property's Type. An Origin that an associated Type's right-hand side or formation Type declares is **fixed** where the relations of that declaration make it equal to an Origin expression whose Origins are declared elsewhere (parameters of the family, slots of the Type, `static`); an equality among such Origins alone fixes none. One that is not fixed quantifies, in a Contract's declaration and in a refining Contract's specification, every choice that its relations allow; in a conforming Type's specification it is a hidden Origin, an error.
 
 - Lookup searches scopes inside out and stops at the first scope with an Origin-context candidate; a same-scope conflict between value and Origin roles is an error, and a wrong-role match never falls back outward. Bare Fields are no candidates, inside a method neither: a bare Name finds a slot of the Type there, never a Field, and `{self.source}` selects a slot through the receiver ([§15.3.1](#1531-origin-braces)). Type-parameter names are a separate namespace.
 - A declared Origin cannot hide a visible Origin, parameter or local. For this rule a local is visible in its own annotation and clauses ([§15.4.4](#1544-locals-and-independent-type-expressions)) and after its declaration ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)), so it bars no Origin of a nested function declared before it or inside its initializer. The converse is allowed: a local may have the Name of an Origin visible before it, and a parameter that of a visible Origin that its own signature does not declare. Duplicate declarations are errors, but mutually invisible names may repeat (the declarations of two `when` lists). Except for locals, resolution does not depend on declaration order.
 - An Origin declared in a Constraint belongs to the declaration whose Constraint it is ([§8.2.1](08-generics-constraints-and-contracts.md#821-constraint-clauses)):
   - a function's, constructor's or function requirement's, as its signature's Origins: its signature, clauses and body. Where its own input or result names it, it is an Origin of the signature, as if declared there;
-  - a struct's or enum's: its clauses and the members of every fragment, and nested Types lexically, as a Type slot is seen. In storage, such as a Field Type, such an Origin is valid only where a relation makes it a public Origin, as `origin s == h` does for an `s` declared in the Type's Constraint region; an unrelated one is a hidden Origin, which storage completion rejects ([§15.3.2](#1532-type-schemas-and-storage));
+  - a struct's or enum's: a struct's base clause, its clauses and the members of every fragment, and nested Types lexically, as a Type slot is seen. In storage, such as a Field Type or the base Type, such an Origin is valid only where a relation makes it a public Origin, as `origin s == h` does for an `s` declared in the Type's Constraint region; an unrelated one is a hidden Origin, which storage completion rejects ([§15.3.2](#1532-type-schemas-and-storage));
   - a `when` list's: that conditional conformance and its implementation block ([§8.8.1](08-generics-constraints-and-contracts.md#881-conditions-and-implementation-blocks));
   - a Contract-wide clause's: that clause alone, since a Contract has no Origins.
 
-  Any other Origin declared in a Constraint that no relation of that declaration equates with another quantifies every choice that its relations allow, also where a member's signature names one that its Type's Constraint or a `when` list declares.
+  Any other Origin declared in a Constraint is fixed in the same way by the relations of that declaration, or quantifies every choice that they allow: the Constraint then holds only where it holds for all of these choices, and no use picks one, also where a member's signature names an Origin that its Type's Constraint or a `when` list declares.
 - A named nested function's signature may name visible Origins of enclosing functions. Such a name is a fixed Origin of the nested function, not a new universal one, and captures nothing at run time; the Type of a function value of the nested function names those Origins, but the value carries no Loan in them, and for Loans each call has Origins of its own in their place ([§15.6](#156-borrow-checking)). The nested function is a definition and no nested signature (below): what its signature and clauses need of these Origins is its own premise, which each use of the function proves and the declaration alone does not ask of the body around it ([§15.6.1](#1561-origin-relations-and-well-formedness)).
 
 ```kimi
@@ -461,6 +461,17 @@ func check<T, U>(value: ref/T, other: ref/U, y: ref/i32) -> i32
     T.(Source).Item is Cursor{origin k}.Item
     // U.(Source).Item is Cursor{origin k}.Item   // Error: a second declaration of k.
     let z: ref{k}/i32 = y                         // The body sees k.
+    return 0
+
+func all<T>(value: ref/T) -> i32
+    T is Source
+    T.(Source).Item is Cursor{origin k}           // For every k: no relation fixes it.
+    return 0
+
+func pass<U>(value: ref/U, y: ref/i32) -> i32
+    U is Source
+    U.(Source).Item is Cursor{y}
+    // return all(value)                          // Error: this holds for y alone.
     return 0
 
 struct Holder<T, U, V, W> {origin h}
@@ -788,12 +799,12 @@ After aliases, grouping and redundant owner prefixes are normalized, an omitted 
 | Function result | [§15.4.3](#1543-result-defaults); an omitted whole result Type is Unit |
 | Local | Inferred ([§15.4.4](#1544-locals-and-independent-type-expressions)) |
 | Field, payload, base clause, alias target; the right-hand side of a conforming Type's associated-Type specification; a formation Type | Must be complete from explicit information |
-| Type in a Constraint, a Contract's associated-Type requirement included, outside a Function Type | Must be complete from explicit information, except a slot that written braces leave unwritten (below) |
+| Type in a Constraint, a Contract's associated-Type requirement and the Contract reference of a conformance clause included, outside a Function Type | Must be complete from explicit information, except a slot that the braces of its own segment leave unwritten (below) |
 | Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and aggregate slots default to `static`; an exclusive layer is an error |
 | Accessor, specialization or override | The inherited contract first, for a stored accessor its storage Type ([§11.3](11-properties.md#113-accessor-functions)); otherwise a getter's result uses its receiver |
 | Adaptation Target, test or cast target, except the per-call Origins of a Function Type in it | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) |
 
-In a Type in a Constraint, outside a Function Type, a slot that written braces leave unwritten is quantified like an Origin declared there that nothing else uses ([§15.3.4](#1534-names-scope-and-quantification)); a Type written there without braces still needs complete explicit information.
+In a Type in a Constraint, outside a Function Type, a slot that the braces of its own segment leave unwritten is quantified like an Origin declared there that nothing else uses ([§15.3.4](#1534-names-scope-and-quantification)); a segment written there without braces still needs complete explicit information.
 
 Input completion recurses through Type arguments, Tuple and array elements and Semantics targets, not through Fields, complete Types or callable boundaries; distinct inputs, slots and layers stay independent. Constructors keep the Type's result contract. An original `s/T` ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)) keeps its bindings, and a reconstructed `s/U` keeps conditional slots ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)).
 
