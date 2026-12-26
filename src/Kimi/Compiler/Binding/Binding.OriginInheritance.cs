@@ -160,6 +160,30 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.13.2, 15.3.4: a declared name of a signature inside the body of a specialization or an override that repeats an inherited name is an Error,
+    // like one that repeats any name bound around it (HiddenBy). The inherited names enter their scope after DiscoverOriginNames has asked for
+    // the others, so they are asked for here, once the signature's header is bound, since that completes the name; a header whose names have not
+    // entered hides nothing (AwaitsNames).
+    private void RefuseInheritedNames(Koto signature)
+    {
+        if (!this.discoveredOrigins.TryGetValue(signature, out var names))
+        {
+            return;
+        }
+
+        foreach (var place in ((OriginNameList)names).Places)
+        {
+            for (var current = this.scopes[signature].Parent; current is not null && place.Name is IdentifierNameKoto declared; current = current.Parent)
+            {
+                if (current.Owner is FunctionKoto { InheritsContract: true } header && !this.AwaitsNames(current) && current.Origins?.ContainsKey(declared.IdentifierName) == true)
+                {
+                    this.RecordReusedName(declared, (header, null, 1));
+                    break;
+                }
+            }
+        }
+    }
+
     // SPEC 8.13.2, 6.4.1: the Origins of the contract an implementation inherits, in its own terms, by the original's slots. The body holds for
     // every binding the original admits, so the map is one to one: each Origin the original quantifies, an input's omitted one, an aggregate
     // slot or a name, has its own here. An omitted name takes a binder of its own (a result-only one included), never the Origin of an input
