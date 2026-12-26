@@ -398,7 +398,7 @@ cannot delete text; its message says to remove it.
 - **Added:** one node, one parser member, one position kind, one cast kind, two `SyntaxForm` rows; the statement of
   what a Place grants and the asked access of a Subject, each an input of one member. No table, flag or analysis. No
   limit of COMPILER_ARCHITECTURE changes. DECISIONS records the entries when they land; `ObjectDowncast` counts as a
-  vocabulary entry (DECISIONS R5-M83), whose SPEC basis is §13.6.5 and which needs the owner's approval before U4.
+  vocabulary entry (DECISIONS R5-M83), whose SPEC basis is §13.6.5 and which the owner approved (§9).
 - **Run time.** A cast costs one `is` test and no more: no count change, no `Option`, no copy of the object. `E as x` costs
   what `match` costs.
 - **Compile time.** A condition without `as` builds the same nodes. `ParseBenchmark` and the allocation regressions
@@ -415,7 +415,7 @@ The Front plans the units; the Middle and the Back review their hunks. Each unit
 | U1 — Restructure | Behavior unchanged: a condition becomes a list of terms, always one so far; `ObjectUpcastResult` is split into the table of §13.6.1 over what a Place grants and the forming of that statement from a node; `AcquireSubject` takes the asked access, `SelectLayers` its site; `PatternPlan` holds its expression and owner. | The behavior-preserving comparisons report no difference. | U0 |
 | U2 — Syntax and names | `as`, `ParseCondition`, `TermNameKoto` and its writer, both `SyntaxForm` rows, the scopes. A named term is a located `Unsupported_Kd`. | The grammar, scope and recovery rows pass; parse, write and parse gives one tree. | U1 |
 | U3 — `E as x` | The plan, the chain, cleanup and `P@move` in the four constructs. | §7's `Option` rows pass at `check`, in MIR and native. | U2 |
-| U4 — Borrowing casts | `objref` and `objuniq`, one `Option`, `is` through references, erasure, `ObjectDowncast`. Milestones 39 and 43 rewritten, with the files of §4.3. | §7's cast rows pass; Milestone 39 passes `check`. | U3, U6, the approval of §5.4 |
+| U4 — Borrowing casts | `objref` and `objuniq`, one `Option`, `is` through references, erasure, `ObjectDowncast`. Milestones 39 and 43 rewritten, with the files of §4.3. | §7's cast rows pass; Milestone 39 passes `check`. | U3, U6 |
 | U5 — Owning casts | `obj`, `rc` and `arc` from a temporary or `P@move`. | §7's transfer rows pass, native drop order included. | U4 |
 | U6 — Erasure evidence | PLAN G3395: `FindObjectErasure` no longer takes the evidence of a call's receiver for the call's result. PLAN orders it before `is` targets carry Origins, which U4's casts do. | The program of G3395 is rejected and its twin, a result whose Type is proven Owned, passes. | None |
 | U7 — Specification | §3's texts and `tests/diagnostics/spec-cases.json` (the row 14.10.3 loses its two known `UnresolvedBinding_Kd`). | An independent review accepts the text against this plan; no active document mentions refinement of a name. | The owner's order (given) |
@@ -482,6 +482,7 @@ The Front plans the units; the Middle and the Back review their hunks. Each unit
 7. `if`, `else if`, `while` and `require`; not now `as var x`, Type Patterns in `match` and `as` in match guards.
 8. `E is D` needs no `@follow`.
 9. A Type is written only for a cast; `find(3) as n: i32` is an error.
+10. MIR gets the cast kind `ObjectDowncast` (§5.4).
 
 **Derived, not separately decided:**
 
