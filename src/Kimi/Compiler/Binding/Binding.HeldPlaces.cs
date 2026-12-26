@@ -90,14 +90,14 @@ public sealed partial class Binding
 
         foreach (var (signature, binder, types) in at.Stored && TyCtxt.StatesCallable(type) ? this.types.Callables(type) : [])
         {
-            // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place. A result that fewer of the
-            // path's callables gave is asked with fewer of their parameters already.
+            // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place; and each parameter, of which it may
+            // write storage as the declaration may of an input.
             var giver = new HandedCallable(signature, signature, binder, null, types, null);
             var givers = Array.IndexOf(at.Givers ?? [], giver) < 0 ? [.. at.Givers ?? [], giver] : at.Givers!;
-            var result = new HeldStep(this.InView(signature.Components[1], view), default(HeldAt) with { Shared = true, Stored = true, Givers = givers }, Placed: false);
-            if (!held.Steps.Exists(x => x.At.Givers is { } met && Array.TrueForAll(met, y => Array.IndexOf(givers, y) >= 0) && x == result with { At = result.At with { Givers = met } }))
+            this.EnterAsked(held, this.InView(signature.Components[1], view), givers, given: true);
+            foreach (var input in TyCtxt.Inputs(signature))
             {
-                this.Enter(held, result.Type, result.At, placed: false);
+                this.EnterAsked(held, this.InView(input, view), givers, given: false);
             }
         }
 
@@ -178,6 +178,16 @@ public sealed partial class Binding
         this.heldHoldings.RemoveRange(start, this.heldHoldings.Count - start);
     }
 
+    // What an asked callable gives or takes, once: a Type that fewer of the path's callables gave is asked with fewer of their parameters already.
+    private void EnterAsked(HeldWalk held, BoundType type, HandedCallable[] givers, bool given)
+    {
+        var at = default(HeldAt) with { Shared = given, Stored = given, Givers = givers };
+        if (!held.Steps.Exists(x => x.At.Givers is { } met && Array.TrueForAll(met, y => Array.IndexOf(givers, y) >= 0) && x == new HeldStep(type, at with { Givers = met }, Placed: false)))
+        {
+            this.Enter(held, type, at, placed: false);
+        }
+    }
+
     // A Closure's call receiver as its body sees it (SPEC 15.8.2): each binding of the environment, of which a call may write a `var` one alone.
     private void EnterReceiver(HeldWalk held, FunctionKoto literal, BoundType closure, in HeldAt at, RetentionView view)
     {
@@ -194,11 +204,11 @@ public sealed partial class Binding
     }
 
     // A step of `held`, once. One past a shared layer that is not asked (Stored) waits, its Type as written, until a reader asks for it (Places
-    // forms it then), and one of the contract's own values enters only where what it shows can count (Leads).
+    // forms it then), and one of the contract's own values enters only where what it shows can count (Leads). One that a callable takes there is no question.
     private void Enter(HeldWalk held, BoundType? type, in HeldAt at, bool placed)
     {
         var (step, waits) = (new HeldStep(type, at, placed), at.Shared && !at.Stored && !held.Past);
-        if ((!at.Shared || held.Handed || type is null || this.Leads(type)) && (waits || held.Met.Add(step)))
+        if ((!at.Shared || at.Stored || at.Givers is null) && (!at.Shared || held.Handed || type is null || this.Leads(type)) && (waits || held.Met.Add(step)))
         {
             (waits ? held.Waiting : held.Steps).Add(step);
         }
@@ -286,8 +296,8 @@ public sealed partial class Binding
     }
 
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: a part, at any
-    // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Givers: in the result of a callable there, which
-    // lends nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there. Cased: below a pair layer that no case splits, so
+    // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Givers: in what a callable there gives or takes,
+    // which lends the contract nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there. Cased: below a pair layer that no case splits, so
     // in some of its cases alone. Holder: in the argument of a Loan that the contract's own value holds through no shared layer, the last
     // exclusive layer before the Loan, of no Origin where there is none.
     // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.

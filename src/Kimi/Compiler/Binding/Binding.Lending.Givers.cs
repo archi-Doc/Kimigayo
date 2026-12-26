@@ -103,7 +103,7 @@ public sealed partial class Binding
 
     // Until when a borrow that a callable takes may be asked to last where the layer does not say: as the asked layer, or as one that an input lends.
     private BoundOrigin[] LendingEnds(LendingCase at, BoundOrigin own)
-        => [own, .. from held in this.heldWalks[1..(at.Contract.Inputs.Length + 1)] from place in held.Places where place is { Kind: HeldPlaceKind.Layer, At.Shared: false, Own: not null } select place.Own];
+        => [own, .. from held in this.heldWalks[1..(at.Contract.Inputs.Length + 1)] from place in held.Places where place is { Kind: HeldPlaceKind.Layer, At: { Shared: false, Givers: null }, Own: not null } select place.Own];
 
     // SPEC 15.5 (the owner's O-1121, answer (B)): whether the contract hands its body a callable that shows a raw layer whose pointee is not
     // proven Owned. Safe code gets an exclusive borrow past a shared layer from a call alone, whose own contract is judged, and a body that

@@ -373,8 +373,8 @@ public sealed partial class Binding
     }
 
     // Whether an asked layer has no row whatever lies past a shared one: an input lends it through no shared layer, or shows there, on a path that
-    // lasts it, a part that decides nothing. The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5). In a
-    // callable's result its parameters lend as the inputs do, and one that is a callable which takes nothing that lends lends what it gives. The
+    // lasts it, a part that decides nothing. The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5), nor does
+    // a callable's parameter that holds it, which its outermost layer names. In a callable's result, or what it writes, its parameters lend as the inputs do, and one that is a callable which takes nothing that lends lends what it gives. The
     // layer may be one that a callable takes, with names of its own (Given).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
@@ -390,8 +390,8 @@ public sealed partial class Binding
 
             foreach (var place in this.heldWalks[Math.Min(input, inputs) + 1].Places)
             {
-                if (place.At is { Shared: false, Cased: false } && !this.LoanAlone(at, place, asked) && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, asked.Type!, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
-                    this.PathLasts(at, input == output ? place.At with { Layer = place.At.Outer } : place.At, own))
+                if (place.At is { Shared: false, Cased: false, Givers: null } && !this.LoanAlone(at, place, asked) && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, asked.Type!, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
+                    this.PathLasts(at, input == output || (input >= inputs && place.At.Outer == asked.At.Outer) ? place.At with { Layer = place.At.Outer } : place.At, own))
                 {
                     return true;
                 }
@@ -409,7 +409,7 @@ public sealed partial class Binding
 
     // Whether the walk's bound left a step of some input through no shared layer waiting: it might excuse any layer.
     private bool LeftUnshared(in LendingCase at)
-        => this.heldWalks[1..(at.Contract.Inputs.Length + 1)].Exists(static held => held.Places.Exists(static x => x is { Kind: HeldPlaceKind.Left, At.Shared: false }));
+        => this.heldWalks[1..(at.Contract.Inputs.Length + 1)].Exists(static held => held.Places.Exists(static x => x is { Kind: HeldPlaceKind.Left, At: { Shared: false, Givers: null } }));
 
     // SPEC 15.5's one table: whether a place that a value reaches lends a layer of `referent`, for the side that asks; for how long is
     // PathLasts'. An exclusive layer lends what it refers to, which has its own place, so the layer itself has no row; a part that nothing
