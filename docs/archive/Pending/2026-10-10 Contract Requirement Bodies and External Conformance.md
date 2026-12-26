@@ -10,11 +10,11 @@
 
 ### 1.1. 現在の仕様と問題
 
-[§8.4.4](../../docs/spec/08-generics-constraints-and-contracts.md#844-conformance) は、要件と実装の対応を適合の検証時に一度だけ固定し、呼び出し側で選び直さない。一方、次のものはない（§8.4.4、[付録 D](../../docs/spec/appendices/D-deferred-features.md)）。
+[§8.4.4](../../spec/08-generics-constraints-and-contracts.md#844-conformance) は、要件と実装の対応を適合の検証時に一度だけ固定し、呼び出し側で選び直さない。一方、次のものはない（§8.4.4、[付録 D](../../spec/appendices/D-deferred-features.md)）。
 
 - **既定の実装**：共通の処理を、すべての適合で書き直す必要がある。
 - **外部適合**：他の Kotonoha の型を自分の Contract に適合させるには、ラッパー型が要る。
-- **Contract を指定するアクセス**：同名の要件を書き分けられない。[§9.5](../../docs/spec/09-names-signatures-and-access.md#95-qualified-and-inherited-lookup) では、Constraints から集めた同名要件の受け手の形が違うと使用がエラーになるが、それを避ける構文がない。
+- **Contract を指定するアクセス**：同名の要件を書き分けられない。[§9.5](../../spec/09-names-signatures-and-access.md#95-qualified-and-inherited-lookup) では、Constraints から集めた同名要件の受け手の形が違うと使用がエラーになるが、それを避ける構文がない。
 
 ### 1.2. 原則
 
@@ -43,7 +43,7 @@
 | 型内適合 | 型の宣言の中の `Self is C` と条件付き適合（§8.4.8） |
 | 外部適合 | Contract の所有者が、別の Kotonoha で宣言された型について `conform` で宣言する適合 |
 | 組み込み適合 | プリミティブ型などに対して仕様が指定する適合（§8.7。比較、書式、整数の Position、算術 Contract の built-in witness） |
-| 所有者 | 宣言を所有する Kotonoha。宣言 Identity の originating Kotonoha（[§6.1.3](../../docs/spec/06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)）。プリミティブ型は、Kimi が所有する型宣言として扱う。「T の Kotonoha」は T の宣言の所有者を指す |
+| 所有者 | 宣言を所有する Kotonoha。宣言 Identity の originating Kotonoha（[§6.1.3](../../spec/06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)）。プリミティブ型は、Kimi が所有する型宣言として扱う。「T の Kotonoha」は T の宣言の所有者を指す |
 | 適合を成立させる | まだ存在しない適合を宣言によって存在させること。refinement で含意される祖先の適合を含む |
 
 本書は要件本体を "default" と呼ばない。正式仕様の "default" は主に引数の既定値（§7.2）を指す。既定の実装を指す箇所の書き換えは、本書 §11 に挙げる。
@@ -52,7 +52,7 @@
 
 ### 3.1. 宣言
 
-関数要件を「本体を省略できる関数宣言」とする。ヘッダーの後のインデント領域は、通常の関数と同じく、先頭の Constraint prefix（[§7.4](../../docs/spec/07-functions-and-callable-values.md#74-function-constraints)）とその後の本体からなる。virtual の元の宣言が `effect` 句の後に本体を書くのと同じ形である。
+関数要件を「本体を省略できる関数宣言」とする。ヘッダーの後のインデント領域は、通常の関数と同じく、先頭の Constraint prefix（[§7.4](../../spec/07-functions-and-callable-values.md#74-function-constraints)）とその後の本体からなる。virtual の元の宣言が `effect` 句の後に本体を書くのと同じ形である。
 
 - 実行項目が一つ以上あるか、`=>` の単一項目本体があれば、要件本体を持つ。
 - Constraint、Origin 関係、effect 句だけなら、要件本体を持たない（現行どおり）。
@@ -74,13 +74,13 @@ contract Measured
 
 - 対象は関数要件（instance 関数と Type 関数）だけとする。Property 要件と関連型は本体を持たない。
 - 要件本体は要件の宣言にだけ書ける。継承した要件に本体を付ける構文はない。
-- 子 Contract の関数要件と祖先の要件の、どちらかが要件本体を持つ場合は、両者の識別キー（[§8.4.5](../../docs/spec/08-generics-constraints-and-contracts.md#845-implementation-matching)）が一致しないことを Contract の前提の下で証明できなければ、宣言エラーとする。[§8.4.9.1](../../docs/spec/08-generics-constraints-and-contracts.md#8491-direct-conformance-collisions) と同じく、束縛によって一致しうる場合もエラーとする。[§8.4.2](../../docs/spec/08-generics-constraints-and-contracts.md#842-refinement) では両者は別々の要件として共存するが、どちらかに本体があると、本体の追加・置き換え・取り消しと同じ効果になるからである。
+- 子 Contract の関数要件と祖先の要件の、どちらかが要件本体を持つ場合は、両者の識別キー（[§8.4.5](../../spec/08-generics-constraints-and-contracts.md#845-implementation-matching)）が一致しないことを Contract の前提の下で証明できなければ、宣言エラーとする。[§8.4.9.1](../../spec/08-generics-constraints-and-contracts.md#8491-direct-conformance-collisions) と同じく、束縛によって一致しうる場合もエラーとする。[§8.4.2](../../spec/08-generics-constraints-and-contracts.md#842-refinement) では両者は別々の要件として共存するが、どちらかに本体があると、本体の追加・置き換え・取り消しと同じ効果になるからである。
 - 同じ要件へ複数の refinement 経路があっても、要件は一つなので本体も一つである。別々の Contract が宣言した同名の要件は別々の要件で、それぞれの本体を持つ。
-- 引数の既定値は、本体があっても禁止のままとする（[§8.4.1](../../docs/spec/08-generics-constraints-and-contracts.md#841-function-requirements)）。
+- 引数の既定値は、本体があっても禁止のままとする（[§8.4.1](../../spec/08-generics-constraints-and-contracts.md#841-function-requirements)）。
 
 ### 3.2. 本体の検査
 
-要件本体は、次の前提を持つ総称定義として、宣言 Contract D で一度だけ検査する（[§8.10](../../docs/spec/08-generics-constraints-and-contracts.md#810-generic-body-checking-and-deferred-obligations)）。
+要件本体は、次の前提を持つ総称定義として、宣言 Contract D で一度だけ検査する（[§8.10](../../spec/08-generics-constraints-and-contracts.md#810-generic-body-checking-and-deferred-obligations)）。
 
 - `Self is D` と、D の Constraints
 - 要件自身の generic parameter と Constraints
@@ -88,13 +88,13 @@ contract Measured
 
 `Self` について使えるのは、D とその祖先の要件・関連型・Constraints だけである。適合する具体型がたまたま持つメンバーは使えない。`self.count()` は、その適合に固定された `count` の実装を呼ぶ。本体から同じ要件を呼べば、通常の再帰になる。
 
-名前解決とアクセスは D の定義位置で行う（[§9.3.3](../../docs/spec/09-names-signatures-and-access.md#933-generic-bodies-and-separate-compilation)）。その位置からアクセスできる補助関数、たとえば D を囲む Container の private な関数や、同じ Kotonoha の internal な関数も使える。
+名前解決とアクセスは D の定義位置で行う（[§9.3.3](../../spec/09-names-signatures-and-access.md#933-generic-bodies-and-separate-compilation)）。その位置からアクセスできる補助関数、たとえば D を囲む Container の private な関数や、同じ Kotonoha の internal な関数も使える。
 
-本体の中で要件を呼ぶときは、`self.f()` か `Self.f()` と書く。修飾のない名前の探索が D を調べるとき、その名前が D 自身または祖先の要件にあれば、instance 関数の要件でも Type 関数の要件でも、[§9.4](../../docs/spec/09-names-signatures-and-access.md#94-unqualified-lookup) の instance member と同じく `QualificationRequired_Kd` で止まり、外側へは進まない。
+本体の中で要件を呼ぶときは、`self.f()` か `Self.f()` と書く。修飾のない名前の探索が D を調べるとき、その名前が D 自身または祖先の要件にあれば、instance 関数の要件でも Type 関数の要件でも、[§9.4](../../spec/09-names-signatures-and-access.md#94-unqualified-lookup) の instance member と同じく `QualificationRequired_Kd` で止まり、外側へは進まない。
 
 ### 3.3. effect bound
 
-要件 r に effect bound を宣言する Contract X ごとに、r の本体が X の上限を満たすことを、前提 `Self is X` の下で一度だけ検査する。X は D 自身か、`EffectSpecification`（[§8.4.10.1](../../docs/spec/08-generics-constraints-and-contracts.md#84101-declarations)）で上限を加えた子孫である。前提 `Self is X` の下では、X とその祖先が宣言した上限を、本体内の要件呼び出しに使える（[§8.4.10.4](../../docs/spec/08-generics-constraints-and-contracts.md#84104-checking-and-use)）。
+要件 r に effect bound を宣言する Contract X ごとに、r の本体が X の上限を満たすことを、前提 `Self is X` の下で一度だけ検査する。X は D 自身か、`EffectSpecification`（[§8.4.10.1](../../spec/08-generics-constraints-and-contracts.md#84101-declarations)）で上限を加えた子孫である。前提 `Self is X` の下では、X とその祖先が宣言した上限を、本体内の要件呼び出しに使える（[§8.4.10.4](../../spec/08-generics-constraints-and-contracts.md#84104-checking-and-use)）。
 
 - 満たさなければ X の宣言エラーとする。本体で満たせない上限を加えることは、本体を事実上取り消す（上書きする）ことであり、本書 §3.1 が禁じる場合と同じだからである。
 - 上限を宣言しない X の子孫 Y では検査し直さない。前提 `Self is Y` の下で使える上限は `Self is X` の下より減らないので、X で成り立った結果は Y でも成り立つ。
@@ -121,8 +121,8 @@ contract QuietMeasured: Measured
 | 候補がなく、要件本体もない | 実装がないエラー |
 
 - **候補の範囲**：型内適合では、通常のメンバー探索（本書 §6 の段 1）で見つかった宣言とする。外部適合では、ブロックの宣言だけとする（本書 §4.5）。
-- **アクセスと条件**：アクセスできない宣言は探索を確定させないので、候補にならない（§9.3）。見つかった候補が適合のアクセス（[§9.3.4](../../docs/spec/09-names-signatures-and-access.md#934-conformance-accessibility)）を満たさない場合や、条件を証明できない場合は、検証の失敗としてエラーにし、本体には切り替えない。
-- **関連型との順序**：「候補がない」は、関連型を凍結した前提での識別結果が missing と確定した場合に限る（[関連型推論 §2](../../docs/spec/associated-type-inference.md#2-identify-once)）。pending は「候補がない」ではない。
+- **アクセスと条件**：アクセスできない宣言は探索を確定させないので、候補にならない（§9.3）。見つかった候補が適合のアクセス（[§9.3.4](../../spec/09-names-signatures-and-access.md#934-conformance-accessibility)）を満たさない場合や、条件を証明できない場合は、検証の失敗としてエラーにし、本体には切り替えない。
+- **関連型との順序**：「候補がない」は、関連型を凍結した前提での識別結果が missing と確定した場合に限る（[関連型推論 §2](../../spec/associated-type-inference.md#2-identify-once)）。pending は「候補がない」ではない。
 - **推論の証拠**：要件本体は関連型推論の証拠にならない。本体を持つ要件からしか決まらない関連型は、明示的に指定する。
 - **組み込み適合**：組み込みの witness がない要件は、要件本体があれば本体を使う。
 - **互換性**：明示実装の候補は、所有権、Origin、task slot、アクセス、effect bound の互換性を §8.4.5 のとおり検査する。要件本体は本書 §3.2–3.3 で一度だけ検査済みなので、適合ごとには検査し直さない。アクセスは本書 §3.6 により常に成り立つ。
@@ -150,7 +150,7 @@ public struct Derived : Base
     public func capacity(self) -> isize => 8
 ```
 
-基底での具体化を継承すると、継承経路の `isEmpty` は Base で具体化した本体、`Bounded` 経由の経路は Derived で具体化した本体になり、経路の一致（§8.4.4、[§8.4.9.2](../../docs/spec/08-generics-constraints-and-contracts.md#8492-merging-paths-and-cycles)）に反する。本規則では、どちらも Derived で具体化した本体になる。Derived が `public func isEmpty(self) -> bool` を宣言していれば、どちらの経路もそのメンバーを使う。
+基底での具体化を継承すると、継承経路の `isEmpty` は Base で具体化した本体、`Bounded` 経由の経路は Derived で具体化した本体になり、経路の一致（§8.4.4、[§8.4.9.2](../../spec/08-generics-constraints-and-contracts.md#8492-merging-paths-and-cycles)）に反する。本規則では、どちらも Derived で具体化した本体になる。Derived が `public func isEmpty(self) -> bool` を宣言していれば、どちらの経路もそのメンバーを使う。
 
 ### 3.6. アクセス
 
@@ -168,9 +168,9 @@ public struct Derived : Base
 
 - `conform` はソースのルートにだけ置ける。
 - 型の所有者は `conform` を使わない。型の中の宣言と分けると、同じ適合に二つの書き方ができ、ブロックの宣言がメンバーになるかどうかも書く場所で変わってしまうからである。
-- モジュールグラフは DAG なので（[§18.4.1](../../docs/spec/18-modules-and-dependencies.md#1841-identities-and-graph)）、同じ型と Contract について、型の所有者の型内適合と Contract の所有者の外部適合が同時に存在することはない。両者の併記を禁じる規則は要らない。
-- Kimi は依存先を持たないので、compiler-intrinsic Contract と閉じた Contract（[§8.4.7](../../docs/spec/08-generics-constraints-and-contracts.md#847-intrinsic-and-closed-contracts)）への外部適合は書けない。
-- テスト専用の `conform` は、テスト専用の Contract についてだけ書ける。製品の適合は製品の入力だけで決まる（[§18.8](../../docs/spec/18-modules-and-dependencies.md#188-product-and-test-inputs)）。
+- モジュールグラフは DAG なので（[§18.4.1](../../spec/18-modules-and-dependencies.md#1841-identities-and-graph)）、同じ型と Contract について、型の所有者の型内適合と Contract の所有者の外部適合が同時に存在することはない。両者の併記を禁じる規則は要らない。
+- Kimi は依存先を持たないので、compiler-intrinsic Contract と閉じた Contract（[§8.4.7](../../spec/08-generics-constraints-and-contracts.md#847-intrinsic-and-closed-contracts)）への外部適合は書けない。
+- テスト専用の `conform` は、テスト専用の Contract についてだけ書ける。製品の適合は製品の入力だけで決まる（[§18.8](../../spec/18-modules-and-dependencies.md#188-product-and-test-inputs)）。
 
 ### 4.2. 所有者規則
 
@@ -179,7 +179,7 @@ public struct Derived : Base
 外部適合 `conform<…> X is C when P` が refinement で含意する祖先 A のうち、宣言する Kotonoha が所有しないものについては、次のようにする。
 
 - (X, A) が、この宣言を除いて、X の Kotonoha と A の Kotonoha の索引（本書 §4.8）にある適合から、X の通常の Constraints と P の下で Proven でなければならない。Unknown の場合や、一部の束縛でしか成り立たない場合はエラーとする。
-- その祖先適合の対応と関連型をそのまま使い、経路の一致を [§8.4.8.3](../../docs/spec/08-generics-constraints-and-contracts.md#8483-uniqueness-and-parent-contracts) のとおり検査する。
+- その祖先適合の対応と関連型をそのまま使い、経路の一致を [§8.4.8.3](../../spec/08-generics-constraints-and-contracts.md#8483-uniqueness-and-parent-contracts) のとおり検査する。
 - 外部適合では、§8.4.8.3 の「子の適合が自分の条件の下で親の証拠を供給する」規則によって、既存の祖先適合の範囲を広げない。
 
 所有者は宣言 Identity で判断する。綴り、alias、型引数、Contract の型引数は関係しない。`Foreign.Box<MyType>` は外部の型、`Foreign.Indexable<MyKey>` は外部の Contract である。
@@ -213,7 +213,7 @@ ExternalConformance := "conform" GenericParameters? NamedReference "is" Contract
 - 対象の型宣言が持つすべての generic slot（外側の宣言から継承した slot を含む。§6.1.3）を、宣言と同じ種類・順序の、互いに異なる新しい binder で受ける。
   - 可：`conform<T> Foreign.Box<T>`、`conform<T, U> Foreign.Outer<T>.Inner<U>`
   - 不可：`conform Foreign.Box<i32>`、`conform<T> Foreign.Pair<T, T>`、`conform<U> Foreign.Outer<i32>.Inner<U>`
-- 対象を制限するときは `when` だけを使う。条件の文法と意味は [§8.4.8.1](../../docs/spec/08-generics-constraints-and-contracts.md#8481-conditions-and-implementation-scope) と同じで、外側の parameter も制限でき、型同一性の atom（`T is i32`）も使える。
+- 対象を制限するときは `when` だけを使う。条件の文法と意味は [§8.4.8.1](../../spec/08-generics-constraints-and-contracts.md#8481-conditions-and-implementation-scope) と同じで、外側の parameter も制限でき、型同一性の atom（`T is i32`）も使える。
 - 次のものは対象にしない：型パラメーターと関連型の射影（blanket 適合になる）、構造型（Tuple、固定長配列、Function Type、Closure）、Semantics を適用した型（`ref/X`、`obj/X` など）。
 
 ```kimi
@@ -230,7 +230,7 @@ conform i32 is Measured
 
 ### 4.4. 意味と継承
 
-- 外部適合は型の外に置いた適合で、条件付き適合（§8.4.8）と同じ規則に従う。対象型の通常の Constraints を前提とし、`when` の条件が §8.4.8 の P になる（`when` がなければ P は空）。検証と使用は [§8.4.8.2](../../docs/spec/08-generics-constraints-and-contracts.md#8482-verification-and-use) に従う。
+- 外部適合は型の外に置いた適合で、条件付き適合（§8.4.8）と同じ規則に従う。対象型の通常の Constraints を前提とし、`when` の条件が §8.4.8 の P になる（`when` がなければ P は空）。検証と使用は [§8.4.8.2](../../spec/08-generics-constraints-and-contracts.md#8482-verification-and-use) に従う。
 - 外部適合は派生型に継承されない。§8.4.4 の継承は型内適合だけに適用する。派生型 S の適合は、S の所有者の型内適合（継承を含む）か、C の所有者の `conform S is C` で宣言する。
 
 継承を許すと、どの Kotonoha も検証できない適合が生じる。
@@ -247,9 +247,9 @@ Other は Measured を、Mine は Circle を知らないので、継承を許す
 
 - **書けるもの**：関数、computed による Property 要件の実装、関連型の指定。対象が enum のときは computed を書けない。Field、enum Case、コンストラクター、`drop`、入れ子の Container、入れ子の適合は書けない（§8.4.8.1 と同じ）。
 - **所属**：ブロックの宣言は適合に属し、ルートの Container にも対象型にも属さない。メンバー探索では見つからず、名前で参照する方法もない。ルートの宣言とも衝突しない。
-- **関数の種類**：`self` を持つ関数は対象型の instance 関数で、受け手の省略形（[§7.3](../../docs/spec/07-functions-and-callable-values.md#73-explicit-receivers)）を使える。`self` を持たない関数は Type 関数である。
+- **関数の種類**：`self` を持つ関数は対象型の instance 関数で、受け手の省略形（[§7.3](../../spec/07-functions-and-callable-values.md#73-explicit-receivers)）を使える。`self` を持たない関数は Type 関数である。
 - **名前解決**：`Self` は対象型を表す。`self.f()` は対象型の具体型のメンバー探索（本書 §6 の段 1・段 2）で解決する。外部適合は段 2 に寄与しないので、この適合の要件は `self.(C).f()`（C はこの適合の Contract）で呼ぶ。
-- **アクセス**：アクセス修飾子は書かない。実効アクセスは適合のアクセス `Access(T) ∩ Access(C)` である。対象型の private メンバーへの特別なアクセスはない（[§9.3.1](../../docs/spec/09-names-signatures-and-access.md#931-effective-access-domains-and-protected-receivers)）。
+- **アクセス**：アクセス修飾子は書かない。実効アクセスは適合のアクセス `Access(T) ∩ Access(C)` である。対象型の private メンバーへの特別なアクセスはない（[§9.3.1](../../spec/09-names-signatures-and-access.md#931-effective-access-domains-and-protected-receivers)）。
 - **候補**：実装の候補はブロックの宣言だけである。対象型のメンバーは、ブロックで明示的に転送しない限り実装にならない。上流が対象型にメンバーを加えても、実装は変わらない。
 - **使われない宣言**：ブロックの関数と computed は、この宣言が新たに成立させる適合（C と、本書 §4.2 で成立させる祖先）の要件の少なくとも一つの実装にならなければならない。関連型の指定も、新たに成立させる適合の関連型に限る。既存の祖先適合の要件と関連型は、ブロックで扱わない。
 - **省略**：新たに成立させる適合の要件がすべて要件本体でまかなえるなら、ブロックは省略できる。既存の祖先適合の要件は数えない。
@@ -277,8 +277,8 @@ conform Foreign.Buffer is Measured
 
 - 各 Kotonoha は、自分が成立させた適合を、（型宣言, Contract 宣言）をキーとする索引で公開する。索引には、型内適合、自分の型が継承した型内適合（その Kotonoha で検証したもの）、外部適合が入る。Kimi の索引には組み込み適合も入る。
 - (T, C) の判定は、T の Kotonoha と C の Kotonoha の索引だけを見る。alias、import、ファイルの読み込み順で、適合が有効にも無効にもなることはない。
-- [§8.7](../../docs/spec/08-generics-constraints-and-contracts.md#87-constraint-proof-system) の「プリミティブ型の適合は固定され、どの宣言も追加しない」は、この規則に置き換える。プリミティブ型の適合は、固有の能力（Copy、Owned、Sealed、PrimitiveInteger などの compiler-intrinsic Contract。§8.4.7）、組み込み適合、Contract の Kotonoha の外部適合からなる。
-- 適合しない（Refuted）という判定は、両方の索引を確認した後に行う。判定に使った索引は absence dependency として記録する（[§18.7.3](../../docs/spec/18-modules-and-dependencies.md#1873-invalidation-and-persistence)）。
+- [§8.7](../../spec/08-generics-constraints-and-contracts.md#87-constraint-proof-system) の「プリミティブ型の適合は固定され、どの宣言も追加しない」は、この規則に置き換える。プリミティブ型の適合は、固有の能力（Copy、Owned、Sealed、PrimitiveInteger などの compiler-intrinsic Contract。§8.4.7）、組み込み適合、Contract の Kotonoha の外部適合からなる。
+- 適合しない（Refuted）という判定は、両方の索引を確認した後に行う。判定に使った索引は absence dependency として記録する（[§18.7.3](../../spec/18-modules-and-dependencies.md#1873-invalidation-and-persistence)）。
 - `T is PrimitiveInteger` は、利用者の `conform i32 is Measured` を含意しない（§8.7 に場合分けはない）。
 
 ## 5. Contract 修飾アクセス `.(C)`
@@ -287,11 +287,11 @@ conform Foreign.Buffer is Measured
 
 値の文脈で、`x.(C).name` と `T.(C).name` は、x の型または T の、束縛済み Contract 参照 C への適合に固定された実装を使う。
 
-- **C の解決**：[§8.4.3](../../docs/spec/08-generics-constraints-and-contracts.md#843-associated-types) の射影 `T.(C).Element` と同じく、Contract 名と alias の探索で解決する。適合の証拠が必要で、C は証拠となる適合の祖先でもよい。
-- **受け手の層**：[§3.4.1](../../docs/spec/03-types-and-values.md#341-reference-path-selection) の層を順にたどり、その層の型について C への適合の証拠があれば止まる。証拠がない値の参照の層（§3.4.1 が先へ進むペアの層を含む）は、先へ進む。object の層（`obj`、`rc`、`arc`、`objref`、`objuniq`）では View Target について証拠を求め、なければエラーとする。受け手は要件の受け手の形に従い、§7.3 の受け手式の規則（object の層では [§12.4.3](../../docs/spec/12-expressions.md#1243-object-member-calls)–§12.4.4）で取得する。
+- **C の解決**：[§8.4.3](../../spec/08-generics-constraints-and-contracts.md#843-associated-types) の射影 `T.(C).Element` と同じく、Contract 名と alias の探索で解決する。適合の証拠が必要で、C は証拠となる適合の祖先でもよい。
+- **受け手の層**：[§3.4.1](../../spec/03-types-and-values.md#341-reference-path-selection) の層を順にたどり、その層の型について C への適合の証拠があれば止まる。証拠がない値の参照の層（§3.4.1 が先へ進むペアの層を含む）は、先へ進む。object の層（`obj`、`rc`、`arc`、`objref`、`objuniq`）では View Target について証拠を求め、なければエラーとする。受け手は要件の受け手の形に従い、§7.3 の受け手式の規則（object の層では [§12.4.3](../../spec/12-expressions.md#1243-object-member-calls)–§12.4.4）で取得する。
 - **name の探索**：C の要件（自身と継承分）から同名の要件を集め、Constraints から集めた group（§9.5、§8.4.6）と同じ規則で選ぶ。関数は通常の overload の解決で選ぶ。一つに決まらなければエラーとし、その要件を宣言した祖先の束縛済み Contract 参照で修飾して書く（例：`x.(Indexable<i32>).index(k)`）。別々の親から来た同名の要件や、同じ宣言を別の束縛で継承した要件は、別々の要件である（§8.4.2）。
 - **使える形**：instance 関数の呼び出し、Type 関数の呼び出し、Property の読み書き、関数参照。`x.(C)` だけでは値ではない。
-- **選ばれる実装**：常に、適合が選んだ実装（メンバー、ブロックの宣言、組み込みの witness、要件本体のいずれか）を使う。要件本体を強制的に呼ぶ構文ではない。明示実装の中で同じ要件を `self.(C).f()` で呼ぶと、その明示実装自身を呼ぶ再帰になる（explicit specialization の [§8.8.3](../../docs/spec/08-generics-constraints-and-contracts.md#883-selection-and-declaration-ownership) と同じ）。
+- **選ばれる実装**：常に、適合が選んだ実装（メンバー、ブロックの宣言、組み込みの witness、要件本体のいずれか）を使う。要件本体を強制的に呼ぶ構文ではない。明示実装の中で同じ要件を `self.(C).f()` で呼ぶと、その明示実装自身を呼ぶ再帰になる（explicit specialization の [§8.8.3](../../spec/08-generics-constraints-and-contracts.md#883-selection-and-declaration-ownership) と同じ）。
 - **組み込み適合**：組み込み適合の要件も `.(C)` で呼べる。メンバーは加わらない。
 
 ```kimi
@@ -322,9 +322,9 @@ func isBufferEmpty(buffer: ref/Foreign.Buffer) -> bool
 
 ### 5.2. 既存規則との関係
 
-- [§8.4.6](../../docs/spec/08-generics-constraints-and-contracts.md#846-calls-and-shared-requirements) と [§7.3.1](../../docs/spec/07-functions-and-callable-values.md#731-parameter-acquisition-shape) の「選ぶ構文はない」という記述を、本節で置き換える。§9.5 で、Constraints から集めた同名要件の group がエラーになる場合も、`.(C)` で書ける。
-- [§12.4.1](../../docs/spec/12-expressions.md#1241-member-access) の「`.` の右側はメンバー名か Tuple の添字」に、`(ContractReference)` を加える。
-- [virtual-dispatch.md §2](../../docs/spec/virtual-dispatch.md#2-slot-identity-and-selection) の例 `U.Catalog.Element` は、§8.4.3（括弧のない `T.C.Element` は通常の修飾パス）に反する。`U.(Catalog).Element` に直す。
+- [§8.4.6](../../spec/08-generics-constraints-and-contracts.md#846-calls-and-shared-requirements) と [§7.3.1](../../spec/07-functions-and-callable-values.md#731-parameter-acquisition-shape) の「選ぶ構文はない」という記述を、本節で置き換える。§9.5 で、Constraints から集めた同名要件の group がエラーになる場合も、`.(C)` で書ける。
+- [§12.4.1](../../spec/12-expressions.md#1241-member-access) の「`.` の右側はメンバー名か Tuple の添字」に、`(ContractReference)` を加える。
+- [virtual-dispatch.md §2](../../spec/virtual-dispatch.md#2-slot-identity-and-selection) の例 `U.Catalog.Element` は、§8.4.3（括弧のない `T.C.Element` は通常の修飾パス）に反する。`U.(Catalog).Element` に直す。
 
 ## 6. 具体型での要件の探索
 
@@ -357,7 +357,7 @@ let same = bag.(Measured).isEmpty()   // 同じ実装
 
 ## 7. 記録・互換性・コード生成
 
-- 対応表の各項目に、実装 Identity と出どころ（メンバー、ブロックの宣言、組み込みの witness、要件本体）を記録する（[§18.7.2](../../docs/spec/18-modules-and-dependencies.md#1872-correspondence-and-semantic-records)）。Hover と意味の検査はそれを示す。
+- 対応表の各項目に、実装 Identity と出どころ（メンバー、ブロックの宣言、組み込みの witness、要件本体）を記録する（[§18.7.2](../../spec/18-modules-and-dependencies.md#1872-correspondence-and-semantic-records)）。Hover と意味の検査はそれを示す。
 - 本書 §3.3 の検査結果は、上限を宣言した Contract の記録に含める。
 - 要件本体の推移的な効果の要約は、前提 `Self is D` の下で一度だけ求めて公開する（§18.7.2 の callable contract）。
 - 要件本体の中身が変わったときの伝播は、§18.7.3 に従う。
@@ -370,7 +370,7 @@ let same = bag.(Measured).isEmpty()   // 同じ実装
 
 ## 8. 診断
 
-本書は、違反ごとの主位置と関連位置だけを定める。コード名は取り込み時に [§23.3.6.1](../../docs/spec/23-compiler-services.md#23361-codes-and-categories) に従って決め、既存の要件と同じ違反には既存のコードを使う。ブロックの宣言が要件と互換でない場合は、現行どおり `IncompatibleContractImplementation_Kd` とする。
+本書は、違反ごとの主位置と関連位置だけを定める。コード名は取り込み時に [§23.3.6.1](../../spec/23-compiler-services.md#23361-codes-and-categories) に従って決め、既存の要件と同じ違反には既存のコードを使う。ブロックの宣言が要件と互換でない場合は、現行どおり `IncompatibleContractImplementation_Kd` とする。
 
 | 違反 | 主位置 | 関連位置 |
 | --- | --- | --- |

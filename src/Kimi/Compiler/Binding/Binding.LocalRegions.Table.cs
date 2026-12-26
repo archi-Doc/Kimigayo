@@ -137,6 +137,12 @@ public sealed partial class Binding
     // top-level statements have no symbol).
     private readonly Dictionary<(BoundOrigin Origin, SourceRef Body, BorrowPattern Request), (BoundOrigin Read, bool Unbounded, bool Cased)> valueInReads = new();
 
+    // What each region leads to in the case whose borrows are `Borrows` (LeadsToStatic), with the numbers it reads by; the regions whose row is being read, and whether
+    // the way of one met another of them.
+    private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (bool? Static, BorrowPattern Varying)> staticRows = new();
+    private readonly HashSet<BoundOrigin> staticOpen = new();
+    private bool staticCut;
+
     private RegionTableKey tableAt = NoTableKey; // the key the stores were cleared at
     private (int Block, int Used, RegionTableKey At) floorFill = (0, 0, NoTableKey); // floorBlocks' fill (above)
     private bool recomputing; // whether a hit is being checked (Recomputes)
@@ -240,6 +246,7 @@ public sealed partial class Binding
         act.On(this.leftRows);
         act.On(this.floorRows);
         act.On(this.valueInReads);
+        act.On(this.staticRows);
         act.On(this.binderRows);
         act.On(this.positionValues);
         act.On(this.publishedRows);

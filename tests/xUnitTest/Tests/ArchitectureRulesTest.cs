@@ -55,7 +55,7 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
-        "Binding.ConformanceConditions.cs=3;" +
+        "Binding.ConformanceConditions.cs=4;" +
         "Binding.ConstraintValidation.cs=1;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
@@ -80,6 +80,7 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
+        "Binding.ConformanceConditions.cs=2;" +
         "Binding.ConstraintValidation.cs=8;" +
         "Binding.Constraints.Substitution.cs=2;" +
         "Binding.Constraints.cs=8;" +
@@ -914,14 +915,18 @@ public class ArchitectureRulesTest
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
     //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
     //   JudgeRefutation), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
-    //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use; which conditions of a path a late use still waits for (ConformanceConditions'
+    //   OpenConditions; PLAN G2658): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
+    //   (GivenEvidence): the call has owed it. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's
     // rivals, each then matched by its reference (8.9.1, 8.5.1), an unread identity and a loop's witness. A written Contract asks none.
     // DECISIONS R7-M659 (Q-1572): at the key of an instance one reference may name several conformances, whose paths WitnessPath reads all, each
     // matched by its reference too: RequirementWitness 0 -> 1.
-    [InlineData("Questions by a Contract's declaration", "src/Kimi/Compiler/Binding", @"\bnew ConformancesTo\(|\b(?:OnlyConformanceTo|PremiseRefinesDeclaration|RefinesDeclaration)\((?!BoundType |BindingSymbol )", "Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=1;Binding.ContractSolver.Rows.cs=1;Binding.Contracts.cs=2;Binding.Diagnostics.cs=1;Binding.Indexers.cs=4;Binding.MemberLookup.cs=1;Binding.RequirementWitness.cs=1;Binding.Sequences.cs=2")]
+    // PLAN G2658 (SPEC 8.6.1, 8.9.2): so may several at any Type, and SelectConformance gives one of them. Who reads their paths walks them all, each matched by its reference: the
+    // proof and what it leaves open (ConditionalConformances 0 -> 2), the ways of evidence (ConformanceConditions' WaysTo, 0 -> 1), an index (RequirementWitness' ConformancePathAt, 1 -> 2).
+    [InlineData("Questions by a Contract's declaration", "src/Kimi/Compiler/Binding", @"\bnew ConformancesTo\(|\b(?:OnlyConformanceTo|PremiseRefinesDeclaration|RefinesDeclaration)\((?!BoundType |BindingSymbol )", "Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=1;Binding.ConditionalConformances.cs=2;Binding.ConformanceConditions.cs=1;Binding.ContractSolver.Rows.cs=1;Binding.Contracts.cs=2;Binding.Diagnostics.cs=1;Binding.Indexers.cs=4;Binding.MemberLookup.cs=1;Binding.RequirementWitness.cs=2;Binding.Sequences.cs=2")]
     // The readers of a declaration's reference in its Contract's terms, whose Self is that Contract's: the keys of a table (a bound reference's
     // shape, an inherited conformance's, its witnesses' and associated Types'). A reference that is asked, or put in a projection, is
     // ReferenceAt's, at the conforming Type; a further reader here fails until it is read as a key's.
@@ -947,11 +952,9 @@ public class ArchitectureRulesTest
     // DependencyLock.Validate. The row counts only the contiguous spelling, so review reads the other spellings: the reversed order, an
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
-    // The R7-R9 plan's §10.1 item 2 (the owner's O-617 (a)): the gap's one report is a group-static Closure's, until P42 keys that storage.
-    [InlineData("Uses of P42's capability gap", "src/Kimi/Compiler", @"\bCapabilityGap\.EnclosingInstance\b", "Backend/Capability.cs=1;Backend/Instances/InstanceCollector.Admit.cs=1")]
-    // The same plan's §10.3 item 1 (DECISIONS Q41): the marks that outlive R9, one a file, for PLAN P42, G2705, G1589, G2962,
+    // The same plan's §10.3 item 1 (DECISIONS Q41): the marks that outlive R9, one a file, for PLAN G2705, G1589, G2962,
     // G262 and G3360. A unit that removes or adds one edits this row; review checks that the row of PLAN which it names is open.
-    [InlineData("Transitional marks", "src", @"\bTransitional(?:Attribute)?\s*\((?!string row)", "Kimi/Compiler/Backend/Capability.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.Chains.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.cs=1;Kimi/Compiler/Binding/Binding.OriginInference.Comparisons.cs=1;Kimi/Compiler/Binding/Binding.Problems.cs=1;Kimi/Compiler/Mir/Analysis/MirBorrows.Solve.cs=1")]
+    [InlineData("Transitional marks", "src", @"\bTransitional(?:Attribute)?\s*\((?!string row)", "Kimi/Compiler/Binding/Binding.LocalRegions.Chains.cs=1;Kimi/Compiler/Binding/Binding.LocalRegions.cs=1;Kimi/Compiler/Binding/Binding.OriginInference.Comparisons.cs=1;Kimi/Compiler/Binding/Binding.Problems.cs=1;Kimi/Compiler/Mir/Analysis/MirBorrows.Solve.cs=1")]
     public void SourcePatternStaysAtItsSites(string rule, string directory, string regex, string sites)
     {
         var expression = new Regex(regex);

@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
 //   definition's EffectPremises for a Self with an abstract part. The use proves the conformance (RequirementPremise) and the core proves it
-//   no second time: a Self with no abstract part is read after the pass at its key, which holds no Origin of its use (KeyScope).
+//   no second time: a Self with no abstract part is read after the pass at its key, which holds no declared Origin of its use (KeyScope).
 // - Beside it: what a form of syntax takes from the conformance it selected, before any proof (ConformancePathAt): the member it maps a
 //   requirement to (ConformanceMember) and its binding of the Contract's associated Type (ConformanceBinding).
 // - Prohibitions: no member lookup, CallPlan, Origin translation, receiver projection, bridge or diagnostic; no written state beyond
@@ -111,10 +111,10 @@ public sealed partial class Binding
         return this.ProveConstraint(judged, scope, site);
     }
 
-    // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract. The Type and the reference
-    // select the conformance (SelectConformance), never its conditions: the call's check proved them (RequirementPremise), so on a Self with
+    // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract, of every conformance that the
+    // Type and the reference name (NamesReference; PLAN G2658). Its conditions choose none: the call's check proved them (RequirementPremise), so on a Self with
     // no abstract part they are read as in an instance (InstanceProof); on one with an abstract part the definition's premises prove them
-    // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
+    // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths to one reference that may
     // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
     // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
     // At a key (KeyScope) a path holds if it holds for a Type of the key, and the reference may name several conformances. So paths may hold
@@ -124,11 +124,10 @@ public sealed partial class Binding
     private (BoundConformancePath? Path, bool Joined) WitnessPath(BindingSymbol? requirement, BoundType self, BoundType reference, BindingScope scope, QuerySite site)
     {
         var key = this.IsKeyView(scope);
-        var selected = key ? null : this.SelectConformance(self, reference, scope, site, out _);
         BoundConformancePath? found = null;
         foreach (var identity in new ConformancesTo(this, self, reference.Symbol!.Declaration))
         {
-            if (identity.Invalid || !(key ? this.NamesReference(identity.Contract.Type!, self, reference, scope, site) : ReferenceEquals(identity, selected)))
+            if (identity.Invalid || !this.NamesReference(identity.Contract.Type!, self, reference, scope, site))
             {
                 continue;
             }
@@ -163,21 +162,38 @@ public sealed partial class Binding
                 : path.WitnessMap.TryGetValue(new(requirement, path.Contract), out var witness) ? witness.Implementation : null;
     }
 
-    // SPEC 8.8.2, 8.9.2: the path of `conformance` that a form of syntax reads at `self`, as the path that declares it and the Type of `self`
-    // that declares it (DeclaredPathAt). Of several the first whose conditions `self` does not refute stands for those that may meet, which
-    // agree (VerifyConformanceAgreement), else the last. An inherited path that fails at the derived Type owes no agreement; no use reads it
-    // beside a path of the Type's own, since those are registered first. It proves nothing: the use proves the conformance at Final, that
-    // condition included (RequirementPremise, CallPlan.Rests). No Type where the declaring one does not form.
+    // SPEC 8.8.2, 8.9.2: the path to the reference of `conformance` that a form of syntax reads at `self`, of every conformance that names it (NamesReference;
+    // PLAN G2658), as the path that declares it and the Type of `self` that declares it (DeclaredPathAt). Of several the first whose conditions
+    // `self` does not refute stands for those that may meet, which agree (VerifyConformanceAgreement), else the last. An inherited path that
+    // fails at the derived Type owes no agreement; no use reads it beside a path of the Type's own, which stand first. It proves nothing: the
+    // use proves the conformance at Final, that condition included (RequirementPremise, CallPlan.Rests). No Type where the declaring one does not form.
     private (BoundConformancePath Path, BoundType? Type) ConformancePathAt(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
     {
-        var paths = this.impls.PathsOf(conformance);
-        var p = 0;
-        while (p < paths.Count - 1 && this.ProveConformanceConditions(paths[p], self, scope, site) == ConstraintProof.Refuted)
+        var reference = this.ConformanceInstance(conformance.Contract.Type!, self);
+        BoundConformancePath? found = null;
+        var stands = false;
+        foreach (var own in (ReadOnlySpan<bool>)[true, false])
         {
-            p++;
+            foreach (var identity in new ConformancesTo(this, self, conformance.Contract.Declaration))
+            {
+                if (stands || !(ReferenceEquals(identity, conformance) || (reference is not null && this.NamesReference(identity.Contract.Type!, self, reference, scope, site))))
+                {
+                    continue;
+                }
+
+                var paths = this.impls.PathsOf(identity);
+                for (var i = 0; i < paths.Count && !stands; i++)
+                {
+                    if (paths[i].InheritedFrom is null == own)
+                    {
+                        found = paths[i];
+                        stands = this.ProveConformanceConditions(found, self, scope, site) != ConstraintProof.Refuted;
+                    }
+                }
+            }
         }
 
-        return this.DeclaredPathAt(paths[p], self) is var (path, type) ? (path, type) : (paths[p], null);
+        return this.DeclaredPathAt(found!, self) is var (path, type) ? (path, type) : (found!, null);
     }
 
     // SPEC 4.7.1 step 3, 8.6.1: the member `conformance` maps a function requirement of its Contract to (IdentifyRequirement), for a form of

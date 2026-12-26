@@ -453,6 +453,7 @@ public sealed class BoundOrigin
         this.Name = name ?? kind.ToString();
         this.Operands = operands ?? [];
         this.InputIndex = this.IsRigid ? slot % RigidLevel : slot;
+        this.IsPerCall = kind is OriginKind.Input or OriginKind.Parameter ? binder is FunctionTypeKoto : operands is not null && Array.Exists(operands, static x => x.IsPerCall);
     }
 
     /// <summary>The slot of a raw anchor whose borrow is exclusive (Exclusive); a shared one's is 0.</summary>
@@ -482,6 +483,10 @@ public sealed class BoundOrigin
     // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
+    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
+    // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.
+    internal bool IsPerCall { get; }
 
     // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
     // holds in the place of an Origin that a call of it chooses, by the number of that Origin in the part (TyCtxt.Choice), its slot. It is `static` to every
@@ -591,7 +596,7 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     internal bool Stated { get; init; }
 
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
-    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, SupplyCallable), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
+    // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, AddHandedBy), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
 }
 
@@ -632,6 +637,7 @@ internal sealed class ComparisonPremises(BoundType required, Koto? binder, Compa
 // carries it. The declaration itself is no place of the comparison, which is made
 // at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
 // the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+// Evidence: what the publication gives a request beside these while no column stands (PremiseEvidence); null in every judged comparison.
 internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
 {
     internal Koto? Binder { get; } = binder;
@@ -649,8 +655,32 @@ internal readonly struct ComparedRequirement(Koto binder, BoundType declared, Bo
 
     internal BindingScope? Scope { get; } = scope;
 
-    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope.
-    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance);
+    internal PremiseEvidence? Evidence { get; init; }
+
+    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope, beside the same evidence.
+    internal bool Same(in ComparedRequirement other)
+        => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance) && ReferenceEquals(this.Evidence, other.Evidence);
+}
+
+// SPEC 8.6.1 (PLAN G3186): what the evidence for the premises of a compared signature gives (Rows), which each request made in the comparison assumes too
+// (Binding.Assume), and what a whole comparison made with it takes: each relation that the same comparison without the rows (Without) leaves unproven and that they prove (Taken; Binding.Take).
+internal sealed class PremiseEvidence(List<Binding.OriginRelation> rows)
+{
+    private PremiseEvidence? without;
+
+    internal List<Binding.OriginRelation> Rows { get; } = rows;
+
+    internal List<Binding.OriginRelation> Taken { get; } = [];
+
+    // One object, by which the requests without the rows share their environment (ComparedRequirement.Same); inside nested signatures it holds what their inputs give.
+    internal PremiseEvidence Without
+    {
+        get => this.without ??= new([]);
+        init => this.without = value;
+    }
+
+    // The same evidence inside nested signatures, by the set of their inputs (Binding.EvidenceAround).
+    internal Dictionary<BoundType, PremiseEvidence> Around { get; } = [];
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the

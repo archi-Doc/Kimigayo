@@ -488,7 +488,13 @@ public sealed partial class Binding
             var operands = at == OriginVariance.Covariant ? origin.Operands.Count : 0;
             for (var i = 0; i == 0 || i < operands; i++)
             {
-                var (value, every, open) = binding.BoundValue(operands == 0 ? origin : origin.Operands[i], use, this.Body);
+                var bound = operands == 0 ? origin : origin.Operands[i];
+                var (value, every, open) = binding.BoundValue(bound, use, this.Body);
+                if (!binding.formingBody.IsBody)
+                {
+                    binding.Take(bound); // SPEC 15.6.5: what the Constraints answer by that value rests on it (JudgeRefutation).
+                }
+
                 this.Open |= open;
                 if (value is not null)
                 {

@@ -128,6 +128,9 @@ internal sealed partial class TyCtxt
     // (A5's class) may be no end of everything above the atom (A5's meet law).
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows) => binding.ReadsShorter(origin, borrows);
 
+    // SPEC 15.3.6: whether a relation of the body only checks the region (Binding.OnlyChecked).
+    internal bool OnlyChecked(BoundOrigin origin) => binding.OnlyChecked(origin);
+
     // SPEC 8.15.2, 15.3.6, 15.6.5 (RS-6b): the binders the values of the regions the body's view reads by value (rows 5 and 6) and the
     // premises of `relations`, the body's own oracle (none for a body with one view), depend on, formed at the first read
     // (Binding.ValueBinders).

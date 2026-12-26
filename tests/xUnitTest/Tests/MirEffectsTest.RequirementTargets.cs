@@ -11,7 +11,6 @@ namespace XunitTest;
 // conformance only a premise states (N, also read by a confined obligation: P1prem, P2prem), a formation past IMPL A.4's height
 // (H) and a requirement Item on a Self that is not abstract (X4, R7-P5b). Fail-before (dev 79934ae85): W1-W5, A1-A3, C3, C4 and P1-P4
 // were E7's located Unsupported_Kd at the conformance, beside W2's and A2's P42 record and P3's and P4's DefaultArgumentAccess_Kd.
-// W2 and A2 keep P42's independent Unsupported_Kd at the mutable static's declaration (R5-M82).
 public sealed partial class MirEffectsTest
 {
     private const string RowTupleI32 = """

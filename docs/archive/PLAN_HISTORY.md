@@ -1396,17 +1396,20 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **Q-1649, no row** (Front; class 1, dev's own) by Q-1649 (W-684, DECISIONS R7-M711): a Borrow of a value that a path spells, a range of a Slice or collection or its `length`, took the Origin of what the path reads (`artifacts/units/f-repairs/s6/p/rg-sliceof-i`, `mt-len-i`); no native route.
   - **Q-1649, no row** (Front; class 1 by O-808 (a), dev's own) by Q-1649 (260e512c2a, W-684, DECISIONS R7-M711): a guard candidate that stands at the whole Subject took the Origin of the Subject's Borrow, not the guard-local one of SPEC 14.8.3 (`artifacts/units/f-repairs/s6/rv/p/g-param-i`).
   - **G3392** (class 4) closes without a change (the owner, 2026-12-26: tasks are designed anew; Q-1614, `claude/b-task`@ff5862ada5, reviewed, is not landed): `task;` in a parameter or argument list keeps its Language errors until that design.
+  - **G3524** (class 3) closes without a change (2026-12-26): its label was wrong. `Kimi.Iteration.owning(<a user's iterator>)` forwards a `next` without `effect confined`, so its effects are unknown and the conflict with a live Borrow of a static `var` is SPEC's (8.11.3, 15.6.4; blind .93, `artifacts/units/f-repairs/plancheck/atk/g3524-{i,v}`).
   - **G3491** (Back; class 1 by name, no native route; class 3) by Q-1656 (W-685, DECISIONS R7-M705): `public main` stands in its document's execution scope.
   - **G2626** (Front's row; class 1 by the letter of SPEC 6.1.1) by Q-1656 (W-685): the same defect as G3491.
   - **G3482** (Back; class 2) by Q-1656 (W-685, DECISIONS R7-M705): a Field of a generic struct at a `static` borrow, asked for `Owned` through its holder, ended in `CheckFaulted_Kd`.
-  - **G563** (Front; class 3 and 4) by Q-1476 (W-683, DECISIONS R7-M583): no growing set is left to decide.
-  - **G1759** (Front) by Q-1476 (W-683, DECISIONS R7-M583): the pass-pair bound is gone.
-  - **G1763** (Front; class 1) by Q-1476 (W-683, DECISIONS R7-M583): `Base` and `K` are recursive, so they are errors.
-  - **G1419** (Front; class 4) by Q-1476 (W-683, DECISIONS R7-M583): the record relates the Constraints that form the cycle; a refining reference is no Constraint.
-  - **G1672** (Front; class 4) by Q-1476 (W-683, DECISIONS R7-M583): `D<U>` with `Q is D<Option<U>>` is recursive, so its supply is never walked to the Type height limit (RecursiveContractTest's rows `ex-i`, `bl-cyc`).
-  - **G1796** (Front; class 2) by Q-1476 (W-683, DECISIONS R7-M583): its fault stood in the removed file; `artifacts/units/o639-e/twins/ad/{ad-r6,ad-r6c}` (before: `CheckFaulted_Kd`) are accepted (blind VALID .90, .94).
-  - **G2978** (Back; the owner's O-1106 (8)) by Q-1476 (W-683, DECISIONS R7-M583): a recursive Contract is an error at its declaration (SPEC 8.3.3); `artifacts/units/r7-start/g402/rev/p/{b1-pq,b1-qp}`.
-  - **G3256** (Back; carried by G2978's row) by Q-1476 (W-683, DECISIONS R7-M583): `IsRecursive`'s query is gone; `b1-pq` is a test row.
+  - **G563** (Front; class 3 and 4) by Q-1476 (W-685, DECISIONS R7-M583): no growing set is left to decide.
+  - **G1759** (Front) by Q-1476 (W-685, DECISIONS R7-M583): the pass-pair bound is gone.
+  - **G1763** (Front; class 1) by Q-1476 (W-685, DECISIONS R7-M583): `Base` and `K` are recursive, so they are errors.
+  - **G1419** (Front; class 4) by Q-1476 (W-685, DECISIONS R7-M583): the record relates the Constraints that form the cycle; a refining reference is no Constraint.
+  - **G1672** (Front; class 4) by Q-1476 (W-685, DECISIONS R7-M583): `D<U>` with `Q is D<Option<U>>` is recursive, so its supply is never walked to the Type height limit (RecursiveContractTest's rows `ex-i`, `bl-cyc`).
+  - **G1796** (Front; class 2) by Q-1476 (W-685, DECISIONS R7-M583): its fault stood in the removed file; `artifacts/units/o639-e/twins/ad/{ad-r6,ad-r6c}` (before: `CheckFaulted_Kd`) are accepted (blind VALID .90, .94).
+  - **G2978** (Back; the owner's O-1106 (8)) by Q-1476 (W-685, DECISIONS R7-M583): a recursive Contract is an error at its declaration (SPEC 8.3.3); `artifacts/units/r7-start/g402/rev/p/{b1-pq,b1-qp}`.
+  - **G3256** (Back; carried by G2978's row) by Q-1476 (W-685, DECISIONS R7-M583): `IsRecursive`'s query is gone; `b1-pq` is a test row.
+  - **G1200** (Middle; an R7 exception) by Q-1653 (W-686, DECISIONS R7-M714): A5 proves a static's initialization by the slot, so the false `ComparisonLoanConflict_Kd` for a static with several slots is gone.
+  - **G300** (P42; a limit) by Q-1653 (W-686, DECISIONS R7-M714): the `EnclosingInstance` gap of a Closure in a generic container's group static is gone; every such static keeps the static-storage limit at its declaration (P42).
   - **G2931** (Back; class 1 by name, no leak in 59 programs) by Q-1641 (6044801517, 4971f23f8b, W-682, DECISIONS R7-M703): an erased value that names, in a signature alone, a region which a later line bounds by a local was accepted.
   - **G3393** (Front; class 4; the plan of G172) by Q-1611 (1401eaf6a8, W-682, DECISIONS R7-M704): an excluded associated value is named with its place; what R7-M105 listed for deletion is gone, or stays with a reason.
   - **G3391** (Back; class 4) by Q-1610 (be55044303, W-682): the four small repairs left of the work items of 2026-10-12 (C3b, C3c, C3f, C1m).

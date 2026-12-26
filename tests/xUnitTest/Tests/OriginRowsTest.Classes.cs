@@ -140,17 +140,24 @@ public sealed partial class OriginRowsTest
         }
     }
 
-    // Rows 6 and 7: a mutable static's Borrow formed in B is Finite, and the enclosing body's Borrow a Closure captures is Fixed there
-    // while the Closure's own Borrow is Finite (2a0-D's rv/st-both: two atoms, per Borrow site). R4-M90 PQ-1 (DECISIONS BU-25): until P42
-    // Binding reports these Borrows as the located Unsupported_Kd, the Closure capturing c resting on c's record, and an immutable static's is
-    // `static` (SPEC 11.8), so the source forms no static atom; row 7 keeps its witness through an accessor's storage
-    // (AnAccessorsStorageIsClassedByItsProperty), and row 6's Closure case is restored there too
-    // (AnAccessorsStorageCapturedByAClosureIsFixedThere).
+    // Rows 6 and 7 (SPEC 11.8, 15.6.5): each Borrow of a mutable static has a finite Origin of its own (2a0-D's rv/st-both: two atoms, per
+    // Borrow site), Finite in the body that forms it, and the enclosing body's one that a Closure captures is Fixed there; an immutable
+    // static's is `static`, Fixed.
     [Fact]
-    public void AStaticsBorrowFormsNoAtomUntilP42()
+    public void AStaticsBorrowIsClassedByItsMutabilityAndItsBody()
     {
         var c = MirBuildTest.Compile(Statics + Main);
-        Assert.Equal(["Unsupported_Kd count@ref"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
+        var borrows = KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x is ConversionKoto && First(x) is "count@ref" or "limit@ref").ToArray();
+        var origins = borrows.Select(static x => HirTables.TypeOf(x)!.Origin!).ToArray();
+        var reads = Bodies(c).Single(static x => x.Key.Decl?.Name == "reads").Key.Body;
+        var closure = Bodies(c).Single(IsProgramClosure).Key.Body;
+        Assert.Equal(["count@ref", "limit@ref", "count@ref"], borrows.Select(First));
+        Assert.NotEqual(origins[0], origins[2]);
+        Assert.Equal(
+            (OriginAtomKind.Finite, OriginAtomKind.Fixed, OriginAtomKind.Fixed, OriginAtomKind.Finite),
+            (Atom(c, reads, origins[0], borrows[0]).Kind, Atom(c, reads, origins[1], borrows[1]).Kind, Atom(c, closure, origins[0], borrows[0]).Kind, Atom(c, closure, origins[2], borrows[2]).Kind));
+        TheViewBuilds(c);
     }
 
     // Rows 3 and 7 for an accessor's `storage` (DECISIONS R4-M101, BU's B1): a root of its Property's accessors, Finite for a mutable static
@@ -170,11 +177,22 @@ public sealed partial class OriginRowsTest
         TheViewBuilds(c);
     }
 
-    // Row 6's Closure case through an accessor's storage (DECISIONS BU-25's exception): the getter's Borrow of its Property's storage is
+    // Row 7 in a Closure of the accessor (SPEC 7.7.2, 15.6.5): the Borrow of a static var's `storage` that the Closure forms is a root of the
+    // Closure's body, Finite there, as its Borrow of the static's qualified name is.
+    [Fact]
+    public void AClosuresBorrowOfItsAccessorsStorageIsItsOwn()
+    {
+        var c = MirBuildTest.Compile("group Api\n    public var item: i32 = 0\n        get() -> i32\n            let f = func [] () -> i32 => storage@ref@follow\n            return f()\n" + Main);
+        Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
+        var borrow = KotoTree.Walk(c.Kotonoha.RootKoto).Single(static x => x is ConversionKoto && First(x) == "storage@ref");
+        var storage = Atom(c, Bodies(c).Single(IsProgramClosure).Key.Body, HirTables.TypeOf(borrow)!.Origin!, borrow);
+        Assert.Equal((OriginAtomKind.Finite, "Storage"), (storage.Kind, storage.Role.ToString()));
+        TheViewBuilds(c);
+    }
+
+    // Row 6's Closure case through an accessor's storage: the getter's Borrow of its Property's storage is
     // Finite there for a mutable static (row 7), and a Closure the getter evaluates sees it, through its capture of that Borrow, as a root
-    // of its evaluating body, Fixed (row 6); an immutable static's is `static` in both. A Closure's own Borrow of `storage` has a static
-    // root, Binding's located Unsupported_Kd (StaticStorageAccess, SPEC 7.7.2), and an accessor's storage is one atom per Property, so
-    // rv/st-both's per-Borrow-site pair waits for P42's static Borrows.
+    // of its evaluating body, Fixed (row 6); an immutable static's is `static` in both.
     [Theory]
     [InlineData("var", "Finite", "Storage")]
     [InlineData("let", "Fixed", "None")]

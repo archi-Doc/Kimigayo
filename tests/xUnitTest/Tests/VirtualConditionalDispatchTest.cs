@@ -83,6 +83,20 @@ public class VirtualConditionalDispatchTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 6.4.3, 8.3.2 (PLAN G2658; `rp-inst/p/{or-virt,fo-uvi}-*`): every conformance that may name P<i32> decides whether a slot stands at D: f, whose
+    // Constraint one of them breaks at each instance, does not, and nothing calls it (0xC0000005 before, by the empty slot); g does.
+    [Theory]
+    [InlineData("    Self is A<X> when T is string\n    Self is B<Y> when T is i32\n")]
+    [InlineData("    Self is B<Y> when T is i32\n    Self is A<X> when T is string\n")]
+    public void ASlotStandsByEveryConformanceThatMayNameItsReference(string clauses)
+    {
+        var source = $"contract P<U>\ncontract A<U>: P<U>\ncontract B<U>: P<U>\nstruct D<T, X, Y>\n{clauses}    public init() => ()\nopen struct Vb<V>\n    public init() => ()\n" +
+            "    public virtual func f(self: objref/Self) -> i32\n        V is not P<i32>\n        return 4\n    public virtual func g(self: objref/Self) -> i32\n        V is P<i32>\n        return 3\n";
+        ScalarEmissionTest.EmitFixture("VirtualConditionalWays" + clauses[12], source + "let o = Vb<D<i32, i32, i32>>.init()@obj\nConsole.writeLine(\"\\(o.g())\")\n", "3\n");
+        OriginRelationDiagnosticTest.AssertRecords(clauses, source + "func u() -> i32\n    let o = Vb<D<i32, i32, i32>>.init()@obj\n    return o.f()\n", "NoApplicableOverload_Kd o.f()", null);
+        OriginRelationDiagnosticTest.AssertRecords(clauses, source + "func u<Y>(y: ref/Y) -> i32\n    let o = Vb<D<i32, i32, Y>>.init()@obj\n    return o.f()\n", "UnprovenConstraint_Kd o.f()", null);
+    }
+
     [Fact]
     public void InapplicableBodiesAddNoGrowingDescriptorDependencies()
     {

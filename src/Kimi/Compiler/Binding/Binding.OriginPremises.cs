@@ -847,7 +847,9 @@ public sealed partial class Binding
         }
     }
 
-    // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`.
+    // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`; of a callee's, as its call
+    // instantiates them by `types`, also what the conformance that proves one relates (GivenEvidence; SPEC 15.6.4, 8.6.1, the owner's O-1214 (A); PLAN G2658),
+    // whatever its Contract gives the callee to call. A Self without an abstract part is read where each of its Origins is bound, else in the writer's scope.
     private void AddContractFacts(OriginPremiseEnvironment environment, ConstraintEnvironment constraints, Koto from, Subst? types, OriginPremiseRule rule)
     {
         foreach (var fact in constraints.Facts)
@@ -855,6 +857,13 @@ public sealed partial class Binding
             if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
             {
                 continue;
+            }
+
+            var reference = this.Instantiated(constraints.Stated(contract.Type!), types);
+            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesAnyOrigin: true } self)
+            {
+                var view = self.HasAbstractPart ? this.retentionViews.Instantiated.Premises! : this.EffectPremises(null);
+                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison)));
             }
 
             var bounds = shape.AssociatedTypes.Count != 0 && HasArguments(contract);
@@ -868,7 +877,7 @@ public sealed partial class Binding
                 AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
             }
 
-            if (bounds && this.Instantiated(constraints.Stated(contract.Type!), types) is { } reference)
+            if (bounds && reference is not null)
             {
                 this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
             }

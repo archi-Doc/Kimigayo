@@ -36,6 +36,9 @@ public sealed partial class Binding
     // and ResetContracts; read only through HeldPending.
     private int heldObligations;
 
+    // The scaling rows' measure: the times that a conformance was asked whether it names a reference (NamesReference) in this compilation.
+    internal int ReferenceWork { get; private set; }
+
     // An open obligation's key: an instance's (Type, Contract), or a declaration path being verified.
     private readonly record struct Obligation(BoundType? Type, BindingSymbol? Contract, BoundConformancePath? Path);
 
@@ -78,8 +81,18 @@ public sealed partial class Binding
     // (`Iter<S.(HasItem).Item>` of `B<SrcI>` is `Iter<i32>`), or a premise of `scope` names one, so the substituted form's reference
     // decides no identity.
     private bool NamesReference(BoundType formal, BoundType receiver, BoundType required, BindingScope scope, QuerySite site)
-        => ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
+    {
+        this.ReferenceWork++;
+        return ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
             this.SameConformanceType(instance, required, scope, site);
+    }
+
+    // SPEC 8.2.3, 8.3.2: whether `formal` is not known to differ from `required` for `receiver` in `scope` (IdentityRefuted): for some Types it may name it.
+    private bool MayNameReference(BoundType formal, BoundType receiver, BoundType required, BindingScope scope, out IdentityClasses? read)
+    {
+        read = null;
+        return this.ConformanceInstance(formal, receiver) is { } instance && !this.IdentityRefuted(instance, required, scope, out read);
+    }
 
     // SPEC 8.8.1: the premises of each conditional conformance, in its own scope, after its head was registered or recorded
     // (RegisterConditionalConformances); a condition is a positive requirement on a parameter of the Type.
@@ -153,14 +166,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.3, 8.6.1: the declared conformances of a Type to a bound Contract reference, and the path that gives a Proven one. What no
-    // declaration states is ConformanceEvidence's, this member's one judging caller: a built-in Type is Unknown here.
+    // SPEC 8.3.2, 8.3.3, 8.6.1 (PLAN G2658): what all the ways of a Type to a bound Contract reference say, and a path that gives a Proven one. A way
+    // is a path of a declared conformance whose reference is not known to differ from the asked one; the answer is their disjunction, in which no
+    // order of the declarations enters: the paths of every conformance that names the reference, then, where these are Refuted, what an undecided
+    // reference leaves open (PathNotRuledOut). What no declaration states is ConformanceEvidence's, this member's one judging caller: a built-in
+    // Type is Unknown here.
     private ConstraintProof ResolveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         evidence = null;
 
         // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
-        if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is not { } symbol)
+        if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is null)
         {
             return ConstraintProof.Unknown;
         }
@@ -170,20 +186,15 @@ public sealed partial class Binding
             return this.ErrorFrom(this.InvalidOperandContext(type) ?? contract.Declaration);
         }
 
-        // SPEC 8.6.1, 8.9, 9.7.1: the one conformance the Contract's reference selects, the own reference of the Contract that a member of its
+        // SPEC 8.6.1, 8.9, 9.7.1: whether a conformance names the Contract's reference, the own reference of the Contract that a member of its
         // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here. At a key a reference that
-        // holds an Origin is one for Types that a Function Type's quantification alone tells apart, so it is ruled out or Unknown (KeyScope).
+        // holds an Origin is one for each declared Origin in its place, so none is known to name it (KeyScope).
         var candidates = 0;
         var joined = this.IsKeyView(scope) && contract.Type is { CarriesOrigin: true };
-        var identity = joined ? null : this.SelectConformance(type, contract.Type!, scope, site, out candidates);
-        if (identity is null)
+        var selected = joined ? null : this.SelectConformance(type, contract.Type!, scope, site, out candidates);
+        if (selected is null && (candidates != 0 || this.capabilityMode != BindingMode.Final || !HasArguments(contract)))
         {
-            return candidates == 0 && this.capabilityMode == BindingMode.Final && !this.PathNotRuledOut(type, symbol, contract, scope, site) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
-        }
-
-        if (identity.Invalid)
-        {
-            return this.ErrorFrom(identity);
+            return candidates == 0 && this.capabilityMode == BindingMode.Final ? ConstraintProof.Refuted : ConstraintProof.Unknown;
         }
 
         var key = new Obligation(type, contract, null);
@@ -194,34 +205,20 @@ public sealed partial class Binding
 
         try
         {
-            this.BeginProof(site); // The paths are one disjunction (DECISIONS BU-22).
-            this.ScopeReads.Conformance = identity; // The R fact a Refuted answer hands on (PLAN G1386), before any its paths' proofs read.
+            this.BeginProof(site); // The ways are one disjunction (DECISIONS BU-22).
+            this.ScopeReads.Conformance = selected; // The R fact a Refuted answer hands on (PLAN G1386), before any the paths' proofs read.
             var result = ConstraintProof.Refuted;
-            for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
+            foreach (var identity in new ConformancesTo(this, type, contract.Declaration))
             {
-                var path = this.impls.PathsOf(identity)[i];
-                var definition = this.VerifyConformance(path);
-                if (definition == ConstraintProof.Unknown && path.InProgram && !this.conformancesDecided)
+                if (candidates > 1 ? this.NamesReference(identity.Contract.Type!, type, contract.Type!, scope, QuerySite.Nested) : ReferenceEquals(identity, selected))
                 {
-                    this.ReadBodyBinding(); // BodyBinding's second source: a program path before the pass's final conformance decision.
+                    result = CombineProof(result, identity.Invalid ? this.ErrorFrom(identity) : this.PathsProof(identity, type, scope, ref evidence), false);
                 }
+            }
 
-                if (path.Unsupported && this.conformanceChecks == 0)
-                {
-                    // SPEC 23.1.1, 23.1.2: a check that needs a conformance limited by OCC-X rests on its one record (TakeFailedCause).
-                    this.failedCause ??= path;
-                    definition = ConstraintProof.Error;
-                }
-
-                // SPEC 8.3.2 Closed world: a path's evidence is its definition and its condition (CombineProof, R7-M286), except that a
-                // path whose definition is unverified (Unknown) stays Unknown whatever its condition: the rule before R7-M286, kept.
-                var condition = this.PathEvidence(path, type, scope, QuerySite.Nested);
-                var available = definition == ConstraintProof.Unknown ? definition : CombineProof(definition, condition, true);
-                result = CombineProof(result, available, false);
-                if (available == ConstraintProof.Proven)
-                {
-                    evidence ??= path;
-                }
+            if (result == ConstraintProof.Refuted && this.PathNotRuledOut(type, contract, selected, scope))
+            {
+                result = ConstraintProof.Unknown;
             }
 
             if (result == ConstraintProof.Proven)
@@ -240,6 +237,41 @@ public sealed partial class Binding
         {
             this.openObligations.Remove(key);
         }
+    }
+
+    // The disjunction of the paths of `identity`, which names the reference that ResolveConformance proves at `type`, in its proof scope; `evidence`
+    // the first path of the ways that is Proven.
+    private ConstraintProof PathsProof(BoundConformance identity, BoundType type, BindingScope scope, ref BoundConformancePath? evidence)
+    {
+        var result = ConstraintProof.Refuted;
+        for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
+        {
+            var path = this.impls.PathsOf(identity)[i];
+            var definition = this.VerifyConformance(path);
+            if (definition == ConstraintProof.Unknown && path.InProgram && !this.conformancesDecided)
+            {
+                this.ReadBodyBinding(); // BodyBinding's second source: a program path before the pass's final conformance decision.
+            }
+
+            if (path.Unsupported && this.conformanceChecks == 0)
+            {
+                // SPEC 23.1.1, 23.1.2: a check that needs a conformance limited by OCC-X rests on its one record (TakeFailedCause).
+                this.failedCause ??= path;
+                definition = ConstraintProof.Error;
+            }
+
+            // SPEC 8.3.2 Closed world: a path's evidence is its definition and its condition (CombineProof, R7-M286), except that a
+            // path whose definition is unverified (Unknown) stays Unknown whatever its condition: the rule before R7-M286, kept.
+            var condition = this.PathEvidence(path, type, scope, QuerySite.Nested);
+            var available = definition == ConstraintProof.Unknown ? definition : CombineProof(definition, condition, true);
+            result = CombineProof(result, available, false);
+            if (available == ConstraintProof.Proven)
+            {
+                evidence ??= path;
+            }
+        }
+
+        return result;
     }
 
     // SPEC 13.3.3, 8.7.4, 8.2.3 (R7-V2c): the built-in row (ImplTable.Builtin, keyed on the reference's Contract declaration) of a Type
@@ -405,47 +437,35 @@ public sealed partial class Binding
         return this.EndProof(this.EndTypeFormation(type, scope, UnresolvedTypeDeclarationContext(declaration) ? ConstraintProof.Unknown : ConstraintProof.Proven));
     }
 
-    // SPEC 8.3.2's closed world before ResolveConformance refutes: a conformance to the required reference's Contract declaration is a
-    // path not ruled out unless its instance (ConformanceInstance) is known to differ from the required one, both in the scope's terms
-    // (IdentityRefuted), or each of its paths' own conditions is Refuted (PLAN G866). The walk opens the obligation as
-    // ResolveConformance does (openObligations); a request reaching it open reads no evidence and rules out nothing.
-    private bool PathNotRuledOut(BoundType type, BindingSymbol symbol, BindingSymbol contract, BindingScope scope, QuerySite site)
+    // SPEC 8.3.2's closed world before ResolveConformance refutes, inside its obligation and proof scope: a conformance to the required reference's
+    // Contract declaration is a path not ruled out unless it names the reference and so has answered (PathsProof; `selected`, which stands for those that do), its
+    // reference is known to differ (MayNameReference), or each of its paths' own conditions is Refuted (PLAN G866).
+    private bool PathNotRuledOut(BoundType type, BindingSymbol contract, BoundConformance? selected, BindingScope scope)
     {
-        if (!HasArguments(contract) || contract.Type is not { } required || this.ConformancesOf(symbol) is not { } bindings)
+        if (!HasArguments(contract))
         {
             return false;
         }
 
-        var key = new Obligation(type, contract, null);
-        if (!this.OpenObligation(key))
+        foreach (var identity in new ConformancesTo(this, type, contract.Declaration))
         {
-            return true;
-        }
-
-        try
-        {
-            for (var i = 0; i < bindings.Count; i++)
+            if (!this.MayNameReference(identity.Contract.Type!, type, contract.Type!, scope, out var read) ||
+                (selected is not null && this.NamesReference(identity.Contract.Type!, type, contract.Type!, scope, QuerySite.Nested)))
             {
-                if (bindings[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, type) is { } instance &&
-                    !this.IdentityRefuted(instance, required, scope, out var read))
-                {
-                    for (var p = 0; p < this.impls.PathsOf(bindings[i]).Count; p++)
-                    {
-                        if (this.ProveConformanceConditions(this.impls.PathsOf(bindings[i])[p], type, scope, site) != ConstraintProof.Refuted)
-                        {
-                            this.ReadIdentityLimit(null, scope, read); // G1406-11 C-a: an answer resting on a Limited reading's Unknown is refused
-                            return true;
-                        }
-                    }
-                }
+                continue;
             }
 
-            return false;
+            for (var p = 0; p < this.impls.PathsOf(identity).Count; p++)
+            {
+                if (this.ProveConformanceConditions(this.impls.PathsOf(identity)[p], type, scope, QuerySite.Nested) != ConstraintProof.Refuted)
+                {
+                    this.ReadIdentityLimit(null, scope, read); // G1406-11 C-a: an answer resting on a Limited reading's Unknown is refused
+                    return true;
+                }
+            }
         }
-        finally
-        {
-            this.openObligations.Remove(key);
-        }
+
+        return false;
     }
 
     // R7-C3 C3-1b (F's C2 rulings 289-290; SPEC 8.3.2, 23.1.2): where evidence is taken from a path (ResolveConformance), a failed input
@@ -469,6 +489,27 @@ public sealed partial class Binding
         var proof = this.ProveConformanceConditions(path, type, scope, QuerySite.Nested);
         (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
         return proof == ConstraintProof.Refuted;
+    }
+
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127): whether a use can rest on the path at all, by the question of the use's own proof (ResolveConformance): an inherited one that
+    // the heir cannot have gives it no evidence, so it frees none. A definition still counts it (Unavailable) and assumes less. It leaves what is read as it is, too.
+    // A column is read before any verification can know it, so its answer is that of the one that knew the columns as last read (RefusesWay): what waits for them is a way.
+    private bool StandsAtItsType(BoundConformancePath path)
+    {
+        if (this.publishesConditions is null)
+        {
+            return !this.refusedWays.Contains(path);
+        }
+
+        if (path.InheritedFrom is null || path.IsVerified)
+        {
+            return true;
+        }
+
+        var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+        var proof = this.VerifyConformance(path);
+        (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
+        return proof == ConstraintProof.Proven;
     }
 
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)

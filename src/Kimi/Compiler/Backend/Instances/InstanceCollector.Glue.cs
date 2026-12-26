@@ -63,7 +63,8 @@ internal sealed partial class InstanceCollector
     // Function value, whose glue (FunctionCodegen.Erasures' DestroyErased) reads only the one layout row of every Function Type, keyed by
     // the Function Type () -> (), one glue in all; and for an owning handle whose release destroys no payload glue (FunctionCodegen.Objects'
     // Release then reads its counting alone): a Sealed payload (DropGlue.Parts gives it) that needs no drop, or a payload the descriptor's
-    // finalizer destroys (none given, Variant 1), keyed by the handle over Unit, so each such release has one glue per counting. A Sealed
+    // finalizer destroys (none given, Variant 1: not Sealed, or a shared handle's whose object may be of another identity, SPEC 16.3.3), keyed by the
+    // handle over Unit, so each such release has one glue per counting. A Sealed
     // payload that may need a drop keeps its Type's. Each handle Type is classified once per version (glueKeys): MayNeedDrop walks the
     // payload's destruction to its bound.
     private MonoKey GlueKey(BoundType closed)
