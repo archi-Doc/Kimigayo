@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -9,15 +10,58 @@ public sealed partial class Binding
 {
     private readonly InheritedOriginTypeRows inheritedOriginTypes;
 
-    // SPEC 8.13.2, 6.4.1, 15.3.7 (Equality): whether a Type that `function`'s header restates is the inherited contract's, each compared in its form in
-    // `scope` (8.2.3); an Origin that differs is the header's first mismatch, named as the Types are written.
-    private bool RestatesContract(Koto at, FunctionKoto function, FunctionKoto definition, BindingScope scope, BoundType required, BoundType? written, int position, ref OriginContractFact? mismatch)
+    // SPEC 8.13.2: whether a node stands in the contract that a header restates, where a name may be a mark (UnboundOrigin): in what
+    // CompleteImplementationOrigins binds again (an input's Type, the result, an override's clause, a specialization's Type argument), or in a
+    // Constraint, which neither kind of header may write (SPEC 6.4.1), so that the header has its own record.
+    private static bool InInheritedContract(Koto use, FunctionKoto header)
     {
-        if (written is null)
+        var part = use;
+        while (part.Parent is { } parent && !ReferenceEquals(parent, header))
         {
-            return false;
+            part = parent;
         }
 
+        return part is OriginRelationKoto || InSignature(part, header) || IsSpecializationArgument(header, part) || header.TypeConstraints.Contains(part);
+    }
+
+    // SPEC 8.13.2: whether a scope is the header's of a specialization or an override whose inherited names have not entered it (InheritedContract). An
+    // override's header layer has the same owner and is not that scope (PrepareVirtualHeaderPremises).
+    private bool AwaitsNames(BindingScope scope)
+        => scope.Owner is FunctionKoto { InheritsContract: true } header && ReferenceEquals(this.scopes[header], scope) && HirTables.Symbol(header) is { } symbol &&
+            this.QueryNotStarted(symbol, DeclQueryKind.InheritedContract);
+
+    // SPEC 15.3.1, 8.13.2, 23.1.2: what a written name gives that the lookup did not find. While a specialization or an override around it awaits its
+    // original's names, the name is a mark in the contract that its header restates (InInheritedContract): an Origin of the header that says nothing, since the
+    // header is bound first for its structure, which finds the original (8.13.1, 6.4.2). Anywhere else the contract was never inherited, so the name
+    // rests on the header. The mark's atom is the inherited one (InheritOrigins takes it by name): what the first binding files outside the nodes
+    // (projectionUses, writtenProjections, SupplyUse) stays and is read at the end, so a new atom there would leave a use of an Origin that nothing states.
+    private BoundOrigin? UnboundOrigin(string name, Koto use, BindingScope scope, out Koto? resting)
+    {
+        resting = null;
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (this.AwaitsNames(current))
+            {
+                var header = (FunctionKoto)current.Owner;
+                if (!InInheritedContract(use, header))
+                {
+                    resting = header;
+                    return null;
+                }
+
+                var names = current.Origins ??= new(StringComparer.Ordinal);
+                return names[name] = this.OriginAtom(header, OriginKind.Parameter, names.Count, name);
+            }
+        }
+
+        this.RecordPending(use, BindingRequirement.MissingOrigin, []);
+        return null;
+    }
+
+    // SPEC 8.13.2, 6.4.1, 15.3.7 (Equality): whether a Type that `function`'s header restates is the inherited contract's, each compared in its form in
+    // `scope` (8.2.3); an Origin that differs is the header's first mismatch, named as the Types are written.
+    private bool RestatesContract(Koto at, FunctionKoto function, FunctionKoto definition, BindingScope scope, BoundType required, BoundType written, int position, ref OriginContractFact? mismatch)
+    {
         (BoundOrigin Required, BoundOrigin Written)? differing = null;
         if (this.RestatesType(this.ClassForm(required, scope, out _), this.ClassForm(written, scope, out _), function, ref differing))
         {
@@ -171,17 +215,12 @@ public sealed partial class Binding
             }
         }
 
-        var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
+        var written = this.scopes[function].Origins; // A mark (UnboundOrigin) or, until OB-N16, a name that the header writes after `during`.
         var names = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
         for (var i = 0; i < names.Count; i++)
         {
-            BoundOrigin? inherited = null;
-            for (var j = 0; inherited is null && j < written.Count; j++)
-            {
-                inherited = written[j].Name == names[i].Name ? written[j].Origin : null;
-            }
-
-            binders[names[i].Slot] = inherited ?? this.OriginAtom(function, OriginKind.Parameter, written.Count + names[i].Slot, names[i].Name);
+            binders[names[i].Slot] = written?.GetValueOrDefault(names[i].Name) ??
+                this.OriginAtom(function, OriginKind.Parameter, (written?.Count ?? 0) + names[i].Slot, names[i].Name);
         }
 
         // The header's preliminary Types, walked beside the original's: a projection's slot (`x: S.Item`) is reached by no syntax walk.
@@ -217,9 +256,13 @@ public sealed partial class Binding
             => origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, owner) && origin.Slot >= owner.Parameters.Count;
     }
 
-    private bool CompleteImplementationOrigins(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths, out OriginContractFact? incompatible, BoundType? declaringType = null, BoundType? implementingType = null)
+    // SPEC 8.13.2, 6.4.1: the original's Origin names enter the header's scope, its relations become the header's own, and the header is bound again
+    // under both. False where a part that bound states another contract (`incompatible`: two Origins that differ). `failed`: the first part that did
+    // not bind, or that the original's failed one left without a counterpart, on which the header rests (SPEC 23.1.2): a Type argument before any other.
+    private bool CompleteImplementationOrigins(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths, out OriginContractFact? incompatible, out Koto? failed, BoundType? declaringType = null, BoundType? implementingType = null)
     {
         incompatible = null;
+        failed = null;
         var originalDeclaration = this.originDeclarations.GetValueOrDefault(definition);
         var count = InputOriginCount(definition);
         var definitionOrigins = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
@@ -231,31 +274,17 @@ public sealed partial class Binding
         try
         {
             this.InheritOrigins(function, definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
-            var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
-            for (var j = 0; j < written.Count; j++)
-            {
-                var known = false;
-                for (var i = 0; i < definitionOrigins.Count; i++)
-                {
-                    known |= definitionOrigins[i].Name == written[j].Name;
-                }
-
-                if (!known)
-                {
-                    return false; // A specialization cannot add an Origin parameter.
-                }
-            }
-
             var scope = this.scopes[function];
-            if (definitionOrigins.Count > 0)
+            var symbol = HirTables.Symbol(function)!;
+            scope.Origins?.Clear(); // A name that the original lacks is unbound from here on.
+            for (var i = 0; i < definitionOrigins.Count; i++)
             {
-                scope.Origins ??= new(StringComparer.Ordinal);
-                for (var i = 0; i < definitionOrigins.Count; i++)
-                {
-                    // Omission affects spelling only. The original names remain visible to body annotations and clauses.
-                    scope.Origins[definitionOrigins[i].Name] = binders[definitionOrigins[i].Slot]!;
-                }
+                // Omission affects spelling only. The original names remain visible to body annotations and clauses.
+                (scope.Origins ??= new(StringComparer.Ordinal))[definitionOrigins[i].Name] = binders[definitionOrigins[i].Slot]!;
             }
+
+            _ = this.BeginQuery(symbol, DeclQueryKind.InheritedContract);
+            this.CompleteQuery(symbol, DeclQueryKind.InheritedContract);
 
             var inheritedDeclaration = this.originDeclarations.GetValueOrDefault(function);
             if (originalDeclaration is not null || inheritedDeclaration is not null)
@@ -291,13 +320,26 @@ public sealed partial class Binding
                 }
             }
 
+            // The names in the Type arguments are looked up again as well; an override has none.
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                if (arguments[i] is not null)
+                {
+                    var argument = function.GenericArguments[i];
+                    Reset(argument);
+                    arguments[i] = this.BindType(argument, scope);
+                    failed ??= arguments[i] is null ? argument : null;
+                }
+            }
+
             var valid = true;
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 var pattern = BindContractType(this.ParameterOf(new FnSig(definition), i)!);
                 if (pattern is null)
                 {
-                    return false;
+                    valid &= failed is not null;
+                    continue;
                 }
 
                 if (implementingType is not null && i == HirTables.Symbol(definition)!.ReceiverIndex)
@@ -309,13 +351,18 @@ public sealed partial class Binding
                 this.InheritOriginContract(function.Parameters[i].Type, pattern);
             }
 
-            // Every preliminary Type, the result's too, goes before an input is bound again, so an Origin that a header names through another
-            // input or through the result, a later one included, is read from that part's inherited contract.
-            if (HirTables.Symbol(definition)!.Type is not { } output || BindContractType(output) is not { } result)
+            BoundType? result = null;
+            if (HirTables.Symbol(definition)!.Type is not { } output)
             {
-                return false;
+                failed ??= definition.ReturnType;
+            }
+            else if ((result = BindContractType(output)) is null)
+            {
+                valid &= failed is not null;
             }
 
+            // Every preliminary Type, the result's too, goes before an input is bound again, so an Origin that a header names through another
+            // input or through the result, a later one included, is read from that part's inherited contract.
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 Reset(function.Parameters[i].Type);
@@ -323,51 +370,60 @@ public sealed partial class Binding
 
             if (function.ReturnType is { } returnSyntax)
             {
-                this.InheritOriginContract(returnSyntax, result);
+                if (result is not null)
+                {
+                    this.InheritOriginContract(returnSyntax, result);
+                }
+
                 Reset(returnSyntax);
             }
 
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 var syntax = function.Parameters[i].Type;
-                var pattern = this.inheritedOriginTypes[syntax];
                 var actual = this.BindType(syntax, scope);
                 this.ParameterSymbol(function, i).Type = actual;
                 // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3 (design §3, J3;
                 // C-f2's third comparison): the parameter keeps its Type as bound.
-                valid &= this.RestatesContract(syntax, function, definition, scope, pattern, actual, i, ref incompatible);
+                if (actual is null)
+                {
+                    failed ??= syntax;
+                }
+                else if (this.inheritedOriginTypes.TryGetValue(syntax, out var pattern))
+                {
+                    valid &= this.RestatesContract(syntax, function, definition, scope, pattern, actual, i, ref incompatible);
+                }
             }
 
-            var actualResult = function.ReturnType is null ? BoundType.Unit : this.BindType(function.ReturnType, scope);
-
-            HirTables.Symbol(function)!.Type = actualResult;
-            var resultFits = this.RestatesContract(function.ReturnType ?? function, function, definition, scope, result, actualResult, -1, ref incompatible);
+            symbol.Type = function.ReturnType is null ? BoundType.Unit : this.BindType(function.ReturnType, scope);
+            if (symbol.Type is not { } actualResult)
+            {
+                failed ??= function.ReturnType;
+            }
+            else if (result is not null)
+            {
+                valid &= this.RestatesContract(function.ReturnType ?? function, function, definition, scope, result, actualResult, -1, ref incompatible);
+            }
 
             var clauses = OriginClauses.Get(function);
             for (var i = 0; i < clauses.Count; i++)
             {
                 var clause = clauses[i];
-                if (IsRecovery(clause, out _))
-                {
-                    this.AddPrerequisite(function, clause);
-                    return false;
-                }
-
                 var a = this.BindOrigin(clause.Left, scope);
                 var b = this.BindOrigin(clause.Right, scope);
-                if (a is null || b is null || !this.ClaimHolds(a, b, function) || (clause.IsEquality && !this.ClaimHolds(b, a, function)))
+                if (IsRecovery(clause, out _) || a is null || b is null)
                 {
-                    if (a is not null && b is not null)
-                    {
-                        incompatible ??= new(clause, new(ComparisonFailureKind.Clause), a, b, clause.IsEquality, Required: definition);
-                    }
-
+                    this.FailOriginClause(this.OriginDeclarationFor(function), clause, a, b);
+                    failed ??= clause;
+                }
+                else if (!this.ClaimHolds(a, b, function) || (clause.IsEquality && !this.ClaimHolds(b, a, function)))
+                {
+                    incompatible ??= new(clause, new(ComparisonFailureKind.Clause), a, b, clause.IsEquality, Required: definition);
                     valid = false;
-                    break;
                 }
             }
 
-            return valid && resultFits;
+            return valid;
         }
         finally
         {

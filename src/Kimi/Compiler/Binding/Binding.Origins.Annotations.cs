@@ -210,34 +210,6 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.13.2, 15.3.4: whether a name that nothing here binds may be an Origin that the header of a specialization or an override around it
-    // takes from its original: the use, or that header, writes braces, which introduce no name (temporary: OB-N12 maps the names).
-    private static bool MayInheritOrigin(Koto use)
-    {
-        var written = false;
-        for (var node = use; node is not null; node = node.Parent)
-        {
-            written |= BracesFinder.WritesBraces(node);
-            if (node is FunctionKoto function && (function.IsSpecialization || function.IsOverride))
-            {
-                var braces = new BracesFinder { Found = written };
-                for (var i = 0; i < function.Parameters.Count; i++)
-                {
-                    braces.Visit(function.Parameters[i].Type);
-                }
-
-                if (function.ReturnType is { } result)
-                {
-                    braces.Visit(result);
-                }
-
-                return braces.Found;
-            }
-        }
-
-        return false;
-    }
-
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
@@ -338,7 +310,8 @@ public sealed partial class Binding
             this.TypeContext(end, scope) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
     }
 
-    // `resting` is the failed Type source the name's Origin rests on (FailedTypeSource), which BindOrigin completes the node on.
+    // `resting` is what the name's Origin rests on, which BindOrigin completes the node on: its failed Type source (FailedTypeSource) or a header
+    // without its inherited names (UnboundOrigin).
     private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope, out Koto? resting)
     {
         resting = null;
@@ -384,16 +357,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (MayInheritOrigin(use))
-        {
-            this.Record(use, BindingRequirement.Unsupported, []);
-        }
-        else
-        {
-            this.RecordPending(use, BindingRequirement.MissingOrigin, []);
-        }
-
-        return null;
+        return this.UnboundOrigin(name, use, scope, out resting);
     }
 
     // SPEC 15.3.1, 23.1.2: a written Origin expression. A parenthesis or meet whose operand did not resolve has no Origin for that
@@ -663,7 +627,9 @@ public sealed partial class Binding
     // use's own Origin owner declares; else, from the innermost scope out: Environment where that scope holds a candidate and is a literal's whose
     // environment the owner's header would be bound ahead of (EnvironmentPending; FindOriginCandidate demands it and reads again), a
     // same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one demands), an input of the scope's owner
-    // (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none.
+    // (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root specialization awaits its inherited
+    // names, the lookup ends at its scope: they are nearer than a local around it (SPEC 8.13.2). Around a member's header stand no locals, and a slot of
+    // the Type around, which an inherited name may hide in the second binding, is read in the first one as well.
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
     {
         var owner = OriginOwner(use);
@@ -674,7 +640,7 @@ public sealed partial class Binding
         }
 
         FunctionKoto? forms = null;
-        for (var current = scope; current is not null; current = current.Parent)
+        for (var current = scope; current is not null; current = this.AwaitsNames(current) && HeaderRank(HirTables.Symbol(current.Owner)!) == RootRank ? null : current.Parent)
         {
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
                 competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && Visible(competing);
@@ -1130,22 +1096,5 @@ public sealed partial class Binding
         internal List<BoundType> Inputs { get; } = new(1);
 
         internal bool Proven { get; set; }
-    }
-
-    // Finds braces among the nodes that it visits (MayInheritOrigin).
-    private sealed class BracesFinder : KotoVisitor
-    {
-        internal bool Found { get; set; }
-
-        public override void Visit(Koto node)
-        {
-            this.Found |= WritesBraces(node);
-            if (!this.Found)
-            {
-                node.VisitChildren(this);
-            }
-        }
-
-        internal static bool WritesBraces(Koto node) => node is TypeSemanticsKoto { HasOrigin: true, WritesDuring: false };
     }
 }

@@ -189,17 +189,18 @@ public sealed partial class Binding
     // layer, which takes none (SPEC 15.3.1). The one answer to which signature a declared name belongs to.
     private static Koto? DeclaringSignature(TypeSemanticsKoto written)
         => written.SemanticsKind != SemanticsKind.Raw && OriginOwner(written) is { } owner &&
-            owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, IsSpecialization: false, IsOverride: false } && InSignature(written, owner) ? owner : null;
+            owner is PropertyAccessorKoto or FunctionKoto { IsAnonymous: false, InheritsContract: false } && InSignature(written, owner) ? owner : null;
 
-    // SPEC 15.3.4: whether a written Type stands in storage, which declares no Origin: a Field, a payload or a base clause (StorageType), or a
-    // Property's Type. Each Name that it declares is its own Error.
-    private static bool InStorage(TypeSemanticsKoto written) => StorageType(written) is not null || OriginOwner(written) is PropertyKoto;
+    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: in storage, thus a Field, a payload or a base clause (StorageType), or a
+    // Property's Type, and in the header of a specialization or an override (SPEC 8.13.2). Each Name that it declares is its own Error.
+    private static bool DeclaresNone(TypeSemanticsKoto written)
+        => StorageType(written) is not null || OriginOwner(written) is PropertyKoto || (OriginOwner(written) is FunctionKoto { InheritsContract: true } header && InInheritedContract(written, header));
 
-    // SPEC 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's nor in storage.
+    // SPEC 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's nor where none is declared.
     // PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's: the plan Origin Brace Notation,
     // OB-N8 to OB-N12, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
-        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw || !InStorage(written));
+        => written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw || !DeclaresNone(written));
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.
@@ -681,7 +682,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!refused && !InStorage(annotation))
+                if (!refused && !DeclaresNone(annotation))
                 {
                     this.Introduce(name, declarer);
                     continue;
@@ -710,7 +711,8 @@ public sealed partial class Binding
                 nested |= parent is FunctionTypeKoto;
             }
 
-            // SPEC 8.13.2: a specialization's written binder names are preliminary; CompleteSpecializationOrigins maps them to the original's.
+            // SPEC 8.13.2: a name that the header of a specialization or an override writes stands until the original's names enter its scope, like a
+            // mark (UnboundOrigin); CompleteImplementationOrigins takes the names from the original alone.
             if (nested || owner is not (FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto) || !InSignature(annotation, owner))
             {
                 continue;
