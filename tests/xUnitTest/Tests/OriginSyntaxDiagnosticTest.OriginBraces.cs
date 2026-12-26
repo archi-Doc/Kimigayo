@@ -109,6 +109,17 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("contract D: C\n    associate C.X{§step§} is i32")]
     public void FamilyBracesAreOneRecord(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", "Expected Name");
 
+    // SPEC F.6.1, F.8: a header, a family's parameters and what a callable refuses are one list each, so a "{" after it is any other text there,
+    // such as a body in braces.
+    [Theory]
+    [InlineData("struct S {a} §{§\n    public let v: i32\n}")]
+    [InlineData("struct S {origin a} §{§\n    public let v: i32\n    public let w: i32\n}")]
+    [InlineData("struct S {a} §{§}")]
+    [InlineData("struct S {origin a} §{§}")]
+    [InlineData("struct S {origin a}§{§b}")]
+    [InlineData("contract C\n    associate X{origin a}§{§origin b}")]
+    public void AHeaderIsOneList(string marked) => OneRecord(marked, "ExpectedSyntax_Kd", null);
+
     // SPEC F.9.1: braces in an expression are a segment's, before "."; a path's Name alone takes them.
     [Theory]
     [InlineData("C{§}§.init(r)", "ExpectedSyntax_Kd", "Expected Name")]

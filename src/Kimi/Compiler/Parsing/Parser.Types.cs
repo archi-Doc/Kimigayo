@@ -246,7 +246,7 @@ public static partial class Parser
             DiagnosticKey? malformed = null;
             if (reader.CurrentTokenKind == TokenKind.OpenBrace)
             {
-                origins = ParseOriginBraces(ref reader, out malformed);
+                origins = ParseTypeBraces(ref reader, out malformed);
                 malformed = CheckLayerOrigin(ref reader, origins, semanticsKind, malformed);
             }
 

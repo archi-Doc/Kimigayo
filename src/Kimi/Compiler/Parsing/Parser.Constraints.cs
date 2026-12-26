@@ -87,8 +87,9 @@ public static partial class Parser
 
     /// <summary>Parses an associated Type's specification after its <c>associate</c>: <c>AssociatedTypeName OriginParameters? is requirement</c>.</summary>
     /// <param name="reader">The token reader positioned at the Name.</param>
+    /// <param name="container">The Container whose body holds the item.</param>
     /// <returns>The parsed specification, retained as a recovery when any required part is invalid.</returns>
-    internal static IsKoto ParseAssociatedConstraint(ref TokenReader reader)
+    internal static IsKoto ParseAssociatedConstraint(ref TokenReader reader, DeclarationContainerKoto container)
     {
         var lastError = reader.Diagnostic.LastError;
         // AssociatedTypeName := Name | ContractSelector "." Name (F.6.2), read so that its selector is one node: a dotted path that "is"
@@ -105,14 +106,14 @@ public static partial class Parser
             name = ParseContractSelectorPath(ref reader);
             if (reader.CurrentTokenKind == TokenKind.OpenBrace)
             {
-                // A malformed list fails its parameters (ParseAssociatedParameters), not the item, which still names its associated Type.
+                // A refused list fails its parameters, not the item, which still names its associated Type.
                 var failed = ReportedSince(ref reader, lastError, out _);
-                name = ParseAssociatedParameters(ref reader, name);
+                name = ParseAssociatedParameters(ref reader, name, DeclaresAssociatedType(container, name) ? InDeclaration : InSpecification);
                 lastError = failed ? lastError : reader.Diagnostic.LastError;
             }
-            else if (name is MemberAccessKoto)
+            else if (reader.CurrentTokenKind == TokenKind.OpenParenthesis && name is MemberAccessKoto)
             {
-                name = ParseAssociatedParameters(ref reader, name);
+                name = ParseOriginApplication(ref reader, name);
             }
         }
 

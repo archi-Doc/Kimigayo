@@ -323,7 +323,7 @@ public static partial class Parser
             return type;
         }
 
-        var origins = ParseOriginBraces(ref reader, out var cause);
+        var origins = ParseTypeBraces(ref reader, out var cause);
         cause ??= RejectEntry(ref reader, origins, InType) ?? (type is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
         var annotated = type as TypeSemanticsKoto ?? new TypeSemanticsKoto(ref reader, type.Span, type);
         RecoverItem(ref reader, annotated, cause);
@@ -344,53 +344,50 @@ public static partial class Parser
         };
     }
 
-    // SPEC 15.3.1 OriginBraces := "{" TrailingList<OriginEntry> "}": the one reader of Origins in braces. It reads any entry and gives it its
-    // kind; the place judges the kinds (RejectEntry). The entries name their slots all or none. A second list is an error of the same Type
-    // and is dropped. `cause`: the Error of a malformed list, on which its owner rests.
+    // SPEC 15.3.1: the braces of a Type, a layer's or a name's: a second list is an error of the same Type and is dropped.
+    private static OriginEntries ParseTypeBraces(ref TokenReader reader, out DiagnosticKey? cause)
+    {
+        var origins = ParseOriginBraces(ref reader, out cause);
+        while (reader.CurrentTokenKind == TokenKind.OpenBrace)
+        {
+            var further = ParseOriginBraces(ref reader, out var malformed);
+            reader.Diagnostic.Add(further.Span, DiagnosticCode.DuplicateBorrowOrigin_Kd);
+            cause ??= malformed ?? reader.Diagnostic.LastError;
+        }
+
+        return origins;
+    }
+
+    // SPEC 15.3.1 OriginBraces := "{" TrailingList<OriginEntry> "}": the one reader of Origins in braces. It reads one list, any entry of it, and
+    // gives the entry its kind; the place judges the kinds (RejectEntry). The entries name their slots all or none. `cause`: the Error of a
+    // malformed list, on which its owner rests.
     private static OriginEntries ParseOriginBraces(ref TokenReader reader, out DiagnosticKey? cause)
     {
-        OriginEntries? first = null;
+        var open = reader.Read().Span;
+        var items = new OriginEntry[1];
+        var count = 0;
         cause = null;
         do
         {
-            var open = reader.Read().Span;
-            var items = new OriginEntry[1];
-            var count = 0;
-            DiagnosticKey? malformed = null;
-            do
+            if (count == items.Length)
             {
-                if (count == items.Length)
-                {
-                    Array.Resize(ref items, count * 2);
-                }
-
-                if (count != 0 && malformed is null && NamesSlot(ref reader) != (items[0].Slot is not null))
-                {
-                    malformed = items[0].Slot is null ? reader.Unexpected(SyntaxForm.OriginSlotName) : reader.Expect(SyntaxForm.OriginSlotName);
-                }
-
-                items[count++] = ParseOriginEntry(ref reader, out var failed);
-                malformed ??= failed;
+                Array.Resize(ref items, count * 2);
             }
-            while (reader.TryConsume(TokenKind.Comma) && reader.CurrentTokenKind != TokenKind.CloseBrace);
 
-            var unclosed = reader.ExpectCloser(TokenKind.CloseBrace, out var close);
-            cause ??= malformed ?? unclosed;
-            Array.Resize(ref items, count);
-            OriginEntries list = new(SourceSpan.FromBounds(open.Start, Math.Max(items[^1].Span.End, close.End)), items);
-            if (first is null)
+            if (count != 0 && cause is null && NamesSlot(ref reader) != (items[0].Slot is not null))
             {
-                first = list;
+                cause = items[0].Slot is null ? reader.Unexpected(SyntaxForm.OriginSlotName) : reader.Expect(SyntaxForm.OriginSlotName);
             }
-            else
-            {
-                reader.Diagnostic.Add(list.Span, DiagnosticCode.DuplicateBorrowOrigin_Kd);
-                cause ??= reader.Diagnostic.LastError;
-            }
+
+            items[count++] = ParseOriginEntry(ref reader, out var failed);
+            cause ??= failed;
         }
-        while (reader.CurrentTokenKind == TokenKind.OpenBrace);
+        while (reader.TryConsume(TokenKind.Comma) && reader.CurrentTokenKind != TokenKind.CloseBrace);
 
-        return first;
+        var unclosed = reader.ExpectCloser(TokenKind.CloseBrace, out var close);
+        cause ??= unclosed;
+        Array.Resize(ref items, count);
+        return new(SourceSpan.FromBounds(open.Start, Math.Max(items[^1].Span.End, close.End)), items);
     }
 
     // Whether the entry at the reader begins with a slot's Name and ":".

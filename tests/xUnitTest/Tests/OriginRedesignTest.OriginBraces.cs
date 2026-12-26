@@ -105,6 +105,20 @@ public partial class OriginRedesignTest
     [InlineData("struct S {own}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     public void ACheckOfTheSlotsRestsOnARefusedHeader(string source, string codes) => Assert.Equal(codes, Codes(source));
 
+    // SPEC 6.1.2, 23.1.2: a slot that a refused header does not write is known from another fragment's header, in either order.
+    [Theory]
+    [InlineData("{origin a, 1}", "{origin a, origin b}")]
+    [InlineData("{a, 1}", "{a, b}")]
+    [InlineData("{origin}", "{origin a, origin b}")]
+    public void ARefusedHeaderTakesTheNamesOfAnother(string refused, string whole)
+    {
+        const string fields = "\n    public let {0}: ref{b}/i32\n    public let {0}2: ref{a}/i32\n";
+        var (first, second) = (fields.Replace("{0}", "v", StringComparison.Ordinal), fields.Replace("{0}", "w", StringComparison.Ordinal));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}"));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {whole}{first}struct S {refused}{second}"));
+        Assert.Equal("ExpectedSyntax_Kd MissingOriginBinding_Kd", Codes($"struct S {refused}{first}struct S {whole}\n    public let w: ref{{c}}/i32\n"));
+    }
+
     // SPEC 9.1, 15.3.1: a struct's `Self` takes braces as the Type's own name does.
     [Fact]
     public void SelfInBracesIsTheTypeOfItsName()
