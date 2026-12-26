@@ -423,6 +423,33 @@ public sealed partial class MirBorrowsTest
 
                 """));
 
+    // SPEC 15.6.4: a Borrow that is itself a static's first access proves nothing for its own ensure, so the initializer of x meets the live
+    // Loan on log at x; taken before that Loan (viewV), it is no conflict.
+    [Fact]
+    public void ABorrowIsNoProofOfItsOwnFirstAccess()
+        => Assert.Equal(
+            ["view: x", "raw: x", "part: x"],
+            Effects(
+                """
+                    public func view()
+                        let ll = log.view()
+                        let lx = x.view()
+                        inspect(ll)
+                    public func viewV()
+                        let lx = x.view()
+                        let ll = log.view()
+                        inspect(ll)
+                    public func raw()
+                        let ll = log.view()
+                        let p = x@raw
+                        inspect(ll)
+                    public func part()
+                        let ll = log.view()
+                        let ln = x.n@ref
+                        inspect(ll)
+
+                """));
+
     // SPEC 15.6.4, PD12 (ii) (R4-M92, the group review's R2-B1): a conflict is nothing only where every effect that would decide it lies in a
     // proved initializer; the first effect outside it decides the Language problem: multiImm's unknown g beside the proved lim2's write of
     // log, r3Unproved's destructor, which reads w5 while w5 is destroyed (R3, no Loan), beside the proved immutable y5's unknown initializer,

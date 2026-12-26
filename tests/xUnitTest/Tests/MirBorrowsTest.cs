@@ -4365,7 +4365,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         Assert.Empty(c.Binding.Issues);
         var stratum = new Stratum(c.Types);
         stratum.Run(program);
-        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => LoanCodes.Contains(x.Code));
+        Assert.DoesNotContain(Sound(program).Problems.All.ToArray(), static x => LoanCodes.Contains(x.Code));
         return (stratum.Borrows.Work, stratum.Borrows.Bytes);
     }
 
