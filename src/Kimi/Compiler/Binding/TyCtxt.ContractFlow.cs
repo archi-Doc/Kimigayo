@@ -399,7 +399,7 @@ internal sealed partial class TyCtxt
         {
             var from = asked.Origins[x];
             var own = Binding.NamesPerCall(from, callable.Binder) || Binding.NamesPerCall(from, signature.Binder);
-            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && ((node >= 0 && ReferenceEquals(from, origin)) || !binding.Quantifies(callable.Member, from)))
+            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && ((node >= 0 && ReferenceEquals(from, origin)) || !binding.Quantifies(callable, from)))
             {
                 above.Add(node >= 0 ? node : throw new InvalidOperationException($"`{from.Name}` of a handed signature has no node in its contract (InternalInvariant)."));
             }
@@ -496,7 +496,9 @@ internal sealed partial class TyCtxt
                         }
                     }
 
-                    var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
+                    Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
+                    itself = itself is { Member.Types.IsEmpty: false } given ? binding.WithFixed(given, view) : itself;
+                    var handed = this.HandedBy(inputs, result, types?.Declaring, itself, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
             }

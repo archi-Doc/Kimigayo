@@ -2122,7 +2122,8 @@ public sealed partial class Binding
     // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
-    // signature's substitution alone (ErasedCallee.Types).
+    // signature's substitution alone (ErasedCallee.Types). Fixed: what the declared signature of a requirement names whatever a call gives (WithFixed), of the one that its own
+    // contract hands where the call gives it Types; null for any other, each of whose parameters stands for itself.
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own (PLAN
@@ -2131,6 +2132,8 @@ public sealed partial class Binding
         BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true)
     {
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
+
+        internal Dictionary<BoundOrigin, bool>? Fixed { get; init; }
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which

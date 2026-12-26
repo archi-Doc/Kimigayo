@@ -969,6 +969,36 @@ public sealed partial class MirBorrowsTest
             $"func own(self: ref/Self) -> W.(Src).Item|    W is Src|{requirement}", Declared, $"W is Src|X is Give<ref/Array<i32> during a, ref/i32 during b, W>{clauses}", call, "let n = g@move")));
     }
 
+    // SPEC 15.6.4 (PLAN G3614; `f-repairs/percall/{atk7,fix7}/p`): what the declared signature of a requirement names otherwise than by an own Type parameter is fixed, also where
+    // a call gives that very Type for one, written or inferred, and where the premises of the caller give it a form: it takes what the signature's other Types bring, and stands above what
+    // a call chooses. What the signature names by the parameter alone stays the call's, and a place takes only where the signature lets it (`h` past a shared layer);
+    // what the body hands a Function part may come back as what the call gives (w6), unless none gives or writes that.
+    [Theory]
+    [InlineData("func run<T>(self: ref/Self, h: uniq/@I.(Src).Item, e: E, n: Option<T>)", "", "var g = x.deep()|x.run<@I>(g@uniq, e, .None)", true)] // b8h
+    [InlineData("func run<T>(self: ref/Self, p: uniq/T, h: uniq/@I.(Src).Item, e: E)", "", "var p = x.own()|var g = x.deep()|x.run(p@uniq, g@uniq, e)", true)] // b8u
+    [InlineData("func run<T>(self: ref/Self, e: E, n: Option<T>) -> @I.(Src).Item", "", "let g = x.run<@I>(e, .None)", true)] // b9h
+    [InlineData("func run<T>(self: ref/Self, h: uniq/@I, e: E, n: Option<T>)", "", "var g = x.own()|x.run<@I>(g@uniq, e, .None)", true)] // sw
+    [InlineData("func run<T>(self: ref/Self, h: ref/@I during u, e: E, n: Option<T>) -> ref/Array<i32> during u", "", "let p = x.own()|let g = x.run<@I>(p@ref, e, .None)", true)] // l2
+    [InlineData("func run<T>(self: ref/Self, h: uniq/@I, e: E, n: Option<T>)", "|@I is Bag<T>", "var g = x.own()|x.run<Bag<T>>(g@uniq, e, .None)", true)] // vw
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (T, @I) -> T, e: E) -> T", "", "let g = x.run<@I>(x.own(), pick<@I, @I>, e)", true)] // w6
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (T, @I) -> T, e: E) -> T", "", "let g = x.run<i32>(1, pick<i32, @I>, e)", false)] // w6k
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (@I) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), one<@I>, e)", false)] // w7
+    [InlineData("func run<T>(self: ref/Self, h: uniq/T.(Src).Item, e: E, n: Option<T>)|    T is Src", "", "var g = x.deep()|x.run<@I>(g@uniq, e, .None)", false)] // v2
+    [InlineData("func run<T>(self: ref/Self, p: ref/@I, h: uniq/T.(Src).Item, e: E)|    T is Src", "", "let p = x.own()|var g = x.deep()|x.run<@I>(p@ref, g@uniq, e)", false)] // v2b
+    [InlineData("func run<T>(self: ref/Self, h: ref/@I, t: uniq/T, e: E)", "", "let p = x.own()|var g = x.own()|x.run<@I>(p@ref, g@uniq, e)", false)] // w1
+    [InlineData("func run<T>(self: ref/Self, h: ref/@I, t: uniq/T, e: E)|    T is Src", "", "let p = x.own()|var g = x.own()|x.run<@I>(p@ref, g@uniq, e)", false)] // w1c
+    [InlineData("func run<T>(self: ref/Self, h: ref/@I, t: T, e: E) -> T", "", "let p = x.own()|let g = x.run(p@ref, x.own(), e)", false)] // w3
+    public void WhatTheDeclaredSignatureNamesIsFixedWhateverACallGives(string requirement, string clauses, string call, bool owed)
+    {
+        const string Item = "W.(Src).Item";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
+            $"W is Src|{Item} is Src|func own(self: ref/Self) -> {Item}|func deep(self: ref/Self) -> {Item}.(Src).Item|{requirement}".Replace("@I", Item, StringComparison.Ordinal),
+            "struct Bag<V>\n    Self is Src\n    associate Item is V\n    public var v: V\n    public init(v: V) => self.v = v@move\nfunc pick<A, B>(p: A, q: B) -> A => p@move\nfunc one<B>(q: B) -> i32 => 1\n",
+            $"W is Src|{Item} is Src|X is Give<ref/Array<i32> during a, ref/i32 during b, W>{clauses.Replace("@I", Item, StringComparison.Ordinal)}",
+            call.Replace("@I", Item, StringComparison.Ordinal),
+            "let n = g@move")));
+    }
+
     // SPEC 15.6.4 (PLAN G3518; `f-repairs/g3517/p`: bn, bn3, c1h, bfh): what a requirement leaves at an Origin that each call of it chooses goes on, where a generic function hands the
     // requirement on, to each Origin of the function that what leads there may lead to, one that no clause of the function names (`W.(Src).Item`) to any; and to no other. So whichever clause says it
     // stands first (`f-repairs/percall/atk5/p`: or1, or2).

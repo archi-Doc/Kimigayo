@@ -412,8 +412,67 @@ public sealed partial class Binding
     internal BoundOrigin ChoiceOf(BoundOrigin origin, Koto? binder, Koto? inner)
         => origin.OwnedType is { } hidden ? this.OwnedOrigin(this.AtChoice(hidden, this.SummaryOf(hidden).Nodes, binder, inner))! : origin;
 
-    // Whether an Origin of a member's signature or clauses stands there for the member's own Type parameters alone (OwnParameter).
-    internal bool Quantifies(Subst? member, BoundOrigin origin) => this.OwnParameter(member, origin) is not null;
+    // Whether an Origin of a handed callable's signature or clauses stands there for its member's own Type parameters alone: OwnParameter has one for it, and the declared signature
+    // names it nowhere else (WithFixed).
+    internal bool Quantifies(in HandedCallable callable, BoundOrigin origin) => callable.Fixed?.ContainsKey(origin) != true && this.OwnParameter(callable.Member, origin) is not null;
+
+    // SPEC 15.6.4: a requirement that its own contract hands, with the Origins that its declared signature names otherwise than by an own Type parameter, as the call's instance has them in
+    // `view` (HandedCallable.Fixed). They are fixed whatever the call gives: `x.put<X.(Hd).H>(..)` gives a Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. Each
+    // with whether it takes a Loan: false for one that the call gives for a parameter as well, where no place that the signature names besides takes any. An input of a Function part takes where
+    // some Function part may leave at a parameter what the body hands it (`f: (T, Self.(Hd).H) -> T`). Nothing of the requirement is the call's where a Type of the signature is past a limit or
+    // does not substitute: it has no Member then.
+    internal HandedCallable WithFixed(HandedCallable itself, RetentionView view)
+    {
+        var (named, handed, leaves, member) = (new Dictionary<BoundOrigin, bool>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), false, itself.Member!);
+        var parameters = this.types.AsDeclared(member.Target, null, null); // The parameters alone: no Self and no Contract argument that a caller wrote by them.
+        var functions = this.types.HandedCallables(this.types.AsDeclared(itself).Signature, out var past);
+        for (var f = 0; f < functions.Length; f++)
+        {
+            if (functions[f].Kind != BoundTypeKind.Function)
+            {
+                continue;
+            }
+
+            var inputs = TyCtxt.Inputs(functions[f]);
+            for (var i = 0; i <= inputs.Length; i++)
+            {
+                var type = i < inputs.Length ? inputs[i] : functions[f].Components[1];
+                if (!past.IsEmpty || this.PastPositionLimit(type))
+                {
+                    return itself with { Member = null };
+                }
+
+                foreach (ref readonly var place in this.Positions(type))
+                {
+                    var (origin, keeps) = (this.PlaceOrigin(place), Keeps(place, i == inputs.Length));
+                    if (origin is null || this.OwnParameter(parameters, origin) is not null)
+                    {
+                        leaves |= f > 0 && keeps && origin is not null;
+                        continue;
+                    }
+
+                    var part = place.Hidden is { } hidden ? this.Instantiated(hidden, member) : null;
+                    if (place.Origin is null && part is null)
+                    {
+                        return itself with { Member = null };
+                    }
+
+                    foreach (var at in place.Origin is { } written ? [this.InstanceOrigin(written, member)] : this.CallableOrigins(this.InView(part!, view)))
+                    {
+                        named[at] = (f == 0 && keeps) || named.GetValueOrDefault(at) || this.OwnParameter(member, at) is null;
+                        handed.AddRange(f > 0 && i < inputs.Length ? [at] : []);
+                    }
+                }
+            }
+        }
+
+        foreach (var at in leaves ? handed : [])
+        {
+            named[at] = true;
+        }
+
+        return itself with { Fixed = named };
+    }
 
     // An Origin that a callee declares, as a call's Subst gives it.
     internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
@@ -431,6 +490,9 @@ public sealed partial class Binding
 
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
+
+    // Whether a callable that may keep what it is given has a place there, too.
+    private static bool Keeps(in OriginPlace place, bool result) => Leaves(place, result) || (place.Held && !place.PastShared);
 
     // The Type that a clause requires: a Contract reference (WhereType), the other side of an identity, or a Callable bound's signature.
     private static BoundType? RequiredBy(BoundConstraint fact) => fact.Kind == ConstraintKind.Callable ? fact.RequiredType : WhereType(fact);
@@ -634,14 +696,14 @@ public sealed partial class Binding
                 past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable.Member, origin))
+                    if (this.PlaceOrigin(place) is not { } origin || this.Quantifies(callable, origin))
                     {
                         continue;
                     }
 
                     var at = Stated(origin);
                     var leaves = !inner && Leaves(place, i == inputs.Length);
-                    var taken = leaves || (keeps && !inner && place.Held && !place.PastShared);
+                    var taken = (leaves || (keeps && !inner && Keeps(place, i == inputs.Length))) && callable.Fixed?.GetValueOrDefault(origin, true) != false;
                     if (at < 0 && leaves && !chosen.Contains(origin))
                     {
                         chosen.Add(origin);
@@ -674,10 +736,10 @@ public sealed partial class Binding
 
         foreach (var origin in clauses)
         {
-            if (!this.Quantifies(callable.Member, origin) && !Chosen(origin, callable.Binder, null) && Shown(origin, null) is var at && !nodes.Contains(at))
+            if (!this.Quantifies(callable, origin) && !Chosen(origin, callable.Binder, null) && Shown(origin, null) is var at && !nodes.Contains(at))
             {
                 nodes.Add(at);
-                takers.Add(([at], [at]));
+                takers.AddRange(callable.Fixed?.GetValueOrDefault(origin, true) != false ? [([at], [at])] : []);
             }
         }
 
@@ -736,7 +798,8 @@ public sealed partial class Binding
         {
             foreach (ref readonly var place in this.Positions(i < inputs.Length ? inputs[i] : result))
             {
-                if (this.PlaceOrigin(place) is { } origin && Free(itself.Member, origin) && flow.Node(origin) is >= 0 and var node)
+                // A Type that the call gives for a parameter has what the clauses bring there, also where the signature names it besides.
+                if (this.PlaceOrigin(place) is { } origin && (this.Chooses(origin, itself.Binder, null) || this.OwnParameter(itself.Member, origin) is not null) && flow.Node(origin) is >= 0 and var node)
                 {
                     var known = chosen.GetValueOrDefault((short)node);
                     chosen[(short)node] = (known.Given || place.Exclusive || i < inputs.Length, known.Taken || place.Takes || Leaves(place, i == inputs.Length));
@@ -753,11 +816,8 @@ public sealed partial class Binding
         // Not seen yet (PLAN G3575): an identity that a clause's Contract supplies, and one of a requirement that is handed on.
         var declared = itself.Member is { Types.IsEmpty: false } ? this.types.AsDeclared(itself) : itself;
         var linked = this.LinkedOrigins(declared, view); // Null: not known, so each one leads.
-        var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Free(linked?.Contains(origin) == false ? itself.Member : declared.Member, origin));
-        return [.. leading.SelectMany(x => chosen.Select(u => new HandedPlace((short)x, (short)x, u.Value.Given, u.Value.Taken, u.Key)))];
-
-        // Whether a call of `member` chooses it. A Type that a call gives for a Type parameter may be an argument of the Contract too; then what it holds is fixed (Quantifies).
-        bool Free(Subst? member, BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(member, origin);
+        var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !this.Chooses(origin, itself.Binder, null) && !this.Quantifies(linked?.Contains(origin) == false ? itself : declared, origin));
+        return [.. leading.SelectMany(x => chosen.Where(u => u.Key != x || linked?.Contains(flow.Origins[x]) != false).Select(u => new HandedPlace((short)x, (short)x, u.Value.Given, u.Value.Taken, u.Key)))];
     }
 
     // SPEC 15.6.4: the Origins to which the clauses of a callable that a requirement hands lead from one of its signature that a call of it chooses, or gives for a Type
@@ -781,7 +841,7 @@ public sealed partial class Binding
             count = linked.Count;
             foreach (var step in steps)
             {
-                if (step.Exists(x => linked.Contains(x) || this.Chooses(x, callable.Binder, null) || (this.Quantifies(callable.Member, x) && signature.Contains(x))))
+                if (step.Exists(x => linked.Contains(x) || this.Chooses(x, callable.Binder, null) || (this.Quantifies(callable, x) && signature.Contains(x))))
                 {
                     linked.AddRange(step.Except(linked).ToArray());
                 }
@@ -795,7 +855,7 @@ public sealed partial class Binding
 
     // SPEC 15.6: whether a callable gives a value at an Origin that each call of it chooses. What a callable inside its signature gives goes to the function
     // called and is none. A signature past the position limit is read as one that does.
-    private bool Gives(BoundType signature, Koto? binder, Subst? member)
+    private bool Gives(BoundType signature, Koto? binder)
     {
         var inputs = TyCtxt.Inputs(signature);
         for (var i = 0; i <= inputs.Length; i++)
@@ -808,7 +868,7 @@ public sealed partial class Binding
 
             foreach (ref readonly var place in this.Positions(type))
             {
-                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && !this.Quantifies(member, origin) && this.Chooses(origin, binder, signature.Binder))
+                if (Leaves(place, i == inputs.Length) && this.PlaceOrigin(place) is { } origin && this.Chooses(origin, binder, signature.Binder))
                 {
                     return true;
                 }
