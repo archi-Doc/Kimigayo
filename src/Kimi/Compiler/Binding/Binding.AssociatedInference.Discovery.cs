@@ -1191,16 +1191,17 @@ public sealed partial class Binding
     // IdentifyRequirement), and binding a header here would complete a pending one before `associatedInferenceReady` (BindFunctionHeader)
     // or, after it, read an inferred binding. Every named definition is a Head of the part `source`; a projection reads its receiver's
     // definition; one inside another projection's receiver (`subject`: `S.(EC).W.(FC).U`, `Option<S.(EC).W>.(FC).U`) makes the reader
-    // value-dependent on it. The walk takes the Type forms' own Type parts (a length or an Origin argument is no Type) and looks up only the
-    // uses the Type binder looks up, in its order (a path, then a projection's receiver); a path whose head an alias imported walks the
-    // alias's target as its qualifier (the binder's environment, ImportedContainer). Each projection on an inferring definition is the
+    // value-dependent on it. The walk takes each Type form's own Type parts (Koto.TypeComponent, the one list of them; an operator's operands
+    // and an Origin argument are no Types) and looks up only the uses the Type binder looks up, a rooted one (`::Cell<E.(EC).W>`, SPEC 9.6)
+    // included, in its order (a path, then a projection's receiver); a path whose head an alias imported walks the alias's target as its
+    // qualifier (the binder's environment, ImportedContainer). Each projection on an inferring definition is the
     // part's read (WrittenRead, Member `source`; the definition's own included: a binding's Reach reads it), with the associated Type it
     // names (ProjectedAssociated). Writes the part's arenas only (the sink, TakePart, fills the batches). Returns the definition a name,
     // generic or path use selects (a projection's receiver), or none.
     private BindingSymbol? DiscoverWritten(Koto source, Koto? syntax, BindingScope scope, bool subject)
     {
         var use = syntax is null ? null : UseNode(syntax);
-        if (use is MemberAccessKoto { Right: not ParenthesizedTypeKoto } or GenericsKoto || (use is not null && TypeSpelling(use) is not null))
+        if (use is MemberAccessKoto { Right: not ParenthesizedTypeKoto } or GenericsKoto or SyntaxFormKoto { Akind: KotoKind.RootName } || (use is not null && TypeSpelling(use) is not null))
         {
             var path = this.NamePath(use!, scope);
             if (use is MemberAccessKoto member && path.End == PathEnd.Projection)
@@ -1233,20 +1234,14 @@ public sealed partial class Binding
                 this.declarationHeads.Add(named);
             }
 
-            for (var i = 0; use is GenericsKoto generic && i < generic.TypeArguments.Count; i++)
-            {
-                this.DiscoverWritten(source, generic.TypeArguments[i], scope, subject);
-            }
-
-            // A nested Type's qualifiers write Types of their own (`Outer<E.(EC).W>.Inner`, `Outer<E.(EC).W>.Inner<U>`), each bound by
-            // BindContainerReference from its ContainerPath's left: their generic arguments are the path's reads. The last one is the path's
-            // head (the use itself when it has none).
+            // The generic arguments the path writes are its reads: the use's own, then each qualifier's of a nested Type
+            // (`Outer<E.(EC).W>.Inner`, `Outer<E.(EC).W>.Inner<U>`), which BindContainerReference binds from its ContainerPath's left. The last
+            // one is the path's head (the use itself when it has none).
             var head = use!;
-            for (var qualifier = ContainerPath(use!) is MemberAccessKoto nested ? UseNode(nested.Left) : null; qualifier is not null;
-                qualifier = ContainerPath(qualifier) is MemberAccessKoto outer ? UseNode(outer.Left) : null)
+            for (var step = use; step is not null; step = ContainerPath(step) is MemberAccessKoto outer ? UseNode(outer.Left) : null)
             {
-                head = qualifier;
-                for (var i = 0; qualifier is GenericsKoto written && i < written.TypeArguments.Count; i++)
+                head = step;
+                for (var i = 0; ContractApplication(step) is { } written && i < written.TypeArguments.Count; i++)
                 {
                     this.DiscoverWritten(source, written.TypeArguments[i], scope, subject);
                 }
@@ -1264,31 +1259,9 @@ public sealed partial class Binding
             return named;
         }
 
-        switch (use)
+        for (var i = 0; use is not (null or BinaryKoto) && i < use.TypeComponentCount; i++)
         {
-            case TupleTypeKoto tuple:
-                for (var i = 0; i < tuple.ElementNodes.Count; i++)
-                {
-                    this.DiscoverWritten(source, tuple.ElementNodes[i], scope, subject);
-                }
-
-                break;
-            case FunctionTypeKoto function:
-                this.DiscoverWritten(source, function.Parameters, scope, subject);
-                this.DiscoverWritten(source, function.ReturnType, scope, subject);
-                break;
-            case OptionalTypeKoto optional:
-                this.DiscoverWritten(source, optional.Type, scope, subject);
-                break;
-            case FixedArrayTypeKoto array:
-                this.DiscoverWritten(source, array.ElementType, scope, subject);
-                break;
-            case OriginApplicationKoto application:
-                this.DiscoverWritten(source, application.Type, scope, subject);
-                break;
-            case TypeSemanticsKoto { Type: { } layer }:
-                this.DiscoverWritten(source, layer, scope, subject);
-                break;
+            this.DiscoverWritten(source, use.TypeComponent(i), scope, subject);
         }
 
         return null;

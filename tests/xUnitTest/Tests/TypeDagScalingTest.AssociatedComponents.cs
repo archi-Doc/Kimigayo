@@ -43,6 +43,8 @@ public partial class TypeDagScalingTest
     // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
     // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
+    // A chain of values with a premise at each link (`G<C(i+1).(CC).X>.(CC).X` with `T is Copy`; valid by SPEC 8.5.5, every X i32) of 30 and
+    // 60 is 32 and 62 one-binding components in order, G's own among them, one held state each.
     // The states and the verdict are one in every order; the sizes that show the growth alone (8, 60, 361) stay in the written one for their time.
     [Theory]
     [InlineData("ring", 4, 364)]
@@ -71,6 +73,8 @@ public partial class TypeDagScalingTest
     [InlineData("heir in a group in a struct", 1, 3)]
     [InlineData("identity-premise chain", 30, 31)]
     [InlineData("identity-premise chain", 60, 61)]
+    [InlineData("value and premise chain", 30, 32)]
+    [InlineData("value and premise chain", 60, 62)]
     public void AComponentEvaluatesTheModelsHeldStates(string shape, int size, int states)
     {
         var written = Shape(shape, size);
@@ -85,6 +89,14 @@ public partial class TypeDagScalingTest
     [Fact]
     public void AChainOfTenThousandDefinitionsStaysWithinTheStack()
         => CompilationTestHelper.AssertBindingRecordsAtLines("chain 10000", Verification.AssociatedInferenceWorkloads.OneValueChain(10000), string.Empty);
+
+    // One held state a definition over 2,000 links of a value and a premise, G's own beside them, and no record.
+    [Fact]
+    public void AChainOfTwoThousandValuesAndPremisesIsOneStateADefinition()
+    {
+        var c = MinimalEmissionTest.Analyze(Shape("value and premise chain", 2000));
+        Assert.Equal((2002, 0), (c.Binding.InferenceStates, CompilationTestHelper.BindingErrors(c).Length));
+    }
 
     // C4 ruling 17 C4: Explicit for its time (the review's 36.4 s cold in one Bind, 58.2 s in the Unit with the chain; dev did not finish
     // in 400 s): 65,536 states over 20,000 bindings, the decision at the limit reading every binding once.
@@ -216,6 +228,7 @@ public partial class TypeDagScalingTest
     {
         "ring" => Verification.AssociatedInferenceWorkloads.TwoValueRing(size),
         "two-value chain" => Verification.AssociatedInferenceWorkloads.TwoValueChain(size),
+        "value and premise chain" => Verification.AssociatedInferenceWorkloads.ValueAndPremiseChain(size),
         "over" => Verification.AssociatedInferenceWorkloads.Over(size),
         "diamond ladder" => Verification.AssociatedInferenceWorkloads.Ladder(size, "i32"),
         "ladder, back edge" => Verification.AssociatedInferenceWorkloads.Ladder(size, "L0.(LC).X"),

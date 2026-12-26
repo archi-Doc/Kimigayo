@@ -6,6 +6,23 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
+// AssociatedInference (SPEC 8.5.5; PLAN G172; DECISIONS R7-M105, R7-M704): the pass's inferred associated Types. This is the component's entry
+// file: what discovery (.Discovery: the reads and the components), the requests (.Demand: the values) and the later checks share.
+// - Responsibility: which binding is inferred (InferenceHole) and which Type still waits for one (PendingAssociatedType); the identification of
+//   a requirement's implementation (IdentifyRequirement); the extraction of evidence from its declared result (ExtractAssociatedEvidence); an
+//   inferred binding as its sources wrote it, for a requirement's evidence (InferredEvidence); why a binding has no Type (InferenceProblem,
+//   RecordProblemReads), as facts (InferenceFacts) and as the record's text (ReportAssociatedInference); the consumers of a source that its
+//   verification refused (InvalidateAssociatedEvidence); the kept batches (InferenceBatches) and their reset.
+// - Inputs: the pass's conformance paths with their specifications and held clauses; the headers of the requirements and implementations;
+//   8.6.3's key comparison (MatchesRequirement, ContractMatching); a head scope's identity (HeadForm; Binding.TypeIdentity); the open
+//   request's run, hold and held states (.Demand); each source's verdict (IsVerified).
+// - Outputs: a path's identifications (RequirementMatches); a run's evidence and the values with no Type that it read (InferenceRead); a
+//   binding's problem with its source, its detail and the way to the value that excludes it (ProblemReads). A binding's Type is .Demand's.
+// - Invariants: an identification made inside a request, where it may read a held answer, is never kept; a source's problem is recorded by the
+//   definition's own run at publication alone, the later row of InferenceProblem over the earlier; the way to an excluded value follows the
+//   held states that judged it, never the order of the Contract's requirements; a warm pass reuses the storage.
+// - Prohibitions: no evidence from a body, a call or an instantiation, nor from inside a Function Type, a projection or a Semantics
+//   application; no record here: the conformance's check makes it (ContractMatching); no inference to explain a failure.
 public sealed partial class Binding
 {
     private readonly Dictionary<BoundType, bool> pendingAssociatedTypes = new(ReferenceEqualityComparer.Instance);

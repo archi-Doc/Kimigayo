@@ -28,6 +28,24 @@ public sealed partial class Binding
     private static Koto? EndingClause(in MemberSelection selection)
         => selection is { Pending: true, DeclaringType.Symbol.Declaration: StructKoto structure } ? structure.BaseClause : null;
 
+    // SPEC 23.1.2: the inputs of a use whose lookup a base clause ended: that clause and those of its path, which give its layer's Type. Each
+    // is judged after the bodies (ValidateBaseDeclarations), so the use names them whatever their state is now (Cause).
+    private ReadOnlySpan<ProblemFact> EndingInputs(in MemberSelection selection)
+    {
+        if (EndingClause(selection) is not { } clause)
+        {
+            return [];
+        }
+
+        List<ProblemFact> inputs = [this.Cause(clause)];
+        for (var path = selection.Path; path is not null; path = path.Parent)
+        {
+            inputs.Add(this.Cause(path.Declaration));
+        }
+
+        return CollectionsMarshal.AsSpan(inputs);
+    }
+
     private void ValidateBaseDeclarations(BindingMode? mode = null)
     {
         this.inheritanceStates.Clear();

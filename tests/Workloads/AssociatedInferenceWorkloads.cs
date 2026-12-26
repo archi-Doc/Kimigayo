@@ -72,6 +72,13 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, n).Select(static i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> C{i + 1}.(CC).X => $abort(\"a\")\n")) +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
 
+    // The same chain with a premise at each link (valid by SPEC 8.5.5, 8.3.2: every X is i32, which is Copy): C_i's result is G's binding
+    // at C_(i+1)'s X, so a value waits for a premise over the next value.
+    internal static string ValueAndPremiseChain(int n)
+        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> G<C{i + 1}.(CC).X>.(CC).X => $abort(\"a\")\n")) +
+            $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
+
     // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints,
     // so each definition's runs read the next one's binding. Valid in prc-min-v's form (SPEC 8.5.5, 8.2.3: every X is i32, a's result):
     // each definition also states `A.(Source).Element is i32`, the premise that forms the next one in its context; without it the chain is

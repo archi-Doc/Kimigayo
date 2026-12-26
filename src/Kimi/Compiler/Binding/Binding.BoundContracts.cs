@@ -41,9 +41,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 9.7: the own Type-argument application of a written Contract reference, below a root-name form and its transparent wrappers;
-    // null when no list is written. BindContractReference reads the list from it; BuildContract asks it only to keep a generic parent from
-    // deferral.
+    // SPEC 9.7: the own Type-argument application of a written reference (a Contract's, or a Type's in DiscoverWritten), below a root-name
+    // form and its transparent wrappers; null when no list is written. BindContractReference reads the list from it; BuildContract asks it
+    // only to keep a generic parent from deferral.
     private static GenericsKoto? ContractApplication(Koto name)
     {
         if (name is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } rooted] })

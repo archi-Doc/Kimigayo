@@ -301,7 +301,7 @@ public sealed partial class Binding
             this.CloseQuerySite(site);
             if (pending)
             {
-                this.RecordPending(function, BindingRequirement.Unsupported, this.FailedInput(failedOriginal) is { } input ? [input] : []);
+                this.RecordPending(function, BindingRequirement.Unsupported, this.FailedInput(failedOriginal) is { } input ? [input] : this.EndingInputs(selection));
                 continue;
             }
 
