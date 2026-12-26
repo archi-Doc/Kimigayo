@@ -435,9 +435,9 @@ public sealed partial class Binding
 
                 // SPEC 8.2.3, 8.3.3 Limits, 23.1.2 (the owner's O-690 (a) and O-691 (a), DECISIONS R7-M271, R7-M275): the one rest
                 // point, which decides once by the record's category. A projection left unresolved on a reached limit's record
-                // (ResourceFailed) is its rested form, which carries that record to every reader of the image; on a Language record it
+                // (LimitRecord) is its rested form, which carries that record to every reader of the image; on a Language record it
                 // stays the projection, with the record kept for the query's scope (contractRests).
-                if (rest is not null && this.ResourceFailed(rest))
+                if (rest is not null && this.LimitRecord(rest))
                 {
                     return (this.types.Rested(result, rest), completion);
                 }

@@ -1501,10 +1501,11 @@ public sealed partial class Binding
         internal Koto? Rest { get; init; }
     }
 
-    // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): its record place (BindingSite) where that failed,
-    // else its path's use.
+    // The record place a rejected binding's Failed outcome rests on (DECISIONS R7-M233): the place of its limit's record where its value is
+    // at the limit (AtLimit), else its record place (BindingSite) where that failed, else its path's use.
     private Koto RejectedRest(BoundConformancePath path, BoundRequirement identity)
-        => this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
+        => path.InheritedFrom is null && this.AssociatedBindingOf(path.RootPath, identity) is { AtLimit: true, ProblemDetail: { } limit } ? limit
+            : this.BindingSite(path, identity) is { } site && HirTables.State(site) == BindingState.Invalid ? site : path.Use;
 
     // An own-selection read (ReadProjections): the read it was made under (Parent, its frame; -1 none); the walk whose own pass made it (Walk,
     // that walk's walkReads: one MatchHead's head terms and their recursion); the table, asker, projection and member it reads; readInstances'

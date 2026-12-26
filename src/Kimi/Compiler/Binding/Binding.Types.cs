@@ -111,9 +111,9 @@ public sealed partial class Binding
             return this.CompleteUntyped(syntax, this.UntypedPart(syntax));
         }
 
-        if (!this.Withholds(type))
+        if (!this.Withholds(type) || this.RestedForm(type, this.ConstraintScope(syntax)))
         {
-            return Complete(syntax, type);
+            return Complete(syntax, type); // A held Type here is a rested form, final (RestedForm).
         }
 
         this.withheldTypes++;
