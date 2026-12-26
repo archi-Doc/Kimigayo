@@ -231,6 +231,31 @@ public partial class CallOriginRelationTest
     public void ALayerOfTheReceiversTypeGivesEachRegionItsOwnOrigin(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LayerTypes + "func f" + body + Main, records);
 
+    // SPEC 10.1 step 5, 10.5.1, 15.2.2, 15.3.6: before selection a clause reads the receiver's Type at the receiver's own Origins, so `T is not W` is refuted where T is W there and the second
+    // overload is selected, unless an argument with a Type of its own (typed, let; part: a literal's) or the receiver's own borrow (self) shortens one of them: it is Unknown then, and neither overload is better.
+    // Nothing else shortens one: a `var` local's region, a leading-dot Case, another clause, a declared relation. owed: the selected call owes its clause at its regions.
+    [Theory]
+    [InlineData("typed-v", "", "", "w: ref/i32 during a", "", "return k.nz(x, z)", "")]
+    [InlineData("typed-i", "", "", "w: ref/i32 during a", "", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
+    [InlineData("let-i", "", "", "w: ref/i32 during a", "", "let l = y\n    return k.nz(x, l)", "AmbiguousBinding_Kd: return k.nz(x, l)")]
+    [InlineData("self-i", " during a", "", "w: ref/i32 during e", "", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
+    [InlineData("var-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    return k.nz(x, l)", "")]
+    [InlineData("case-v", "", "", "w: Option<ref/i32 during a>", "", "return k.nz(x, .Some(y))", "")]
+    [InlineData("clause-v", "", ", U", "w: U", "U is ref/i32 during a", "return k.nz(x, y)", "")]
+    [InlineData("relation-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, z)", "")]
+    [InlineData("part-i", "", "", "w: (i32, ref/i32 during a)", "", "return k.nz(x, (1, y))", "AmbiguousBinding_Kd: return k.nz(x, (1, y))")]
+    [InlineData("owed-i", "", "", "w: i32", "", "return k.eq(x, .Some(y))", "UnprovenConstraint_Kd: return k.eq(x, .Some(y))")]
+    public void AnArgumentOfItsOwnTypeAloneShortensAnOriginThatAClauseReads(string form, string self, string slots, string parameter, string clause, string body, string records)
+    {
+        var program =
+            "struct Nz {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+            $"    public func nz<T{slots}>(self: ref/Self{self}, x: ref/T, {parameter}) -> i32\n        T is not ref/i32 during a\n        {clause}\n        return 7\n" +
+            $"    public func nz<Y{slots}>(self: ref/Self, x: ref/(ref/Y during v), {parameter}) -> i32 => 8\n" +
+            "    public func eq<T>(self: ref/Self, x: ref/T, w: Option<ref/i32 during a>) -> i32\n        T is ref/i32 during a\n        return 7\n" +
+            "func h(k: ref/Nz{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d, z: ref/i32 during n.a) -> i32\n    origin n.a outlives d\n" + $"    {body}\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
     // A call that no parameter, clause or relation of its method ties to the receiver's Type opens none of its Origins (Binding.NamesOccurrence): it asks what a call of a
     // method of a Type without Origins asks, also where the evidence of its signature has a declaration that holds no relation (held: T is Keeper).
     [Theory]

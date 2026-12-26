@@ -28,6 +28,7 @@ public sealed partial class Binding
             Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
             Receiver = evaluation.Target.Receiver,
+            Callee = evaluation.Callee,
             ReceiverPath = evaluation.Target.Receiver is null ? null : evaluation.Target.BasePath,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
@@ -140,6 +141,7 @@ public sealed partial class Binding
         internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal Koto? Receiver; // A candidate's call's receiver (CallEvaluation.Target), Solution's view; null for every other solution.
+        internal Koto? Callee; // Its written callee (CallEvaluation.Callee), as Receiver.
         internal BoundMemberPath? ReceiverPath; // Its base path to the declaring Type; null for none and for a call without a receiver.
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
@@ -627,7 +629,7 @@ public sealed partial class Binding
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
             var bindings = new CandidateBindings(
-                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.DeclaringType, closedOwner, unbound, constructor)
+                function, HirTables.Symbol(function)!, this.Substitution(arguments) with { Declaring = this.JudgedOccurrence() }, this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
                 Opened = kept,
@@ -647,6 +649,55 @@ public sealed partial class Binding
             binding.trialUnknown = fact;
             binding.trialClause = clause is { } trial ? trial with { Epoch = binding.frameEpoch } : null;
             return proof;
+        }
+
+        // SPEC 15.3.6, 15.2.2, 10.1 step 5: the declaring Type whose Origins the callee's Constraints read before selection. A region that the call opened in it (OpenOccurrence) has no value
+        // yet, so a clause that names one would be Unknown. The receiver bounds each by its own Origin there, which is its value unless a position shortens it (Shortens): the opened Type
+        // stays then. The selected call owes its clauses at its own regions all the same.
+        private readonly BoundType? JudgedOccurrence()
+        {
+            var (binding, symbol) = (this.Binding, HirTables.Symbol(this.Function)!);
+            if (this.Receiver is null || this.DeclaringType is not { } opened || this.Function.TypeConstraints.Count == 0 || !binding.HasOpenOriginOf(opened, this.Call))
+            {
+                return this.DeclaringType;
+            }
+
+            var given = this with { DeclaringType = binding.DeclaringOccurrence(this.Callee, symbol, this.Scope) };
+            var shortened = this.Shortens(given, new(-1, -1, 0, this.Receiver, binding.ParameterOf(this.Signature, symbol.ReceiverIndex), null, Contribution.Evidence), true);
+            for (var i = 0; !shortened && i < this.Rows.Length; i++)
+            {
+                binding.ChildGroup(this, i, out var start, out var end);
+                shortened = start == end && this.Shortens(given, this.Rows[i]);
+                for (var j = start; !shortened && j < end; j++)
+                {
+                    shortened = binding.IsLeaf(this.ChildSlice[0], j, end) && this.Shortens(given, binding.childRows[j]);
+                }
+            }
+
+            return shortened ? opened : given.DeclaringType;
+        }
+
+        // Whether the position `row` gives a region of the opened declaring Type a bound below the receiver's Origin: its part has a Type of its own (10.5.1), each region in it has a value (a
+        // `var` local's has none before its body is complete), and it does not fit the position's Type at the receiver's Origins (`given`).
+        private readonly bool Shortens(in SlotSolution given, in PositionRow row, bool receiver = false)
+        {
+            if (row is not { Contribution: Contribution.Evidence, Pattern: { } pattern, Part: var part } || BoundTypeOf(Core(part)) is not { } actual ||
+                given.Type(pattern) is not { } type || ReferenceEquals(type, this.Type(pattern)) ||
+                given.AdaptPart(given.Pattern(pattern), this.Binding.ArgumentType(part, actual), part, receiver ? this.ReceiverPath : null, receiver) is not { } own)
+            {
+                return false;
+            }
+
+            foreach (var origin in this.Binding.SummaryOf(own).Nodes)
+            {
+                if (this.Binding.NoAnswerIn(origin))
+                {
+                    return false;
+                }
+            }
+
+            return IsErasure(own, type) ? this.Binding.ErasureFits(own, type, this.Call, null).Proof != ConstraintProof.Proven
+                : !new RelationWalk(this.Binding, this.Binding, this.Call, OriginPart.Judged).Fits(own, type);
         }
 
         // SPEC 7.7.4, 10.7, 10.8, 15.3.6: whether `argument` is decided by its per-call stand-in (FitPerCall), a fact of the solve: an
