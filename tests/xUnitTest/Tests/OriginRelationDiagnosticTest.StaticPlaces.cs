@@ -17,7 +17,8 @@ public partial class OriginRelationDiagnosticTest
     // temporary: so is the Temporary Place of a value (a copy, an `if`, a getter's result, a range, a length) read from what outlives it. A common Function
     // made from the Borrow would keep it with no Origin that shows it (native); one for its statement alone is valid.
     // written, implicit, closure-storage, part: any other Borrow of a `let` static is lent alike (11.8's `limitRef`); of a `var` one it is P42's limit.
-    // Unsupported at a declaration is the storage limit of a static that is no scalar or stands in a generic container's group (DECISIONS R5-M82).
+    // Unsupported at a declaration is the storage limit of a static that is no scalar and has no destruction work, or that stands in a generic
+    // container's group (DECISIONS R5-M82).
     [Theory]
     [InlineData("match-v", StaticKeep + "group G\n    public let k: i32 = 4\nfunc f() -> i32\n    match G.k\n        let x => return H.st(x)\n", "")]
     [InlineData("match-i", StaticKeep + "group G\n    public var k: i32 = 4\nfunc f() -> i32\n    match G.k\n        let x => return H.st(x)\n", "UnsatisfiedOriginRelation@7:30")]
@@ -27,8 +28,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("storage-i", StaticKeep + "group G\n    public var k: i32 = 4\n        get() -> i32\n            match storage\n                let x => return H.st(x)\n        set(value: i32) -> () => storage = value\n", "UnsatisfiedOriginRelation@7:38")]
     [InlineData("payload-v", "group G\n    public let o: Option<i32> = .Some(4)\nfunc f() -> ref/i32 during static\n    match G.o\n        .Some(let x) => return x\n        .None => $abort(\"none\")\n", "Unsupported@2:12")]
     [InlineData("payload-i", "group G\n    public var o: Option<i32> = .Some(4)\nfunc f() -> ref/i32 during static\n    match G.o\n        .Some(let x) => return x\n        .None => $abort(\"none\")\n", "Unsupported@2:12 UnsatisfiedOriginRelation@5:32")]
-    [InlineData("handle-v", "struct S\n    public var x: i32\n    public init(x: i32) => self.x = x\ngroup G\n    public let h: rc/S = S.init(4)@rc\nfunc f() -> ref/i32 during static\n    match G.h.x\n        let x => return x\n", "Unsupported@5:12")]
-    [InlineData("handle-i", "struct S\n    public var x: i32\n    public init(x: i32) => self.x = x\ngroup G\n    public var h: rc/S = S.init(4)@rc\nfunc f() -> ref/i32 during static\n    match G.h.x\n        let x => return x\n", "Unsupported@5:12 UnsatisfiedOriginRelation@8:25")]
+    [InlineData("handle-v", "struct S\n    public var x: i32\n    public init(x: i32) => self.x = x\ngroup G\n    public let h: rc/S = S.init(4)@rc\nfunc f() -> ref/i32 during static\n    match G.h.x\n        let x => return x\n", "")]
+    [InlineData("handle-i", "struct S\n    public var x: i32\n    public init(x: i32) => self.x = x\ngroup G\n    public var h: rc/S = S.init(4)@rc\nfunc f() -> ref/i32 during static\n    match G.h.x\n        let x => return x\n", "UnsatisfiedOriginRelation@8:25")]
     [InlineData("capture-v", "group G\n    public let k: i32 = 4\nfunc g() -> () -> i32\n    match G.k\n        let x\n            let c = func [x] () -> i32 => x@follow\n            return c@move\n", "")]
     [InlineData("capture-i", "group G\n    public var k: i32 = 4\nfunc g() -> () -> i32\n    match G.k\n        let x\n            let c = func [x] () -> i32 => x@follow\n            return c@move\n", "UnsatisfiedConstraint@7:20")]
     [InlineData("initializer-v", StaticKeep + "group P\n    public let k: i32 = 4\ngroup G\n    public let j: i32 = match P.k\n        let x => H.st(x)\n", "")]
@@ -59,7 +60,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("metadata-typed-i", "func mk(x: ref/isize during static) -> () -> isize => func [x] () -> isize => x@follow\nfunc f(p: ref/([2 of i32]) during static) -> () -> isize => mk(p.indices.end@ref/isize)\n", "UnsatisfiedOriginRelation@2:64")]
     [InlineData("length-case-i", "func mk(x: ref/isize during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: [2 of i32] = [4, 5]\nfunc f<s/T>(d: s/T) -> () -> i32\n    s is ref\n    return mk(G.a.length@s)\n", "Unsupported@3:12 UnsatisfiedOriginRelation@6:15")]
     [InlineData("range-typed-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: [2 of i32] = [4, 5]\nfunc f() -> () -> i32 => mk(G.a[0..1]@ref/(Slice<i32>))\n", "Unsupported@3:12 UnsatisfiedOriginRelation@4:29")]
-    [InlineData("range-array-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: Array<i32> = [4, 5]\nfunc f() -> () -> i32 => mk(G.a[0..1]@ref/(Slice<i32>))\n", "Unsupported@3:12 UnsatisfiedOriginRelation@4:29")]
+    [InlineData("range-array-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: Array<i32> = [4, 5]\nfunc f() -> () -> i32 => mk(G.a[0..1]@ref/(Slice<i32>))\n", "UnsatisfiedOriginRelation@4:29")]
     [InlineData("range-case-i", "func mk(x: ref/(Slice<i32> during static) during static) -> () -> i32 => func [x] () -> i32 => 1\ngroup G\n    public let a: [2 of i32] = [4, 5]\nfunc f<s/T>(d: s/T) -> () -> i32\n    s is ref\n    return mk(G.a[0..1]@s)\n", "Unsupported@3:12 UnsatisfiedOriginRelation@6:15")]
     [InlineData("written-v", "group G\n    public let k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "")]
     [InlineData("written-i", "group G\n    public var k: i32 = 4\nfunc f() -> ref/i32 during static => G.k@ref\n", "Unsupported@3:38")]
