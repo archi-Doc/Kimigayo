@@ -6,8 +6,9 @@
 // @__kimi_static<item>_state, an i8 of SPEC 22.4.3's four states (StaticState), written after the StaticInit's function with the slot's
 // ensure function @__kimi_static<item>_ensure (ModuleCodegen.Ensure). A Scalar's StaticInit whose block 0 holds only storage markers and
 // one _0 = Use(Const), then Return (ConstantOf, package C 3.7's fold), is that constant instead: its slot starts with it, spelled as an
-// operand's constant (Constant), an internal global when the static can be set, whose reads load it, and else an internal unnamed_addr
-// constant, with no state, ensure function or function (package C 3.3). A slot shutdown concerns
+// operand's constant (Constant), an internal global when the static can be set, whose reads load it, and else an internal constant, never
+// unnamed_addr, as each static is one Place whose address a Borrow shows (SPEC 22.4.4), with no state, ensure function or function
+// (package C 3.3). A slot shutdown concerns
 // (Registered; SPEC 22.4.3) has two more: its link @__kimi_static<item>_link and its finish function @__kimi_static<item>_finish
 // (WriteFinish), which the module's static shutdown part (LlvmModuleText.StaticShutdown) chains and calls. A staticEnsure (the StaticEnsure
 // row's Ensure writer) of a slot that is not a constant reads the state inline and, unless Initialized, calls the ensure function with the
@@ -106,9 +107,9 @@ internal sealed partial class FunctionCodegen
         }
     }
 
-    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, whose slot is its own
-    // and written (SPEC 22.4.3, 22.4.4), else a constant that may merge with an equal one. Its Type is a Scalar (ConstantOf), whose constant
-    // Constant writes, so a Const it writes no value of is a broken contract.
+    // A folded StaticInit's slot, its value spelled as the operand's (Constant): a global when the static can be set, which is written
+    // (SPEC 22.4.3), else a constant; never unnamed_addr, as the slot is its static's one Place (SPEC 22.4.4). Its Type is a Scalar
+    // (ConstantOf), whose constant Constant writes, so a Const it writes no value of is a broken contract.
     private void Fold(in MirConst constant)
     {
         if (this.Representation(this.body.Locals[0].Type) is not { } lowering)
@@ -124,7 +125,7 @@ internal sealed partial class FunctionCodegen
 
         var output = this.output;
         this.WriteValue(new('v', this.item));
-        output.Write(this.body.Key.Decl!.Property!.Setter.IsPresent ? " = internal global " : " = internal unnamed_addr constant ");
+        output.Write(this.body.Key.Decl!.Property!.Setter.IsPresent ? " = internal global " : " = internal constant ");
         output.Write(lowering.Layout.StorageType);
         output.Write(' ');
         this.WriteValue(value);

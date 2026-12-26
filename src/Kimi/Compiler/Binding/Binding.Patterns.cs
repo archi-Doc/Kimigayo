@@ -671,9 +671,9 @@ public sealed partial class Binding
 
     // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
     // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
-    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes, whatever
-    // the mode and Copy capability, both read through the held value's opening. A binding a Case leaf rested has no standing position
-    // (RestOnFailure), so it takes no Type and stores nothing.
+    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
+    // the guard alone, whatever the mode, the Copy capability and the Subject's own Origin, both read through the held value's opening.
+    // A binding a Case leaf rested has no standing position (RestOnFailure), so it takes no Type and stores nothing.
     // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
     // Subject forms, is no bound in another's candidate when its own bounds ... reach nothing"), 14.8.2; PLAN G1974: a `let`-bound part of
     // the value a Pattern takes apart. `held` is the Type of the value `construct` holds (a match Subject acquired as written, a for item),
@@ -737,8 +737,7 @@ public sealed partial class Binding
                 {
                     var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
                     var whole = position.Parent < 0 && position.MatchedType?.SafeReferent is { } matchedReferent ? opening.Part(matchedReferent, OriginVariance.Covariant) : null;
-                    var origin = whole is not null && position.MatchedType!.Origin is { } own ? opening.Origin(own, OriginVariance.Covariant) : null;
-                    candidate.Type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [whole ?? selected], origin: origin ?? candidateOrigin);
+                    candidate.Type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [whole ?? selected], origin: candidateOrigin);
                 }
             }
         }
