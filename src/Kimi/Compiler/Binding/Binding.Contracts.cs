@@ -637,16 +637,16 @@ public sealed partial class Binding
 
     // SPEC 8.3, 8.6.1: the evidence of `type is contract` that is no premise, for ProveConformance alone: what no declaration states, else the
     // declared conformances (ResolveConformance). The first is the built-in row (ImplTable.Builtin, read by BuiltinConformance; SPEC 13.3.3,
-    // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and a primitive's fixed environment: its conformances are its
-    // intrinsic capabilities and its rows, and no declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as
-    // an Absent row is; Never has no row (SPEC 3.1.3).
+    // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
+    // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no
+    // declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as an Absent row is; Never has no row (SPEC 3.1.3).
     private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.contractHeadersReady)
         {
             var row = this.BuiltinConformance(type, contract, scope, site).Kind;
             if (row != ImplTable.BuiltinKind.None ||
-                (this.capabilityMode == BindingMode.Final && type.Kind == BoundTypeKind.Primitive && contract.Intrinsic == IntrinsicKind.None))
+                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && contract.Intrinsic == IntrinsicKind.None))
             {
                 return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
                 {

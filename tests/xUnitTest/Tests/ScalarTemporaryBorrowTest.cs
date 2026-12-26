@@ -289,7 +289,8 @@ public class ScalarTemporaryBorrowTest
 
     // SPEC 10.2 rows 1 and 2, 3.4.1 (PLAN G954): an owned handle that is an owner value is borrowed at `ref/U` as any owner temporary of its Type,
     // whatever expression forms it; a Place that stores one, a part of a temporary included, is a handle slot, which no position borrows
-    // implicitly. Beside a view of its object the two borrows are of one class and of two Types, so neither candidate is better (10.4).
+    // implicitly. Beside a view of its object the two borrows are of one class and of two Types, so neither candidate is better (10.4), a join's too;
+    // a generic candidate whose Contract the handle does not conform to is not applicable (8.3.2), and the view is selected.
     [Theory]
     [InlineData("call", OwnedHandles + "    let r = hold(make())\n", "")]
     [InlineData("construction", OwnedHandles + "    let r = hold(Box.init(1)@obj)\n", "")]
@@ -310,6 +311,8 @@ public class ScalarTemporaryBorrowTest
     [InlineData("exclusive", OwnedHandles + "    let r = change(make())\n", "NoApplicableOverload_Kd: let r = change(make())")]
     [InlineData("payload-type", OwnedHandles + "    let r = use(make())\n", "NoApplicableOverload_Kd: let r = use(make())")]
     [InlineData("beside-view", OwnedHandles + "    let r = pick(make())\n", "AmbiguousBinding_Kd: let r = pick(make())")]
+    [InlineData("beside-view-join", "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell.init(v@move)@obj\nfunc see(x: objref/Cell<i32>) -> i32 => 0\nfunc see(x: ref/(obj/Cell<i32>)) -> i32 => 1\n" + OwnedHandles + "    let r = see(if c => cell(5) else => cell(6))\n", "AmbiguousBinding_Kd: let r = see(if c => cell(5) else => cell(6))")]
+    [InlineData("beside-view-refuted", "func show<T>(x: ref/T) -> i32\n    T is Utf8Format\n    return 1\nfunc show(x: objref/Box) -> i32 => 2\n" + OwnedHandles + "    let r = show(make()) + show(5)\n", "")]
     [InlineData("beside-view-place", OwnedHandles + "    let r = pick(h)\n", "")]
     public void AHandleTemporaryIsBorrowedAsAnyOwnerTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);

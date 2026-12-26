@@ -37,12 +37,6 @@ public sealed partial class Binding
         => i < found.Payload.Length && HirTables.TypeOf(found.Payload[i]) is { Kind: BoundTypeKind.Parameter, Symbol: { } slot }
             ? ContainerSlot(type.Symbol!.Declaration, slot) : -1;
 
-    // SPEC 10.4 step 1 (PLAN G924, G916): the class of a part checked against its expected Type, by its Materialization there: its one
-    // owner temporary of U borrowed at `ref/U`, else Expected-Type fitting by value. The one class source of FitComposite and of an
-    // open position's whole literal or join (TryCandidateCore).
-    private static ArgumentAdaptation ExpectedTypeClass(BoundType? temporary)
-        => temporary is not null ? ArgumentAdaptation.CrossSemanticsBorrow : ArgumentAdaptation.ExpectedTypeFitting;
-
     // The waiting parts met below a part's position (from `from` on), as the enclosing position sees them: within its component
     // `index`; none (the part's own position, -1) where the part is no component of it.
     private void WaitingWithin(int from, int index)
@@ -389,7 +383,7 @@ public sealed partial class Binding
     // join its call classifies is checked against its expected Type (ExpectedTypeOf): its shape and parts at U, each part as an argument
     // at its position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner
     // temporary of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit
-    // (Expected-Type fitting by value, or a borrowed temporary: ExpectedTypeClass) and by each part position its fit visits (Positions,
+    // (Expected-Type fitting by value, or a borrowed temporary: CheckedClass) and by each part position its fit visits (Positions,
     // FitElement), recursively; a fill's element is no position (it stays one argument). A join that is one value (SPEC 14.9.2 step 3,
     // HoldsOwnerValue) ranks by its own fit alone, at every Type, never by the operations inside its sources (PLAN G814-V); one of Places and
     // borrow values only by the least favourable of its sources' (PLAN G814-L). Its fit (FitsJoin) writes no position.
@@ -418,7 +412,7 @@ public sealed partial class Binding
             valueType,
             type,
             temporary is not null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.Value,
-            join is null || this.HoldsOwnerValue(join, valueType) ? ExpectedTypeClass(temporary) : least,
+            join is null || this.HoldsOwnerValue(join, valueType) ? this.CheckedClass(type, ownerResult: true) : least,
             Positions: first..this.positionOperations.Count,
             AdaptedType: borrow,
             ValueAtParameter: true);

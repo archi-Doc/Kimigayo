@@ -153,14 +153,18 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3, 8.3.2: whether the head of `type` is a declaration, which alone states conformances. SPEC 22.1: the standard collections declare theirs
+    // in Kimigayo behind their compiler-managed kinds.
+    private static bool HasDeclaredHead(BoundType type)
+        => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice;
+
     // SPEC 8.3.3, 8.6.1: the declared conformances of a Type to a bound Contract reference, and the path that gives a Proven one. What no
     // declaration states is ConformanceEvidence's, this member's one judging caller: a built-in Type is Unknown here.
     private ConstraintProof ResolveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         evidence = null;
 
-        // SPEC 22.1: the standard collections declare their conformances in Kimigayo behind their compiler-managed kinds.
-        if (!this.contractHeadersReady || type.Kind is not (BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice) || type.Symbol is not { } symbol)
+        if (!this.contractHeadersReady || !HasDeclaredHead(type) || type.Symbol is not { } symbol)
         {
             return ConstraintProof.Unknown;
         }

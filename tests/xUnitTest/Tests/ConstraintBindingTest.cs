@@ -732,6 +732,22 @@ public class ConstraintBindingTest
         }
     }
 
+    // SPEC 8.2.3, 8.3.2: a constructed Type has only the conformances its head declares, and a Semantics layer, a Tuple and a function declare
+    // none: absence of another Contract is Refuted, and a comparison composed of its parts stays Proven by them.
+    [Theory]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nstruct N\nfunc use(x: obj/N) => absent(x@ref)", null)]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nstruct N\nfunc use(x: (obj/N, i32)) => absent(x@ref)", null)]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use(x: (i32) -> i32) => absent(x@ref)", null)]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use<T>(x: (T, i32)) => absent(x@ref)", null)]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use<T>(x: T) => absent(x@ref)", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func absent<T>(x: ref/T)\n    T is not Equatable\n    ()\nfunc use(x: (i32, i32)) => absent(x@ref)", DiagnosticCode.NoApplicableOverload_Kd)]
+    public void ATypeWithoutADeclaringHeadConformsToNoOtherContract(string source, DiagnosticCode? code)
+    {
+        var c = Parse(source);
+        Assert.Equal(code is null, c.Bind().IsComplete);
+        Assert.Equal(code is { } expected ? [expected] : [], c.Binding.Issues.Select(x => x.Code));
+    }
+
     [Fact]
     public void ANegatedSelfClauseOtherThanTheOptOutIsRejected()
     {
