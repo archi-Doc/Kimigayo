@@ -51,7 +51,7 @@ User-defined Types, Contracts and Declaration Containers conventionally use Pasc
 | `@` | An explicit operation: adaptation, `@move`, `@copy` or `@follow` ([§13.5](13-operators-and-assignment.md#135-explicit-operations)). |
 | `->` | The result Type of a function or Function Type. |
 | `=>` | A single-item executable Body, a parameter-name mapping or a Container-alias target. |
-| `:` | Separates names from Types, argument names from values, Dictionary keys from values and labels from constructs; introduces bases, Contract parents and `: base(...)`. Never an executable Body. |
+| `:` | Separates names from Types, argument names from values, the slots of a Type from their Origins in Origin braces, Dictionary keys from values and labels from constructs; introduces bases, Contract parents and `: base(...)`. Never an executable Body. |
 | `#` | A compile-time construct: lowercase directives such as `#if`, PascalCase Attributes such as `#Inline`. |
 | `$` | A language-provided Composition Root operation ([§13.8](13-operators-and-assignment.md#138-reserved-syntax-and-the-composition-root)). |
 | `;` | Only the task separator `task;` ([§24.2](24-suspension-and-asynchronous-tasks.md#242-task-slots)). |
