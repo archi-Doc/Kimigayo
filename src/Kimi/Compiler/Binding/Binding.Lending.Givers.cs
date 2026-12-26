@@ -31,6 +31,7 @@ public sealed partial class Binding
     private readonly List<(HandedCallable Giver, List<HeldStep> Steps)> lendingShown = new(); // What the result of each shows, which a body may hand on (Shows).
     private readonly List<BoundType?> lendingPointees = new(); // The pointees of the raw layers that they show.
     private readonly HashSet<HeldPlace> lendingAsked = new(); // The parts that Given has asked, each with what gives it by being handed on (HeldAt.Carriers).
+    private readonly HashSet<HeldPlace> lendingHad = new(); // Those that the body can supply.
     private readonly LendingImages lendingFree = new(); // For a Place of the contract, which names no callable's name: an asked name agrees with it.
     private LendingAnswer? lendingList; // What the list says where nothing on it gives a layer: No, Open (a part of it is unread), or Yes (it rests on a record). Null: not listed yet.
     private bool lendingLengths; // Whether a comparison met two lengths that no rule decides.
@@ -44,6 +45,7 @@ public sealed partial class Binding
         this.lendingShown.Clear();
         this.lendingPointees.Clear();
         this.lendingAsked.Clear();
+        this.lendingHad.Clear();
         this.lendingSame.Clear();
         this.lendingList = null;
     }
@@ -53,8 +55,16 @@ public sealed partial class Binding
     {
         var answer = this.HandedOf(at);
         this.lendingLengths = false;
-        this.lendingAsked.Clear();
-        return this.Gives(at, output, layer) ? LendingAnswer.Yes : this.lendingAsked.Count > GiversBound || (answer == LendingAnswer.No && this.lendingLengths) ? LendingAnswer.Open : answer;
+        this.lendingHad.Clear();
+        var (gives, known) = (false, -1);
+        while (!gives && known < this.lendingHad.Count)
+        {
+            known = this.lendingHad.Count; // A no may rest on a part that was being asked and is had since: ask again.
+            this.lendingAsked.Clear();
+            gives = this.Gives(at, output, layer);
+        }
+
+        return gives ? LendingAnswer.Yes : this.lendingAsked.Count > GiversBound || (answer == LendingAnswer.No && this.lendingLengths) ? LendingAnswer.Open : answer;
     }
 
     // SPEC 15.5: a callable gives a layer that its result shows, lent whole (its gifts) or handed on (what it shows), at an instance that its contract
@@ -86,7 +96,7 @@ public sealed partial class Binding
                 {
                     var each = new LendingImages(images);
                     var next = new HeldPlace(HeldPlaceKind.Layer, this.ImageOf(at, taken.Referent!, each), default(HeldAt) with { Givers = asked.At.Givers }, this.ImageOf(taken.Own!, lasting, each));
-                    var admitted = this.lendingAsked.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, each);
+                    var admitted = this.lendingAsked.Contains(next) && !this.lendingHad.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, each);
                     if (admitted == ConstraintProof.Error || (admitted == ConstraintProof.Proven && this.Supplied(at, output, next)))
                     {
                         return true; // Error: it rests on a record, as lendingList's.
@@ -114,7 +124,7 @@ public sealed partial class Binding
         return false;
     }
 
-    private bool Supplied(in LendingCase at, int output, HeldPlace asked) => this.LentThrough(at, output, asked) || this.Gives(at, output, asked);
+    private bool Supplied(in LendingCase at, int output, HeldPlace asked) => this.lendingHad.Contains(asked) || ((this.LentThrough(at, output, asked) || this.Gives(at, output, asked)) && this.lendingHad.Add(asked));
 
     // Whether the body can supply each input of a callable that lends or shows the asked layer too, for as long as the part `shown` of its result
     // that gives it (`carrier`: what it hands on, and until when): from an input or a callable that gives one of the values through which that input does.
