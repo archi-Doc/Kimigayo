@@ -228,17 +228,17 @@ while ready => process()
 
 ByValue never takes ownership of a referent. A missing or ambiguous conformance is an error; nothing else is tried. An iterator value is enumerated through `Kimi.Iteration.owning(it@move)` or `Kimi.Iteration.borrowing(it@uniq)` ([§22.2.2](22-core-execution-and-foreign-functions.md#2222-standard-adapters-and-iterators)). Standard iterator bookkeeping, owned storage and element costs follow [§4.8.6](04-arrays-indexing-and-slices.md#486-costs).
 
-The item Type is `LendingIterator.LentItem(step)`, or `Iterator.Item` for an Iterator. A single slot binds it unchanged. A parenthesized binding requires a Tuple item with exactly as many elements as slots, or a safe reference to one ([§14.8.1](#1481-patterns)), and decomposes it under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects): `ref/(A, B)` binds `ref/A` and `ref/B`. `_` still takes and cleans up the item.
+The item Type is `LendingIterator.LentItem{step}`, or `Iterator.Item` for an Iterator. A single slot binds it unchanged. A parenthesized binding requires a Tuple item with exactly as many elements as slots, or a safe reference to one ([§14.8.1](#1481-patterns)), and decomposes it under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects): `ref/(A, B)` binds `ref/A` and `ref/B`. `_` still takes and cleans up the item.
 
 | Enumerated value | `Iterable` item | `UniqIterable` item | `IntoIterable` item |
 | --- | --- | --- | --- |
-| `Array<E>`, `[N of E]` | `ref/E during a` | `uniq/E during a` | `E` |
-| `Dictionary<K, V>` | `(ref/K during a, ref/V during a)` | `(ref/K during a, uniq/V during a)` | `(K, V)` |
-| `Slice<E>` | `ref/E during s` | `ref/E during s` | `ref/E during s` |
+| `Array<E>`, `[N of E]` | `ref{a}/E` | `uniq{a}/E` | `E` |
+| `Dictionary<K, V>` | `(ref{a}/K, ref{a}/V)` | `(ref{a}/K, uniq{a}/V)` | `(K, V)` |
+| `Slice<E>` | `ref{s}/E` | `ref{s}/E` | `ref{s}/E` |
 | `Range<T, T>`, `ClosedRange<T, T>` (`T is PrimitiveInteger`) | `T` | `T` | `T` |
 | `ResolvedRange` | `isize` | `isize` | `isize` |
 
-`a` is the Subject borrow's Origin and `s` the Slice's `source`; element Origins stay nested (`ref/(ref/Node during b) during a`). Arrays and Slices go in index order, Dictionaries in insertion order. A range with an omitted, from-end or mixed-Type boundary is not enumerable ([§4.6.4](04-arrays-indexing-and-slices.md#464-range-iteration)).
+`a` is the Subject borrow's Origin and `s` the Slice's `source`; element Origins stay nested (`ref{a}/ref{b}/Node`). Arrays and Slices go in index order, Dictionaries in insertion order. A range with an omitted, from-end or mixed-Type boundary is not enumerable ([§4.6.4](04-arrays-indexing-and-slices.md#464-range-iteration)).
 
 **Loans and cleanup.** The Subject Loan is live while the iterator or an escaped item needs it, and a Loan that conflicts with the next `next` makes the back edge an error. Fall-through and `continue` to this loop clean up the iteration scope before the next `next`. Every transfer that leaves the loop (`exit`, `return`, `try` propagation, outward `yield`, and `continue` to an outer loop) cleans up the iteration scope, then the iterator, then the internal Subject ([§16.2.2](16-scope-exit-and-destruction.md#1622-results-and-transfers)). An early exit consumes no further items. Bindings clean up last to first, after body locals and defers ([§16.2](16-scope-exit-and-destruction.md#162-scope-exit)).
 
@@ -305,7 +305,7 @@ Patterns occur only in `match` arms.
 | Unit / Tuple | `()`, `(let x,)`, `(let x, 0)` | Match the exact arity and elements. |
 | Grouping | `(.Some(let x))` | The enclosed Pattern. |
 
-A nested Case Pattern takes its expected Type from its position; a qualified Case Pattern's qualifier is a plain Container path without binding-set suffixes: its own and inherited Origin slots are bound from the matched Type, and its omitted enum arguments follow the Pattern rule of [§6.5.2](06-declarations-and-containers.md#652-case-references). Names, constants, Properties, calls and other expressions are not Patterns; compare with a value through a guard. Pattern testing calls no constructor, getter, conversion or user operator.
+A nested Case Pattern takes its expected Type from its position; a qualified Case Pattern's qualifier is a plain Container path without Origin braces: its own and inherited Origin slots are bound from the matched Type, and its omitted enum arguments follow the Pattern rule of [§6.5.2](06-declarations-and-containers.md#652-case-references). Names, constants, Properties, calls and other expressions are not Patterns; compare with a value through a guard. Pattern testing calls no constructor, getter, conversion or user operator.
 
 **Structural Patterns** (Case, Tuple, Unit, Literal) on a safe value reference (`ref/T`, `uniq/T` or a qualifying pair layer, [§13.5.5](13-operators-and-assignment.md#1355-follow)) without the needed structure select its referent, repeatedly ([§3.4.3](03-types-and-values.md#343-reference-path-selection)); Wildcard and grouping never do, a Binding does only as stated below, and Object Semantics and raw pointers are never selected. Each position selects independently: below `ref` everything is shared, below `uniq` access is exclusive only if the Subject mode and every enclosing layer allow it, and a pair layer gives the weakest access over its cases. A Binding reached with by-value access at a qualifying pair layer, which offers no Take ([§13.5.5](13-operators-and-assignment.md#1355-follow)), binds a reference to the layer's selected Place in the mode past it: `ref/T` when `ref` is admitted, else `uniq/T` ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)); elsewhere a Binding selects nothing.
 
@@ -314,8 +314,8 @@ Arity and payload count must match exactly. `(P)` groups and `(P,)` is a one-ele
 **Literal Patterns** are `bool`, integer, `char` and non-interpolated `string` literals. A negative integer Pattern is `-` and a literal, fitted after the sign (`-128` fits `i8`, `128` does not); `Wrapping<T>` takes literals that fit `T`. Characters compare by Unicode scalar value and strings by exact UTF-8 content. Floating-point values, `null`, interpolated strings and Ranges are not Patterns.
 
 ```kimi
-enum Box {source}
-    Value(uniq/Option<i32> during source)
+enum Box {origin source}
+    Value(uniq{source}/Option<i32>)
 
 match box@uniq
     .Value(.Some(let x)) => x@follow += 1   // x: uniq/i32
@@ -338,15 +338,15 @@ match pair                     // pair: (i32, i32)
 
 ### 14.8.3. Guards
 
-Each Binding position designates a **Candidate Place**, initialized storage in the Subject or its referent. In the guard, the candidate name has Type `ref/T during g`, whatever the Subject mode, where `T` is the stored complete Type with its own Origins unchanged and `g` is a guard-local Origin that ends at guard cleanup. In the body the binding is `T`, `ref/T` or `uniq/T` for an owned, shared or exclusive path ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)). Reads and comparisons follow reference layers ([§3.5.3](03-types-and-values.md#353-value-read), [§13.4](13-operators-and-assignment.md#134-comparison-and-logical-operators)). Guard and body resolve with their own Types, and guard facts do not carry to the body.
+Each Binding position designates a **Candidate Place**, initialized storage in the Subject or its referent. In the guard, the candidate name has Type `ref{g}/T`, whatever the Subject mode, where `T` is the stored complete Type with its own Origins unchanged and `g` is a guard-local Origin that ends at guard cleanup. In the body the binding is `T`, `ref/T` or `uniq/T` for an owned, shared or exclusive path ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)). Reads and comparisons follow reference layers ([§3.5.3](03-types-and-values.md#353-value-read), [§13.4](13-operators-and-assignment.md#134-comparison-and-logical-operators)). Guard and body resolve with their own Types, and guard facts do not carry to the body.
 
 A guard is one `bool` expression and a header expression ([§F.4.4](appendices/F-syntax-summary.md#f44-header-expressions-and-delimiter-regions)); there are no `let` conditions or guard chains. If the Pattern matches, the guard runs once. Then, on either result, the candidate references, guard temporaries and new Loans are cleaned up. On `true` the body locals are initialized from the Candidate Places and the body runs; on `false` the next arm is tried with the Subject unchanged.
 
 **Candidates.** Whether a value obtained in the guard may be stored or used after it follows from the ordinary Origin and Loan checks against `g`: a value that depends on `g` cannot leave the guard, while a value read or copied out of the candidate keeps only the Origins of the stored value. Calls are judged by the callee's signature (its Origins and effect bounds), never by its body. Candidate names cannot be Moved, reassigned, exclusively borrowed or captured; a value read into an ordinary local may be captured under the ordinary rules.
 
 ```kimi
-// Packet.Data stores Data; Packet.Link stores ref/Data during a.
-// keep(slot: uniq/(ref/Data during s), value: ref/Data during s) -> bool
+// Packet.Data stores Data; Packet.Link stores ref{a}/Data.
+// keep(slot: uniq/ref{value}/Data, value: ref/Data) -> bool
 var saved = fallback@ref                                  // fallback: Data
 match packet
     .Data(let d) if keep(saved@uniq, d) => ()               // Error: d's Origin ends at guard cleanup, but saved is used below
