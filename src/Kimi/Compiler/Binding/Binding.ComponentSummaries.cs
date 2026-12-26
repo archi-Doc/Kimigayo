@@ -8,8 +8,9 @@ namespace Kimi.Compiler;
 // Owns the component summaries of the intrinsics judged over OwnedOrigins' components (IntrinsicContract.Components; SPEC 15.2.3, 15.3.5;
 // DECISIONS BU-22, R7-M233): per intrinsic K, a node per struct or enum declaration and per associated binding a projection reads (keyed by
 // its conformance path, identity and remaining steps, in the path's formals), each summarizing what its storage or Type adds, in its own
-// formals, to an instance's K beyond the instance's Type and Origin arguments: whether it excludes K, and the propositions `X is K'` it
-// needs (Parts), as the least fixed point over the nodes one solve reaches; K's judgment of a nominal instance through it; the sites of the
+// formals, to an instance's K beyond the instance's Type and Origin arguments: whether it excludes K, the propositions `X is K'` it needs
+// (Parts) and, in Owned's alone, the `static` it writes, which no judgment asks and OwnsOrigin does (WritesStatic, or StaticLayers where a pair
+// layer's case decides), as the least fixed point over the nodes one solve reaches; K's judgment of a nominal instance through it; the sites of the
 // located Unsupported_Kd a summary decides (a projection family, F5 (a); the bound; the owner's option 2 for a pair parameter; a later
 // step's Contract reference with no unique anti-substitution), each a limit (L) a proof carries until its answer is settled (EndProof), at
 // a declaration's stored Type or a binding's record place (BindingSite); and the cause a summary's Error rests on (ICheckCause): the stored
@@ -577,7 +578,7 @@ public sealed partial class Binding
     // the written `static` that one stores, which no judgment asks (each passes) and OwnsOrigin does.
     private void Enter(ComponentSummary summary, BoundType type, IntrinsicKind intrinsic, int stored, uint query, bool signature)
     {
-        if (intrinsic == IntrinsicKind.Owned)
+        if (intrinsic == IntrinsicKind.Owned && !summary.WritesStatic)
         {
             this.AddStatic(summary, type);
         }

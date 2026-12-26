@@ -66,8 +66,8 @@ internal sealed partial class InstanceCollector
         }
 
         // SPEC 22.4.3: shutdown destroys a static's value in its slot, so the StaticInit's first target, before every site of its body, is the
-        // glue a local of that Type has (none for a Type with nothing to destroy). Its instance is checked with the declaration, used or not,
-        // and generated with the slot.
+        // glue a local of that Type has (none for a Type with nothing to destroy). Its instance is checked with the item, which a static has
+        // with its declaration, used or not, and in a generic container for each key that an ensure reaches; it is generated with the slot.
         if (body.Key.Kind == MirBodyKind.StaticInit && this.Subject(item, body, default) is var declaration &&
             this.In(item, declaration, body.Locals[0].Type) is { } stored && this.GlueOf(item, declaration, stored) is >= 0 and var glue)
         {
