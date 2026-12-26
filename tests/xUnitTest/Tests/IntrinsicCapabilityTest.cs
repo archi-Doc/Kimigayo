@@ -122,6 +122,15 @@ public class IntrinsicCapabilityTest
     public void TransferableIsDeclaredByNoType(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program, records);
 
+    // SPEC 8.3.2, 8.7.1: `T is C` supplies each ancestor of C, an intrinsic parent included, so a value of T is copied as often as it is read;
+    // without the parents T is not proven Copy, and each of the two plain reads needs a transfer (3.5).
+    [Theory]
+    [InlineData("Pos", ", Copy, Owned", "")]
+    [InlineData("Pos-n", "", "TransferRequired_Kd: return (p, p)")]
+    public void AContractsIntrinsicParentsHoldForItsUsers(string form, string parents, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form, $"contract Pos: Utf8Format{parents}\n    effect Utf8Format.format confined\nfunc two<T>(p: T) -> (T, T)\n    T is Pos\n    return (p, p)\n()", records);
+
     // SPEC 3.1.3: Never is Copy and is not Sealed, ObjectPayload, PrimitiveInteger or Callable, so a call whose only candidate requires
     // `T is not Copy` or one of those has no applicable overload.
     [Theory]

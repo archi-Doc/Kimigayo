@@ -252,5 +252,13 @@ public class ObjectPayloadTest
         Assert.True(expected == c.Bind().IsComplete, Describe(c));
     }
 
+    // SPEC 8.7.3: "A positive and a negative form together are contradictory evidence", each of them declared or inherited.
+    [Theory]
+    [InlineData("Both", "contract Both: ObjectPayload\n    Self is not ObjectPayload\n", "InvalidConstraint_Kd: contract Both: ObjectPayload")]
+    [InlineData("Inh", "contract NPay\n    Self is not ObjectPayload\ncontract Inh: NPay, ObjectPayload\n", "InvalidConstraint_Kd: contract Inh: NPay, ObjectPayload")]
+    [InlineData("Inh3", "contract Inh2: ObjectPayload\ncontract Inh3: Inh2\n    Self is not ObjectPayload\n", "InvalidConstraint_Kd: contract Inh3: Inh2")]
+    public void AContractThatRequiresAndExcludesObjectPayloadIsContradictory(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "public func main() => ()", records);
+
     private static string Describe(Compilation c) => c.Binding.Result + "\n" + string.Join('\n', c.Binding.Issues);
 }
