@@ -93,6 +93,23 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G3554 (review 2, point 3): a request proves each `T is C` once for a hold and a state of the premises, so a condition that asks one
+    // conformance at 2^n occurrences takes 3n + 3 proofs over Terms and n + 3 over Contracts (42,987 at 10 each without the store, and no end at 20).
+    // Terms stops at 14: the checks outside a request ask the condition at every occurrence, as they did before.
+    [Theory]
+    [InlineData("shared condition, Terms", 10, 33)]
+    [InlineData("shared condition, Terms", 14, 45)]
+    [InlineData("shared condition, Contracts", 10, 13)]
+    [InlineData("shared condition, Contracts", 20, 23)]
+    public async Task ARequestProvesEachConformanceOnce(string shape, int size, int proofs)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(Shape(shape, size)), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.Equal((shape, size, proofs, 0), (shape, size, c.Binding.RequestProofWork, CompilationTestHelper.PublishedErrors(c).Length));
+    }
+
     [Fact]
     public void AChainOfTenThousandDefinitionsStaysWithinTheStack()
         => CompilationTestHelper.AssertBindingRecordsAtLines("chain 10000", Verification.AssociatedInferenceWorkloads.OneValueChain(10000), string.Empty);
@@ -246,6 +263,8 @@ public partial class TypeDagScalingTest
         "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(size),
         "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
         "heir in a group in a struct" => Verification.AssociatedInferenceWorkloads.HeirInGroupInStruct(),
+        "shared condition, Terms" => Verification.AssociatedInferenceWorkloads.SharedConditionTerms(size),
+        "shared condition, Contracts" => Verification.AssociatedInferenceWorkloads.SharedConditionContracts(size),
         "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };

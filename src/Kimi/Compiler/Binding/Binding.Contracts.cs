@@ -20,7 +20,7 @@ public sealed partial class Binding
     private int unreadyReads;
 
     // SPEC 8.3.3 (R7-E3 E3e ruling 20): whether the pass's final conformance decision has begun (ValidateConformances' start;
-    // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (BodyBinding's second source,
+    // ResetContracts clears it). Before it a program path's Unknown waits on the bound bodies' validations (readsBodyBinding's second source,
     // ResolveConformance), so an answer reading it is held pending; from it every answer is the verdict.
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
@@ -168,7 +168,7 @@ public sealed partial class Binding
     {
         this.ResetAssociatedInference();
         this.failedCause = null;
-        this.dependence = int.MaxValue;
+        (this.dependence, this.readsBodyBinding) = (int.MaxValue, false);
         this.heldObligations = 0;
         this.evidenceQuery = 0;
         this.contractHeadersReady = false;

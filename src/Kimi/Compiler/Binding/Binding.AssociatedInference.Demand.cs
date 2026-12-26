@@ -70,6 +70,10 @@ public sealed partial class Binding
     // The verdicts of the conformances checked in the open request, per hold (VerdictInRequest).
     private readonly Dictionary<(BoundConformancePath Path, int Hold), HeldFactAnswer> requestVerdicts = new();
 
+    // The proofs of `Type is Contract` by declared conformances that the open request made (ProofInRequest), per state of the premises
+    // (SerialOf), hold and kind of read (FormationRead).
+    private readonly Dictionary<(BoundType Type, BindingSymbol Contract, BindingScope Scope, int Serial, int Hold, bool Formation), RequestProof> requestProofs = new();
+
     // The values that one walk over MissingReads has met, in its order (UndecidedRead; problemStates tells one met before).
     private readonly List<AssociatedBinding> missingWay = new();
 
@@ -424,6 +428,7 @@ public sealed partial class Binding
             }
 
             this.requestVerdicts.Clear();
+            this.requestProofs.Clear();
         }
 
         return entries || this.inferenceHeld.Count == 0;
@@ -1154,10 +1159,10 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             var unready = this.unreadyReads;
             var proof = source is null ? this.VerifyConformance(asked) : this.ProveConformanceConditions(source, this.SelfType(asked.Type), asked.Scope, QuerySite.Nested);
-            var waits = proof == ConstraintProof.Unknown && (this.dependence < own || this.sourceReader is not null);
+            var waits = proof == ConstraintProof.Unknown && (this.readsBodyBinding || this.dependence < own || this.sourceReader is not null);
             var undecided = source is not null && proof != ConstraintProof.Refuted &&
                 (proof == ConstraintProof.Proven || this.ScopeReads.Limit is not null ||
-                (proof == ConstraintProof.Unknown && (this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
+                (proof == ConstraintProof.Unknown && (this.readsBodyBinding || this.dependence != int.MaxValue || this.unreadyReads != unready)) ||
                 ((this.ScopeReads.Error ?? this.failedCause) is { } failed && this.RestHolding(failed.Use, static (binding, node) => binding.Unjudged(node), path.Use) is not null));
             this.EndAnswer(mark, proof);
             this.EndProof(ConstraintProof.Refuted);
