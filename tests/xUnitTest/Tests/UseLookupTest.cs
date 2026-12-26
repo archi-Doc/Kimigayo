@@ -153,7 +153,7 @@ public class UseLookupTest
     [InlineData(FixedArrayEntryTest.Entries + "func f() -> [2 of i32].(IntoIterable).IteratorType\n    let a: [2 of i32] = [1, 2]\n    return E.into(a@move)", "")]
     [InlineData("func f(x: i32.(Missing).Output) -> i32 => 0", "UnresolvedBinding_Kd i32.(Missing)")]
     [InlineData("func f(x: i32.(Addable<i32>).Missing) -> i32 => 0", "UnresolvedBinding_Kd i32.(Addable<i32>).Missing")]
-    [InlineData("func f(x: (i32, u8).(Addable<i32>).Output) -> i32 => 0", "UnprovenConstraint_Kd (i32, u8).(Addable<i32>).Output")]
+    [InlineData("func f(x: (i32, u8).(Addable<i32>).Output) -> i32 => 0", "UnsatisfiedConstraint_Kd (i32, u8).(Addable<i32>).Output")]
     [InlineData(ProjectedP + "func g() -> P\n    return S.(C<i32>).Item.init()", "")]
     [InlineData(ProjectedP + "func g() -> P\n    return S.Item.init()", "")]
     [InlineData(ProjectedP + "func g() -> i32\n    return S.(C<i32>).Item.make()", "")]
