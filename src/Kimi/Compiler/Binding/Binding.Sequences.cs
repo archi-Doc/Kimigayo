@@ -33,6 +33,9 @@ public sealed partial class Binding
         _ => BuiltinForm.None,
     };
 
+    // SPEC 4.7, 4.9.5: whether a bound node is a sequence's metadata, a value and no declared member.
+    private static bool IsMetadata(Koto node) => node is MemberAccessKoto member && HirTables.Symbol(member) is null && SequenceMember(member) != BuiltinForm.None;
+
     // A Range<S, E> or ClosedRange<S, E>, whose iteration condition is `S is PrimitiveInteger` and `E is S` (SPEC 4.6.4).
     private static bool IsRangeShape(BoundType subject)
         => subject is { Symbol.LibraryDeclaration: KimiDeclarationId.Range or KimiDeclarationId.ClosedRange, Components.Count: 2 };
