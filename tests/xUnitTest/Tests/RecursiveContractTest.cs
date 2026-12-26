@@ -335,6 +335,9 @@ public sealed partial class RecursiveContractTest
     // (129, 129, 129) -> (61, 61, 61).
     // PLAN G2978 (SPEC 8.3.3): Orders' Contracts are finite chains, so the numbers above are history: (24, 24, 24), measured alike with this
     // text on the compiler before G2978 and after it. The observable is the same: the Copy and the last request add nothing.
+    // Q-1638 (SPEC 10.1; the owner's O-1228 (A)): selection reads no Origin, so the probe's calls are chosen in the scope's selection view, which forms
+    // its own entries once for the view, whichever call asks first: 32 pairs beside the scope's 24, 24 that the arguments' forms ask for (AdaptInput)
+    // and 8 that the callee's clause does (step five). (24, 24, 24) -> (56, 56, 56), an exact count; with a recursive Tree it was (104, 104, 104).
     [Fact]
     public void AnExtensionReopensTheViewsKeptEntryAsItsOwn()
     {
@@ -344,7 +347,7 @@ public sealed partial class RecursiveContractTest
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
         var copy = Work(Orders + probe) - orders;
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((24, 24, 24), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal((56, 56, 56), (tree, copy, Work(Orders + probe) - orders));
 
         static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
     }

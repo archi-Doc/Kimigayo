@@ -447,12 +447,16 @@ public class CaptureDiagnosticTest
     }
 
     // SPEC 7.7.4, 10.1 (O-1228 (A)): an erased argument's environment (`y@ref`) fails by an Origin, which selection does not read, so the lone
-    // candidate is selected and the failure is the argument's own record, which names the capture and no clause of G.
+    // candidate is selected and the failure is the argument's own record, which names the capture. The clause of G that the selected call owes
+    // is its own record beside it (SPEC 23.1.2).
     [Fact]
     public void AnErasedArgumentsEnvironmentIsItsOwnRecord()
     {
         const string Source = "func run<G>(g: (i32) -> i32, h: G) -> i32\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q, y: i32) -> i32\n    Q is Callable<(i64) -> i32>\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)" + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        var errors = DiagnosticCorpus.Check(Source).Diagnostics;
+        Assert.Equal([nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.UnsatisfiedConstraint_Kd)], errors.Select(static x => x.Code));
+        Assert.Equal("Call run requires G is Callable<(bool) -> i32>; this condition cannot be proven for Q", errors[0].Note);
+        var error = errors[1];
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "e@move"), (error.Code, Source.Substring(error.Span!.Value.Start, error.Span!.Value.Length)));
         Assert.Contains("the capture y depends on the borrow y@ref, which is not static", error.Note, StringComparison.Ordinal);
     }
