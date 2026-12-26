@@ -113,7 +113,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(part, own) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored || held.Handed ? new(part, own) : null }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
@@ -138,7 +138,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(type, null) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored || held.Handed ? new(type, null) : null }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);

@@ -370,12 +370,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (given, carriers) = (this.Given(at, output, asked), asked.At.Carriers);
-        for (var i = 0; given != LendingAnswer.Yes && i < this.lendingShown.Count; i++)
-        {
-            given = this.lendingShown[i].Giver.Holder != output && this.Shows(at, this.lendingShown[i].Steps, carriers, this.lendingShown[i].Giver) ? LendingAnswer.Yes : given;
-        }
-
+        var given = this.Given(at, output, asked);
         if (given != LendingAnswer.Yes)
         {
             this.lendingRows.Add(new(output, referent, lender < 0 ? left : lender, limit || lender < 0 || given == LendingAnswer.Open || this.LeftUnshared(at)));
@@ -408,7 +403,7 @@ public sealed partial class Binding
             }
 
             var (walk, holds) = (this.heldWalks[Math.Min(input, inputs) + 1], held.Contains(input));
-            if (!holds && this.Shows(at, walk.Steps, carriers, null))
+            if (!holds && this.Shows(at, walk.Steps, carriers))
             {
                 return true;
             }
@@ -426,30 +421,28 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether the steps of a value show one that gives an asked part by being handed on (HeldAt.Carriers): a Place that lasts for a borrow of it,
-    // which the payload of a handle held by value does not; a handle, or the shared borrow of a View, anywhere; any other callable, which nothing
-    // copies, through no shared layer. `giver`: the callable whose result the value is, at an instance that its contract admits.
-    private bool Shows(in LendingCase at, List<HeldStep> steps, HeldLayer[] carriers, HandedCallable? giver)
+    // Whether the steps of a value show one that gives an asked part by being handed on (HeldAt.Carriers), for as long as it is asked.
+    private bool Shows(in LendingCase at, List<HeldStep> steps, HeldLayer[] carriers)
     {
         foreach (var carrier in carriers)
         {
             foreach (var step in steps)
             {
-                if (carrier is { Referent: { } shared, Own: var until } && step is { Type: { } shown, At: { Cased: false, Givers: null } path } &&
-                    (until is null ? !path.Shared || !(shared.Kind == BoundTypeKind.Function || (shared.Semantics.ToMask() & InvariantTargets) != 0) : path.Bound is not null))
+                if (Carries(step, carrier) && this.HandsOn(at, step.Type!, carrier.Referent!, null) && (carrier.Own is null || this.Outlasts(at, step.At.Bound!, carrier.Own)))
                 {
-                    var images = giver is null ? null : new LendingImages();
-                    if (this.HandsOn(at, shown, shared, images) &&
-                        (giver is { } callable ? this.Admitted(at, callable, path.Bound, until, images!) is ConstraintProof.Proven or ConstraintProof.Error : until is null || this.Outlasts(at, path.Bound!, until)))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
 
         return false;
     }
+
+    // Whether a step may be handed on for a carrier by its path: a Place that lasts for a borrow of it, which the payload of a handle held by value
+    // does not; a handle, or the shared borrow of a View, anywhere; any other callable, which nothing copies, through no shared layer.
+    private static bool Carries(in HeldStep step, in HeldLayer carrier)
+        => carrier.Referent is { } shared && step is { Type: not null, At: { Cased: false, Givers: null } path } &&
+            (carrier.Own is null ? !path.Shared || !(shared.Kind == BoundTypeKind.Function || (shared.Semantics.ToMask() & InvariantTargets) != 0) : path.Bound is not null);
 
     // Whether a value of one Type gives one of another as an argument gives its parameter (SPEC 15.6.1): the fit is the one walk that a selected
     // call's is (JudgeCallFit), and each Origin relation of it is asked of this contract's premises; a Function part is a whole contract, compared

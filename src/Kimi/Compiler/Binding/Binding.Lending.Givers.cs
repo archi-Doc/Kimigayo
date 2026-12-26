@@ -23,11 +23,14 @@ public sealed partial class Binding
     // The questions that one asked layer may lead to.
     private const int GiversBound = 64;
 
+    // Trial: an input that may hold no layer needs none; false: the wider rule.
+    private static readonly bool LendingSpares = true;
+
     private readonly List<HandedCallable> lendingHanded = new(); // The callables of the case (HandedOf).
     private readonly List<LendingGift> lendingGifts = new(); // What they give.
     private readonly List<(HandedCallable Giver, List<HeldStep> Steps)> lendingShown = new(); // What the result of each shows, which a body may hand on (Shows).
     private readonly List<BoundType?> lendingPointees = new(); // The pointees of the raw layers that they show.
-    private readonly List<HeldLayer> lendingAsked = new(); // The layers that Given has asked.
+    private readonly HashSet<HeldPlace> lendingAsked = new(); // The parts that Given has asked, each with what gives it by being handed on (HeldAt.Carriers).
     private readonly LendingImages lendingFree = new(); // For a Place of the contract, which names no callable's name: an asked name agrees with it.
     private LendingAnswer? lendingList; // What the list says where nothing on it gives a layer: No, Open (a part of it is unread), or Yes (it rests on a record). Null: not listed yet.
     private bool lendingLengths; // Whether a comparison met two lengths that no rule decides.
@@ -45,63 +48,140 @@ public sealed partial class Binding
         this.lendingList = null;
     }
 
-    // Whether a callable gives an asked layer of `output`: a gift that agrees with it and lasts it, at an instance that the callable's contract
-    // admits, where the body has one of the borrows that the call takes it from, or each is given in turn.
+    // Whether a callable gives an asked layer of `output`, lent whole or handed on (Gives).
     private LendingAnswer Given(in LendingCase at, int output, in HeldPlace layer)
     {
         var answer = this.HandedOf(at);
         this.lendingLengths = false;
         this.lendingAsked.Clear();
-        this.lendingAsked.Add(new(layer.Type, layer.Own));
-        for (var i = 0; i < this.lendingAsked.Count; i++)
+        return this.Gives(at, output, layer) ? LendingAnswer.Yes : this.lendingAsked.Count > GiversBound || (answer == LendingAnswer.No && this.lendingLengths) ? LendingAnswer.Open : answer;
+    }
+
+    // SPEC 15.5: a callable gives a layer that its result shows, lent whole (its gifts) or handed on (what it shows), at an instance that its contract
+    // admits, where the body can supply what its own inputs lend or show of that layer: from an input, or from a callable by the same question.
+    private bool Gives(in LendingCase at, int output, HeldPlace asked)
+    {
+        if (this.lendingAsked.Count > GiversBound || !this.lendingAsked.Add(asked))
         {
-            if (i == GiversBound)
+            return false;
+        }
+
+        foreach (var gift in this.lendingGifts)
+        {
+            var images = new LendingImages();
+            if (gift.Giver.Holder == output || this.Lends(at, gift.Place, asked.Type!, LendingSide.Excuses, images) != LendingAnswer.Yes)
             {
-                return LendingAnswer.Open;
+                continue;
             }
 
-            var asked = this.lendingAsked[i];
-            if (i > 0 && this.LentThrough(at, output, new(HeldPlaceKind.Layer, asked.Referent, default(HeldAt) with { Givers = layer.At.Givers }, asked.Own)))
+            if (gift.From.Count == 0 && this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, images) is ConstraintProof.Proven or ConstraintProof.Error &&
+                this.Taken(at, output, gift.Giver, gift.Place.At.Bound, asked, new(null, asked.Own), images))
             {
-                return LendingAnswer.Yes;
+                return true;
             }
 
-            foreach (var gift in this.lendingGifts)
+            foreach (var taken in gift.From)
             {
-                var images = new LendingImages();
-                if (gift.Giver.Holder == output || this.Lends(at, gift.Place, asked.Referent!, LendingSide.Excuses, images) != LendingAnswer.Yes)
+                foreach (var lasting in this.LendingEnds(at, asked.Own!))
                 {
-                    continue;
-                }
-
-                if (gift.From.Count == 0 && this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, images) is ConstraintProof.Proven or ConstraintProof.Error)
-                {
-                    return LendingAnswer.Yes;
-                }
-
-                foreach (var taken in gift.From)
-                {
-                    foreach (var lasting in this.LendingEnds(at, asked.Own!))
+                    var each = new LendingImages(images);
+                    var next = new HeldPlace(HeldPlaceKind.Layer, this.ImageOf(at, taken.Referent!, each), default(HeldAt) with { Givers = asked.At.Givers }, this.ImageOf(taken.Own!, lasting, each));
+                    var admitted = this.lendingAsked.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, each);
+                    if (admitted == ConstraintProof.Error || (admitted == ConstraintProof.Proven && this.Supplied(at, output, next)))
                     {
-                        var each = new LendingImages(images);
-                        var next = new HeldLayer(this.ImageOf(at, taken.Referent!, each), this.ImageOf(taken.Own!, lasting, each));
-                        var admitted = this.lendingAsked.Contains(next) ? ConstraintProof.Unknown : this.Admitted(at, gift.Giver, gift.Place.At.Bound, asked.Own, each);
-                        if (admitted == ConstraintProof.Error)
-                        {
-                            return LendingAnswer.Yes; // It rests on a record, as lendingList's.
-                        }
-
-                        if (admitted == ConstraintProof.Proven)
-                        {
-                            this.lendingAsked.Add(next);
-                        }
+                        return true; // Error: it rests on a record, as lendingList's.
                     }
                 }
             }
         }
 
-        return answer == LendingAnswer.No && this.lendingLengths ? LendingAnswer.Open : answer;
+        foreach (var (giver, steps) in this.lendingShown)
+        {
+            foreach (var carrier in giver.Holder == output ? [] : asked.At.Carriers)
+            {
+                foreach (var step in steps)
+                {
+                    var images = new LendingImages();
+                    if (Carries(step, carrier) && this.HandsOn(at, step.Type!, carrier.Referent!, images) &&
+                        this.Admitted(at, giver, step.At.Bound, carrier.Own, images) is ConstraintProof.Proven or ConstraintProof.Error && this.Taken(at, output, giver, step.At.Bound, asked, carrier, images))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
+
+    private bool Supplied(in LendingCase at, int output, HeldPlace asked) => this.LentThrough(at, output, asked) || this.Gives(at, output, asked);
+
+    // Whether the body can supply each input of a callable that lends or shows the asked layer too, for as long as the part `shown` of its result
+    // that gives it (`carrier`: what it hands on, and until when): from an input or a callable that gives one of the values through which that input does.
+    private bool Taken(in LendingCase at, int output, HandedCallable giver, BoundOrigin? shown, HeldPlace asked, HeldLayer carrier, LendingImages images)
+    {
+        var until = carrier.Own;
+        if (shown is not null && until is not null && this.HandedName(shown))
+        {
+            images.Origins.TryAdd(shown, until);
+        }
+
+        foreach (var input in giver.Inputs)
+        {
+            var (sources, types) = (new HashSet<HeldPlace>(), new List<BoundType> { this.ImageOf(at, input, images) });
+            for (var i = 0; i < types.Count; i++)
+            {
+                if (this.Spared(types[i]))
+                {
+                    continue;
+                }
+
+                var walk = this.Rooted(at.Contract.Inputs.Length + 1, types[i], stored: false, handed: true, split: true);
+                this.Places(walk, at.View, past: true);
+                types.AddRange(from type in walk.Callables from x in this.types.Callables(type) where !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
+                if (this.Shows(at, walk.Steps, [carrier]))
+                {
+                    sources.Add(asked with { At = default(HeldAt) with { Givers = asked.At.Givers, Sharing = carrier } });
+                }
+
+                foreach (var place in walk.Places)
+                {
+                    var shows = place is { Kind: HeldPlaceKind.Layer, Type: { } referent, Own: { } layer } && this.FitOf(at, referent, asked.Type!, null) == LendingFit.Is && this.Outlasts(at, layer, asked.Own!);
+                    if ((shows || (place.Kind is HeldPlaceKind.Shown or HeldPlaceKind.Any && this.Lends(at, place, asked.Type!, LendingSide.Excuses, null) == LendingAnswer.Yes)) &&
+                        (until is null || (place.At.Bound ?? place.Own) is not { } bound || this.Outlasts(at, bound, until) || this.Outlasts(at, bound, shown!)))
+                    {
+                        var outer = place.At.Outer ?? new(place.Type, place.Own);
+                        sources.Add(place.At.Shared
+                            ? asked with { At = default(HeldAt) with { Givers = asked.At.Givers, Sharing = place.At.Sharing } }
+                            : new(HeldPlaceKind.Layer, outer.Referent, default(HeldAt) with { Givers = asked.At.Givers }, outer.Own));
+                    }
+                }
+            }
+
+            var supplied = sources.Count == 0;
+            foreach (var source in sources)
+            {
+                supplied = supplied || this.Supplied(at, output, source);
+            }
+
+            if (!supplied)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Trial: whether an input of a callable may hold no layer: an empty Array or Slice, a case that holds none, whatever each part of it may hold,
+    // and, for one call, a borrow of such a value.
+    private bool Spared(BoundType type) => LendingSpares && (type.Kind == BoundTypeKind.Array || type.Symbol?.LibraryDeclaration is KimiDeclarationId.Slice or KimiDeclarationId.UniqSlice ||
+        (AdtDef.CaseTypes(this.types, type) is { } cases && Array.Exists(cases, this.Free)) ||
+        (AdtDef.IsStruct(type) && Enumerable.Range(0, AdtDef.Count(type)).All(i => this.Free(AdtDef.FieldType(this.types, type, i))) && (AdtDef.Base(this.types, type) is not { } root || this.Free(root))) ||
+        (type.Kind == BoundTypeKind.Tuple && type.Components.All(this.Free)) ||
+        (this.BorrowReferent(type, out var own, out _) is { } referent && own is not null && this.HandedName(own) && this.Free(referent)));
+
+    private bool Free(BoundType? type) => type is not null && (!this.Leads(type) || this.Spared(type));
 
     // Until when a borrow that a callable takes may be asked to last where the layer does not say: as the asked layer, or as one that an input lends.
     private BoundOrigin[] LendingEnds(LendingCase at, BoundOrigin own)
@@ -322,7 +402,7 @@ public sealed partial class Binding
     // that one lends. Whether each part was read, as far as it could decide a layer.
     private bool Gifts(LendingCase at, HandedCallable giver, int first, int result)
     {
-        var lent = this.heldWalks[first..result].SelectMany(static x => x.Places).ToArray();
+        var lent = this.heldWalks[first..result].Where((_, i) => !this.Spared(this.InView(giver.Inputs[i], at.View))).SelectMany(static x => x.Places).ToArray();
         var (read, open) = (!this.heldWalks[result].Places.Exists(Unread), Array.Exists(lent, Unread));
         var (asked, given) = (new HashSet<HeldLayer>(), new List<(HeldLayer? Layer, HashSet<HeldLayer> From)> { (null, []) });
         for (var i = 0; i < given.Count; i++)
