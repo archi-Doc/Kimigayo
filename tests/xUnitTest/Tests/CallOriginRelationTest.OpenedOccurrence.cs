@@ -37,7 +37,7 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.6.1, 8.2.3: a clause of the receiver's Type that compares two whole Types, a Callable bound or a Type identity, relates two slots of the Type, regions
+    // SPEC 15.6.4 step 3, 15.6.1, 8.2.3: a clause of the receiver's Type over two whole Types, a Callable bound or a Type identity, relates two slots of the Type, regions
     // of the call. A Callable bound leaves the relation to the calling body, which judges it as its own and passes the Loan of `a` from the argument to the result (-i), also in the
     // function, where the value's slots are regions (`var`). A Type with an identity keeps the value's Origins (OpenOccurrence), so between fixed ones identity-fixed-v is refused too: a limit (PLAN G710).
     [Theory]
@@ -250,6 +250,47 @@ public partial class CallOriginRelationTest
             "    public init(s: uniq/(ref/i32 during a) during o) => self.s = s\n    public func take(self: uniq/Self, e: ref/i32 during a) -> () => self.s@follow = e\n" +
             "func each<F>(x: ref/i32 during p, cb: uniq/F) -> ()\n    F is Sink<ref/i32 during p>\n    cb.take(x)\n";
         CompilationTestHelper.AssertRecordsAtLines(form, Types + "func f" + body + Main, records);
+    }
+
+    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition by which one Type must be another (Binding.ComparesTypes): an identity, also through a refined Contract, and the arguments
+    // of a Contract, wherever the call uses it: a clause of the receiver's Type, of the method, or a premise of the block or of the operator's conformance. The argument is a `var` whose region the body
+    // relates: valid where it holds `x` alone, at the receiver's Origin, and refused where it also holds `w`, at an unrelated one.
+    [Theory]
+    [InlineData("type", "", "I is Eats<X>")]
+    [InlineData("type", "", "I is Same<X>")]
+    [InlineData("type", "I is HasItem", "I.(HasItem).Item is X")]
+    [InlineData("type", "", "I is Eats<X> or HasItem")]
+    [InlineData("block", "", "I is Eats<X>")]
+    [InlineData("block", "", "I is Same<X>")]
+    [InlineData("block", "I is HasItem", "I.(HasItem).Item is X")]
+    [InlineData("method", "", "I is Eats<X>")]
+    [InlineData("method", "", "I is Same<X>")]
+    [InlineData("method", "I is HasItem", "I.(HasItem).Item is X")]
+    public void AProofFromThePremisesAloneOpensNoOriginOfTheReceiver(string site, string evidence, string clause)
+    {
+        string[] clauses = [evidence, clause];
+        string Lines(string at, int indent) => at == site ? string.Concat(clauses.Where(static x => x.Length != 0).Select(x => new string(' ', indent) + x + "\n")) : string.Empty;
+        var block = site == "block";
+        var body = "associate Output is X\npublic func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\npublic func m(self: ref/Self, x: X) -> X => x\n".Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var fields = "    public let i: I\n    public let x: X\n    public init(i: I, x: X)\n        self.i = i@move\n        self.x = x\n";
+        var types =
+            "contract HasItem\n    associate Item\ncontract Same<W>: HasItem\n    Self.(HasItem).Item is W\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\n" +
+            "struct It {s}\n    Self is Copy\n    Self is Same<ref/i32 during s>\n    Self is Eats<ref/i32 during s>\n    associate HasItem.Item is ref/i32 during s\n" +
+            "    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
+            $"struct V<I, X>\n{Lines("type", 4)}{(block && evidence.Length != 0 ? $"    {evidence}\n" : string.Empty)}    X is Copy\n" +
+            (block ? $"{fields}    Self is Addable<(X, i32)> when {clause}\n{string.Concat(body.Select(static x => $"        {x}\n"))}" : $"    Self is Addable<(X, i32)>\n    {body[0]}\n{fields}{string.Concat(body[1..].Select(static x => $"    {x}\n"))}") +
+            $"struct M<X>\n    X is Copy\n    public let x: X\n    public init(x: X) => self.x = x\n    public func m<I>(self: ref/Self, i: I, x: X) -> X\n{Lines("method", 8)}        return x\n";
+        foreach (var call in site == "method" ? new[] { "k.m(i, y)" } : ["v.m(y)", "v + (y, 2)"])
+        {
+            foreach (var other in new[] { "x", "w" })
+            {
+                CompilationTestHelper.AssertRecordsAtLines(
+                    $"{site}: {clause}: {call}, {other}",
+                    types + "func f(v: ref/(V<It during a, ref/i32 during a>), k: ref/(M<ref/i32 during a>), i: It during a, x: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during a\n" +
+                    $"    var y = x\n    y = {other}\n    return {call}\n" + Main,
+                    other == "x" ? string.Empty : $"UnprovenOriginRelation_Kd: return {call}");
+            }
+        }
     }
 
     // A call that no parameter, clause or relation of its method ties to the receiver's Type opens none of its Origins (Binding.NamesOccurrence): it asks what a call of a

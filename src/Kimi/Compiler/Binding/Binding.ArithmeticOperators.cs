@@ -246,7 +246,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6: the reference that the declaration of `self` writes for the conformance to which `selected` is bound (SelectArithmetic); null where only a
-    // premise states it, whose reference names Origins that no call replaces.
+    // premise states it, whose reference names Origins that no call replaces, and where the conformance holds by a premise that compares Types (OpenOccurrence's rule).
     private BindingSymbol? WrittenReference(BoundType self, BindingSymbol selected)
     {
         if (self is { RelatesOrigin: true, Symbol: { } owner } && this.ConformancesOf(owner) is { } identities)
@@ -255,6 +255,14 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(this.ReferenceAt(identities[i].Contract, self, self), selected))
                 {
+                    foreach (var path in this.impls.PathsOf(identities[i]))
+                    {
+                        if (States(path.Premises, ComparesTypes))
+                        {
+                            return null;
+                        }
+                    }
+
                     return identities[i].Contract;
                 }
             }

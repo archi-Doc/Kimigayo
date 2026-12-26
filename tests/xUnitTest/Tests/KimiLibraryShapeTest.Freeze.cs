@@ -810,7 +810,7 @@ public partial class KimiLibraryShapeTest
 
         // SPEC 15.8.2 (PLAN G3093): nor does one rest on a Callable condition, its own, its Type's (each Container's) or its Contract's, by which its use would supply.
         Assert.Empty(paths.Where(static x => (x.Premises?.Operands.ToArray().Cast<IsKoto>() ?? []).Concat(Clauses(x.Type)).Concat(Clauses(x.Contract))
-            .Any(static c => Binding.States(HirTables.Constraint(c), ConstraintKind.Callable))).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+            .Any(static c => Binding.States(HirTables.Constraint(c), Binding.IsCallable))).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
 
         static IEnumerable<IsKoto> Clauses(BindingSymbol symbol) => Containers(symbol.Declaration).SelectMany(static x => x.ConstraintNodes);
 

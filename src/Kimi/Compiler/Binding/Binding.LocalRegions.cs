@@ -6770,8 +6770,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): the positions in `type`, one of the
-    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above, but another region of it by a layer that a Type states, and that one bounds
-    // from below, in `pass` of the call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
+    // Types of `call`, of each open region of it (Gather) without a value that no relation of the call bounds from above, but another region of it by a relation that a layer of a Type or the callee
+    // states (RegionBound.Formed), and that one bounds from below, in `pass` of the call's solve (SolveCallRegions). An input's are placed before it (pass 0): they are 15.3.6's, and join the region's row, each in its cases (RowsOf). The contravariant ones of
     // the result and the declaring Type are the one departure from it, for a result reverses, so that the region has no candidate and gives none to another: each of its
     // readers stands at a place that reads its lower ends, through it as an inner node of the chain, and its value is what each of them would come to, so it is read once the
     // others have theirs (pass 1). None counts in a case where an input names the region at a covariant position: that input's argument bounds it from above there, though it gives
@@ -6800,7 +6800,7 @@ public sealed partial class Binding
 
         return placed;
 
-        // Whether nothing bounds the region of `row` from above but a layer that a Type states between it and another region of `call` (RegionBound.Formed).
+        // Whether nothing bounds the region of `row` from above but relations that a layer of a Type or the callee states between it and other regions of `call` (RegionBound.Formed).
         static bool UnderLayersAlone(LocalRegion row, Koto call)
         {
             foreach (var bound in row.Parents)

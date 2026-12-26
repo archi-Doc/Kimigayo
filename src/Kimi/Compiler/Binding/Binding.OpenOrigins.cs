@@ -312,11 +312,12 @@ public sealed partial class Binding
     // contravariant position (`receiver`: the variance of the receiver's place), its own and those inside its Type arguments, opened as a region of the call:
     // the receiver bounds it by its fit, from above or from below (15.3.6), as every argument that names it does. Position n in the order of RebuildEachPart
     // is the region of slot n (DeclaringSlotRegion), opened or not, so an own slot keeps the key that CalleeRegion reads. An invariant position keeps the
-    // receiver's Origin, which an equality gives it. So does a Type with a part that states a Type identity: it is proven from the premises alone, before a call fixes a region
-    // (SPEC 8.2.3, 15.6.1; the owner's O-851 (B)). Its limit: a call that agrees only at Origins of its own is refused, as a function's is (PLAN G710).
+    // receiver's Origin, which an equality gives it. So does a Type with a part whose clauses compare Types, which is
+    // proven from the premises alone (ComparesTypes): SelectedOccurrence asks it of the member too, WrittenReference of an operator's conformance. Its limit: a call that agrees only at Origins of its own is refused, as
+    // a function's is (PLAN G710).
     private BoundType OpenOccurrence(BoundType type, Koto call, OriginVariance receiver)
     {
-        if (receiver != OriginVariance.Covariant || !type.RelatesOrigin || this.EvidencedParts(type, call).Exists(static part => States(part, ConstraintKind.TypeIdentity)))
+        if (receiver != OriginVariance.Covariant || !type.RelatesOrigin || this.PartsState(type, call, ComparesTypes))
         {
             return type;
         }
