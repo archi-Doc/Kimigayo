@@ -418,9 +418,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.4: a requirement that its own contract hands, with the Origins that its declared signature names otherwise than by an own Type parameter, as the call's instance has them in
     // `view` (HandedCallable.Fixed). They are fixed whatever the call gives: `x.put<X.(Hd).H>(..)` gives a Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. Each
-    // with whether it takes a Loan: false for one that the call gives for a parameter as well, where no place that the signature names besides takes any. An input of a Function part takes where
-    // some Function part may leave at a parameter what the body hands it (`f: (T, Self.(Hd).H) -> T`). Nothing of the requirement is the call's where a Type of the signature is past a limit or
-    // does not substitute: it has no Member then.
+    // with whether it takes a Loan: false for one that the call gives for a parameter as well, where no place that the signature names besides takes any. A body puts a Loan into a Function part
+    // at an input, and behind an exclusive reference in its result, which may be one that it was given; it comes out at the result, and behind such a reference in an input. So an Origin at a
+    // place of the one kind takes where a parameter stands at one of the other, in any Function part (`f: (Self.(Hd).H) -> T`, `f: (T) -> Self.(Hd).H`), and the call's Type for it names an
+    // Origin. A Copy Type has no exclusive reference in it (SPEC 8.7.2). Nothing of the requirement is the call's where a Type of the signature is past a limit or does not substitute: it has
+    // no Member then.
     internal HandedCallable WithFixed(HandedCallable itself, RetentionView view)
     {
         var (named, handed, leaves, member) = (new Dictionary<BoundOrigin, bool>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), false, itself.Member!);
@@ -444,10 +446,10 @@ public sealed partial class Binding
 
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    var (origin, keeps) = (this.PlaceOrigin(place), Keeps(place, i == inputs.Length));
-                    if (origin is null || this.OwnParameter(parameters, origin) is not null)
+                    var (origin, result) = (this.PlaceOrigin(place), i == inputs.Length);
+                    var own = origin is not null && this.OwnParameter(parameters, origin) is not null;
+                    if (origin is null || (own && f == 0))
                     {
-                        leaves |= f > 0 && keeps && origin is not null;
                         continue;
                     }
 
@@ -457,10 +459,17 @@ public sealed partial class Binding
                         return itself with { Member = null };
                     }
 
+                    var behind = f > 0 && place.Held && place.Takes && (place.ExclusiveLayers > 0 || part is null || this.ProveCopy(part, view.Premises!, QuerySite.AfterPass) != ConstraintProof.Proven);
                     foreach (var at in place.Origin is { } written ? [this.InstanceOrigin(written, member)] : this.CallableOrigins(this.InView(part!, view)))
                     {
-                        named[at] = (f == 0 && keeps) || named.GetValueOrDefault(at) || this.OwnParameter(member, at) is null;
-                        handed.AddRange(f > 0 && i < inputs.Length ? [at] : []);
+                        if (own)
+                        {
+                            leaves |= behind || (result && place.Held);
+                            continue;
+                        }
+
+                        named[at] = (f == 0 && Keeps(place, result)) || named.GetValueOrDefault(at) || this.OwnParameter(member, at) is null;
+                        handed.AddRange(behind || (f > 0 && !result) ? [at] : []);
                     }
                 }
             }
