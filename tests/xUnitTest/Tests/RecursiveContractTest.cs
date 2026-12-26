@@ -64,6 +64,8 @@ public sealed partial class RecursiveContractTest
     private const string SelD = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<i32>\n    associate Sel<i32>.Item is i32\n";
 
     // G1418's Origin rows: D conforms to Sel<ref/i32 during static> only.
+    private const string Held = "contract Maker\n    associate Item\nstruct Two {a, b}\n    Self is Maker\n    associate Item is Option<ref/(ref/i32 during a) during b>\n    public init() => ()\nstruct Hold<T>\n    T is Maker\n    public init() => ()\ncontract C<X>\n    X is Maker\n    associate V\n    Self.V is Hold<X>\n";
+
     private const string SelStatic = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<ref/i32 during static>\n    associate Sel<ref/i32 during static>.Item is i32\n";
 
     // G1418 r7's refinement rows: A's recovery clause fails by syntax, B's clause names nothing, and S conforms to L, which refines both.
@@ -964,6 +966,11 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "orgout-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q)\n    origin q outlives static\n    ()\n", "")]
     [InlineData("G1418", "orggen-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold<Q>(x: User during q, z: Q)\n    origin q outlives static\n    ()\nfunc call(x: User during r)\n    origin r outlives static\n    hold<i32>(x@move, 1)\n", "")]
     [InlineData("G1418", "orgone-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q, y: ref/i32 during r)\n    origin q outlives r\n    ()\n", "UnprovenConstraint_Kd: func hold(x: User during q, y: ref/i32 during r)")]
+
+    // PLAN G3573 (SPEC 8.2.3): `E is C<Q>` beside `Q is Two{w}` puts `Hold<Q>` and `Hold<Two{w}>` into one class. A table for each asked
+    // Type named the other as the class's member, and the atom's judge turned between the two until the stack ended; a view has one table.
+    [InlineData("G3573", "member-v", Held + "func run<E, Q>(e: ref/E, k: ref/Q)\n    E is C<Q>\n    Q is Two{w}\n    ()\n", "")]
+    [InlineData("G3573", "member-i", Held + "func run<E, Q>(e: ref/E, k: ref/Q, x: uniq/(ref/i32 during b), y: ref/i32 during a)\n    E is C<Q>\n    Q is Two{w}\n    x@follow = y\n", "UnprovenOriginRelation_Kd: x@follow = y")]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", ContractChain.Expand(program + "()"), records);
 
