@@ -1898,6 +1898,9 @@ public sealed partial class Binding
 
         internal InferenceProblem Problem { get; set; }
 
+        // Whether the binding rests on the record of a reached limit, the analysis's or the implementation's (ProblemDetail).
+        internal bool AtLimit => this.Problem is InferenceProblem.Limit or InferenceProblem.Undecided;
+
         internal FunctionKoto? ProblemSource { get; set; }
 
         internal Koto? ProblemDetail { get; set; }

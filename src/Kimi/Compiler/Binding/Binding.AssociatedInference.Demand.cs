@@ -1006,12 +1006,12 @@ public sealed partial class Binding
 
     // SPEC 8.5.5 Completion, 23.1.1 (PLAN G3554): whether `binding`, which has no Type, rests on evidence that no phase could judge, for the
     // check of `path`: Refuted, none is left and the binding stands as inferred; Proven, it is the implementation's limit
-    // (InferenceProblem.Limit), at `path` where a condition of its own sources (Undecided) holds, now that the proofs answer, or is still
+    // (InferenceProblem.Undecided), at `path` where a condition of its own sources (Undecided) holds, now that the proofs answer, or is still
     // undecided: it rests on a limit's record or reads itself; else at the value that its sources read; Unknown while an answer waits: on
     // an obligation open around the check, a body, or a source state being published. Asked of no site, as Unavailable.
     private ConstraintProof SettleUndecided(BoundConformancePath path, AssociatedBinding binding)
     {
-        if (binding is { Undecided.Count: 0, MissingReads.Count: 0 } || binding.Problem == InferenceProblem.Limit)
+        if (binding is { Undecided.Count: 0, MissingReads.Count: 0 } || binding.AtLimit)
         {
             return ConstraintProof.Refuted;
         }
@@ -1026,28 +1026,28 @@ public sealed partial class Binding
             var condition = Ask(source.Path, path);
             if (condition != ConstraintProof.Refuted)
             {
-                return condition == ConstraintProof.Proven ? Limit(binding, path.Use) : condition;
+                return condition == ConstraintProof.Proven ? Limit(binding, InferenceProblem.Undecided, path.Use) : condition;
             }
         }
 
         binding.Undecided.Clear();
         while (this.UndecidedRead(binding) is { } value)
         {
-            if (value.Problem != InferenceProblem.Limit && Ask(null, value.Destination!) == ConstraintProof.Unknown)
+            if (!value.AtLimit && Ask(null, value.Destination!) == ConstraintProof.Unknown)
             {
                 return ConstraintProof.Unknown;
             }
 
-            if (value.Undecided.Count != 0 && value.Problem != InferenceProblem.Limit && !value.Destination!.Invalid)
+            if (value.Undecided.Count != 0 && !value.AtLimit && !value.Destination!.Invalid)
             {
                 // It reads this binding: the limit is its own, recorded now for every check that rests on it.
-                Limit(value, value.Destination.Use);
+                Limit(value, InferenceProblem.Undecided, value.Destination.Use);
                 Ask(null, value.Destination);
             }
 
-            if (value.Problem == InferenceProblem.Limit)
+            if (value.AtLimit)
             {
-                return Limit(binding, value.ProblemDetail!);
+                return Limit(binding, value.Problem, value.ProblemDetail!);
             }
 
             if (value.Undecided.Count != 0)
@@ -1059,9 +1059,9 @@ public sealed partial class Binding
         binding.MissingReads.Clear();
         return ConstraintProof.Refuted;
 
-        static ConstraintProof Limit(AssociatedBinding binding, Koto use)
+        static ConstraintProof Limit(AssociatedBinding binding, InferenceProblem limit, Koto use)
         {
-            (binding.Problem, binding.ProblemDetail) = (InferenceProblem.Limit, use);
+            (binding.Problem, binding.ProblemDetail) = (limit, use);
             return ConstraintProof.Proven;
         }
 
@@ -1102,7 +1102,7 @@ public sealed partial class Binding
         {
             foreach (var value in way[i].MissingReads)
             {
-                if (value.Undecided.Count != 0 || value.Problem == InferenceProblem.Limit)
+                if (value.Undecided.Count != 0 || value.AtLimit)
                 {
                     return value;
                 }

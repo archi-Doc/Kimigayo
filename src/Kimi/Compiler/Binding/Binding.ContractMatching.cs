@@ -349,7 +349,7 @@ public sealed partial class Binding
                             return ConstraintProof.Unknown; // An early Unknown: whether the hole failed waits.
                         }
 
-                        if (binding.Problem == InferenceProblem.Limit)
+                        if (binding.AtLimit)
                         {
                             // SPEC 8.3.3 Limits, 23.1.2 (C4 ruling 17 B2): a Resource binding rests on the component's one record
                             // (DecideAtLimit's); the conformance's own failing hole, if it has one, is its record beside it.
@@ -696,10 +696,10 @@ public sealed partial class Binding
 
         for (var i = 0; i < shape.AssociatedTypes.Count; i++)
         {
-            if (this.AssociatedBindingOf(conformance.RootPath, shape.AssociatedTypes[i]) is { Problem: InferenceProblem.Limit } binding &&
+            if (this.AssociatedBindingOf(conformance.RootPath, shape.AssociatedTypes[i]) is { AtLimit: true } binding &&
                 ReferenceEquals(binding.ProblemDetail, conformance.Use) && this.InferenceHole(conformance, shape.AssociatedTypes[i]))
             {
-                undecided = binding.Undecided.Count > 0;
+                undecided = binding.Problem == InferenceProblem.Undecided;
                 return true;
             }
         }
