@@ -449,7 +449,9 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 4.6.1, 4.6.2: whether a range or `^x` at a classified position waits for its position's Type, as an operation whose
     // operands wait does (BindOperands): it asks each written operand that is not literal-only for its own Type, and one of them has
-    // none, beside no Never (whose range or position is Never). Its Alone is that of its operands' own ones.
+    // none, beside no Never (whose range or position is Never). Its Alone is that of its operands' own ones. A mixed range that is a
+    // result source of its call's argument, not that argument itself (PrepareRange), waits as the Aggregate that the direct argument is
+    // (SPEC 10.5.1): each boundary is checked at its S or E of the parameter Type (SPEC 4.6.2 rule 1).
     private bool WaitsAtPosition(Koto operation, BindingScope scope)
     {
         if (!this.AtClassifiedPosition(operation))
@@ -469,7 +471,9 @@ public sealed partial class Binding
             }
         }
 
-        return waits && !never && this.DeferNestedCall(operation, null, this.AlonePositionType(operation, scope));
+        return !never && (waits ? this.DeferNestedCall(operation, null, this.AlonePositionType(operation, scope))
+            : operation is RangeKoto range && !ReferenceEquals(this.argumentProbe, range) && IsMixedRange(range) && this.UnderArgumentProbe(range) &&
+                this.DeferNestedCall(range, null, kind: PartKind.Aggregate));
     }
 
     // SPEC 10.5.1, 4.6.2: a mixed range as an argument part, prepared under its own probe: it waits for its call where a boundary waits

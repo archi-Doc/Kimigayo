@@ -1017,7 +1017,7 @@ The owner's instruction of 2026-10-21: 「この勢いで、先ほどの新し�
 planning sessions checked the facts; the independent review is `Sketches/R4 Proposals 2026-10-21/review-3.md`. Candidate 4 (raw
 pointer rules left open by G160) was not accepted in that review and was redone (round 2, reviewed in `review-rp2.md`).
 
-- [Static Slots for P42](../implementing/2026-10-22%20Static%20Slots%20for%20P42.md): 一部取り込み (open, intake only), candidate 2.
+- [Static Slots for P42](Changes/2026-10-22%20Static%20Slots%20for%20P42.md): 一部取り込み (open, intake only), candidate 2.
   No SPEC change: SPEC §22.4 and §15.6 already state one model (the key for storage, state and destruction; the Field for Loans and
   effects). Proposes one static slot key, (Field, `TyCtxt.Erase` of the enclosing Subst), owned by `TyCtxt`, and one full-process
   P42 design package before P42's units; the A5 plan's two narrowings are not adopted. Adopted by the owner (OQ-S1 (a), OQ-S2 (a),
@@ -2322,3 +2322,40 @@ Conformance.md を docs\archive\Pending に入れて 2026-11-15 Expected Types a
   MIR Plan.md`; `Obsolete/2026-10-16 Preserves Results by Receiver Place.md`, whose two links were broken before and are repaired with the move).
   Two links of the Requirement Bodies proposal, to `spec/associated-type-inference.md` and `spec/virtual-dispatch.md`, were broken before the
   move, since SPEC's renumbering of 2026-10-15 took those files in; they stay so. Mentions without a link keep the old path.
+
+## 2026-12-26 — Static Slots for P42 closed
+
+Carried out by the owner's order of 2026-12-26 (O-1237 (A), DECISIONS Q42) in W-677 to W-687. A reader who built none of it confirmed every item
+(93 rows: 84 done, 8 changed by decisions, one a clarifying sentence of SPEC); Milestone 42 runs at O0 and O2 on the landed W-687.
+
+- `Changes/2026-10-22 Static Slots for P42.md`: 取り込み済み (closed 2026-12-26), moved from `implementing/` with its status sentence replaced and
+  its relative links following the move. The whole file is now frozen. Every item has a disposition:
+  - §3 item 1, the key: built (DECISIONS R7-M693). **Changed:** the enclosing Type arguments are read by `TyCtxt.Settled`, which keeps the per-call
+    Origins of a Function Type, not by `Erase` (O-1224, O-1227 (A), R7-M716); the registry of shutdown is two chains of links (R7-M712).
+  - §3 item 2, the package: the design was one with one review per unit, not two designs and three reviewers (DECISIONS Q33, Q42). Its parts: Binding
+    R7-M699, R7-M711, R7-M715; MIR and its validator R7-M693, R7-M713; A4 and A5 R7-M714; code generation, states and shutdown R7-M712.
+  - §3 item 3, the two narrowings: not adopted, as proposed.
+  - §4: option A. §5: done; the rows of `CapabilityGap` that it names are gone. §7: answered (a), (a). §8: the first and the second point hold in
+    the code; the third fell with `Settled`.
+  - "No SPEC change": SPEC 11.8, 15.6 and 22.4 got what the owner decided on the way (O-1221, O-1222, O-1227, O-1231, O-1246, O-1249).
+- Left: one sentence for SPEC 15.6.4 that states what the text already says (a first-access initialization is kept by its slot) waits for the owner's
+  word with other clarifications; no verdict rests on it. Closure implies no support beyond STATUS.
+
+## 2026-12-26 — Post-Reduction Work Items closed
+
+Carried out by the owner's order of 2026-12-26 (O-1237 (A), DECISIONS Q42) in W-677 to W-688. A reader who built none of it checked all 32 rows on W-687 and
+found one item open, C3a, which Q-1682 closed in W-688.
+
+- `Changes/2026-10-12 Post-Reduction Work Items.md`: 取り込み済み (closed 2026-12-26), moved from `implementing/` with its status sentence replaced and its
+  relative links following the move. The whole file is now frozen. Every item has a disposition:
+  - §2: C4b (Array f82d47d7ea; Slice Q-1664), C3g, C4d, C4e, C4f (by acceptance: R7-M711 and the plan Static Slots) and C4g (Q-1665, R7-M718): done.
+    **Moved:** C4a, the refinement after `is`, to PLAN P39 (the owner's O-1252 (A)). **Taken out:** C4h, `task;` (the owner, 2026-12-26: task is designed anew).
+  - §3: C1m and C3f (Q-1610), R1g-1, C1p: done. **Changed:** R1g-2, `S.v` is `QualificationRequired_Kd` (SPEC 9.6, DECISIONS BU-238), not
+    `UnresolvedBinding_Kd`.
+  - §4: C3a (Q-1682), C3b, C3c (253d7e84e6), C3d (Q-1664), C3e: done. **Changed:** of C3b, the constructor under an identity premise is the identified
+    Type's (DECISIONS R7-M685).
+  - Appendix A: done, or kept as the plan says. **Changed:** B1, since SPEC 8.11.4 relates no two calls; A12, whose hooks stay as the scaling tests' counters.
+    Not checkable: D4, D6 and D8, whose meaning stood only in the R1 inventory, which is lost.
+  - C4c is PLAN G10's and open there. No SPEC change was asked for and none was made.
+- Found beside the plan and left as rows of PLAN: G3310, G3586. Links: rewritten in `Changes/2026-10-12 Pre-R5 Work Items.md`. Closure implies no support
+  beyond STATUS.

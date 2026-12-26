@@ -76,6 +76,11 @@ public class AcquisitionCorrelationTest
     [InlineData(Choice + "    let e = record(do => [1, 2], 0)")]
     [InlineData(Choice + "    let e = record(loop => exit [1, 2], 0)")]
     [InlineData(Never + Choice + "    let e = record(if c => [1, 2] else => fail(), 0)")]
+    [InlineData(Choice + "    let e = record(x..10, 0)")]
+    [InlineData(Choice + "    let e = record(if c => x..10 else => x..20, 0)")] // O-1256 (A): a join of mixed ranges
+    [InlineData(Choice + "    let e = record(if c => x..10 else => 0..3, 0)")]
+    [InlineData(Choice + "    let e = record(loop => exit x..=10, 0)")]
+    [InlineData(Items + "func k(c: bool, x: i32) -> ()\n    let e = Item.init(do => x..10, 0)")]
     public void AWholeOfSuchPartsIsOneEvidenceAtABareSlot(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -254,6 +259,7 @@ public class AcquisitionCorrelationTest
     [InlineData(Make + Choice + "    let e = record(make(), 0)")]
     [InlineData(Make + Choice + "    let e = record(if c => 1 else => make(), 0)")]
     [InlineData(Make + Choice + "    let e = record(if c => make() else => 1, 0)")]
+    [InlineData(Make + Choice + "    let e = record(if c => x..10 else => make()..3, 0)")]
     [InlineData(JoinGroup + "func k(c: bool, v: i64, a: Option<i32>, b: Option<i64>) -> i32\n    return g(if c => a else => b, v, .None)")]
     [InlineData(Choice + "    let e = record(.Some(x), 0)")]
     public void EvidenceAlongAnotherPathIsNoCorrelation(string source)

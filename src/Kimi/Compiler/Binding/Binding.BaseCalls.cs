@@ -108,7 +108,7 @@ public sealed partial class Binding
         var selected = selection.Member;
         if (selection.Pending)
         {
-            this.RecordPending(reference, BindingRequirement.Unsupported, []);
+            this.RecordPending(reference, BindingRequirement.Unsupported, this.EndingInputs(selection));
             return null;
         }
 
