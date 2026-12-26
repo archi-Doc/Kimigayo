@@ -26,7 +26,8 @@ public partial class TypeIdentityTest
     // unresolved projection's Origins are its class's in the view, however many identities stand between the two (AddKeyPremises). Each
     // valid program (-v) with its invalid twin (-i).
     // key-*: `Self.(Tree).N is Owned` of a Type two names, two Contracts, a cycle, a family's application or a proven-equal Origin away
-    // (key-origin-i: equal modulo Origins alone), and an Origin that a deeper identity bounds. own-*: that join proves no identity itself, whose
+    // (key-origin-i: equal modulo Origins alone), of another Type of the class, one or two Contracts below a premise (key-below, key-deep: no list
+    // holds it, AddClassPremises), and an Origin that a deeper identity bounds. own-*: that join proves no identity itself, whose
     // Origins the declaration's own relations compare: `T.(P).X.(Q).Z` and `U.(Q).Z` are one Type for what both are said to be, which
     // `origin a == c` alone allows. again-*: the identity table asks for an Origin while it is built, and the join waits for it. bad-*: a class
     // in error joins nothing, and what misses it rests on its record. func-*: two spellings of one Function Type are one argument (SPEC
@@ -34,7 +35,8 @@ public partial class TypeIdentityTest
     public static TheoryData<string, string, string> UsesThatSupplyNothingRows()
     {
         const string Trees = "contract Tree\n    associate N\ncontract OTree: Tree\n    Self.(Tree).N is Owned\ncontract P\n    associate X\ncontract Q\n    associate Z\n" +
-            "contract R<V>\n    associate Y\ncontract L\n    associate Item(o)\ncontract L1: L\n    Self.(L).Item(static) is OTree\n    associate L.Item(o) is Tree\n";
+            "contract R<V>\n    associate Y\ncontract L\n    associate Item(o)\ncontract L1: L\n    Self.(L).Item(static) is OTree\n    associate L.Item(o) is Tree\n" +
+            "contract P0: P\n    Self.(P).X is Tree\ncontract P1: P\n    Self.(P).X is OTree\ncontract P2: P\n    Self.(P).X is P0\ncontract P3: P\n    Self.(P).X is P1\n";
         const string Functions = "contract W<A>\n    associate I\ncontract W2<A>\n    associate J is W<A>\ncontract G\nfunc need<Y>(y: ref/Y) -> i32\n    Y is G\n    return 0\n";
         const string Steps = "contract D4\n    associate X4\ncontract D3\n    associate X3 is D4\ncontract D2\n    associate X2 is D3\ncontract D1\n    associate X1 is D2\n" +
             "func need<Y>(y: ref/Y) -> i32\n    Y is D4\n    return 0\n";
@@ -48,6 +50,8 @@ public partial class TypeIdentityTest
             ("key-two", "T, U, V", "T is P|U is Q|T.(P).X is U|U.(Q).Z is V", "V is OTree", "V is Tree", "T.(P).X.(Q).Z"),
             ("key-cycle", "T", "T is P|T.(P).X is T", "T is OTree", "T is Tree", "T.(P).X.(P).X"),
             ("key-family", "T, V", "T is L1", "V is T.(L).Item(static)", "V is T.(L).Item(a)", "V"),
+            ("key-below", "T, V", "T is P|V is T.(P).X", "T is P1", "T is P0", "V"),
+            ("key-deep", "T, U, V", "T is P|T.(P).X is P|T.(P).X is U|U.(P).X is V", "T is P3", "T is P2", "V"),
             ("key-origin", "T, U", "T is R<ref/i32 during a>|T is R<ref/i32 during c>|T.(R<ref/i32 during c>).Y is Tree|U is OTree|T.(R<ref/i32 during a>).Y is U",
                 "origin a == c", "origin a outlives c", "T.(R<ref/i32 during c>).Y"),
             ("again", "T, U, V", "T is P|T is Q|T.(P).X is U|T.(P).X is V|T.(Q).Z is ref/i32 during a|T.(Q).Z is ref/i32 during c|origin a == c",

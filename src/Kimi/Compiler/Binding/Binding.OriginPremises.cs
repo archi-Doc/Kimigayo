@@ -862,7 +862,7 @@ public sealed partial class Binding
         }
     }
 
-    // One of them: `subject is` the Contract of `shape`, whose reference is `reference` (null without arguments).
+    // One of them: `subject is` the Contract of `shape`, whose reference is `reference` (null without arguments); all under `rule` where it rests on an identity.
     private void AddContractFact(OriginPremiseEnvironment environment, BoundType subject, BoundContract shape, BoundType? reference, Koto from, Subst? types, OriginPremiseRule rule)
     {
         var bounds = shape.AssociatedTypes.Count != 0 && reference is not null;
@@ -878,7 +878,7 @@ public sealed partial class Binding
 
         if (bounds && this.Instantiated(reference!, types) is { } stated)
         {
-            this.AddStoredPremises(environment, stated, owned, OriginPremiseRule.Associated);
+            this.AddStoredPremises(environment, stated, owned, rule == OriginPremiseRule.Identity ? rule : OriginPremiseRule.Associated);
         }
     }
 
@@ -1071,15 +1071,46 @@ public sealed partial class Binding
         var count = closure.NodeCount;
         for (; environment.Keyed < count; environment.Keyed++)
         {
-            if (!classes.Limited && closure.Origin(environment.Keyed)?.Projection is { } projection && this.OwnedOrigin(this.ClassKey(projection, classes)) is { } key &&
-                this.PremiseNode(environment, key) is var other && other != environment.Keyed)
+            if (classes.Limited || closure.Origin(environment.Keyed)?.Projection is not { } projection || this.OwnedOrigin(this.ClassKey(projection, classes)) is not { } key)
+            {
+                continue;
+            }
+
+            if (this.PremiseNode(environment, key) is var other && other != environment.Keyed)
             {
                 AddPremiseEdge(closure, environment.Keyed, other, OriginPremiseRule.Identity, RegionCases.Every);
                 AddPremiseEdge(closure, other, environment.Keyed, OriginPremiseRule.Identity, RegionCases.Every);
             }
+            else
+            {
+                this.AddClassPremises(environment, projection, scope);
+            }
         }
 
         return closure.NodeCount != count;
+    }
+
+    // SPEC 8.2.3, 8.3.2: the premises of the Contract facts that the view gives the class of `key` where no list holds them: the declarations may give
+    // such a fact to a Type of the class that the graph does not name (`T.(P).X is C` with `V is T.(P).X`, for `V.(C).N`), so the class's rows are read
+    // (FirstRows), and what they bring rests on the identities.
+    private void AddClassPremises(OriginPremiseEnvironment environment, BoundType key, BindingScope scope)
+    {
+        if (!this.LacksTies(scope))
+        {
+            return;
+        }
+
+        var start = this.premiseRows.Count;
+        this.FirstRows(key, scope, this.premiseRows);
+        for (var (i, end) = (start, this.premiseRows.Count); i < end; i++)
+        {
+            if (this.premiseRows[i] is { Available: true, Symbol: { Contract: not null } contract })
+            {
+                this.AddContractFact(environment, key, HirTables.Symbol(contract.Declaration)!.Contract!, HasArguments(contract) ? contract.Type : null, scope.Owner, null, OriginPremiseRule.Identity);
+            }
+        }
+
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
     }
 
     // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
