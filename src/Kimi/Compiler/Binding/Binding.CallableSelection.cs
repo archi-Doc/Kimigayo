@@ -212,7 +212,7 @@ public sealed partial class Binding
     //   completed the same way at the canonical case's open formed parameter (CompletePartOnSplit, OpenForm), where every check that
     //   reads a position a split binding decides rests;
     // - the call then fails by itself on a misfit, or where it fails in every combination with no part failing so; else it rests on
-    //   a failed part (rule W), else on the split (one located Unsupported_Kd, O-332 (a)).
+    //   a failed part (rule W), else on the split (one located Unsupported_Kd, O-332 (a); EndOnSplit).
     private BoundType? BindValueCallOnSplit(InvocationKoto call, BindingScope scope, BoundType callee, BoundType? expected, int mark)
     {
         if (call.Method is GenericsKoto || this.CalledThrough(callee, scope) is not { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto } item)
@@ -269,8 +269,7 @@ public sealed partial class Binding
             }
 
             return own || (!rests && !found) ? this.Record(call, BindingRequirement.NoApplicableCandidate, [])
-                : failed is not null ? this.CompleteDependent(call, failed)
-                : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
+                : this.EndOnSplit(call, failed);
         }
         finally
         {
@@ -278,6 +277,30 @@ public sealed partial class Binding
             this.splitParts.RemoveRange(parts, this.splitParts.Count - parts);
             this.splitFailure = enclosing;
         }
+    }
+
+    // DECISIONS BU-240 (rule W, SPEC 23.1.2): how a split call that does not fail by itself ends: resting on `failed`, the part that failed, else at
+    // its one located limit. What a part owes (SPEC 10.1) is judged at Final (RequireCallVerdicts), so the limit names the calls of a part that owes
+    // as its causes (Cause): it is derived where one of them fails.
+    private BoundType? EndOnSplit(InvocationKoto call, Koto? failed)
+    {
+        if (failed is not null && this.FailureReported(failed))
+        {
+            return this.CompleteDependent(call, failed);
+        }
+
+        var causes = new List<ProblemFact>();
+        if (failed is not null)
+        {
+            new CallCauses(this, causes).Visit(failed);
+        }
+
+        if (this.FailedInput(this.FirstFailedPart(call)) is { } input)
+        {
+            causes.Add(input);
+        }
+
+        return this.RecordPending(call, BindingRequirement.Unsupported, [.. causes]);
     }
 
     // G812 rulings 132, 136, 143: a part of a value call on the split that fails in no case, completed by the unsplit completion
@@ -312,6 +335,20 @@ public sealed partial class Binding
         finally
         {
             this.EndSite(outer);
+        }
+    }
+
+    // The calls of a part, each a cause of the split call's limit (EndOnSplit).
+    private sealed class CallCauses(Binding binding, List<ProblemFact> causes) : KotoVisitor
+    {
+        public override void Visit(Koto node)
+        {
+            if (node is InvocationKoto)
+            {
+                causes.Add(binding.Cause(node));
+            }
+
+            node.VisitChildren(this);
         }
     }
 

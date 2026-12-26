@@ -200,7 +200,7 @@ public sealed partial class Binding
             int? premised = kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly
                 ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride) : null;
             var final = kind == CallSelection.Selected ? winner : premised ?? -1;
-            return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final));
+            return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final), final >= 0 && evaluation.Evaluated[final].PremiseUnknown);
         }
         finally
         {
@@ -392,14 +392,15 @@ public sealed partial class Binding
     // unproven only by an Unknown premise, the candidates compared as though applicable (Premised): kept with the strictly best one's
     // class, or Ambiguous with none; any other Pending candidate (BU-86's environment result, an open signature) keeps it unranked
     // (O-335 (a): never Pending). A failed declaration or signature is the nested call's own error, and explicit arguments the probe
-    // failed (Unsupported, Selected with no winner) a failed part, never queried: kept. The raw classification is the verdict's too.
+    // failed (Unsupported, Selected with no winner) a failed part, never queried: kept. The raw classification is the verdict's too, Unproven
+    // where the selected candidate owes a clause, waiting or not (Owes): a split call's run reads it (UnprovenWaiting).
     private CheckedVerdict SelectCallAt(InvocationKoto call, BoundType expected, BindingScope scope)
     {
         var probed = this.ProbeSelection(call, scope, expected);
         var selection = probed is { Kind: CallSelection.Unproven, Premised: { } premised } ? (premised < 0 ? CallSelection.Ambiguous : CallSelection.Selected) : probed.Kind;
         return selection switch
         {
-            CallSelection.Selected when probed.Winner >= 0 || probed.Premised >= 0 => new(null, this.CheckedClass(expected, probed.OwnsResult), Selection: probed.Kind),
+            CallSelection.Selected when probed.Winner >= 0 || probed.Premised >= 0 => new(null, this.CheckedClass(expected, probed.OwnsResult), Selection: probed.Owes ? CallSelection.Unproven : probed.Kind),
             CallSelection.NoneApplicable or CallSelection.Ambiguous => new(selection, default, Selection: probed.Kind),
             _ => new(null, ArgumentAdaptation.ExpectedTypeFitting, Selection: probed.Kind),
         };
@@ -648,15 +649,15 @@ public sealed partial class Binding
             if (shaped >= 0 && evaluation.Evaluated[shaped] is { Symbol.Declaration: FunctionKoto } && BoundTypeOf(part) is null &&
                 this.KindOf(part) != PartKind.Typed && this.ParameterOf(evaluation.Evaluated[shaped].Signature, evaluation.MappingOf(shaped)[a]) is { } declared)
             {
-                completion ??= this.CompleteNamedPartOnSplit(
+                var failed = this.CompleteNamedPartOnSplit(
                     (call, a, declared, evaluation.Scope),
                     (Evaluation: evaluation, Candidate: shaped),
                     static (binding, s, type) => binding.Solution(s.Evaluation, s.Candidate, (FunctionKoto)s.Evaluation.Evaluated[s.Candidate].Symbol!.Declaration, s.Evaluation.Evaluated[s.Candidate].DeclaringType).Type(type));
+                completion ??= failed;
             }
         }
 
-        return (this.FailedShapeMember(in evaluation) ?? completion) is { } failed ? this.CompleteDependent(call, failed)
-            : this.RecordPending(call, BindingRequirement.Unsupported, this.FailedInput(this.FirstFailedPart(call)) is { } input ? [input] : []);
+        return this.EndOnSplit(call, this.FailedShapeMember(in evaluation) ?? completion);
     }
 
     // DECISIONS BU-240 with rule W (G812 rulings 143, 156; SPEC 23.1.2): argument `a` of a named call on the split, awaiting the call, at the
@@ -715,7 +716,7 @@ public sealed partial class Binding
     // A named call's selection probed as a query (ProbeSelection): its classification and winner, the candidates that applied,
     // whether a pending candidate's Unknown premise reads the split, the premise-only comparison's winner (-1 none; null where the
     // selection is not Unproven by Unknown premises only) and whether the final winner returns an owner value.
-    private readonly record struct ProbedSelection(CallSelection Kind, int Winner, ulong Applied, bool PremiseReadsSplit, int? Premised = null, bool OwnsResult = false);
+    private readonly record struct ProbedSelection(CallSelection Kind, int Winner, ulong Applied, bool PremiseReadsSplit, int? Premised = null, bool OwnsResult = false, bool Owes = false);
 
     private struct CandidateShape
     {

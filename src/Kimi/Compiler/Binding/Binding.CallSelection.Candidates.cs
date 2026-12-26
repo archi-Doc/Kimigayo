@@ -830,7 +830,7 @@ public sealed partial class Binding
                     return CandidateApplicability.Pending;
                 }
 
-                row.Unsolved = !unsolvedSlots.IsEmpty;
+                (row.Unsolved, row.PremiseUnknown) = (!unsolvedSlots.IsEmpty, proof == ConstraintProof.Unknown);
                 return CandidateApplicability.Waiting;
             }
 
