@@ -1011,7 +1011,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("(i32) -> ((E) -> E)", "Nk", true)]
     [InlineData("ref/((E) -> E) during static", "Nk", true)]
     [InlineData("(i32) -> i32", "Nk", false)]
-    [InlineData("(ref/i32) -> ref/i32", "Nk", false)]
+    [InlineData("(ref/i32) -> i32", "Nk", true)] // Coarse, as before the rule: a signature's own per-call Origin is a place too, though it is no Origin of the call.
     [InlineData("(E) -> E", "Nkh<E>", false)]
     [InlineData("((E) -> E, i32)", "Nkh<E>", false)]
     public void ACallableThatAPremiseNamesRelatesWhatItsSignatureNames(string form, string family, bool tied)
