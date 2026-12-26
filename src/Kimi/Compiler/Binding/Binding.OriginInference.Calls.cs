@@ -1060,20 +1060,25 @@ public sealed partial class Binding
         return (given, given is null ? form : null);
     }
 
-    // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: whether the upper bound `end` of `row`, another region of the declaring Type that `gives` its value, repeats what the Type of one argument states: that
-    // Type holds what bounds both regions, and the value is the one that it gives there, as the body reads both. The Type is asked, not the argument that a bound names: arguments of one
-    // Type give one bound, which keeps one of them. The relation was judged or recorded where that Type was formed, so the
+    // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: whether the upper bound `end` of `row`, another region of the declaring Type that `gives` its value, comes from an argument whose own Type states it
+    // (RegionBound.Formed) and repeats it: that Type holds what bounds both regions, and the value is the one that it gives there, as the body reads both. The Type is asked, not the
+    // argument that a bound names: arguments of one Type give one bound, which keeps one of them. The relation was judged or recorded where that Type was formed, so the
     // value of `row` is the argument's own Origin, not its meet with `gives`. The call owes the relation over its values all the same (HandBounds), so leaving the bound out admits no
     // program that the relation refuses.
     private bool StatedAtArgument(CallClass row, CallEnd end, BoundOrigin gives)
     {
-        var (held, bounded) = (end.Argument is { } argument && BoundTypeOf(argument) is { } type ? this.SummaryOf(type).Nodes : [], false);
-        for (var i = 0; held.Length != 0 && !bounded && i < row.Uppers.Count; i++)
+        if (!this.callIndex.TryGetValue(end.Origin, out var node) || end.Argument is not { } argument || BoundTypeOf(argument) is not { } type)
+        {
+            return false;
+        }
+
+        var (held, bounded) = (this.SummaryOf(type).Nodes, false);
+        for (var i = 0; !bounded && i < row.Uppers.Count; i++)
         {
             bounded = Gives(row.Uppers[i]);
         }
 
-        if (!bounded || !this.callIndex.TryGetValue(end.Origin, out var node))
+        if (!bounded)
         {
             return false;
         }

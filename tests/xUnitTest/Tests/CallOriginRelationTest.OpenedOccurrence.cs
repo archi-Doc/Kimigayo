@@ -203,6 +203,7 @@ public partial class CallOriginRelationTest
     // declared: the order is a clause of the receiver's own Type.
     // two: two arguments of one Type state it, whichever of them a bound names. called: the order is a clause of the called signature alone (a Contract's associated Type), which no
     // argument's Type states: the regions are shortened to it.
+    // part, first, built: a `.None`, which has no Type of its own, brings the layer: beside a part whose Type holds both Origins in no order; before the receiver, whose Type states it; to a constructor.
     // order: the relation of the receiver's Type is the body's own, which the Loan analysis judges. narrowed: another argument shortens the inner region, whose Loan the result keeps.
     [Theory]
     [InlineData("parameter-v", "(z: ref/i32 during e) -> i32\n    let j = z@ref\n    let k = Bw.init(j)\n    return k.eq(j@ref)\n", "")]
@@ -222,6 +223,11 @@ public partial class CallOriginRelationTest
     [InlineData("called-i", "(y: ref/i32 during e) -> ref/i32 during e\n    let n = 1\n    let k = Vm.init(Plain.init(), n@ref, y)\n    let r = k.m(.None)\n    return r\n", "UnsatisfiedOriginRelation_Kd: return r")]
     [InlineData("called-write-v", "() -> i32\n    var n = 1\n    let g = 3\n    let k = Vm.init(Plain.init(), n@ref, g@ref)\n    let r = k.m(.None)\n    let e = r@follow\n    n = 5\n    return e\n", "")]
     [InlineData("called-write-i", "() -> i32\n    var n = 1\n    let g = 3\n    let k = Vm.init(Plain.init(), n@ref, g@ref)\n    let r = k.m(.None)\n    n = 5\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 5")]
+    [InlineData("part-v", "(p: ref/i32 during c, q: ref/i32 during d) -> i32\n    let k = Pw.init(p, q)\n    return k.part((.None, (q, p)))\n", "")]
+    [InlineData("part-i", "() -> i32\n    var n = 1\n    let g = 3\n    let k = Pw.init(n@ref, g@ref)\n    let r = k.part((.None, (g@ref, n@ref)))\n    n = 5\n    return r + k.x@follow\n", "ComparisonLoanConflict_Kd: n = 5")]
+    [InlineData("first-v", "() -> i32\n    let a = 2\n    let i = a@ref\n    let j = i@ref\n    let q = Pg.init(j)\n    let k = Sl.init(j)\n    return k.first(q@ref, .None)\n", "")]
+    [InlineData("built-v", "(p: ref/i32 during c, q: ref/i32 during d) -> i32\n    let r = Vu.init((.None, p, q))\n    return r.inn()@follow\n", "")]
+    [InlineData("built-i", "() -> i32\n    var n = 1\n    let g = 3\n    let r = Vu.init((.None, n@ref, g@ref))\n    n = 5\n    return r.inn()@follow\n", "ComparisonLoanConflict_Kd: n = 5")]
     public void ALayerOfTheReceiversTypeGivesEachRegionItsOwnOrigin(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LayerTypes + "func f" + body + Main, records);
 
@@ -282,9 +288,13 @@ public partial class CallOriginRelationTest
         "contract Gv<W, O>\n    func give(self: ref/Self, w: W) -> O\n" +
         "struct Pw {a, b}\n    Self is Gv<Option<ref/(ref/i32 during a) during b>, ref/i32 during b>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
         "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n    public func give(self: ref/Self, w: Option<ref/(ref/i32 during a) during b>) -> ref/i32 during b => self.x\n" +
+        "    public func part<U>(self: ref/Self, t: (Option<ref/(ref/i32 during a) during b>, U)) -> i32 => 7\n" +
         "struct Bn<W>\n    public let o: Option<W>\n    public init(o: Option<W>) => self.o = o@move\n    public func runw<T, O>(self: ref/Self, x: ref/T, w: W, y: O) -> O\n        T is Gv<W, O>\n        return x.give(w@move)\n" +
         "struct Sl {c, d}\n    origin c outlives d\n    public let y: ref/(ref/i32 during c) during d\n    public init(y: ref/(ref/i32 during c) during d) => self.y = y\n" +
         "    public func run<T>(self: ref/Self, x: ref/T) -> i32\n        T is Wk<ref/(ref/i32 during c) during d>\n        return 7\n" +
+        "    public func first<T>(self: ref/Self, x: ref/T, w: Option<ref/(ref/i32 during c) during d>) -> i32\n        T is Wk<ref/(ref/i32 during c) during d>\n        return 7\n" +
+        "struct Vu {a, b}\n    public let o: Option<ref/(ref/i32 during a) during b>\n    public let x: ref/i32 during a\n" +
+        "    public init(t: (Option<ref/(ref/i32 during a) during b>, ref/i32 during a, ref/i32 during b))\n        self.o = t.0\n        self.x = t.1\n    public func inn(self: ref/Self) -> ref/i32 during b => self.x\n" +
         "struct L {a, b, c}\n    public let o: ref/(ref/(ref/i32 during a) during b) during c\n    public init(o: ref/(ref/(ref/i32 during a) during b) during c) => self.o = o\n" +
         "    public func top(self: ref/Self, z: ref/i32 during a) -> ref/i32 during c => z\n" +
         "contract Viewed\n    associate View(a, b)\n        origin a outlives b\nstruct Plain\n    Self is Viewed\n    associate View(a, b) is i32\n    public init() => ()\n" +

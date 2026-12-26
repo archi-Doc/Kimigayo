@@ -577,7 +577,7 @@ public sealed partial class Binding
             {
                 if (premise.Rule != OriginPremiseRule.Evidence || call is null || (pairs.Self ?? pairs.Declaring) is not { } occurrence || !OpenedInArgument(premise.Substituted, occurrence, call))
                 {
-                    this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at));
+                    this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at) with { OfSignature = actual is null });
                 }
             }
         }

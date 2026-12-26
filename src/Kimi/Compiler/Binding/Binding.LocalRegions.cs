@@ -1248,7 +1248,7 @@ public sealed partial class Binding
     // R1 (t4d-j3; SPEC 8.1.2, 15.3.1): records `entry` among a row's entries, which keep per Origin the largest sets of cases,
     // pairwise incomparable. A stored entry of its Origin within it makes it redundant, and nothing is written. Otherwise the first stored one it
     // lies within takes its cases in place (its index and evidence kept, so the walks' order and LocalRegionSourceUse's evidence are
-    // dev's), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
+    // dev's, save where the new one alone is an argument's own statement, RegionBound.Formed), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
     // write like an add: EnsureWritable precedes it, and the caller moves the graph's version when it wrote. A Closure's own entries
     // (ClosureDef.Carried, `region` null) are no row of the graph.
     private static bool MergeEntry<TEntry>(LocalRegion? region, List<TEntry> entries, TEntry entry)
@@ -1262,12 +1262,12 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (entry.Cases.Within(entries[i].Cases) && (entry.Own || !entries[i].Own) && (entry.Formed || !entries[i].Formed))
+            if (entry.Cases.Within(entries[i].Cases) && (entry.Own || !entries[i].Own) && (entries[i].Formed || !entry.Formed))
             {
                 return false; // Present wherever the new one is; stored entries are incomparable, so none before it was replaced.
             }
 
-            if (entries[i].Cases.Within(entry.Cases) && (entries[i].Own || !entry.Own) && (entries[i].Formed || !entry.Formed))
+            if (entries[i].Cases.Within(entry.Cases) && (entries[i].Own || !entry.Own) && (entry.Formed || !entries[i].Formed))
             {
                 EnsureWritable(region);
                 if (at < 0)
@@ -6348,7 +6348,7 @@ public sealed partial class Binding
 
     // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in.
     private RegionBound BoundOf(in BindingObligation row)
-        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row), Formed = OwnRelationForm(row) && !row.OfSignature && (row.Clause is null || TypeLevelClause(row.Clause)) };
+        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row), Formed = OwnRelationForm(row) && !row.OfSignature };
 
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
@@ -6853,13 +6853,13 @@ public sealed partial class Binding
         // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there; of one to be read again (LocalRegion.Unread), the meet as named; null in every other bound.
         public BoundOrigin? Beside { get; init; }
 
-        // SPEC 15.6.1, 15.6.4 step 3: whether every relation that brings the bound is one that a Type states where it is formed: a layer's, or a clause of the Type's own declaration, no
-        // function's and none of a called signature (BoundOf writes it; Binding.StatedAtArgument).
+        // SPEC 15.6.1, 15.6.4 step 3: whether an argument whose own Type states it brings the bound: a layer's relation or a clause of the Type's declaration, none that the called
+        // signature alone asks (BoundOf writes it; Binding.StatedAtArgument). The evidence of such a bound stays with the entry.
         public bool Formed { get; init; }
 
         internal RegionEntry Entry => new(this.Origin, this.Cases) { Own = this.Own };
 
-        RegionBound IRegionEntry<RegionBound>.InCasesOf(RegionBound entry) => this with { Cases = entry.Cases, Own = entry.Own, Formed = entry.Formed };
+        RegionBound IRegionEntry<RegionBound>.InCasesOf(RegionBound entry) => this with { Evidence = entry.Formed && !this.Formed ? entry.Evidence : this.Evidence, Cases = entry.Cases, Own = entry.Own, Formed = entry.Formed };
     }
 
     // An Origin a slot region is recorded to outlive (LocalRegion.Targets) with its Semantics cases, as RegionBound's. An exact entry of a `let` row
