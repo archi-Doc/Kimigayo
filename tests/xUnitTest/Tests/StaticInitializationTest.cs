@@ -172,11 +172,9 @@ public class StaticInitializationTest
             (type, value) = ($"(i32, {type})", $"({i}, {value})");
         }
 
-        ScalarEmissionTest.EmitFixture(
-            "StaticDeepType",
-            $"struct Res\n    public init() => ()\n    drop => Console.writeLine(\"res\")\ngroup G\n    public let deep: {type} = {value}\n" +
-            "require G.deep.0 == 39 else => $abort(\"deep\")\n",
-            "res\n");
+        var source = $"struct Res\n    public init() => ()\n    drop => Console.writeLine(\"res\")\ngroup G\n    public let deep: {type} = {value}\n" +
+            "require G.deep.0 == 39 else => $abort(\"deep\")\n";
+        ScalarEmissionTest.EmitFixture("StaticDeepType", source, "res\n");
     }
 
     [Fact]

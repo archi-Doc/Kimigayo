@@ -62,6 +62,22 @@ public sealed partial class Binding
     // re-walks included (DECISIONS R7-M233).
     internal int SummaryWalks { get; private set; }
 
+    // SPEC 15.2.3, 22.4.3: whether OwnedOrigins of a closed Type, whose every Origin is `static`, has one: one that the Type stores (StoredOrigins,
+    // a callable by its own form, so by its signature and never by an argument that it binds), or one that the storage of a declaration it
+    // names adds (Owned's summary: a written one, and its parts mapped to the instance, but for those that an argument answers).
+    internal bool OwnsOrigin(BoundType type)
+    {
+        var query = this.scannedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.OwnsOrigin(type, query);
+        }
+        finally
+        {
+            this.scannedParts.End(query);
+        }
+    }
+
     // Whether `argument` is a formal of the walking binding node's subject declaration (P'): its reader decides option 2 there.
     private static bool OwnFormal(ComponentSummary summary, BoundType argument)
         => summary.Path is { } path && (argument.Kind == BoundTypeKind.Semantics ? argument.Components[0] : argument) is { Kind: BoundTypeKind.Parameter, Symbol: { } formal } &&
@@ -147,22 +163,6 @@ public sealed partial class Binding
 
         return summary.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
             ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
-    }
-
-    // SPEC 15.2.3, 22.4.3: whether OwnedOrigins of a closed Type, whose every Origin is `static`, has one: one that the Type stores (StoredOrigins,
-    // a callable by its own form, so by its signature and never by an argument that it binds), or one that the storage of a declaration it
-    // names adds (Owned's summary: a written one, and its parts mapped to the instance, but for those that an argument answers).
-    internal bool OwnsOrigin(BoundType type)
-    {
-        var query = this.scannedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.OwnsOrigin(type, query);
-        }
-        finally
-        {
-            this.scannedParts.End(query);
-        }
     }
 
     private bool OwnsOrigin(BoundType type, uint query)
