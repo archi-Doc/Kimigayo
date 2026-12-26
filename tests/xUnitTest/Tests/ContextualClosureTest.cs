@@ -96,6 +96,20 @@ public class ContextualClosureTest(ITestOutputHelper output)
         Assert.Single(result.Diagnostics, x => x.Code == "TypeMismatch_Kd");
     }
 
+    // SPEC 10.5, 23.1.2: at a Type that is no callable an anonymous function has its header's misfit, and its body, which that Type would
+    // have given nothing, its own records (fail-before: the misfit alone). A valid body and an omitted parameter Type add none.
+    [Theory]
+    [InlineData("let r = if c => (func () => nope)..3 else => 0..3", true)]
+    [InlineData("let r = if c => (func () => nope) + 3 else => 1", true)]
+    [InlineData("let r = if c => ((func () => nope), 1) else => (2, 3)", true)]
+    [InlineData("let r = if c => (func () => nope) else => 1", true)]
+    [InlineData("let r: i32 = func (x) => nope", true)]
+    [InlineData("let r = if c => (func () => 1)..3 else => 0..3", false)]
+    [InlineData("let r: i32 = func (x) => x", false)]
+    public void AnAnonymousFunctionAtNoCallableKeepsItsBodysRecords(string statement, bool body)
+        => CompilationTestHelper.AssertRecordsAtLines(statement, $"func f(c: bool) -> ()\n    {statement}\npublic func main() => ()\n",
+            $"TypeMismatch_Kd: {statement}" + (body ? $" | UnresolvedBinding_Kd: {statement}" : string.Empty));
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmContextualBindingAndEmissionReuseTheirPlans()
