@@ -319,7 +319,7 @@ public sealed partial class Binding
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
     // contract): rows 1 and 9, another declaration's atom or another body's root, which Binding forms in no row of B (U-O3: a nested
     // signature's per-call row is its declaration's, ForeignEnd; DECISIONS BU-263: a function declares in the body it is declared in).
-    // Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other.
+    // Roots, their order given by role (rows 3, 4, 5, 7, 8), and atoms of an enclosing body (row 6) exclude each other.
     private OriginAtomEntry? ClassifyAtom(BoundOrigin atom, OriginRowSet slice)
     {
         switch (atom.Kind)
@@ -437,9 +437,10 @@ public sealed partial class Binding
     }
 
     // A root's class: an inference or a shared raw anchor of B Inferred, an exclusive raw anchor Finite (row 8; SPEC 15.6.5: its bound excludes
-    // only `static`, which its judge asks, MirOrigins.AtStatic); a Borrow of static storage formed in B, a site's or an accessor's
-    // `storage`, Finite when mutable, Inferred when immutable (rows 7, 7'); a place read through a reference Inferred (row 3's referent
-    // clause: a Borrow through a referent, or a stored accessor's instance `storage` through its receiver); any other root Finite (rows 3-5).
+    // only `static`, which its judge asks, MirOrigins.AtStatic); a Borrow of mutable static storage formed in B, a site's or an accessor's
+    // `storage`, Finite (row 7; an immutable one's is `static` and no atom, PlaceOrigin); a place read through a reference Inferred (row 3's
+    // referent clause: a Borrow through a referent, or a stored accessor's instance `storage` through its receiver); any other root Finite
+    // (rows 3-5).
     private OriginAtomKind RootKind(BoundOrigin atom, ProjectionRole role)
     {
         if (role == ProjectionRole.None)
@@ -452,9 +453,9 @@ public sealed partial class Binding
             return OriginAtomKind.Finite;
         }
 
-        if (HirTables.Symbol(atom.Binder!) is { } symbol && IsStatic(symbol))
+        if (HirTables.Symbol(atom.Binder!) is { } symbol && IsStatic(symbol) && IsMutableDeclaration(symbol.Declaration))
         {
-            return IsMutableDeclaration(symbol.Declaration) ? OriginAtomKind.Finite : OriginAtomKind.Inferred;
+            return OriginAtomKind.Finite;
         }
 
         return role == ProjectionRole.Storage || this.ReadsReferent(atom.Binder!) ? OriginAtomKind.Inferred : OriginAtomKind.Finite;

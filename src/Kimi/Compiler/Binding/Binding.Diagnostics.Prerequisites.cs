@@ -59,8 +59,8 @@ public sealed partial class Binding
     private int invalidations;
 
     // R7-C3 (F's C2 ruling 317 (1)): the census of the Failed state (ConstraintEnvironment's contract): every premise newly failed
-    // (FailPremise) and every unproven input named (FailInput), zeroed with the pass's environments (ResetPass). While it is 0 no
-    // environment a judgment reads holds either, so the per-proof readers answer "nothing failed" at once.
+    // (FailPremise), every unproven input named (FailInput) and every clause refused in a cycle of Contracts (FailRecursive), zeroed with
+    // the pass's environments (ResetPass). While it is 0 a judgment reads none of them, so the per-proof readers answer "nothing failed" at once.
     private int premiseFailures;
 
     // The running pass's part (PassPart.DerivedIssues), which its Check writes (EnterPass).
