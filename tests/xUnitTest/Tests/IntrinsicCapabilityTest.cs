@@ -655,7 +655,7 @@ public class IntrinsicCapabilityTest
     [InlineData("C6", "t-forref-V", GrowingCopy + Endless + "func f(arr: Array<G<W<i32>>>) -> ()\n    for v in arr\n        let n = 1\n    return\n", "")]
     // SPEC 3.5.2, 8.7.1, 23.1.2 (F's C8 ruling 9 C1): a Contract requiring Copy, conformed by a Copy opt-in the limit refused: the
     // conformance rests on the opt-in's record and keeps no Language record of its own.
-    [InlineData("C6", "t-dupc-R", GrowingCopy + Endless + "contract Dup\n    Self is Copy\nstruct V2\n    Self is Copy\n    Self is Dup\n    var g: G<W<i32>>\n", "Resource: Self is Copy")]
+    [InlineData("C6", "t-dupc-R", GrowingCopy + Endless + "contract Dup: Copy\nstruct V2\n    Self is Copy\n    Self is Dup\n    var g: G<W<i32>>\n", "Resource: Self is Copy")]
     // SPEC 8.3.3 Limits, IMPL 21.3.2 (R3.8.7): the projection B3<G<W<i32>>>.(Has3).Item reached first by a written Type or a stored Type's
     // kept part, one record at the written Type; with no growth an associated Type inferred from a witness naming it is accepted (the
     // limit's control).
