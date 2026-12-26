@@ -133,14 +133,23 @@ public sealed partial class Binding
     private ConstraintProof VerifyConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof = null)
     {
         var proof = this.CheckConformance(conformance, inheritedProof);
-        if (!this.HoldsInferenceLimit(conformance))
+        this.unreadyReads += proof == ConstraintProof.Unknown ? 1 : 0;
+        if (!this.HoldsInferenceLimit(conformance, out var undecided))
         {
             return proof;
         }
 
         conformance.Invalid = true;
         conformance.Overridden();
-        this.RecordNumbered(conformance.Use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(conformance.Use), (long)AnalysisBound.InferenceStates)]);
+        if (undecided)
+        {
+            this.RecordNumbered(conformance.Use, BindingRequirement.Unsupported, []); // SPEC 23.1.1: the limit's one location
+        }
+        else
+        {
+            this.RecordNumbered(conformance.Use, BindingRequirement.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(conformance.Use), (long)AnalysisBound.InferenceStates)]);
+        }
+
         FailClause(conformance);
         return ConstraintProof.Error;
     }
@@ -336,7 +345,12 @@ public sealed partial class Binding
                     if (this.InferenceHole(conformance, identity))
                     {
                         var binding = this.AssociatedBindingOf(conformance.RootPath, identity)!;
-                        if (binding.Problem == InferenceProblem.Limit)
+                        if (this.SettleUndecided(conformance, binding) == ConstraintProof.Unknown)
+                        {
+                            return ConstraintProof.Unknown; // An early Unknown: whether the hole failed waits.
+                        }
+
+                        if (binding.AtLimit)
                         {
                             // SPEC 8.3.3 Limits, 23.1.2 (C4 ruling 17 B2): a Resource binding rests on the component's one record
                             // (DecideAtLimit's); the conformance's own failing hole, if it has one, is its record beside it.
@@ -562,7 +576,8 @@ public sealed partial class Binding
                     this.AddPendingPrerequisite(conformance.Use, limit.Use); // a pending part: its state is read at publication
                     this.InferenceFacts(limit.Identity, limit.Binding);
                     this.inferenceFacts.Add(this.Cause(limit.Use));
-                    proof = CombineProof(proof, Invalid(BindingRequirement.AssociatedInference, CollectionsMarshal.AsSpan(this.inferenceFacts)), true);
+                    var rested = Invalid(BindingRequirement.AssociatedInference, CollectionsMarshal.AsSpan(this.inferenceFacts));
+                    proof = proof == ConstraintProof.Refuted ? proof : rested; // A part left Unknown reads the identity, which the record decides.
                 }
             }
             else if (specification is { } specified)
@@ -664,9 +679,11 @@ public sealed partial class Binding
 
     // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail;
     // DecideHeldAtLimit: an inherited path's eligibility entry's LimitUse, O-639 (e) A1e, as RecordAgreementLimit's), the published
-    // fields read first, since every exit of a check asks it; a Contract without a shape has no hole.
-    private bool HoldsInferenceLimit(BoundConformancePath conformance)
+    // fields read first, since every exit of a check asks it; a Contract without a shape has no hole. `undecided`: the record is the
+    // implementation's limit, for a hole whose evidence the inference could not judge (SettleUndecided), not the analysis limit's.
+    private bool HoldsInferenceLimit(BoundConformancePath conformance, out bool undecided)
     {
+        undecided = false;
         if (conformance.Contract.Contract is not { } shape)
         {
             return false;
@@ -680,9 +697,10 @@ public sealed partial class Binding
 
         for (var i = 0; i < shape.AssociatedTypes.Count; i++)
         {
-            if (this.AssociatedBindingOf(conformance.RootPath, shape.AssociatedTypes[i]) is { Problem: InferenceProblem.Limit } binding &&
+            if (this.AssociatedBindingOf(conformance.RootPath, shape.AssociatedTypes[i]) is { AtLimit: true } binding &&
                 ReferenceEquals(binding.ProblemDetail, conformance.Use) && this.InferenceHole(conformance, shape.AssociatedTypes[i]))
             {
+                undecided = binding.Problem == InferenceProblem.Undecided;
                 return true;
             }
         }

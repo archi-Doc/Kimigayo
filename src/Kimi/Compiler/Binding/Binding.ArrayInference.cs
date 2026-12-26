@@ -366,7 +366,7 @@ public sealed partial class Binding
         var kind = ComparisonFailureKind.None;
         Koto? cause = null;
         var type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
-        if (this.TakeOwnTypes(own))
+        if (this.TakeOwnTypes(own, null))
         {
             type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
         }

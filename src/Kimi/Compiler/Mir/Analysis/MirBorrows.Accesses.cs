@@ -22,7 +22,7 @@ internal sealed partial class MirBorrows
     private Access[] accesses = [];
     private int accessCount;
 
-    // What a use of a Place at a location does (A3 5's access, E13 (1)), none for a use that accesses nothing: Copy, FakeRead,
+    // What a use of a Place at a location does (A3 5's access, E13 (1)), none for a use that accesses nothing: Copy, Deliver, FakeRead,
     // Discriminant, Len and an index read; Move; a Ref borrows (Borrowing), as a Reborrowing PairAcquire does, which its reader passes as a
     // borrow in its marker's mode; a destination is written; StorageDead destroys, and a Drop as Dropping says.
     private AccessKind? KindOf(MirLocation at, MirPlace place, MirAccess access, MirRefKind kind)
