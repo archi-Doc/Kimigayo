@@ -535,7 +535,7 @@ public sealed partial class Binding
         {
             if (this.UnappliedFamily(syntax, symbol.Declaration))
             {
-                return this.FailUnappliedFamily(syntax);
+                return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
             }
 
             var self = this.EnclosingContractSelf(scope);

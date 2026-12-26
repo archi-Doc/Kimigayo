@@ -33,6 +33,14 @@ public sealed partial class Binding
         return UnwrapTransparentType(head);
     }
 
+    // The Origins that a Type node writes itself: on a layer or a Type name, or as an old application (temporary: OB-N16).
+    private static ReadOnlySpan<OriginEntry> EntriesOf(Koto node) => node switch
+    {
+        TypeSemanticsKoto { OriginEntries.Items: var entries } => entries,
+        OriginApplicationKoto application => application.OriginEntries.Items,
+        _ => [],
+    };
+
     // SPEC 8.5.4, 15.3.1: the list of Origins written for the Type name `name`, or null, and the node that writes it: the name itself or the
     // nearest braces around it, or an old application (temporary: OB-N16). The braces are those of a name or of a transparent wrapper, never those
     // of a layer, `owner{a}/..` included, and what stands around a root form belongs to that form: any other parent ends the search. An Origin
@@ -229,39 +237,43 @@ public sealed partial class Binding
                     continue;
                 }
 
+                // SPEC 15.3.4: a name that repeats or hides one is an Error at the name. The parameter stands, so no use of it adds a record.
                 var origin = parameters[i] = this.OriginAtom(node, OriginKind.Parameter, i, name.IdentifierName);
-                for (var enclosing = scope.Parent; enclosing is not null; enclosing = enclosing.Parent)
+                var first = 0;
+                while (entries[first].Value is not IdentifierNameKoto { IdentifierName: var other } || other != name.IdentifierName)
                 {
-                    if (enclosing.Origins?.ContainsKey(name.IdentifierName) == true ||
-                        (enclosing.Values.TryGetValue(name.IdentifierName, out var value) && value.Kind is BindingSymbolKind.Parameter or BindingSymbolKind.Local or BindingSymbolKind.Capture) ||
-                        enclosing.DeclaredOrigins?.ContainsKey(name.IdentifierName) == true ||
-                        this.originDeclarations.GetValueOrDefault(enclosing.Owner)?.DeclaredAt(name.IdentifierName) is not null)
-                    {
-                        this.RecordNumbered(node, BindingRequirement.Duplicate, []);
-                    }
+                    first++;
                 }
 
-                scope.Origins ??= new(StringComparer.Ordinal);
-                if (!scope.Origins.TryAdd(name.IdentifierName, origin))
-                {
-                    this.RecordNumbered(node, BindingRequirement.Duplicate, []);
-                }
-
+                var hidden = first == i ? this.HiddenBy(name.IdentifierName, node, scope) : (entries[first].Value, null, 1);
+                (scope.Origins ??= new(StringComparer.Ordinal)).TryAdd(name.IdentifierName, origin);
                 Complete(syntax, BoundType.Unit);
                 HirTables.WriteMeaning(syntax, origin);
+                if (hidden is { } known)
+                {
+                    this.RecordReusedName(name, known);
+                }
             }
         }
     }
 
     // SPEC 8.5.4: `projection`, which `name` names, with the Origins of the list written for it (ListOf) applied by position: the one owner of an
     // application, whatever it stands in, so every reader above the name sees an ordinary complete Type. Each entry is bound, its failure its own
-    // (SPEC 23.1.2); a list that does not fit the family's parameters is one record at the node that writes it, and the name rests on the first
-    // failure. A name without a list has no parameters (UnappliedFamily). Temporary: OB-N9's second commit reads the lists in braces.
+    // (SPEC 23.1.2); a list that does not fit the family's parameters, as many entries and none by a slot's name, is one record at the node that
+    // writes it. The name rests on the first failure, or on the record of a refused list, a group's by the parser included; so does the writer, since
+    // the projection's own use is judged at the name later and may record there what the application's reader caused. A name without a list has no
+    // parameters (UnappliedFamily).
     private BoundType? ApplyFamily(Koto name, BoundType projection, BindingScope scope)
     {
-        if (ListOf(name, out var writer) is not { Items: var entries } || writer is not OriginApplicationKoto)
+        if (ListOf(name, out var writer) is not { Items: var entries })
         {
             return projection;
+        }
+
+        if (writer is TypeSemanticsKoto braces && this.RefusedOrigins(braces))
+        {
+            this.AddPrerequisite(name, writer);
+            return null;
         }
 
         var arguments = this.originScratch.Rent(entries.Length);
@@ -280,15 +292,17 @@ public sealed partial class Binding
                 }
             }
 
-            if (entries.Length == 0 || this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length)
+            if (entries.Length == 0 || this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length || Array.Exists(entries, static x => x.Slot is not null))
             {
-                this.Record(writer, BindingRequirement.InvalidAssociatedType, []);
+                this.Record(writer, writer is TypeSemanticsKoto ? BindingRequirement.InvalidOrigin : BindingRequirement.InvalidAssociatedType, []);
                 failed = writer;
             }
 
             if (failed is not null)
             {
-                return this.CompleteDependent(name, failed);
+                this.AddPrerequisite(writer, failed);
+                this.AddPrerequisite(name, failed);
+                return null;
             }
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, entries.Length));

@@ -199,9 +199,15 @@ public sealed partial class Binding
     // SPEC 15.3.1, 9.7.2: the Type that a name denotes with the Origins that its braces write, the one owner of the question which slot an entry
     // fills (SlotOf). Every other slot keeps what it has: `Self`'s binding, the environment's, or null, which is omitted like a slot of a Type
     // written without braces (CompleteOrigins). Each entry is bound, its failure its own (SPEC 23.1.2); a list that does not fit the slots is one
-    // InvalidOriginBinding_Kd at the Type.
+    // InvalidOriginBinding_Kd at the Type. An associated Type's name has applied its own list (ApplyFamily).
     private BoundType? FillSlots(BoundType type, TypeSemanticsKoto annotation, Koto use, BindingScope scope)
     {
+        if (UseNode(annotation) is var name && HirTables.Symbol(name) is { Kind: BindingSymbolKind.AssociatedType } && ListOf(name, out var writer) is not null &&
+            ReferenceEquals(writer, annotation))
+        {
+            return type;
+        }
+
         var entries = annotation.OriginEntries!.Items;
         var own = OwnOrigins(annotation);
         var arguments = (BoundOrigin[])type.OriginArguments;
@@ -535,19 +541,18 @@ public sealed partial class Binding
     // not read.
     private void BindLeftOrigins(Koto syntax, BindingScope scope)
     {
-        if (syntax is TypeSemanticsKoto { HasOrigin: true, SemanticsKind: SemanticsKind.Raw } raw && !Unread(raw))
+        if (syntax is TypeSemanticsKoto { HasOrigin: true } annotation && Unread(annotation))
+        {
+            return;
+        }
+
+        if (syntax is TypeSemanticsKoto { HasOrigin: true, SemanticsKind: SemanticsKind.Raw } raw)
         {
             this.WrittenRawOrigin(raw, raw);
             return;
         }
 
-        OriginEntry[] entries = syntax switch
-        {
-            OriginApplicationKoto application => application.OriginEntries.Items,
-            TypeSemanticsKoto { HasOrigin: true } annotation when !Unread(annotation) => annotation.OriginEntries!.Items,
-            _ => [],
-        };
-        foreach (ref readonly var entry in entries.AsSpan())
+        foreach (ref readonly var entry in EntriesOf(syntax))
         {
             if (HirTables.State(entry.Value) != BindingState.Resolved)
             {

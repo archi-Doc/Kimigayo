@@ -474,7 +474,7 @@ public sealed partial class Binding
         if (this.UnappliedFamily(syntax, associated.Declaration))
         {
             recorded = syntax;
-            return this.FailUnappliedFamily(syntax);
+            return this.Record(syntax, BindingRequirement.InvalidAssociatedType, []);
         }
 
         var evidence = ProjectionEvidence(in search, qualifier);
@@ -563,22 +563,7 @@ public sealed partial class Binding
         => scope.Owner is FunctionKoto { TypeConstraints.Count: not 0 } function && scope.Constraints is not { Supplied: true } && BodyFunction(function);
 
     // SPEC 8.5.4: whether `name` names a family with Origin parameters, `declaration`, for which no list is written: it names no Type.
-    // A list in braces is not read yet (FailUnappliedFamily).
-    private bool UnappliedFamily(Koto name, Koto declaration)
-        => this.AssociatedParameters(declaration).Length != 0 && (ListOf(name, out var writer) is null || writer is not OriginApplicationKoto);
-
-    // The failure of a family's use that UnappliedFamily finds. Braces apply its arguments, which Binding does not read yet: the use is
-    // Unsupported_Kd, or rests on the record of a list that was refused, a group's by the parser included (temporary: OB-N9's second commit).
-    private BoundType? FailUnappliedFamily(Koto use)
-    {
-        if (ListOf(use, out var writer) is null)
-        {
-            return this.Record(use, BindingRequirement.InvalidAssociatedType, []);
-        }
-
-        return !this.RefusedOrigins((TypeSemanticsKoto)writer) ? this.Record(use, BindingRequirement.Unsupported, []) :
-            ReferenceEquals(writer, use) ? null : this.CompleteDependent(use, writer);
-    }
+    private bool UnappliedFamily(Koto name, Koto declaration) => this.AssociatedParameters(declaration).Length != 0 && ListOf(name, out _) is null;
 
     // A projection is normalized through the available Constraints, except while Constraint Types are bound. The written Type it
     // publishes holds no rested projection (TyCtxt.Unrested; the owner's O-690 (a)): a declaration keeps the projection as written, and
@@ -657,6 +642,18 @@ public sealed partial class Binding
             this.Record(clause, BindingRequirement.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
         }
+        else if (AssociatedHead(clause) is OriginApplicationKoto { OriginEntries.Items: var entries })
+        {
+            // SPEC 8.5.4: a named Origin parameter that the specification does not use is an Error at the name, unless the name is refused already.
+            foreach (ref readonly var entry in entries.AsSpan())
+            {
+                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } && this.RecordedFailure(name) == BindingRequirement.None &&
+                    !(this.originUseWalk ??= new()).Uses(clause, name.IdentifierName))
+                {
+                    this.Record(name, BindingRequirement.InvalidOrigin, []);
+                }
+            }
+        }
 
         var pending = false;
         var projection = recovered ? null : this.BindAssociatedName(clause, scope, owner, out pending);
@@ -673,15 +670,6 @@ public sealed partial class Binding
         var requirement = this.BindRequirement(clause.Right, projection, false, this.NodeScope(clause, scope));
         if (this.RestsOnRequirement(clause, requirement))
         {
-            return null;
-        }
-
-        // SPEC 8.5.4: a named parameter must be used, which nothing judges yet (temporary: OB-N9). The item has published what it names, so
-        // the conformance and its uses rest on it, as on a refused entry.
-        if (AssociatedHead(clause) is OriginApplicationKoto { OriginEntries.Items: var entries } && Array.Exists(entries, static x => x.Kind == OriginEntryKind.Declaration) &&
-            this.RecordedFailure(clause) == BindingRequirement.None)
-        {
-            this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return null;
         }
 

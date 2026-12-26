@@ -196,11 +196,11 @@ public sealed partial class Binding
     private static bool InStorage(TypeSemanticsKoto written) => StorageType(written) is not null || OriginOwner(written) is PropertyKoto;
 
     // SPEC 15.3.1, 15.3.4: whether Binding does not read a written list of Origins: a declaration that is neither a signature's nor in storage, or, by
-    // its place, a list on a path's segment or a Constraint's subject. PrepareOriginDeclarations records it and no Type is formed with it
-    // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N8 to OB-N12, whose units read each position or give it its Error).
+    // its place, a list on a path's segment. PrepareOriginDeclarations records it and no Type is formed with it (temporary but for a raw layer's:
+    // the plan Origin Brace Notation, OB-N8 to OB-N12, whose units read each position or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
         => (written.DeclaredOrigin is not null && DeclaringSignature(written) is null && (written.SemanticsKind == SemanticsKind.Raw || !InStorage(written))) ||
-            IsBracedSegment(written) || (written is { HasOrigin: true, Parent: IsKoto clause } && ReferenceEquals(clause.Left, written));
+            IsBracedSegment(written);
 
     // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
     private static bool IsBracedSegment(Koto node)
