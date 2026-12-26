@@ -825,7 +825,7 @@ to Obsolete as superseded."
   unverified, and no support claim follows from this registration.
 - Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
   `=` in place of `as`. Its precedence covers only its stated changes. Its "PLAN G173" is gone; the accepted
-  `func (x => x)` has no PLAN row yet. Its §7 holds three questions to the owner.
+  `func (x => x)` is PLAN G3543. Its §7 holds three questions to the owner.
 - Planned mapping: `as` → SPEC §§7.2.1, 7.2.2, 7.3.1, 7.7.1, 8.13.2, 10.1.1, 13.8, 15.7, F.3.1, F.6.1–F.6.3; `=` in an alias → §§1.2, 18.2.1,
   22.1, F.6.1; Body-only `=>` → §§1.2, 2.1, F.4, F.10. Formal integration requires a later instruction.
 
