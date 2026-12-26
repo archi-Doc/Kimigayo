@@ -445,45 +445,25 @@ public sealed partial class Binding
                 proof = Part(proof, this.ProveRequirement(constraint, clauseScope, self, this.ReferenceAt(conformance), conformance.Use));
             }
 
+            // The clauses of the path's own block, one that did not bind and may name any of its bindings included, then the Type's.
             var container = (DeclarationContainerKoto)conformance.Type.Declaration;
-            if (conformance.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block))
+            IReadOnlyList<Koto> own = conformance.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block) ? block.Items : [];
+            for (var i = 0; i < own.Count + container.Members.Count; i++)
             {
-                for (var i = 0; i < block.Items.Count; i++)
+                if ((i < own.Count ? own[i] : container.Members[i - own.Count]) is not IsKoto { IsAssociatedConstraint: true } clause)
                 {
-                    if (block.Items[i] is IsKoto { IsAssociatedConstraint: true } clause)
-                    {
-                        if (HirTables.State(clause) == BindingState.Invalid)
-                        {
-                            specification ??= (clause, null);
-                            continue;
-                        }
-
-                        if (HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity && this.IsPathAssociated(conformance, identity))
-                        {
-                            var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                            proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
-                        }
-                    }
+                    continue;
                 }
-            }
 
-            for (var i = 0; i < container.Members.Count; i++)
-            {
-                // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its
-                // grouping names (HeldNames; ResolveAssociated's held arm), never of its bind-time projection's identity alone; while its
-                // grouping waits the check is Unknown, verified again at its next read.
-                var waiting = false;
-                if (container.Members[i] is IsKoto { IsAssociatedConstraint: true } clause && HirTables.Constraint(clause) is { } constraint && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
-                    (this.HeldClauseOf(conformance.Type, clause) is { } heldClause ? this.HeldNames(heldClause, conformance, out waiting) : this.IsPathAssociated(conformance, identity)))
+                var named = this.Specified(conformance, clause, out var waiting);
+                if (HirTables.State(clause) == BindingState.Invalid && (i < own.Count || named is not null))
                 {
-                    if (HirTables.State(clause) == BindingState.Invalid)
-                    {
-                        specification ??= (clause, identity.Symbol.Declaration);
-                        continue;
-                    }
-
+                    specification ??= (clause, i < own.Count ? null : named!.Value.Symbol.Declaration);
+                }
+                else if (named is { } identity)
+                {
                     var clauseScope = this.AssociatedFormationScope(conformance, identity, scope);
-                    proof = Part(proof, this.ProveSpecification(constraint, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
+                    proof = Part(proof, this.ProveSpecification(HirTables.Constraint(clause)!, clauseScope, self, this.SpecifiedBinding(conformance, identity), conformance.Use));
                 }
                 else if (waiting)
                 {
@@ -747,6 +727,17 @@ public sealed partial class Binding
         }
 
         return verdict;
+    }
+
+    // SPEC 8.5.1, 8.6.1 (PLAN G3161): the associated Type of `path` that `clause` of the conforming Type specifies, or null: the path's verification proves the clause whole
+    // (ProveSpecification) and the path's column holds what that evidence needs (AddClauseParts).
+    // SPEC 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its grouping names (HeldNames; ResolveAssociated's held arm),
+    // never of its bind-time projection's identity alone; while its grouping waits (`waiting`) the check is Unknown, verified again at its next read.
+    private BoundRequirement? Specified(BoundConformancePath path, IsKoto clause, out bool waiting)
+    {
+        waiting = false;
+        return clause.IsAssociatedConstraint && HirTables.Constraint(clause) is not null && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
+            (this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)) ? identity : null;
     }
 
     // SPEC 8.5.1, 8.6.3: a conforming Type's specification clause, by conjunction elimination (8.3.2). The identity atom the binding is
