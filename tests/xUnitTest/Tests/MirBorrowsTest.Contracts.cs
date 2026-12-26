@@ -696,6 +696,42 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4: a function's own clause relates what it is given with its result, at `static` too. A Function Type shows no clause: a value of it may leave anywhere what
+    // it is given, but `static` takes no Loan: what lies there is valid for `static`, and no exclusive borrow is (SPEC 15.2.3).
+    [Theory]
+    [InlineData("g(k, b@ref)", "ComparisonLoanConflict_Kd c@follow = []")]
+    [InlineData("f(k, b@ref)", "")]
+    public void AFunctionValueLeavesNoLoanAtStatic(string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Mark<E>
+            struct Mk<Y> {c}
+                Self is Copy
+                Self is Mark<ref/Y during c>
+                public init() => ()
+            contract Lend
+                func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x
+            struct Box {a}
+                Self is Lend
+                Self is Copy
+                public let v: ref/i32 during a
+                public init(v: ref/i32 during a) => self.v = v
+                public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.v
+            func g<T, K>(k: K, t: ref/T) -> ref/i32 during static
+                T is Lend
+                K is Mark<ref/T during static>
+                return t.lend(.None)
+            func run(c: uniq/Array<i32> during q) -> i32
+                origin q outlives static
+                let b: Box during q = Box.init(c@follow[0]@ref)
+                let k: Mk<Box during q> during static = Mk<Box during q>.init()
+                let f: (Mk<Box during q> during static, ref/(Box during q)) -> ref/i32 during static = g<Box during q, Mk<Box during q> during static>
+                let r = {{call}}
+                c@follow = []
+                return r@follow
+            public func main() => ()
+
+            """));
+
     // SPEC 15.6.4, 8.2.3 (PLAN G3349): the form that a premise gives what a requirement gives out may be an abstract part, or have one: it names no Origin, and
     // the Loan of the guard may stand in it, whatever its Type is there. One proven `Owned` holds none (SPEC 15.8.1).
     [Theory]
