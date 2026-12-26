@@ -160,6 +160,9 @@ public class ConformanceConditionTest
     private const string Rf = "struct Rn<T> {a, b}\n    Self is Kf\n    associate Kf.E is Fm<T>{v}\n" + Vs;
     private const string Fm = "struct Fm<T> {a, b}\n    public let h: Option<Hold<Wq<Rn<T>{i}, S{v}>>>\n        origin i.a == a\n        origin i.b == b\n" + Vs;
     private const string Xy = "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n";
+    // Wm<S{a, b}> is Mark needs `a outlives b`, and is K9 nothing.
+    private const string Wm = "contract Mark\ncontract K9\nstruct Wm<Y>\n    Self is Mark when Y is K\n    Self is K9\n    public let y: Option<Y>\n";
+    private const string NeedDz = "func need<D>(d: ref/D) -> i32\n    D is Dz\n    return 0\nfunc use(s: ref/Bo{t}, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    origin t.a == p\n    origin t.b == q\n";
     private const string Ua = "    public let u: Option<ref/i32 during a>\n" + Rv;
 
     // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
@@ -1590,6 +1593,31 @@ public class ConformanceConditionTest
             $"func need<D, T>(d: ref/D, t: ref/Option<T>) -> i32\n    D is Dz<T>\n    return 0\nfunc use(s: ref/Hr<{argument}>{{t}}, k: ref/Option<Wq<{argument}, Sg<ref/i32 during p> during q, ref/i32 during p, ref/i32 during q>>) -> i32\n    origin t.a == p\n    origin t.b == q\n    return need(s, k)\n";
         OriginRelationDiagnosticTest.AssertRecords(conformance + argument, source, records, null);
     }
+
+    // SPEC 8.5.1, 8.6.1 (PLAN G3161; `g2677/second/review/p/sp-i`, `g3471/ev/p/sp-*-v`, `g3471/ow/p/{cap,inf}-*`): a conformance owes what the evidence for each clause that specifies
+    // its associated Type needs, all that the clause says beside the binding, and a clause that fixes none.
+    [Theory]
+    [InlineData("    associate Dz.E is Wm<S{v}> and Mark\n" + Vs, true)]
+    [InlineData("    associate Dz.E is Wm<S{v}> and K9\n" + Vs, false)]
+    [InlineData("    associate Dz.E is Wm<S{v}>\n        origin v.a == a\n        origin v.b == b\n    associate Dz.E is Mark\n" + Xy, true)]
+    [InlineData("    associate Dz.E is Mark\n" + Xy + "    public func ge(self: ref/Self) -> Option<Wm<S{v}>>\n        origin v.a == a\n        origin v.b == b\n        return .None\n", true, "    func ge(self: ref/Self) -> Option<Self.E>\n")]
+    [InlineData("    associate Dz.E is K9\n" + Xy + "    public func ge(self: ref/Self) -> Option<Wm<S{v}>>\n        origin v.a == a\n        origin v.b == b\n        return .None\n", false, "    func ge(self: ref/Self) -> Option<Self.E>\n")]
+    public void AConformanceOwesWhatItsSpecificationsUseAsEvidence(string specification, bool owes, string requirement = "")
+    {
+        foreach (var given in new[] { string.Empty, "    origin p outlives q\n" })
+        {
+            var source = $"{S}{Wm}contract Dz\n    associate E\n{requirement}struct Bo {{a, b}}\n    Self is Dz\n{specification}{NeedDz}{given}    return need(s)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{specification} {given}", source, owes && given.Length == 0 ? "UnprovenOriginRelation_Kd need(s)" : string.Empty, null);
+        }
+    }
+
+    // SPEC 8.5.4 (PLAN G3161; `g3471/ow/p/{fam,famcap}-*`): what a family's specification says beside the binding holds for every value of its Origins, which the specification proves.
+    [Theory]
+    [InlineData(" and Mark\n        origin v.a == a\n        origin v.b == step\n", "UnprovenOriginRelation_Kd Wm<S{v}> and Mark")]
+    [InlineData(" and K9\n        origin v.a == a\n        origin v.b == step\n", "")]
+    [InlineData("\n        origin v.a == a\n        origin v.b == step\n    associate Dz.El(step) is Mark\n", "UnprovenOriginRelation_Kd Mark")]
+    public void AFamilysSpecificationProvesWhatItSaysBesideTheBinding(string specification, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(specification, $"{S}{Wm}contract Dz\n    associate El(step)\nstruct Bo {{a, b}}\n    Self is Dz\n    associate Dz.El(step) is Wm<S{{v}}>{specification}{Xy}{NeedDz}    return need(s)\n", records, null);
 
     // SPEC 8.6.1 (`joint3/review-diff/p/chain-*`, `joint3/review-diff/r2/p/c{d,e}-*`): what one conformance publishes for is read for the fewest inputs around it alone
     // (PublishedTypes): the binding of each Type names the next one's in two signatures, so a walk for each signature, or for each set of the inputs above it, would

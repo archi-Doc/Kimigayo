@@ -6,14 +6,14 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// What a conformance uses as evidence for its Contract's clauses, for a family's binding and clauses, `associate El(step) is K`, and for the
-// Constraints and conditions of its implementations, beside its other bindings' (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G2676, G3021).
+// What a conformance uses as evidence for its Contract's clauses and its Type's specifications, for a family's binding and clauses, `associate El(step) is K`, and for the
+// Constraints and conditions of its implementations, beside its other bindings' (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G2676, G3021, G3161).
 // - Responsibility: each such part is read at the conformance's clause, for the rows without a family's Origin, which are the conformance's (its
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that
 //   specification proves for every value, since an implementation cannot add call conditions.
 //   What an implementation uses (AddImplementationParts) is read in the comparison with its requirement (PartUse), whose premises prove each row that
 //   does not name the Type's Origins alone (PartRows, Owe); the others are the conformance's.
-// - Inputs: each declared path's bindings, and each path's own Contract's clauses (ContractSupply) and implementations; an ancestor's are its own
+// - Inputs: each declared path's bindings and specifications (Specified), and each path's own Contract's clauses (ContractSupply) and implementations; an ancestor's are its own
 //   path's. An inherited path's are read at the heir's base clause with `Self` the heir (SPEC 8.6.2): what fails there fails the path, with no record.
 // - Outputs: parts of the publication's one list (evidenceParts), and rows at the specification (FormEvidence), which the declaration judge
 //   proves from the family's domain and the conformance's own conditions (AddAssociatedRequirementPremises, AddConformancePremises).
@@ -69,7 +69,8 @@ public sealed partial class Binding
 
     // Those of each path's own Contract's clauses, at the path's reference (ReferenceAt: its key keeps the Self of the Contract that wrote it), which its
     // uses owe and its comparisons assume with its column; one on a family is an atom that holds for every value of its Origins, so no use owes it
-    // (SupplyPremises) and its specification proves its rows.
+    // (SupplyPremises) and its specification proves its rows. Then those of its Type's specifications, which the verification proves whole (ProveSpecification): the binding's own
+    // identity owes nothing here, and an heir's path has its base's (SPEC 8.6.2).
     private void AddClauseParts()
     {
         foreach (var path in this.impls.InPass.Paths)
@@ -82,14 +83,35 @@ public sealed partial class Binding
             var (owner, self) = (path.Type.Declaration!, this.SelfType(path.Type));
             foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, this.ReferenceAt(path).Contract!, self, path.Scope))
             {
-                if (ancestor >= 0 || premise is null || clause is null)
+                if (ancestor < 0 && premise is not null && clause is not null)
                 {
-                    continue;
+                    Add(clause, premise, path.Contract);
                 }
+            }
 
-                var atom = this.ContractConstraint(premise, path.Scope, null);
-                if (AssociatedHead(clause) is OriginApplicationKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is { } identity &&
-                    this.SpecifiedFamily(path, identity) is { } family)
+            if (path.InheritedFrom is null)
+            {
+                AddSpecifications(path.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block) ? block.Items : []);
+                AddSpecifications(((DeclarationContainerKoto)owner).Members);
+            }
+
+            void AddSpecifications(IReadOnlyList<Koto> items)
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (items[i] is IsKoto clause && this.Specified(path, clause, out _) is not null)
+                    {
+                        Add(clause, HirTables.Constraint(clause)!, null);
+                    }
+                }
+            }
+
+            // `stated`, of a clause of `contract` or, without it, of a specification, which is the place of its own family's rows.
+            void Add(IsKoto clause, BoundConstraint stated, BindingSymbol? contract)
+            {
+                var atom = this.ContractConstraint(stated, path.Scope, null);
+                if (AssociatedHead(clause) is OriginApplicationKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left), contract) is { } identity &&
+                    (contract is null ? clause : this.SpecifiedFamily(path, identity)) is { } family)
                 {
                     atom = this.SubstituteConstraint(atom, new CallSubstitution(identity.Symbol.Declaration, default, origins: this.AssociatedParameters(family)));
                     this.evidenceParts.Add((path, owner, family.Right!, self, atom, null, null));
