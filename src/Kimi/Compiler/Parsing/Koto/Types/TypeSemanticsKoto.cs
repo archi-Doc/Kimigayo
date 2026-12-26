@@ -54,7 +54,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
     private Origin? origin;
 
     /// <inheritdoc/>
-    public override string? OriginName => this.origin?.Name;
+    public override string? OriginName => (this.OriginExpression as IdentifierNameKoto)?.IdentifierName;
 
     private bool isTransparentWrapper;
 
@@ -75,11 +75,9 @@ public sealed class TypeSemanticsKoto : TypeKoto
             : this.nameOrSemanticsParameter ?? string.Empty;
 
     /// <summary>Gets a value indicating whether this layer writes any Origin annotation.</summary>
-    /// <remarks>Equivalent to testing <see cref="OriginName"/>, <see cref="OriginExpression"/> and
-    /// <see cref="OriginArguments"/> together, in one field read.</remarks>
     internal bool HasOrigin => this.origin is not null;
 
-    internal string? BindingSetName => this.origin is { IsBindingSet: true } set ? set.Name : null;
+    internal string? BindingSetName => this.origin is { IsBindingSet: true } ? this.OriginName : null;
 
     internal bool IsLegacyBorrowCandidate => this.origin is { IsBindingSet: true, FollowedBySlash: true };
 
@@ -172,16 +170,11 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <param name="reader">The token reader.</param>
     /// <param name="range">The complete source span.</param>
     /// <param name="type">The wrapped type.</param>
-    /// <param name="originName">The origin name, if present.</param>
-    internal TypeSemanticsKoto(ref TokenReader reader, SourceSpan range, Koto type, string? originName = null)
+    internal TypeSemanticsKoto(ref TokenReader reader, SourceSpan range, Koto type)
         : base(ref reader, range)
     {
         this.semanticsKind = SemanticsKind.Owner;
         this.Type = type;
-        if (originName is not null)
-        {
-            this.origin = new() { Name = originName };
-        }
 
         this.isTransparentWrapper = true;
         type.Parent = this;
@@ -245,12 +238,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
         this.origin!.IsSlotBinding = true;
     }
 
-    internal void SetOrigin(string originName, int end)
-    {
-        (this.origin ??= new()).Name = originName;
-        this.Span = SourceSpan.FromBounds(this.Span.Start, end);
-    }
-
     internal void SetOrigin(Koto? expression, OriginArgument[]? arguments, int end)
     {
         if (expression is null && arguments is null)
@@ -263,7 +250,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
             {
                 Expression = expression,
                 Arguments = arguments,
-                Name = (expression as IdentifierNameKoto)?.IdentifierName,
             };
         }
 
@@ -308,13 +294,9 @@ public sealed class TypeSemanticsKoto : TypeKoto
                 arguments[i].Value.WriteTo(ref builder);
             }
         }
-        else if (this.OriginExpression is { } expression)
-        {
-            expression.WriteTo(ref builder);
-        }
         else
         {
-            builder.Append(this.origin.Name);
+            this.OriginExpression!.WriteTo(ref builder);
         }
 
         if (bindingSet || intersection)
@@ -331,13 +313,7 @@ public sealed class TypeSemanticsKoto : TypeKoto
             return;
         }
 
-        var expression = slots.Slot(origin.Expression);
-        if (!ReferenceEquals(expression, origin.Expression))
-        {
-            origin.Expression = expression;
-            origin.Name = (expression as IdentifierNameKoto)?.IdentifierName;
-        }
-
+        origin.Expression = slots.Slot(origin.Expression);
         var arguments = origin.Arguments ?? [];
         for (var i = 0; i < arguments.Length; i++)
         {
@@ -355,8 +331,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
         public bool IsSlotBinding { get; set; }
 
         public SourceSpan SourceSpan { get; set; }
-
-        public string? Name { get; set; }
 
         public Koto? Expression { get; set; }
 

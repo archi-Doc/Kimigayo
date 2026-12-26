@@ -254,7 +254,7 @@ public static partial class Parser
             }
 
             if (type is TypeSemanticsKoto
-                { IsTransparentWrapper: true, Type: not null, OriginName: null, OriginExpression: null, OriginArguments: null } transparentType)
+                { IsTransparentWrapper: true, Type: not null, HasOrigin: false } transparentType)
             {
                 type = transparentType.Type;
             }
