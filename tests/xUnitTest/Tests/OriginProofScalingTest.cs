@@ -1845,8 +1845,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // in an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a
     // call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct projection (OwnedOrigin's one
     // atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a constant of the callee's own (8,
-    // 16, 32); the declared chain is as long as the written one, since P's premise lists every projection of it (SPEC 8.3.2), written or
-    // not (one written of 8, 16, 32 declared: the same row); the well-formed parts the same at every size, as a projection is its atom
+    // 16, 32); a projection that the declared chain has and no Type writes has none (one written of 8, 16, 32 declared: 3 atoms), since P's
+    // premise lists no conformance that leads to conformances alone (PLAN G3285); the well-formed parts the same at every size, as a projection is its atom
     // alone and no level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows
     // already formed). Each size is valid, by `origin y outlives b`: the whole analysis records nothing (CarriedMetrics; at size 8 this is
     // chain8-v, which C1's merge rejected at `return r` when `var r`'s row was split over P's owned atom, O-757 C1 round 2).
@@ -1857,7 +1857,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var declared = new[] { 8, 16, 32 }.Select(static n => Measure(n, 1)).ToArray();
         output.WriteLine($"chain 8, 16, 32: (size, atoms, well-formed parts, rows) {string.Join(' ', rows)}; 1 of 8, 16, 32: {string.Join(' ', declared)}");
         Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts == rows[0].Parts && x.Rows == rows[0].Rows, string.Join(' ', rows)));
-        Assert.Equal(rows, declared);
+        Assert.All(declared, x => Assert.True(x.Atoms == declared[0].Atoms && x.Atoms < rows[0].Atoms && x.Parts == rows[0].Parts && x.Rows == rows[0].Rows, string.Join(' ', declared)));
 
         static (int Size, int Atoms, long Parts, long Rows) Measure(int size, int n)
         {
