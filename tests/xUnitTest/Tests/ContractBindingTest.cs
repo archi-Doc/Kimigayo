@@ -1012,7 +1012,7 @@ public class ContractBindingTest
 
     // SPEC 8.4.3, 8.7.1: a compiler-intrinsic Contract the capability engine judges is a refinement parent; a conformance to the child
     // entails the parent by the parent's own judgment (SPEC 8.7.2 to 8.7.4), and `T is C` supplies it with what it supplies (PLAN G717).
-    // A Contract that requires Copy, as a parent or a clause, never opts a conforming Type in: the Type's own `Self is Copy` does (3.5.2).
+    // A Contract that requires Copy never opts a conforming Type in: the Type's own `Self is Copy` does (3.5.2).
     // The rows from NPay on ask the clauses of a Contract's body.
     [Theory]
     [InlineData("contract C: PrimitiveInteger", "")]
@@ -1025,7 +1025,7 @@ public class ContractBindingTest
     [InlineData("func f<F>(g: F) -> F\n    F is Callable\n    return g@move", "InvalidConstraint_Kd")]
     [InlineData("contract C: PrimitiveInteger, Nope", "UnresolvedBinding_Kd")] // Nope: the resolver's miss (SPEC 9.5; PLAN G1207)
     [InlineData("contract C: Copy\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
-    [InlineData("contract C\n    Self is Copy\nstruct S\n    Self is C\n    var x: i32", "UnsatisfiedConstraint_Kd")]
+    [InlineData("contract C\n    Self is Copy\nstruct S\n    Self is C\n    var x: i32", "InvalidConstraint_Kd")] // The body form is no requirement (R7-M736).
     [InlineData("contract B: Copy\ncontract C: B\nenum E\n    Self is C\n    A", "UnsatisfiedConstraint_Kd")]
     [InlineData("contract B: Copy\ncontract C: B\nenum E\n    Self is Copy\n    Self is C\n    A", "")]
     [InlineData("contract C: Copy\nstruct S<T>\n    Self is Copy when T is Copy\n    Self is C when T is Copy\n    var x: T", "")]
@@ -1057,12 +1057,37 @@ public class ContractBindingTest
     [InlineData("contract Node\n    associate Child\ncontract C: Node, Copy\n    Self.(Node).Child is Copy", "")] // CopyNode: SPEC 8.5.3, a projection of `Self`
     [InlineData("contract C\n    #if false\n        Self is Copy", "")] // Sel: SPEC 19.4, excluded syntax
     [InlineData("contract Bag\n    associate Item is Copy\n    func take<T>(self: ref/Self, x: T) -> i32\n        T is Copy", "")] // Of-self: SPEC 8.7.1, no clause on `Self`
-    [InlineData("contract C\n    Self is Copy when Self is Owned", "InvalidConstraint_Kd")] // Cond: SPEC 8.7.1
-    [InlineData("contract C\n    Self is Copy and Owned", "InvalidConstraint_Kd")] // E: SPEC 8.7.1
-    [InlineData("contract C\n    Self is Sealed", "InvalidConstraint_Kd")] // SSealed: SPEC 8.7.1
-    [InlineData("contract C\n    Self is PrimitiveInteger", "InvalidConstraint_Kd")] // BInt: SPEC 8.7.1
-    [InlineData("contract C\n    Self is Callable<(i32) -> i32>", "InvalidConstraint_Kd")] // F: SPEC 8.7.1, 8.10
     public void JudgedIntrinsicParentsRefineOrdinarily(string source, string codes) => AssertBindingCodes(source, codes);
+
+    // SPEC 8.4.3, 8.7.1 (DECISIONS R7-M736): a Contract requires a compiler-intrinsic Contract of its `Self` only as a refinement parent, so a Contract-wide
+    // `Self is X` is one error at the clause, as `Self is B` is for a user Contract B: in every spelling, beside the parent too, in a generic and in a nested
+    // Contract and where `#if` selects it. The Contract's own object forms, a conformer and the Copy or Owned that it declares report nothing more.
+    [Theory]
+    [InlineData("copy", "contract B\n    Self is Copy", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("owned", "contract B\n    Self is Owned", "InvalidConstraint_Kd: Self is Owned")]
+    [InlineData("payload", "contract B\n    Self is ObjectPayload", "InvalidConstraint_Kd: Self is ObjectPayload")]
+    [InlineData("payload, objref over Self", "contract Named\n    Self is ObjectPayload\n    func get(self: objref/Self) -> i32", "InvalidConstraint_Kd: Self is ObjectPayload")]
+    [InlineData("a generic Contract", "contract G<T>\n    Self is Copy", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("a nested Contract", "struct S\n    contract G\n        Self is Copy", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("selected by #if", "contract Sel2\n    #if true\n        Self is Copy", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("parentheses", "contract A\n    Self is (Copy)", "InvalidConstraint_Kd: Self is (Copy)")]
+    [InlineData("qualified", "contract B\n    Self is Kimi.Copy", "InvalidConstraint_Kd: Self is Kimi.Copy")]
+    [InlineData("rooted", "contract C\n    Self is ::Kimi.Owned", "InvalidConstraint_Kd: Self is ::Kimi.Owned")]
+    [InlineData("beside the parent", "contract Dup: Copy\n    Self is Copy", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("a conformer that is not Copy", "contract Named\n    Self is Copy\nstruct S\n    Self is Named\n    var x: i32 = 0\nfunc f<T>(x: T) -> ()\n    T is Named\n    ()", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("a conformer that is Copy", "contract Named\n    Self is Copy\nstruct S\n    Self is Kimi.Copy\n    Self is Named\n    var x: i32 = 0\nfunc f<T>(x: T) -> ()\n    T is Named\n    ()", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("a conditional Copy", "contract HC\n    Self is Copy\n    func get(self: ref/Self) -> i32\nstruct BadH<T>\n    Self is Copy when T is Copy\n    Self is HC when T is Equatable\n    var x: T\n    public func get(self: ref/Self) -> i32 => 1", "InvalidConstraint_Kd: Self is Copy")]
+    [InlineData("a conditional Owned", "contract HC\n    Self is Owned\n    func get(self: ref/Self) -> i32\nstruct BadH<T>\n    Self is Owned when T is Owned\n    Self is HC when T is Equatable\n    var x: T\n    public func get(self: ref/Self) -> i32 => 1", "InvalidConstraint_Kd: Self is Owned")]
+    [InlineData("a condition", "contract C\n    Self is Copy when Self is Owned", "InvalidConstraint_Kd: Self is Copy when Self is Owned")]
+    [InlineData("a conjunction", "contract C\n    Self is Copy and Owned", "InvalidConstraint_Kd: Self is Copy and Owned")]
+    [InlineData("Sealed", "contract C\n    Self is Sealed", "InvalidConstraint_Kd: Self is Sealed")]
+    [InlineData("PrimitiveInteger", "contract C\n    Self is PrimitiveInteger", "InvalidConstraint_Kd: Self is PrimitiveInteger")]
+    [InlineData("Callable", "contract C\n    Self is Callable<(i32) -> i32>", "InvalidConstraint_Kd: Self is Callable<(i32) -> i32>")]
+    public void AContractWideIntrinsicSelfClauseIsAnError(string form, string program, string records)
+    {
+        CompilationTestHelper.AssertBindingRecordsAtLines(form, program, records);
+        Assert.Single(CompilationTestHelper.BindingErrors(MinimalEmissionTest.Analyze(program))); // Lines take two records at one clause as one.
+    }
 
     // SPEC 8.6.1, 23.1.2 (O-639 (e) S1 C1): a refuted part keeps its record beside the check's own records. A conformance check that records a
     // part of its clause (here the missing `f`, 8.6.3) also records the parts that answered Refuted, each an independent failed requirement: an
