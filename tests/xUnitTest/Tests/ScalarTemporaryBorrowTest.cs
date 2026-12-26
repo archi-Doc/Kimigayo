@@ -245,6 +245,8 @@ public class ScalarTemporaryBorrowTest
     // depth, a call's or a construction's as well, is one temporary, borrowed once: the borrow outlives the source that gives it and ends
     // with the statement (used after it: the Loan record). A bare Non-Copy Place or a borrow of a Non-Copy value beside an owner value is
     // an error at the source, and a call that gives only a borrow finds no Type at U; Places and borrow values alone are taken one by one.
+    // A join that fails at one source borrows the others one by one, so a function value beside an item has a Loan record too (erased-mixed;
+    // DECISIONS Q13: SPEC does not give it, as it does not where the local is read later).
     [Theory]
     [InlineData("loop", OneValues + "    let r: ref/i64 = loop => exit same(1)\n", "")]
     [InlineData("loop-use", OneValues + "    let r: ref/i64 = loop => exit same(1)\n    let u: i32 = read(r)\n", "ComparisonLoanConflict_Kd: let r: ref/i64 = loop => exit same(1)")]
@@ -262,7 +264,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("places-use", OneValues + "    let r: ref/Box = loop\n        if c => exit b\n        exit b@ref\n    let u: ref/Box = r\n", "")]
     [InlineData("static", OneValues + "    let r: ref/i32 = if c => Global.count else => same(5)\n", "")]
     [InlineData("erased-items", OneValues + "    let r: ref/((i32) -> i32) = if c => one else => two\n", "TypeMismatch_Kd: let r: ref/((i32) -> i32) = if c => one else => two")]
-    [InlineData("erased-mixed", OneValues + "    let r: ref/((i32) -> i32) = if c => makeFunction() else => one\n", "TypeMismatch_Kd: let r: ref/((i32) -> i32) = if c => makeFunction() else => one")]
+    [InlineData("erased-mixed", OneValues + "    let r: ref/((i32) -> i32) = if c => makeFunction() else => one\n", "ComparisonLoanConflict_Kd: let r: ref/((i32) -> i32) = if c => makeFunction() else => one | TypeMismatch_Kd: let r: ref/((i32) -> i32) = if c => makeFunction() else => one")]
     [InlineData("functions", OneValues + "    let r: ref/((i32) -> i32) = if c => makeFunction() else => (loop => exit makeFunction())\n", "")]
     public void AJoinOfCallsAtADeclaredTypeIsOneTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);

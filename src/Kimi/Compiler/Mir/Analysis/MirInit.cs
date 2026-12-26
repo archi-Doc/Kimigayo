@@ -33,8 +33,8 @@
 // destination with a Move Path: one without (MirMoveData.Find under the view, or a static Place) has no component to take the temp's
 // state, so the temp is used there and the location's facts do not apply (a PairLayer the view makes a reference, which MirMoveData's
 // view-independent paths pass), an incomplete value being UninitializedPlace_Kd at the write (SPEC 15.1.3; the owner's O-319 (a));
-// a Places Call's construction is a temp, which has its path. A whole use of the return local is a delivery, checked only where the
-// runtime edges reach it; a Return checks nothing. A Move without a Move Path is reported whatever its
+// a Places Call's construction is a temp, which has its path. A Deliver is checked only where the runtime edges reach it, as only
+// they deliver; a Return checks nothing. A Move without a Move Path is reported whatever its
 // root: DefaultArgumentMove_Kd for a default template's prepared slot or its owned contents, which the default cannot Move (SPEC 7.2.3),
 // else StaticMovePathRequired_Kd. A body no view decides is analyzed once, for every view.
 // Invariants: no Unplaced bit is set in a Move Path's subtree at a Drop the runtime edges reach, which A2 destroys whole by its own bit,
@@ -168,8 +168,8 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
             }
         }
 
-        // StorageLive and StorageDead start a fresh binding lifetime; EndBorrow ends Loans only; a Return delivers what the exit requests
-        // before it checked (SPEC 6.3.5), so it checks nothing.
+        // StorageLive and StorageDead start a fresh binding lifetime; EndBorrow ends Loans only; a Deliver delivers where the runtime
+        // edges reach it (SPEC 14.10.3); a Return delivers what the exit requests before it checked (SPEC 6.3.5), so it checks nothing.
         public void Block(int block)
         {
             ref readonly var data = ref body.Blocks[block];
@@ -184,7 +184,7 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
                     MirDataflow.Apply(state, Lanes, path, moves.Paths[path].End, set: 1 << Uninit, clear: Fresh);
                     this.Event(path, set: false);
                 }
-                else if (statement.Kind != MirStatementKind.EndBorrow)
+                else if (statement.Kind != MirStatementKind.EndBorrow && (this.runtime || statement.Kind != MirStatementKind.Deliver))
                 {
                     var assign = statement.Kind == MirStatementKind.Assign;
                     this.placing = assign && statement.Rvalue.Kind is MirRvalueKind.Use or MirRvalueKind.Aggregate && this.Tracked(statement.Place);
@@ -253,13 +253,12 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         {
         }
 
-        // A use of a Place under the view (Path). A whole use of the return local delivers it, which only the runtime edges can (SPEC
-        // 14.10.3). Through a Deref or an Index only the prefix's path is used, and a Move there has no Move Path (SPEC 15.1.3, 15.1.5); a
-        // static Place, never Direct, has no state to check, and only a raw Place behind it may be moved out of (PLAN G3454). A2
-        // judges a Drop from the state before it, by its path (-1: none), and whether the runtime edges reach it; a runtime Drop's Move
-        // Path lacks no part (the header's invariant). An Opaque site's undecided use is checked as a read of its own Place, not at
-        // MirDescriptors.Judged's root: A1 asks only whether the part is usable (DECISIONS Z17); an enclosing one, whether it is constructed
-        // (Z27).
+        // A use of a Place under the view (Path). Through a Deref or an Index only the prefix's path is used, and a Move there has no Move
+        // Path (SPEC 15.1.3, 15.1.5); a static Place, never Direct, has no state to check, and only a raw Place behind it may be moved out of
+        // (PLAN G3454). A2 judges a Drop from the state before it, by its path (-1: none), and whether the runtime edges reach it; a runtime
+        // Drop's Move Path lacks no part (the header's invariant). An Opaque site's undecided use is checked as a read of its own Place, not
+        // at MirDescriptors.Judged's root: A1 asks only whether the part is usable (DECISIONS Z17); an enclosing one, whether it is
+        // constructed (Z27).
         public void Place(MirPlace place, MirAccess access, MirRefKind kind)
         {
             var transfer = this.placed;
@@ -272,11 +271,6 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
                 {
                     this.Broken();
                 }
-            }
-
-            if (place == new MirPlace(0) && (access & MirAccess.Defines) == 0 && !this.runtime)
-            {
-                return;
             }
 
             if (how != MirMoveData.Direct)

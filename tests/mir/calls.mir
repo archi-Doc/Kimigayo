@@ -13,7 +13,7 @@ fn init @6
       StorageDead(_3) @8
       StorageDead(_2) @7
       _1 = const () @7
-      FakeRead(_0) @6
+      Deliver(_0) @6
       StorageDead(_1) @7
       return @7
 fn bump @12
@@ -77,7 +77,7 @@ fn init @64
     * _2 = const () @65
       StorageDead(_2) @65
       _1 = const () @65
-      FakeRead(_0) @64
+      Deliver(_0) @64
       StorageDead(_1) @65
       return @65
 fn index @66
@@ -465,6 +465,7 @@ fn chosen @214
     * _7 = copy _1 @230 s1
       switch copy _7 [0: bb3, otherwise: bb2] @230 s1
   bb1:
+      Deliver(_6) @229 s1
       _5 = take(move _6, copy _2) -> bb4 @227 s1
   bb2:
       StorageDead(_7) @230 s1
@@ -494,6 +495,7 @@ fn chosen @214
       StorageDead(_15) @249 s1
       StorageDead(_13) @245 s1
       StorageDead(_12) @244 s1
+      Deliver(_11) @243 s1
       _10 = take(move _11, copy _2) -> bb10 @240 s1
   bb6:
       StorageLive(_15) @249 s1
@@ -522,6 +524,7 @@ fn chosen @214
     * _19 = copy _1 @262 s1
       switch copy _19 [0: bb13, otherwise: bb12] @262 s1
   bb11:
+      Deliver(_18) @261 s1
       _17 = replace<i32>(move _18, copy _2) -> bb14 @255 s1
   bb12:
       StorageDead(_19) @262 s1
@@ -617,6 +620,7 @@ fn exited @276
     * _9 = copy _1 @296 s2
       switch copy _9 [0: bb4, otherwise: bb3] @296 s2
   bb1:
+      Deliver(_6) @293 s1
       _5 = take(move _6, copy _2) -> bb14 @289 s1
   bb2:
       StorageDead(_8) @295 s2
@@ -670,8 +674,10 @@ fn exited @276
     * _16 = copy _1 @312 s4
       switch copy _16 [0: bb18, otherwise: bb17] @312 s4
   bb15:
+      Deliver(_14) @309 s1
       _13 = take(move _14, copy _2) -> bb19 @307 s1
   bb16:
+      Deliver(_15) @311 s4
       _14 = move _15 @310 s1
       StorageDead(_15) @310 s1
       goto bb15 @310 s1
@@ -692,6 +698,7 @@ fn exited @276
     * _19 = copy _1 @327 s1
       switch copy _19 [0: bb22, otherwise: bb21] @327 s1
   bb20:
+      Deliver(_18) @326 s1
       _17 = take(move _18, copy _2) -> bb28 @322 s1
   bb21:
       StorageDead(_19) @327 s1
@@ -887,6 +894,7 @@ fn received @382
     * _6 = copy _1 @402 s1
       switch copy _6 [0: bb5, otherwise: bb4] @402 s1
   bb3:
+      Deliver(_5) @401 s1
       _4 = bump(move _5, const 1_i32) -> bb6 @398 s1
   bb4:
       StorageDead(_6) @402 s1
@@ -974,6 +982,7 @@ fn called @423
     * _6 = copy _1 @441 s1
       switch copy _6 [0: bb3, otherwise: bb2] @441 s1
   bb1:
+      Deliver(_5) @440 s1
       StorageLive(_7) @439 s1
       _7 = &(*_5): ref/closure () -> i32 @439 s1
       _4 = value const type () -> i32 move _7() -> bb4 @438 s1
@@ -1046,6 +1055,7 @@ fn shared @450
     * _7 = copy _1 @467 s1
       switch copy _7 [0: bb3, otherwise: bb2] @467 s1
   bb1:
+      Deliver(_6) @466 s1
       _5 = see(move _6, copy _2) -> bb4 @464 s1
   bb2:
       StorageDead(_7) @467 s1

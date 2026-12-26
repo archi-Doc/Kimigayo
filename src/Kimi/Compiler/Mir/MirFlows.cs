@@ -219,7 +219,8 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
                 case MirStatementKind.Assign:
                     this.Assign(body, statement.Place, statement.Rvalue);
                     break;
-                case MirStatementKind.StorageLive or MirStatementKind.StorageDead or MirStatementKind.FakeRead or MirStatementKind.EndBorrow:
+                case MirStatementKind.StorageLive or MirStatementKind.StorageDead:
+                case MirStatementKind.Deliver or MirStatementKind.FakeRead or MirStatementKind.EndBorrow:
                     break;
                 default:
                     throw Unlisted("statement", (int)statement.Kind);
