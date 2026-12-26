@@ -100,7 +100,7 @@ public class AssociatedRefinementCapabilityBindingTest
     }
 
     // PLAN G170: the inputs that Benchmark --premises measures (PremiseWorkloads): each has its SPEC outcome at every Bind and binds warm without
-    // allocation; an edit program keeps its outcome through the edit of one premise and back.
+    // allocation; an edit program keeps its outcome through the edit of one premise and back, each seen by its Bind, whose index work differs.
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("depth")]
@@ -126,11 +126,21 @@ public class AssociatedRefinementCapabilityBindingTest
         if (axis == "edit")
         {
             var edit = PremiseWorkloads.Edit(c, CompilationTestHelper.ParseSuccess(string.Empty), Size);
+            var work = Work();
             for (var i = 0; i < 2; i++)
             {
                 edit();
-                Assert.True(PremiseWorkloads.Holds(c, code), MinimalEmissionTest.Describe(c));
+                var edited = Work();
+                Assert.NotEqual(work, edited);
+                work = edited;
             }
+        }
+
+        int Work()
+        {
+            var before = c.Binding.ClosureIndexWork;
+            Assert.True(PremiseWorkloads.Holds(c, code), MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureIndexWork - before;
         }
     }
 
