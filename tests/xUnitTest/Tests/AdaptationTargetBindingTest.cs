@@ -214,5 +214,31 @@ public class AdaptationTargetBindingTest
     public void ATypeTargetsAdaptationIsItsTablesRow(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
+    // SPEC 13.5.1: a target name with Origin braces is a Type name, no Semantics shorthand: a pair binder of that name is none, and a Type of the
+    // binder's name is not ambiguous. The braces' own failure stays its record.
+    [Theory]
+    [InlineData("func f<s/T>(a: ref/i32, x: s/T) -> i32\n    s is owner or ref\n    let w = x@move@s{a}\n    return 0", "UnresolvedBinding_Kd: s{a}")]
+    [InlineData("func f<s/T>(a: ref/i32, x: s/T) -> i32\n    s is owner or ref\n    let w = x@move@s{nosuch}\n    return 0", "UnresolvedBinding_Kd: s{nosuch}", "MissingOriginBinding_Kd: nosuch")]
+    [InlineData("func f<s/T>(a: ref/i32, x: s/T) -> i32\n    s is owner or ref\n    let w = x@move@s\n    return 0")]
+    [InlineData("struct s {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f<s/T>(a: ref/i32, x: ::s{a}, y: s/T) -> ::s{a}\n    return x@move@s{a}")]
+    [InlineData("struct s {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f<s/T>(a: ref/i32, x: ::s{a}, y: s/T) -> ::s{static}\n    return x@move@s{a}", "UnprovenOriginRelation_Kd: x@move@s{a}")]
+    public void ANameWithBracesIsNoBareTarget(string declarations, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
+
+    // SPEC 13.5.1, 8.5.4: a family's name in a target carries the family's arguments, and the operand fits the Type applied to them. A target whose
+    // Type is a borrow that no word of it writes is a limit, as `x@T` is.
+    [Theory]
+    [InlineData("(a: ref/i32, x: Cur{a}) -> Cur{a} => x@move@S.(L).V{a}")]
+    [InlineData("(a: ref/i32, x: Cur{a}) -> Cur{static} => x@move@S.(L).V{static}", "UnprovenOriginRelation_Kd: x@move")]
+    [InlineData("(a: ref/i32, o: Option<Cur{a}>) -> Option<Cur{a}> => o@move@S.(L).V{a}?")]
+    [InlineData("(a: ref/i32, o: Option<Cur{a}>) -> Option<Cur{static}> => o@move@Option<S.(L).V{static}>", "UnprovenOriginRelation_Kd: o@move")]
+    [InlineData("(a: ref/i32, x: Cur{a}) -> i32\n    let w = x@ref/S.(L).V{static}\n    return 0", "TypeMismatch_Kd: x@ref/S.(L).V{static}")]
+    [InlineData("(a: ref/i32) -> ref{a}/i32 => a@follow@S.(L).B{a}", "Unsupported_Kd: a@follow@S.(L).B{a}")]
+    [InlineData("(a: ref/i32, x: Cur{a}) -> i32\n    let w = x@move@S.(L).V{a, a}\n    return 0", "InvalidOriginBinding_Kd: S.(L).V{a, a}")]
+    [InlineData("(a: ref/i32, x: Cur{a}) -> i32\n    let w = x@move@S.(L).V{nosuch}\n    return 0", "MissingOriginBinding_Kd: nosuch")]
+    public void AFamilyInATargetAppliesItsBraces(string function, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records("struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n" +
+            "contract L\n    associate V{origin s}\n    associate B{origin s}\nstruct S\n    Self is L\n    associate L.V{origin s} is Cur{s}\n    associate L.B{origin s} is ref{s}/i32\nfunc f" + function));
+
     private static string Describe(Compilation c) => string.Join("; ", c.Binding.Issues);
 }

@@ -29,6 +29,7 @@ public sealed partial class Binding
     private readonly List<int> enteringConstraints = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
     private OriginNameWalk? originNameWalk;
+    private OriginUseWalk? originUseWalk;
 
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
     // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
@@ -1195,10 +1196,9 @@ public sealed partial class Binding
         }
     }
 
-    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them: a layer's or a Type name's (WrittenOrigin's
-    // expression, never a declaration's name) and an Origin application's arguments (AssociatedOrigins). Their names are read by BindOrigin's
-    // decomposition (OriginAtomsEnter, OriginParts). Enters once one of them enters a body in Scope; Open holds the Types whose walk is in
-    // progress (NamesEnterBody).
+    // PLAN G2497: the written Origins of a syntax tree, at the positions BindType binds them (EntriesOf, never a declaration's name). Their names
+    // are read by BindOrigin's decomposition (OriginAtomsEnter, OriginParts). Enters once one of them enters a body in Scope; Open holds the Types
+    // whose walk is in progress (NamesEnterBody).
     private sealed class OriginNameWalk(Binding binding) : KotoVisitor
     {
         internal List<Koto> Open { get; } = new();
@@ -1214,21 +1214,64 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is TypeSemanticsKoto { OriginEntries.Items: var entries })
+            foreach (ref readonly var entry in EntriesOf(node))
             {
-                foreach (var entry in entries)
-                {
-                    this.Enters |= entry.Kind is OriginEntryKind.Name or OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
-                }
-            }
-            else if (node.Parent is OriginApplicationKoto application && !ReferenceEquals(node, application.Type))
-            {
-                this.Enters = binding.OriginAtomsEnter(node, this.Scope!); // An argument of an Origin application.
+                this.Enters |= entry.Kind is OriginEntryKind.Name or OriginEntryKind.Reference && binding.OriginAtomsEnter(entry.Value, this.Scope!);
             }
 
             if (!this.Enters)
             {
                 node.VisitChildren(this);
+            }
+        }
+    }
+
+    // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. By the text
+    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4); a part that the parser refused counts as a use.
+    private sealed class OriginUseWalk : KotoVisitor
+    {
+        private string name = string.Empty;
+        private bool used;
+
+        public override void Visit(Koto node)
+        {
+            this.used |= IsRecovery(node, out _);
+            foreach (ref readonly var entry in EntriesOf(node))
+            {
+                this.Read(entry.Value);
+            }
+
+            if (!this.used)
+            {
+                node.VisitChildren(this);
+            }
+        }
+
+        internal bool Uses(IsKoto clause, string name)
+        {
+            (this.name, this.used) = (name, false);
+            this.Visit(clause.Right);
+            var relations = OriginClauses.Get(clause);
+            for (var i = 0; i < relations.Count; i++)
+            {
+                this.Read(relations[i].Left);
+                this.Read(relations[i].Right);
+            }
+
+            return this.used;
+        }
+
+        private void Read(Koto expression)
+        {
+            this.used |= OriginParts(expression, out var first, out var second, out _) == this.name || IsRecovery(expression, out _);
+            if (first is not null)
+            {
+                this.Read(first);
+            }
+
+            if (second is not null)
+            {
+                this.Read(second);
             }
         }
     }
