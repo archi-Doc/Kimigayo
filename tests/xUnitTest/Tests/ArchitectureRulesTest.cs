@@ -363,7 +363,6 @@ public class ArchitectureRulesTest
         "Binding.Conversions.cs:BindConversion=6 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
         "Binding.Conversions.cs:IsNeverValue=1 kind",
-        "Binding.Conversions.cs:IsRuntimeRecordType=3 kind",
         "Binding.Diagnostics.Operators.cs:ReportOperatorOperand=1 kind",
         "Binding.Diagnostics.cs:FailedCallableClause=1 record",
         "Binding.Diagnostics.cs:SharedObjectAuthorityMismatch=1 record",
@@ -676,7 +675,7 @@ public class ArchitectureRulesTest
     // an Opaque site is added only there (AddSite, its one MirBody.AddOpaque call), Site is reached only from the gate, Unsupported and
     // Invariant, and each caller of the gate is a table row, so a new producer fails here until its row is reviewed.
     [InlineData("Formers of an Opaque site", "src/Kimi/Compiler/Mir", @"\.AddOpaque\(|\bthis\.AddSite\(", "Build/MirBuilder.Opaque.cs=3")]
-    [InlineData("Callers of the derived-value gate", "src/Kimi/Compiler/Mir/Build", @"\bthis\.(?:Opaque|Derived|DerivedValue|Site)\(", "MirBuilder.Acquisitions.cs=1;MirBuilder.Blocks.cs=2;MirBuilder.Constructors.cs=1;MirBuilder.Defaults.cs=1;MirBuilder.Expansions.cs=1;MirBuilder.Match.cs=1;MirBuilder.Opaque.cs=6;MirBuilder.Places.cs=2;MirBuilder.Transfers.cs=1;MirBuilder.Try.cs=1;MirBuilder.Values.cs=2;MirBuilder.cs=1")]
+    [InlineData("Callers of the derived-value gate", "src/Kimi/Compiler/Mir/Build", @"\bthis\.(?:Opaque|Derived|DerivedValue|Site)\(", "MirBuilder.Acquisitions.cs=1;MirBuilder.Blocks.cs=2;MirBuilder.Constructors.cs=1;MirBuilder.Defaults.cs=1;MirBuilder.Expansions.cs=1;MirBuilder.Match.cs=1;MirBuilder.Opaque.cs=6;MirBuilder.Operators.cs=1;MirBuilder.Places.cs=2;MirBuilder.Transfers.cs=1;MirBuilder.Try.cs=1;MirBuilder.Values.cs=2;MirBuilder.cs=1")]
     // DECISIONS Z17: the readers of MirUses are the census's, each reading an Opaque site's undecided use at its root through
     // MirDescriptors.Judged, or at its Place for A1's reason (MirInit, MirMoveData), so a new reader fails here until its census row is
     // reviewed. An implementer lists IMirUses in its base list after any other; a generic constraint (where T : struct, IMirUses) is none.
@@ -762,7 +761,9 @@ public class ArchitectureRulesTest
     // substitutes no Contract reference, whose Provisional it met.
     // O-639 (e) U6 c2: NormalizeProofTypeCore's start went with its member, a removed subject (Constraints.cs 2 -> 1): J1 reads a
     // proposition's Type as ContractType's answer (W4) in its class's form (W7).
-    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2")]
+    // PLAN G3285: TypeIdentity.Supply.cs's three: Supplied's answer for what is no Contract premise, an empty meet's identity; StatedClasses'
+    // test of it (a supply not Complete decides nothing); and Row, its one row of a fact that such a supply said.
+    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=6;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.Supply.cs=3")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
@@ -796,8 +797,10 @@ public class ArchitectureRulesTest
     // is ClassForm's own recursion. J2 reads the classes, no form. NormalizedForm, J1's reading through ClassForm, is counted with it, so its callers
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference), Contracts.Expansion.cs 2 ((iv): the parameters and each supplied reference).
+    // And (x) SPEC 15.6.4's Types that a contract states (PLAN G3285: Retention.Storage.cs, CalleeFormsOf): the form of each abstract one in the
+    // classes that the callee's own premises give at any depth (StatedClasses).
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=1;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:

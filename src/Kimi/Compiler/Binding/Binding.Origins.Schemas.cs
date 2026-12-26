@@ -130,6 +130,7 @@ public sealed partial class Binding
                 schema.GenericSlots[i].Position = StoragePosition.Unstored;
                 schema.GenericSlots[i].OuterPosition = StoragePosition.Unstored;
                 schema.GenericSlots[i].Layers = PositionLayers.None;
+                schema.GenericSlots[i].KeepsQuantification = false;
                 if (i >= parameters.Count)
                 {
                     continue;

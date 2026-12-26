@@ -116,17 +116,20 @@ public sealed partial class MirBuildTest
     [InlineData("(holder@uniq).items.append(x)", "holder.items.append(x)")]
     public void AWrittenBorrowOnAPreparationPathIsThePlaceItLends(string written, string path)
     {
-        Assert.Equal(Built(path), Built(written));
+        Assert.Equal(Built(Holder + $"    {path}\n"), Built(Holder + $"    {written}\n"));
+    }
 
-        static string Built(string statement)
-        {
-            var program = Compile(Holder + $"    {statement}\n").BuildMir();
-            Assert.Empty(program.Findings);
-            Assert.Empty(program.Records(MirRecordClass.Construction));
-            var text = new StringBuilder();
-            MirDump.Write(program, 0, text);
-            return string.Join('\n', text.ToString().Split('\n').Select(static x => x.Split(" @")[0]));
-        }
+    // SPEC 11.3.1, 13.7.2 (PLAN G295): a static Property has no receiver, so an update beside a custom `get`, a custom `set` or both builds the same MIR
+    // by the bare name as by the qualified one.
+    [Theory]
+    [InlineData("        get\n        set(value: i32) -> () => storage = value\n")]
+    [InlineData("        get() -> i32 => storage\n        set\n")]
+    [InlineData("        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n")]
+    public void AStaticPropertysUpdateIsOnePlaceByEitherName(string accessors)
+    {
+        Assert.Equal(Update("Config.count"), Update("count"));
+
+        string Update(string target) => Built($"group Config\n    public var count: i32 = 0\n{accessors}    public func bump(step: i32) => {target} += step\n");
     }
 
     // SPEC 15.6.7, 7.3.3 (DECISIONS R4-M54): on the path of an input that starts no reservation, a shared one, and off input paths, a

@@ -239,7 +239,7 @@ internal sealed partial class MirBorrows
     private void AddStands(BoundType own, BoundType type, bool lent)
     {
         this.standPairs.Clear();
-        types.PairPositions(own, type, lent, this.standPairs);
+        _ = types.PairPositions(own, type, lent, this.standPairs);
         this.standPairs.Sort(static (a, b) => a.Given != b.Given ? a.Given.CompareTo(b.Given) : a.Taken.CompareTo(b.Taken));
         var next = 0;
         for (var p = 0; p < types.Positions(own).Length; p++)
@@ -539,7 +539,7 @@ internal sealed partial class MirBorrows
         var closed = this.graphEdges.Count;
         this.Lead(given[0], taken[0], closed);
         this.standPairs.Clear();
-        types.PairPositions(sequence.Components[0], slice.Components[0], behind: false, this.standPairs);
+        _ = types.PairPositions(sequence.Components[0], slice.Components[0], behind: false, this.standPairs);
         var elements = types.ComponentPositions(sequence, 0);
         var behind = ReferenceEquals(sequence, held) ? types.OwnPositions(held) : types.ComponentPositions(held, 0);
         var slots = types.ComponentPositions(slice, 0);

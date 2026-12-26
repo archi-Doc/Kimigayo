@@ -119,7 +119,7 @@ public sealed partial class Binding
     private readonly WholePlaces takers = new(); // The whole that takes, or a stored part.
     private readonly HashSet<(int Given, AbovePart From, int Taken, AbovePart To)> metParts = []; // The parts a pairing has taken, by Id.
     private readonly List<PositionPair> partPairs = []; // StoredPositions' pairs.
-    private readonly List<int> formedFrom = []; // MapWritten: the positions of the whole that a part of its own form names.
+    private readonly List<int> formedFrom = []; // MapWritten, and PairParts' unlike parts: the positions of the whole that a part of its own form names.
     private readonly List<int> formedTo = []; // MapWritten: the part's.
     private readonly List<int> ordinals = []; // i at i, which the map of a part whose positions stand together reads.
     private TypePositions?[] typePositions = []; // By BoundType.Id.
@@ -186,9 +186,9 @@ public sealed partial class Binding
     // The positions of a Type as those of the whole of it, each standing for itself.
     internal PositionMap OwnPositions(BoundType type) => new(null, this.OrdinalsTo(this.Listed(type).Count), 0, this.Listed(type).Count);
 
-    // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`); at two parts that are not one
-    // form, as a premise may give one of them (SPEC 8.2.3), each of the one with each of the other. False where the two themselves are not one, with the
-    // same pairs, or where only one of them has a position.
+    // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`). Where two parts are not one
+    // form, as a premise may give one of them (SPEC 8.2.3), nothing shows which positions are one place: each of the one is added with each of the other, and
+    // the parts beside them pair as they are. False where the two themselves are not one form, with the same pairs, or where only one of them has a position.
     internal bool PairPositions(BoundType given, BoundType taken, bool behind, List<PositionPair> pairs)
     {
         this.BeginPairs(this.Listed(given), this.Listed(taken));

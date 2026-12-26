@@ -47,7 +47,8 @@ public class BorrowStructEmissionTest
 
     // SPEC 6.3.6, 22.1: a construction of a Type without constructors is one Language absence at T.init whose Note names the reason:
     // an own Field without an initializer (related), a Kimi Type whose representation the compiler manages, or a Type that is no
-    // structure. Generic Wrapping<T> no longer receives a synthesized constructor that generation cannot lower.
+    // structure. Generic Wrapping<T> no longer receives a synthesized constructor that generation cannot lower. A
+    // group is no Type: a plain miss without a Note (PLAN G3391: Unsupported_Kd before).
     [Theory]
     [InlineData("struct S\n    let n: i32\nlet s = S.init()", "S.init", "S has no constructor: its Field n has no initializer")]
     [InlineData("open struct Base\n    public var count: i32 = 1\nstruct Leaf: Base\n    public let extra: i32\nlet x = Leaf.init()", "Leaf.init", "Leaf has no constructor: its Field extra has no initializer")]
@@ -61,11 +62,13 @@ public class BorrowStructEmissionTest
     [InlineData("func make<T>() -> Wrapping<T>\n    T is PrimitiveInteger\n    return Wrapping<T>.init()\nlet w = make<i32>()", "Wrapping<T>.init", "Wrapping<T> is a Kimi Type whose representation the compiler manages")]
     [InlineData("let x = Slice<i32>.init()", "Slice<i32>.init", "Slice<i32> is a Kimi Type whose representation the compiler manages")]
     [InlineData("let x = Dictionary<i32, i32>.init()", "Dictionary<i32, i32>.init", "Dictionary<i32, i32> is a Kimi Type whose representation the compiler manages")]
+    [InlineData("group G\n    public func k() => ()\nlet x = G.init()", "G.init", "")]
     public void AConstructionWithoutAConstructorIsOneLanguageAbsence(string source, string at, string note)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnresolvedBinding_Kd), DiagnosticCategory.Language, at), (record.Code, record.Category, source.Substring(record.Span!.Value.Start, record.Span.Value.Length)));
-        Assert.StartsWith(note, record.Note, StringComparison.Ordinal);
+        Assert.StartsWith(note, record.Note ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(note.Length != 0, record.Note is not null);
         Assert.Equal(note.Contains("Field", StringComparison.Ordinal) ? "no initializer" : null, record.Related?.SingleOrDefault()?.Label);
     }
 

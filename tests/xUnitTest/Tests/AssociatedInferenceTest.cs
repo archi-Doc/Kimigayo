@@ -75,6 +75,17 @@ public partial class AssociatedInferenceTest
     private const string MismatchRecords = "NoApplicableOverload_Kd: let x: bool = a.x() | NoApplicableOverload_Kd: let z: bool = a.z() | " +
         "NoApplicableOverload_Kd: let y: bool = b.y() | NoApplicableOverload_Kd: let w: bool = b.w()";
 
+    // SPEC 8.5.5's evidence per position: D's `pair` gives i32 and E's X, E's `a` gives D's X (PairE) or i32 (PairFixedE); a row adds P's requirement.
+    private const string PairContracts = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract P\n    associate X\n";
+
+    private const string PairD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> (i32, E.(C).X) => $abort(\"pair\")\n";
+
+    private const string PairFunctionD = "struct D\n    Self is P\n    public func pair(self: ref/Self) -> (i32) -> E.(C).X => $abort(\"pair\")\n";
+
+    private const string PairE = "struct E\n    Self is C\n    public func a(self: ref/Self) -> D.(P).X => $abort(\"a\")\n";
+
+    private const string PairFixedE = "struct E\n    Self is C\n    public func a(self: ref/Self) -> i32 => 0\n";
+
     private const string AltContracts = "contract DC\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\ncontract EC\n    associate W\n    func w(self: ref/Self) -> Self.W\n";
 
     private const string AltD = "struct D\n    Self is DC\n    public func a(self: ref/Self) -> i32 => 0\n    public func b(self: ref/Self) -> E.(EC).W => 0\n";
@@ -615,6 +626,16 @@ public partial class AssociatedInferenceTest
     [InlineData("guard", "chain-a", ChainContracts + ChainA + ChainB, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
     [InlineData("guard", "chain-b", ChainContracts + ChainB + ChainA, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
     [InlineData("guard", "chain-x", ChainContracts + "struct A\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => 0\n" + ChainB, "")]
+
+    // SPEC 8.5.5: a value depends on what stands at its own position alone, so D.X is i32 beside a sibling that reads E.X, itself D.X (sib); a
+    // sibling that is a position to infer has no evidence there, and D.X stands (sib-own). A whole Tuple or Function Type at the position keeps
+    // every dependency it holds: E's own i32 is usable (whole, function), D.X read through E.X is not (whole-own, function-own).
+    [InlineData("guard", "sib", PairContracts + "    func pair(self: ref/Self) -> (Self.X, i32)\n" + PairD + PairE, "")]
+    [InlineData("guard", "sib-own", PairContracts + "    associate Z\n    func pair(self: ref/Self) -> (Self.X, Self.Z)\n" + PairD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("guard", "whole", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairD + PairFixedE, "")]
+    [InlineData("guard", "whole-own", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("guard", "function", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairFunctionD + PairFixedE, "")]
+    [InlineData("guard", "function-own", PairContracts + "    func pair(self: ref/Self) -> Self.X\n" + PairFunctionD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
     public void AssociatedValuesFollowTheirEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

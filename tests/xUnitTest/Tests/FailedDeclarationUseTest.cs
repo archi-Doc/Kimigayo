@@ -59,12 +59,48 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: Option<ref/i32 during q>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let m: ref/i32 during q = p\n        let r = m\n        return r@follow\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let inner = func [p] () -> ref/i32 during q.s => p\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    // PLAN G3391 (SPEC 12.7, 23.1.2): a use through a base path rests on its failed declaration as its direct twin does. A Property whose
+    // declaration failed (an unknown Attribute) gives a read, an operand of `==` and a write its record alone, and a method whose group
+    // fails SPEC 7.3's shape keeps its signature, for a call and as a conformance's witness (each had an UnprovenConstraint_Kd at the use,
+    // the witness an IncompatibleContractImplementation_Kd at its clause).
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> bool => l.v == 0\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\n        set(value: i32) -> () => ()\nstruct Leaf: Base\n    public init(): base() => ()\nfunc f(l: uniq/Leaf) -> () => l.v = 1\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("contract C\n    func v(self: ref/Self) -> i32\nopen struct Base\n    public init() => ()\n    public func v(self) -> i32 => 1\n    public func v(self: uniq/Self) -> i32 => 1\nstruct Leaf: Base\n    Self is C\n    public init(): base() => ()\nfunc f(l: ref/Leaf) -> i32 => l.v()\npublic func main() => ()\n", nameof(DiagnosticCode.ReceiverShapeMismatch_Kd))]
+    // PLAN G1280: an operation whose operand fails after it was judged: a comparison's, a member's and a static's Property (each had a
+    // CheckFaulted_Kd), and a conversion's (an InternalInvariant_Kd).
+    [InlineData("group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc f() -> i64 => G.v@i64\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct Meter\n    var hits: i32\n    public init() => self.hits = 0\n    public computed reading: i32\n        get(self: uniq/Self) -> i32 => self.hits\npublic func main()\n    var meter = Meter.init()\n    let b = meter.reading == 0\n    let c = 0 < meter.reading\n", nameof(DiagnosticCode.AccessorReceiverShape_Kd))]
+    [InlineData("group G\n    #Foo\n    public computed text: string\n        get() -> string => \"a\"\npublic func main()\n    if G.text == \"x\"\n        ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.NotEmpty(records);
         Assert.All(records, x => Assert.Equal(code, x.Code));
     }
+
+    // SPEC 23.1.2: a use's own failure is independent of its declaration's, through a base path as on the member itself, where the base's
+    // header failed and where the Property itself did.
+    [Theory]
+    [InlineData("open struct Base: Missing\n    public init() => ()\n    public computed v: i32\n        get() -> i32 => 1\nstruct Leaf: Base\n    public init(): base() => ()\n", "UnresolvedBinding_Kd: open struct Base: Missing")]
+    [InlineData("open struct Base\n    public init() => ()\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nstruct Leaf: Base\n    public init(): base() => ()\n", "UnresolvedBinding_Kd: #Foo")]
+    public void AUseThroughABasePathKeepsItsOwnFailure(string declarations, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            record,
+            declarations + "func f(l: ref/Leaf) -> string => l.v\nfunc g(l: ref/Base) -> string => l.v\npublic func main() => ()\n",
+            "TypeMismatch_Kd: func f(l: ref/Leaf) -> string => l.v | TypeMismatch_Kd: func g(l: ref/Base) -> string => l.v | " + record);
+
+    // SPEC 23.1.2, 15.6.2 (PLAN G1280): an operator that rests on a failed operand reads its other one, so what that one conflicts with is reported.
+    [Theory]
+    [InlineData("G.v + n")]
+    [InlineData("n + G.v")]
+    [InlineData("G.v == n")]
+    [InlineData("n < G.v")]
+    public void AnOperatorOverAFailedOperandReadsItsOther(string operation)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            string.Empty,
+            $"group G\n    #Foo\n    public computed v: i32\n        get() -> i32 => 1\nfunc keep(x: uniq/i32) -> () => ()\nfunc f()\n    var n = 1\n    let r = n@uniq\n    let q = {operation}\n    keep(r)\npublic func main() => ()\n",
+            $"UnresolvedBinding_Kd: #Foo | ComparisonLoanConflict_Kd: let q = {operation}");
 
     // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
     // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
@@ -375,12 +411,11 @@ public sealed class FailedDeclarationUseTest
         // value, as a body's delivering node does (F's C2 ruling 266, the Middle's C-413 B1): its value is the Error, so a constructor or a
         // static's initializer delivers no misfitting value (each failed before with InternalInvariant_Kd beside TypeMismatch_Kd), and
         // the Property keeps its Type: a use reads it (its own record where it misfits, 23.1.2), a misplaced protected and a conformance
-        // read through the Field are judged (11.9.2), and a mutable static is verified, so it is the static-storage Unsupported_Kd at its
-        // declaration (DECISIONS R5-M82), as with an initializer that names nothing. A misplaced protected is a parse record that fails
-        // nothing in Binding (SRCCHK SC-4), so that Unsupported_Kd stands beside it as an independent record (SPEC 23.1.2).
-        { "b.staticMis", "group G\n    var v: i32 = \"s\"\n", "TypeMismatch_Kd: var v: i32 = \"s\" | Unsupported_Kd: var v: i32 = \"s\"" },
+        // read through the Field are judged (11.9.2). A misplaced protected is a parse record that fails nothing in Binding (SRCCHK SC-4), so
+        // the misfit stands beside it as an independent record (SPEC 23.1.2).
+        { "b.staticMis", "group G\n    var v: i32 = \"s\"\n", "TypeMismatch_Kd: var v: i32 = \"s\"" },
         { "m.fieldMis", "struct S\n    var p: i32 = \"s\"\n    public init() => ()\n", "TypeMismatch_Kd: var p: i32 = \"s\"" },
-        { "m.prot+staticMis", "group G\n    protected var v: i32 = \"s\"\n", "ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\" | Unsupported_Kd: protected var v: i32 = \"s\"" },
+        { "m.prot+staticMis", "group G\n    protected var v: i32 = \"s\"\n", "ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\"" },
         { "b.structStaticMis", "struct S\n    public static let p: i32 = \"s\"\n", "MisplacedSyntax_Kd: public static let p: i32 = \"s\" | TypeMismatch_Kd: public static let p: i32 = \"s\"" },
         { "b.fieldMis+use", "struct S\n    public var p: i32 = \"s\"\n    public init() => ()\nfunc h() -> i32\n    let s = S.init()\n    return s.p\n", "TypeMismatch_Kd: public var p: i32 = \"s\"" },
         { "b.fieldMis2", "struct S\n    var p: (i32, i32) = (\"s\", 1)\n    public init() => ()\n", "TypeMismatch_Kd: var p: (i32, i32) = (\"s\", 1)" },
@@ -388,7 +423,7 @@ public sealed class FailedDeclarationUseTest
         { "u2.useMis", "group G\n    public let v: i32 = \"s\"\nfunc h()\n    let s: string = G.v\n", "TypeMismatch_Kd: let s: string = G.v | TypeMismatch_Kd: public let v: i32 = \"s\"" },
         { "u.fieldUseMis", "struct S\n    public var p: i32 = \"s\"\n    public init() => ()\nfunc h()\n    let s = S.init()\n    let t: string = s.p\n", "TypeMismatch_Kd: let t: string = s.p | TypeMismatch_Kd: public var p: i32 = \"s\"" },
         { "u2.staticInStatic", "group G\n    public let v: i32 = \"s\"\n    public let w: i32 = G.v + 1\n", "TypeMismatch_Kd: public let v: i32 = \"s\"" },
-        { "t.prot+staticMis+W", "group G\n    protected var v: i32 = \"s\"\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\" | Unsupported_Kd: protected var v: i32 = \"s\"" },
+        { "t.prot+staticMis+W", "group G\n    protected var v: i32 = \"s\"\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | ProtectedPlacement_Kd: protected var v: i32 = \"s\" | TypeMismatch_Kd: protected var v: i32 = \"s\"" },
         { "t.conf+fieldMis+W", "struct Box<T, U>\n    T is Option<U>\n    T is Array<U>\n    var p: i32 = \"s\"\n    public init() => ()\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | InvalidConstraint_Kd: T is Array<U> | TypeMismatch_Kd: var p: i32 = \"s\"" },
         { "t2.cfm+fieldMis+W", "contract HasCount\n    property count: i32 has get\nstruct S\n    Self is HasCount\n    public var count: i32 = \"s\"\n    public init() => ()\n    func f() -> i32\n        var x = 1\n        let r = x@uniq\n        let k = x\n        r@follow = 2\n        return k\n", "ComparisonLoanConflict_Kd: let k = x | TypeMismatch_Kd: public var count: i32 = \"s\"" },
         { "t2.cfm+fieldMis+use", "contract HasCount\n    property count: i32 has get\nstruct S\n    Self is HasCount\n    public var count: i32 = \"s\"\n    public init() => ()\nfunc size<T>(t: ref/T) -> i32\n    T is HasCount\n    return t.count\nfunc h() -> i32\n    let s = S.init()\n    return size<S>(s@ref)\n", "TypeMismatch_Kd: public var count: i32 = \"s\"" },

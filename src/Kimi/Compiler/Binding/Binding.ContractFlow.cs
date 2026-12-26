@@ -132,12 +132,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound.
-            if (exits.Contains(true))
-            {
-                this.retentionPast.AddRange(this.types.HandedSubjects);
-            }
-
+            this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (callee is null ? default : new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), ShownTypes.Kept), view);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
@@ -196,8 +191,11 @@ public sealed partial class Binding
                 this.AddRegionMeet(environment, environment.Closure.Origin(node));
             }
 
-            var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
-            flow.State = this.retentionUnsupported || unread ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
+            // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound and on no form left undecided. What a known Self's
+            // projection holds may be such a place itself, and no exit shows it (unread).
+            var keeps = exits.Contains(true);
+            var deep = keeps && (this.AnyCarries(this.retentionPast) || this.retentionLimit);
+            flow.State = unread || (keeps && this.retentionUnsupported) ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             var parts = new Dictionary<int, ChosenPart>();
             environment.Choices.ForEach(x => parts.TryAdd(x.One, new(new ulong[flow.Words], new ulong[flow.Words])));
             this.Relate(environment.Closure, at, flow, this.FormPlaces(environment, parts));
@@ -229,7 +227,7 @@ public sealed partial class Binding
 
     // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
     // the signatures of the Function parts at a same place, which no position shows. Two parts of unequal shape, one of which a premise gives a
-    // form that the other does not have, meet everywhere.
+    // form that the other does not have, meet everywhere, and nothing beside them does.
     internal void Pair(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
     {
         this.metCallables.Clear();
@@ -353,7 +351,9 @@ public sealed partial class Binding
     // place, `static` or an abstract part among them (SPEC 8.2.3): there or at any other Origin, for a call's instance has numbers, which no premise names, and
     // the call may choose what a premise does. What the family states is no premise (OneAtEach). A Type past the position limit shows no part and is in the
     // list itself, for it may have one; null where a Constraint has no image, whose parts no one knows. The premises' identities are read beside the view's
-    // forms for the numbers alone; they form nothing here.
+    // forms for the numbers alone; they form nothing here. A Callable Constraint (`F is Callable<..>`) is not read: a body that proves it is handed that fact
+    // as a callable of its own (HandedSignatures), whose signature names those Types. Today the depth limit stands before a body that is handed F itself: when
+    // PLAN G3498 ends it, `md1 me1 me3 ke2` (that row's programs) and a helper with `f: ref/F` run again.
     internal BoundType[]? PartsGivenForm(Subst member, BoundType signature, RetentionView view, Func<BoundType, bool> counts)
     {
         var own = this.ConstraintScope(member.Target.Declaration);

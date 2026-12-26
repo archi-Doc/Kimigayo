@@ -2019,7 +2019,8 @@ public sealed partial class Binding
 
     // SPEC 8.2.3 (PLAN G2521): what a contract's own identities say of its instance (CalleeFormsOf). Types: the substitution of the instance;
     // Identities: each in the callee's terms, read by AddConstraintPremises; Forms: the form of each abstract Type of the instance that one
-    // binds, then each answer of CalleeForm; Past: the Types whose stored parts lie past StorageBound or their storage's Limit, subjects of the computation.
+    // binds, then each answer of CalleeForm; Past: the Types whose stored parts lie past StorageBound or their storage's Limit, subjects of the computation;
+    // Cut: the forms are not decided (StatedClasses), so a retention that reads them is Unsupported (AGENTS Diagnostics), never a missing row.
     internal sealed class CalleeForms(Subst types)
     {
         internal Subst Types { get; } = types;
@@ -2029,6 +2030,8 @@ public sealed partial class Binding
         internal Dictionary<BoundType, BoundType> Forms { get; } = new(ReferenceEqualityComparer.Instance);
 
         internal List<BoundType> Past { get; } = new();
+
+        internal bool Cut { get; set; }
     }
 
     // The own Origins of a directly called function (Callee, their Binder) that its call fixes at a finite Origin of the calling body (Local,
