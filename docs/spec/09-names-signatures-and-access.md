@@ -20,7 +20,7 @@ A Signature decides whether declarations may coexist in one scope.
 
 In one scope, same-name Type-namespace declarations must have the same kind (group, struct, enum or contract); a kind conflict is an error whatever the arities. Same-kind declarations with different generic arities are distinct Types. Same-kind, same-arity group or struct declarations are fragments ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)); other duplicates are errors. A `rootgroup` path segment that names a non-group Type of the same scope is a kind conflict; `rootgroup` never synthesizes a group beside it.
 
-The generic parameter count (**GenericArity**) includes length slots; a pair counts as one. Origin schemas do not overload: `View<T> {source}` and `View<T> {left, right}` cannot coexist.
+The generic parameter count (**GenericArity**) includes length slots; a pair counts as one. Origin schemas do not overload: `View<T> {origin source}` and `View<T> {origin left, origin right}` cannot coexist.
 
 **Normalization.** Each Name resolves to its Symbol and Kotonoha; transparent aliases and completed associated-Type projections ([§8.6](08-generics-constraints-and-contracts.md#86-conformance)) are expanded; grouping and redundant `owner` prefixes are removed; every Semantics layer is kept. Generic positions become structural:
 
@@ -353,12 +353,12 @@ Inherited Containers keep their defining declaration: with `open struct Base<T>`
 
 ### 9.7.2. Origins on paths
 
-A nested declaration's Origin schema holds its own and inherited slots, not those of its Type arguments, Fields or bases. A suffix names the complete binding set of that occurrence, completed under [§15.3](15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations). Contract references, alias targets and Container qualifiers need a complete Origin contract; relations not supplied by inference or inherited bindings are attached to the enclosing declaration. There is no expression-level constraint block and no implicit `static`.
+A nested declaration's Origin schema holds its own and inherited slots, not those of its Type arguments, Fields or bases. Each path segment's braces supply the slots that segment's own header declares ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)); inherited slots come from the enclosing environment, as outer Type arguments do ([§9.7.1](#971-bound-container-paths)), or from the braces of the segment that declares them. Contract references, alias targets and qualifiers need a complete Origin contract; relations not supplied by inference or inherited bindings are attached to the enclosing declaration. There is no expression-level constraint block and no implicit `static`.
 
-`(Outer<T>{outer}).Inner<U>{inner}` binds the Origins of an intermediate qualifier without creating values; intermediate obligations are kept. Binding-set labels are lexically scoped and are not Type arguments.
+`Outer<T>{a}.Inner<U>{b}` fixes the Origins of an intermediate qualifier without creating values; intermediate obligations are kept. In an expression, path braces take references only.
 
 ### 9.7.3. Nested Types and associated projections
 
-Type parameters conflict with nested declarations of the same namespace; shadowing an ancestor name never removes inherited slots. Origin lookup combines scalar names, binding-set names and value carriers by nearest scope ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), never falling back past a wrong-role candidate.
+Type parameters conflict with nested declarations of the same namespace; shadowing an ancestor name never removes inherited slots. Origin lookup combines declared Origins and value carriers by nearest scope ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), never falling back past a wrong-role candidate.
 
 A nested Type is not an associated Type. `T.(C).Element` selects Contract `C`; `T.C.Element` is a nested path. `T.Element` that resolves both ways is ambiguous. Associated candidates are deduplicated only by defining declaration and bound Contract reference.

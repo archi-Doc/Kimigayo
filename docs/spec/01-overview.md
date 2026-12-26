@@ -46,7 +46,7 @@ User-defined Types, Contracts and Declaration Containers conventionally use Pasc
 | `[]` | Array and Dictionary construction, fixed-array Types, indexing, slicing and Capture Lists. |
 | `()` | Ordered grouping: parameters, arguments, Tuples, Unit, Function Types, conditions and precedence. |
 | `<>` | Type arguments and function length arguments ([§4.4](04-arrays-indexing-and-slices.md#44-function-length-parameters)). |
-| `{...}` | A struct or enum Origin schema header, or a fresh binding-set name after a named Type ([§15.3](15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations)); never a body or collection. Borrow annotations use `during` ([§3.3.2](03-types-and-values.md#332-nested-semantics-and-origin-annotations)). |
+| `{...}` | Origins: after a borrow layer, a Type name or an associated Type's name, references or `origin` declarations ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)); after a struct's or enum's generic parameters, its Origin header ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)); never a body or collection. |
 | `=` | Initialization, parameter default or assignment; acquisition follows Copy and Move ([§3.5](03-types-and-values.md#35-copy-and-move)). |
 | `@` | An explicit operation: adaptation, `@move`, `@copy` or `@follow` ([§13.5](13-operators-and-assignment.md#135-explicit-operations)). |
 | `->` | The result Type of a function or Function Type. |
