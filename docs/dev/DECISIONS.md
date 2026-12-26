@@ -42536,6 +42536,9 @@ current plan's prefix (R7-M* during R7).
   `BindPropertyUpdate` keys the destination Type by the target and is done for a static Property (`IsStatic`), so `count += 1` in its group and `Config.count += 1` bind, fit and build alike. It formed an exclusive Borrow of the container's name for the qualified form and refused the bare one for having none.
   With a standard `set` the slot is protected from its location to the write (`CallReservationConflict_Kd` where the `get` writes it); a custom `set` has no receiver, so nothing is protected.
   Rejected: a synthesized qualifier for the bare name.
+- **R7-M707 A Closure's or nested function's Borrow of a static `var`'s `storage` ends with the body that forms it** (Q-1659, W-683; Middle, 2026-12-26; Binding; PLAN G3509, class 1 opened by S-2, R7-M701; an acceptance mover) SPEC 7.7.2, 11.8, 15.6.5.
+  `RootOf` (`Binding.OriginRows.Atoms.cs`) gave the role Storage to every body of the accessor, so a Closure read its own Borrow as an enclosing body's, fixed. An atom with a `BorrowRoot` is now a root of the body that formed it, as the Borrow of `G.n` is.
+  **Accepted before, refused now:** 120 INVALID programs of a family of 415 (`artifacts/units/r7-staticslots/s6/sr/`); no VALID name is lost.
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
