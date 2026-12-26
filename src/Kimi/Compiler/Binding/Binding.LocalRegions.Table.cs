@@ -207,7 +207,6 @@ public sealed partial class Binding
             this.endIndex.Clear();
             this.endSets.Clear();
             this.keptEnds.Clear();
-            this.endMembers.Clear();
         }
 
         var runs = this.outlivesVariables.Count == this.outlivesKept.Variables;

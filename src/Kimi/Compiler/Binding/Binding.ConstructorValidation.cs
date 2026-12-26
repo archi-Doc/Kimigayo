@@ -189,14 +189,10 @@ public sealed partial class Binding
     }
 
     // SPEC 10.1 "Selection reads no Origin", 10.8.1: the query chooses in the view, as every selection does; what it hands to the call comes from its
-    // selected row outside it (LeaveView), only where a premise says what a projection is. Whether that row fits there.
+    // selected row outside it (LeaveView). Whether that row fits there.
     private bool FixesOutsideView(ref CallEvaluation query, int selected)
     {
-        if (!HasTypeIdentity(query.Scope) || !this.LeaveView(ref query.Evaluated[selected], ref query.Frames[selected], query.Scope))
-        {
-            return true;
-        }
-
+        LeaveView(ref query.Evaluated[selected], ref query.Frames[selected], query.Scope);
         var row = query.Evaluated[selected]; // A local copy, as every trial after the first (CheckDefaulted).
         this.TryCandidate(this.SolutionAgain(query, selected), query.Expected, query.OperationsOf(selected), ref row);
         return AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable;

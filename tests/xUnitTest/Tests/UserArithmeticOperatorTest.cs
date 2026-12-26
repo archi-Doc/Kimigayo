@@ -44,6 +44,32 @@ public class UserArithmeticOperatorTest
         Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(compilation.Binding.Issues).Code);
     }
 
+    // SPEC 13.3.4 Literals: a Never operand proves no direction and no counterpart; it fits the other operand's Type, so the pair is (V, V) and only its evidence, by either
+    // direction, gives the operation. Fail-before: evidence for (V, T) and (T, V) was taken for it (`r7-start/rv-b1a/f-never-i`), and `$abort("no") + v` was refused with its own.
+    [Theory]
+    [InlineData("$abort(\"no\") + v", "")]
+    [InlineData("v + $abort(\"no\")", "")]
+    [InlineData("$abort(\"no\") + v", "", "V is LeftAddable<V>")]
+    [InlineData("$abort(\"no\") + v", "", "V is Addable<T>\n    V is Addable<V>")]
+    [InlineData("v + $abort(\"no\")", "", "V is Addable<V>\n    V is Addable<T>")]
+    [InlineData("$abort(\"no\") + v", "UnprovenConstraint_Kd", "V is LeftAddable<T>")]
+    [InlineData("$abort(\"no\") + v", "UnprovenConstraint_Kd", "V is Addable<T>")]
+    [InlineData("v + $abort(\"no\")", "UnprovenConstraint_Kd", "V is LeftAddable<T>")]
+    [InlineData("v + $abort(\"no\")", "UnprovenConstraint_Kd", "V is Addable<T>")]
+    public void ANeverOperandFitsTheOtherOperandsType(string operation, string record, string premises = "V is Addable<V>")
+        => OriginRelationDiagnosticTest.AssertRecords($"{premises}: {operation}", $"func f<T, V>(t: ref/T, v: ref/V) -> ()\n    {premises}\n    let x = {operation}\n", record.Length == 0 ? string.Empty : $"{record} {operation}", null);
+
+    // The same where the operand's Type is the provider, in an operator and in a compound assignment: `Addable<f64>` alone gives nothing beside a Never operand.
+    [Theory]
+    [InlineData("Vec", "let x = $abort(\"no\") + a", "")]
+    [InlineData("Vec", "let x = a + $abort(\"no\")", "")]
+    [InlineData("Vec", "b += $abort(\"no\")", "")]
+    [InlineData("f64", "let x = $abort(\"no\") + a", "ArithmeticSelection_Kd $abort(\"no\") + a")]
+    [InlineData("f64", "let x = a + $abort(\"no\")", "ArithmeticSelection_Kd a + $abort(\"no\")")]
+    [InlineData("f64", "b += $abort(\"no\")", "ArithmeticSelection_Kd b += $abort(\"no\")")]
+    public void ANeverOperandSelectsNoProviderOfAnotherCounterpart(string right, string statement, string records)
+        => OriginRelationDiagnosticTest.AssertRecords($"{right}: {statement}", $"struct Vec\n    Self is Addable<{right}>\n    associate Output is Vec\n    public let x: f64\n    public init(x: f64) => self.x = x\n    public func added(self: ref/Self, right: ref/{right}) -> Vec => Vec.init(self.x)\nfunc f(a: ref/Vec) -> ()\n    var b = Vec.init(1.0)\n    {statement}\n", records, null);
+
     // SPEC 12.3.1 (PLAN G2977; the revised words replace PLAN G506's reading): a unary operand without a Type of its own takes a built-in
     // numeric expected Type; no other expected Type reaches it, and the record is the operand's.
     [Theory]

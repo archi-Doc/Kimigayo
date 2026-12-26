@@ -78,30 +78,15 @@ public sealed partial class Binding
     private static bool Ranked(in EvaluatedCandidate candidate, bool premises)
         => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, PremiseUnknown: true });
 
+    // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. The selected row was judged in the view; it goes back to the scope of
+    // its use, and its selection tries it once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It
+    // never reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). Always, for no list of shapes says what the view
+    // changed: a projection has there the binding of the first of two paths whose references differ in an Origin alone.
+    private static void LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope)
+        => (row.Scope, frame) = (scope, frame with { View = scope });
+
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
-
-    // SPEC 10.1 "Selection reads no Origin", 10.3: a selection ends here. The selected row was judged in the view; it goes back to the scope of
-    // its use and is to be tried once more there, its slots, its Types with their fits and its clauses, by the trial that selected it. It never
-    // reselects: a misfit is its failure, a refuted clause its obligation (AsSelected). False: the view changed no Type of it (no premise
-    // says what a projection is) and none of its `operations` may miss an Origin (PerCallCallables), so only relations and heads are open,
-    // which the relation of the use and the clauses owe anyway.
-    private bool LeaveView(ref EvaluatedCandidate row, ref SlotFrame frame, BindingScope scope, ReadOnlySpan<BoundArgumentOperation> operations = default)
-    {
-        var again = HasTypeIdentity(scope) || this.querying;
-        foreach (ref readonly var operation in operations)
-        {
-            again |= operation.MissingOrigin;
-        }
-
-        if (!again)
-        {
-            return false;
-        }
-
-        (row.Scope, frame) = (scope, frame with { View = scope });
-        return true;
-    }
 
     // The solution of a selected row's trial once more (LeaveView): from the declaring Type that its first one started from, a construction's
     // before its trial filled the slots in (SPEC 10.8.1).

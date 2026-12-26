@@ -70,8 +70,9 @@ public sealed partial class Binding
         try
         {
             var (selection, winner) = this.SelectAt(ref evaluation, candidates);
-            if (selection == CallSelection.Selected && this.LeaveView(ref evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope))
+            if (selection == CallSelection.Selected)
             {
+                LeaveView(ref evaluated[winner], ref evaluation.Frames[winner], evaluation.Scope);
                 ref var row = ref evaluated[winner];
                 this.TryCandidate(this.SolutionAgain(evaluation, winner), null, evaluation.OperationsOf(winner), ref row);
                 selection = row.State switch
