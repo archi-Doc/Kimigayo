@@ -172,12 +172,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // asserts it at n = 16 to 128.
     [Theory]
     [InlineData("ref/i32 during s", "origin q outlives y0.s")]
-    [InlineData("(ref/i32 during s) -> i32", "origin y{last}.s outlives q")]
+    [InlineData("(ref/i32 during s) -> i32", "origin y«last».s outlives q")]
     [InlineData("(ref/i32 during s) -> ref/i32 during s", "origin q outlives y0.s")]
     public void AnInitializersChainBoundedAtItsFarEndGrowsLinearly(string field, string end)
         => this.AssertLinearChain([16, 32, 64, 128], 4, n =>
             $"struct S {{s}}\n    public let v: {field}\n    public init(v: {field}) => self.v = v@move\nfunc f(q: ref/i32) -> i32\n    let b = ({string.Join(", ", Enumerable.Range(0, n).Select(static i => $"Option<S{{y{i}}}>.None"))})\n" +
-            string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"        origin y{i - 1}.s outlives y{i}.s\n")) + $"        {end.Replace("{last}", $"{n - 1}", StringComparison.Ordinal)}\n    return 0\npublic func main() => ()\n");
+            string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"        origin y{i - 1}.s outlives y{i}.s\n")) + $"        {end.Replace("«last»", $"{n - 1}", StringComparison.Ordinal)}\n    return 0\npublic func main() => ()\n");
 
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n

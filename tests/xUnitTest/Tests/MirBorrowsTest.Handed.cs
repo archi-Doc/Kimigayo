@@ -536,7 +536,7 @@ public sealed partial class MirBorrowsTest
                 "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mk2(self: ref/Self) -> Option<ref/(ref/i32 during b) during a> => .None\n" +
                 "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<S{{t}}, ref/i32 during p, ref/i32 during q, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
-                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.Contains("during w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.Contains('w', StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
                 "    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n";
             Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
             Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
@@ -852,7 +852,7 @@ public sealed partial class MirBorrowsTest
                 "struct KK<Y, Z> {a}\n    Self is Kn<Y>\n" + clause + "    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static => k\n" +
                 "    public func get(self: ref/Self, e: Option<ref/Self during static>) -> ref/i32 during a => self.v\n" +
                 $"func via<N, Z>(n: ref/N, z: Option<Z>, k: ref/i32 during static) -> ref/i32 during static\n    N is Kn<Z>\n{stated}    return {gives}\n" +
-                $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n" + (z.EndsWith(" w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n" + (z.Contains('w', StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
                 $"    let b = KK<ref/i32 during v, {z}>.init(y@follow@ref)\n    let r = via(b@ref, Option<ref/i32 during v>.None, k)\n";
     }
 

@@ -328,12 +328,12 @@ public class AbstractCallReachTest
     private static string Instantiate(string text, string parameter, string type, string item)
     {
         var p = Regex.Escape(parameter);
-        if (Regex.Match(text, $@"(?m)^struct \w+<[^>\n]*\b{p}\b[^>\n]*> \{{(\w+)") is { Success: true } own)
+        if (Regex.Match(text, $@"(?m)^struct \w+<[^>\n]*\b{p}\b[^>\n]*> \{{[^}},\n]*?(\w+)[,}}]") is { Success: true } own)
         {
             (type, item) = (Regex.Replace(type, @"\bq\b", own.Groups[1].Value), Regex.Replace(item, @"\bq\b", own.Groups[1].Value));
         }
 
-        var origin = type.Contains("during q", StringComparison.Ordinal) ? "q" : string.Empty;
+        var origin = Regex.IsMatch(type, @"\bq\b") ? "q" : string.Empty;
         text = Regex.Replace(text, $@"(?m)^ +{p} is .*$", string.Empty);
         text = Regex.Replace(text, @"(?m)^( *(?:public )?(func|struct) \w+)<([^>\n]*)>(?: \{([^}\n]*)\})?", m =>
         {
