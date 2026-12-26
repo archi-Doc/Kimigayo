@@ -8,20 +8,22 @@ namespace XunitTest;
 
 public class SignatureProjectionCertificateBindingTest
 {
+    // SPEC 8.5.2 (R7-M717): Source's witness, which fails, fails Source's path alone; the signature of S names the Type that Source's path binds,
+    // so S stays verified, before the repair and after its reversal, and the program is refused for Source.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InvalidProjectionWitnessCannotCertifySignature(bool property)
+    public void AnInvalidProjectionWitnessFailsItsOwnDefinitionAlone(bool property)
     {
         var c = MinimalEmissionTest.Analyze(Prefix("internal") + Consumer(property));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
-        Assert.False(Definition(c).IsVerified);
+        AssertVerified(c, false);
         Assert.False(c.Bind().IsComplete);
-        Assert.False(Definition(c).IsVerified);
+        AssertVerified(c, false);
         var restored = CompilationTestHelper.Reload(c);
         Assert.False(restored.Bind().IsComplete);
-        Assert.False(Definition(restored).IsVerified);
+        AssertVerified(restored, false);
     }
 
     [Theory]
@@ -56,11 +58,11 @@ public class SignatureProjectionCertificateBindingTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void RepairingOriginalWitnessRestoresDependentSignature(bool property)
+    public void RepairingOriginalWitnessRestoresItsDefinition(bool property)
     {
         var source = Prefix("internal") + Consumer(property);
         var c = MinimalEmissionTest.Analyze(source);
-        Assert.False(Definition(c).IsVerified);
+        AssertVerified(c, false);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Source").Members.OfType<FunctionKoto>().Single();
         var original = function.Parameters[1].Type;
         var donor = MinimalEmissionTest.Analyze(source.Replace("x: Local.(Hidden).Item", "x: i32", StringComparison.Ordinal));
@@ -68,10 +70,10 @@ public class SignatureProjectionCertificateBindingTest
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(function, original, replacement));
         Assert.True(c.Bind().IsComplete);
-        Assert.True(Definition(c).IsVerified);
+        AssertVerified(c, true);
         Assert.True(KotoHelper.Replace(function, replacement, original));
         Assert.False(c.Bind().IsComplete);
-        Assert.False(Definition(c).IsVerified);
+        AssertVerified(c, false);
     }
 
     [Theory]
@@ -118,12 +120,16 @@ public class SignatureProjectionCertificateBindingTest
             ? "contract C\n    property value: i32 has get\nstruct S\n    Self is C\n    public let value: Source.(Origin).Item\n"
             : "contract C\n    func g(self: ref/Self, x: i32) -> i32\nstruct S\n    Self is C\n    public func g(self: ref/Self, x: Source.(Origin).Item) -> i32 => x\n";
 
-    private static DeclarationContainerKoto Structure(Compilation c)
-        => c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
-
-    private static BoundConformance Definition(Compilation c)
+    private static void AssertVerified(Compilation c, bool source)
     {
-        var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "C");
-        return c.Binding.GetConformanceDefinition(Structure(c).TypeOf()!, contract.SymbolOf()!)!;
+        Assert.Equal(source, Definition(c, "Source", "Origin").IsVerified);
+        Assert.True(Definition(c).IsVerified);
+    }
+
+    private static BoundConformance Definition(Compilation c, string typeName = "S", string contractName = "C")
+    {
+        var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == typeName);
+        var contract = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == contractName);
+        return c.Binding.GetConformanceDefinition(type.TypeOf()!, contract.SymbolOf()!)!;
     }
 }
