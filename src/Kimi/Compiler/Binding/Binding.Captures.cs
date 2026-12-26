@@ -10,8 +10,8 @@
 // A failed capture's facts and record belong to Binding.CaptureDiagnostics; a Closure's conversion and signature to Binding.Closures, its
 // call receiver to Binding.ClosureReceivers.
 // Interim (DECISIONS BU-184; Capture): a captured pair layer other than the original `s/T` whose plan Reborrows in some case where the
-// bare Reborrow rule names no layer or has its limit (until PLAN G254's family limit and G254c) is a located Unsupported_Kd at a written
-// entry; an omitted list's use of one reports InvalidCaptureBinding_Kd instead.
+// bare Reborrow rule names no layer or has its limit (until PLAN G254's family limit and G1355) is a located Unsupported_Kd at a written
+// entry; an omitted list, which needs Copy, is judged over one as over any other binding (JudgeOmittedCaptures).
 
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -141,7 +141,7 @@ public sealed partial class Binding
     }
 
     // The environment binding of `source` in `function`, null when it cannot hold it, or `source` itself when its Type failed. Any
-    // Type is held but that of the interim row below (PLAN G254's family limit, G254c). A written entry's refusal is recorded at
+    // Type is held but, by a written entry, that of the interim row below (PLAN G254's family limit, G1355). A written entry's refusal is recorded at
     // the entry here, its one record point (R7-M150); an omitted list's use records its own (CaptureOuterUse).
     private BindingSymbol? Capture(FunctionKoto function, BindingSymbol source, BindingScope scope, CaptureKoto? entry = null)
     {
@@ -176,26 +176,18 @@ public sealed partial class Binding
             return source;
         }
 
-        // Interim row, as before G721: a located Unsupported_Kd at a written entry, and for an omitted list a function-level Unsupported
-        // that surfaces no record, so the use reports InvalidCaptureBinding_Kd (a pre-existing Language error on a valid program).
+        // Interim row, as before G721: a located Unsupported_Kd at a written entry. An omitted list needs Copy (SPEC 7.7.2), which no layer
+        // that Reborrows in a case has: it is asked for it as over any other binding (JudgeOmittedCaptures).
         // Removal condition: the bare Reborrow rule names an adaptation family (PLAN G254's family limit) and carries its limit
-        // (PLAN G254c). A pair layer (SPEC 13.5.5) other than the original `s/T` whose complete plan (SPEC 8.14, BareAcquisition)
+        // (PLAN G1355). A pair layer (SPEC 13.5.5) other than the original `s/T` whose complete plan (SPEC 8.14, BareAcquisition)
         // Reborrows in some admitted case where that rule names no layer (ReborrowedType null: a family, OuterOrigin having no family row)
         // or has its limit (an owner case's target beside an invariant case, which a body's use reaches through the call receiver): a
         // body's bare use of it would Reborrow there, uncontained in the call receiver. Every other such layer is captured, its uses
         // named by the rule; an incomplete plan's use has no plan (SPEC 8.14). The original (a Parameter) was captured before G721 and stays.
-        if (type is { IsPairLayer: true, Kind: not BoundTypeKind.Parameter } && this.BareAcquisition(type, function, out var reborrow) == SemanticsMask.None &&
+        if (entry is { } written && type is { IsPairLayer: true, Kind: not BoundTypeKind.Parameter } && this.BareAcquisition(type, function, out var reborrow) == SemanticsMask.None &&
             reborrow != SemanticsMask.None && (this.ReborrowedType(type, function, BoundOrigin.Static, [], out var limit) is null || limit != ReborrowLimit.None))
         {
-            if (entry is { } written)
-            {
-                this.RecordLocated(written, written.Span);
-            }
-            else
-            {
-                this.Record(function, BindingRequirement.Unsupported, []);
-            }
-
+            this.RecordLocated(written, written.Span);
             return null;
         }
 
@@ -420,7 +412,7 @@ public sealed partial class Binding
                 if (bare is HirAcquire.Reborrow or HirAcquire.ByCase && this.EnvironmentContainment(source) is { } receiver &&
                     this.ReborrowedType(type, function, receiver, [], out _) is { } reborrowed)
                 {
-                    environment.Type = reborrowed; // No limit: the enclosing entry's interim row held the source's (Capture).
+                    environment.Type = reborrowed; // No limit: the entry's interim row held the source's (Capture).
                 }
 
                 return null;
