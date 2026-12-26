@@ -805,7 +805,7 @@ public sealed class MirAnalysisTest
     // validator finding (broken) is skipped by steps 1, 2 and 4 and every other body is analyzed: the other bodies' A1, A3 and A5
     // problems stay and broken's own are not made; a caller of broken under a confined obligation (Quiet's override) composes it as
     // Derived (MirEffects.Views), so only Other's own failure is reported; broken owing confined itself (put) makes no record, keep's does.
-    // The rows that need a live static Loan (a Derived site, the initialization proof) are MirBorrowsTest's ...Rooted twin.
+    // The rows that need a live static Loan (a Derived site, the initialization proof) are MirBorrowsTest.AFindingsEffectsAreDerivedInTheProof's.
     // Fail-before: the findings emptied the problems.
     [Theory]
     [InlineData(

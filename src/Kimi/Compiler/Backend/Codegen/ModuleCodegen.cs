@@ -94,8 +94,8 @@ internal sealed partial class ModuleCodegen
         this.bodies = new(this, types);
         this.caseCall = (output, index) =>
         {
-            this.bodies.BeginFrameFunction(output, RuntimeAbi.Start);
             _ = this.bodies.WriteEntryCall(this.cases[index], default);
+            this.Shutdown();
         };
     }
 

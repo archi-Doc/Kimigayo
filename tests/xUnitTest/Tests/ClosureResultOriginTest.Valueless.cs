@@ -324,7 +324,6 @@ public partial class ClosureResultOriginTest
     // SPEC 15.2.3, 15.8.2 (M's g1982 ruling 19): a Closure's own signature is Owned with each of its per-call Origins at `static`, those that its
     // inferred result publishes, or names from another Closure's, with those of its inputs (own, in, in-raw, fwd, fwd2), while what it captures
     // (in-cap), what its call gives (fwd2-res) and a region of the body that makes it, which its own header names (of, of-res), are still asked.
-    // A group's Field that holds such a Closure keeps its located limits (field).
     [Theory]
     [InlineData("own-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    hold(f)\n", "")]
     [InlineData("in-v", "func g()\n    let f = func [] (x: ref/i32) => (Inv.init(), V.init())\n    hold(f)\n", "")]

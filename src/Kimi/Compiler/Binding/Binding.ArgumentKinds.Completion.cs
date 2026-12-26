@@ -294,13 +294,16 @@ public sealed partial class Binding
             this.CompleteUnselectedPart(LiteralPart(node, i, out _), call, scope);
         }
 
-        // An operation whose operands wait (BindOperands) holds them as a waiting nested call its arguments.
-        if (IsNumericOperation(node) && this.WasDeferred(node))
+        // An operation whose operands wait (IsOperation) holds them as a waiting nested call its arguments.
+        if (IsOperation(node) && this.WasDeferred(node))
         {
-            this.CompleteUnselectedPart(node is BinaryKoto operation ? operation.Left : ((UnaryKoto)node).Operand, call, scope);
-            if (node is BinaryKoto { Right: { } right })
+            var (first, second) = OperandsOf(node);
+            foreach (var operand in (ReadOnlySpan<Koto?>)[first, second])
             {
-                this.CompleteUnselectedPart(right, call, scope);
+                if (operand is not null)
+                {
+                    this.CompleteUnselectedPart(operand, call, scope);
+                }
             }
         }
 
