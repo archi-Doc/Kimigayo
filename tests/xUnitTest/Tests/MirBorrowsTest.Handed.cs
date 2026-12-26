@@ -825,9 +825,8 @@ public sealed partial class MirBorrowsTest
             if (by == "Mw")
             {
                 // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
-                // are read outside it. The one use in a body reads once more each path that the evidence rests on, for what it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi,
-                // the 2n + 1 of S beside the use's own, and that to Mw.
-                Assert.Equal((20 * (n + 1) * (n + 1)) + (14 * (n + 1)) + 2, use);
+                // are read outside it. No condition names a callable, so the use in the body reads none for what it supplies (Binding.PublishLeading; SPEC 15.8.2; PLAN G3188).
+                Assert.Equal((20 * (n + 1) * (n + 1)) + (10 * (n + 1)) + 2, use);
             }
             else
             {
