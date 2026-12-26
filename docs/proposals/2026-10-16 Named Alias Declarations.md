@@ -8,12 +8,12 @@ Specification change and implementation plan — 2026-10-16; revised 2026-10-17 
 By the owner's instruction, this plan takes precedence over [SPEC](../../docs/SPEC.md) and its referenced documents
 for the changes stated here; existing rules govern everything else. In particular, transparency relaxes no Type
 formation, access, Constraint, borrowing, construction or dependency rule. The owner approved ordinary named alias
-declarations, including public ones, and the boundary rules below, and on 2026-12-26 the separator `=`. Three additions
-of that revision await the owner's answer (§6). This document changes no current specification and claims no
+declarations, including public ones, and the boundary rules below, and on 2026-12-26 the separator `=`. The owner
+adopted the three additions of that revision on the same day (§6). This document changes no current specification and claims no
 implementation support; formal integration requires a later instruction.
 
 **Start gate and order.** R7, which was to carry this change, ended on 2026-12-25 without it, and R9 is complete. Work
-starts when the owner moves this plan to `docs/implementing` with §6's answers and the instruction to change SPEC
+starts when the owner moves this plan to `docs/implementing` with the instruction to change SPEC
 (DECISIONS Q42), after the [As Naming plan](2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) has
 landed: that plan changes the separators and keeps today's meaning, this one changes the meaning. Landing A also waits
 for the closer of PLAN G3309 (§4.2, Resting).
@@ -526,7 +526,7 @@ records this plan's Git blob.
 
 ## 6. Owner questions
 
-Each answer is needed before the start; the recommendation is (A).
+Answered by the owner on 2026-12-26: (A) to all three, verbatim 「すべて(A)で確定」.
 
 **Q1 — Does §9.5.1's resting rule cover a named alias's completion (§2.7)?** The 2026-10-17 text said that an opening
 target never waits for a named alias. That does not hold: a base clause may name one.

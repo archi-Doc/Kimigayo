@@ -448,7 +448,7 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 - Revision 2026-12-26, by the owner's instruction: the separator is `=` (`alias Name = Target`); the start waits for the
   owner's move to `docs/implementing`, after the As Naming plan, since R7 ended without this work; SPEC §9.5.1's resting
   rule decides an opening target that reaches a named alias through a base clause; documentation comments and the owning
-  mark are covered; implementation units of at most one hour a phase. Its §6 holds three questions to the owner. Added to
+  mark are covered; implementation units of at most one hour a phase. The owner answered its §6's three questions with (A) on 2026-12-26. Added to
   the mapping: SPEC §§1.2, 2.3, 5.7, 9.5.1, 15.3.4, 22.1. Its landing A waits for PLAN G3309's closer.
 - Planned mapping: §2.1–2.2 → SPEC §§1, 6.1, 6.7, 9.1–9.3, 9.7.1, 18.2 and Appendix F; §2.3 → §§9.2, 9.5–9.6,
   18.1–18.2, 18.4.1; §2.4 → §§3.3.2, 8.1, 9.7.2, 15.3–15.4 and Appendix F; §2.5 → §§6.3.2, 6.5.2, 9.1, 9.7, 10.8;
@@ -825,7 +825,7 @@ to Obsolete as superseded."
   unverified, and no support claim follows from this registration.
 - Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
   `=` in place of `as`. Its precedence covers only its stated changes. Its "PLAN G173" is gone; the accepted
-  `func (x => x)` is PLAN G3543. Its §7 holds three questions to the owner.
+  `func (x => x)` is PLAN G3543. The owner answered its §7's three questions with (A) on 2026-12-26.
 - Planned mapping: `as` → SPEC §§7.2.1, 7.2.2, 7.3.1, 7.7.1, 8.13.2, 10.1.1, 13.8, 15.7, F.3.1, F.6.1–F.6.3; `=` in an alias → §§1.2, 18.2.1,
   22.1, F.6.1; Body-only `=>` → §§1.2, 2.1, F.4, F.10. Formal integration requires a later instruction.
 

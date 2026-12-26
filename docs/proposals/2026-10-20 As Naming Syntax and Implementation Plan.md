@@ -7,11 +7,11 @@ Specification change and implementation plan — 2026-10-20; revised 2026-12-26 
 - **Decision.** The owner adopts `external as internal` for parameter names and, on 2026-12-26, `alias Name = Target`
   for named aliases in place of the earlier `alias Name as Target`. For the changes stated here, this plan takes
   precedence over [SPEC](../../docs/SPEC.md) and its referenced documents; existing specifications govern everything
-  else. Two rules still need the owner's approval (§7): a parameter clause must rename (§2.3), and the former spelling
-  has a defined recovery (§2.4). This text changes no specification or source and claims no support.
+  else. The owner also adopted two rules (§7): a parameter clause must rename (§2.3), and the former spelling has a
+  defined recovery (§2.4). This text changes no specification or source and claims no support.
 - **Start gate.** R9 is complete ([stage ledger](../../docs/dev/COMPILER_ARCHITECTURE.md#stage-ledger)), so no compiler
-  stage blocks this plan. Implementation starts when the owner moves the plan to `docs/implementing` with the answers of
-  §7 and the instruction to change SPEC (DECISIONS Q42; [rules](../implementing/README.md)).
+  stage blocks this plan. Implementation starts when the owner moves the plan to `docs/implementing` with the
+  instruction to change SPEC (DECISIONS Q42; [rules](../implementing/README.md)).
 - **Order.** This plan lands before the [Named Alias Declarations plan](2026-10-16%20Named%20Alias%20Declarations.md),
   which uses the new separator and changes the meaning of a named alias. Until that plan lands, `alias Name = Target`
   has exactly today's meaning: a document-local name for a group or a Kotonoha.
@@ -275,11 +275,11 @@ Formal intake, when explicitly instructed, updates the authoritative definitions
 - **With the cutover:** [LIBRARY](../../docs/LIBRARY.md)'s two declarations; [STYLE](../../docs/STYLE.md)'s `[Advice]`
   on `external => internal` under its explicit revision scope.
 - **Explicit only:** [GUIDE](../../docs/GUIDE.md) and [SPECJ](../../docs/SPECJ.md) keep the old spelling until an
-  instructed update. They would then teach a rejected form, so the start instruction should include them.
+  instructed update. By the owner's answer (§7, Q3) that update comes with the cutover.
 
 ## 7. Owner questions
 
-Each answer is needed before the start; the recommendation is (A).
+Answered by the owner on 2026-12-26: (A) to all three, verbatim 「すべて(A)で確定」.
 
 **Q1 — May a parameter clause repeat its name (§2.3)?**
 
