@@ -254,6 +254,20 @@ public partial class AssociatedInferenceTest
     private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
 
     // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
+    private const string FormsHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract P\n    associate V\n    func p1(self: ref/Self) -> Self.V\n    func p2(self: ref/Self) -> Self.V\ncontract Q\n    associate W\n    associate W2\n    func w(self: ref/Self) -> Self.W\n    func w2(self: ref/Self) -> Self.W2\nstruct D<T, U>\n    T is C\n    U is C\n";
+
+    private const string FormsD = "    Self is P\n    public func p1(self: ref/Self) -> E<T, U>.(Q).W2 => $abort(\"x\")\n    public func p2(self: ref/Self) -> T.(C).X => $abort(\"x\")\nstruct E<T, U>\n    T is C\n    U is C\n";
+
+    private const string FormsE = "    Self is Q\n    public func w(self: ref/Self) -> D<T, U>.(P).V => $abort(\"x\")\n    public func w2(self: ref/Self) -> ";
+
+    private const string FormsOne = "    T.(C).X is U.(C).X\n";
+
+    private const string PlacesHead = "contract S\n    associate E\n    func r(self: ref/Self) -> Self.E\ncontract IS: S\n    associate S.E is i32\ncontract Q\n    associate Y\n    associate W\n    func w(self: ref/Self) -> Self.W\nstruct E<A>\n    A is IS\n    Self is Q\n    associate Q.Y is (E<A>.(Q).W, i32)\n    public func w(self: ref/Self) -> D<A>.(P).Z => $abort(\"x\")\ncontract P\n    associate X\n    associate Z\n    func z(self: ref/Self) -> Self.Z\n    func pair(self: ref/Self) -> ";
+
+    private const string PlacesD = "\nstruct D<A>\n    A is IS\n    Self is P\n    public func z(self: ref/Self) -> i32 => $abort(\"x\")\n    public func pair(self: ref/Self) -> ";
+
+    private const string PlacesEnd = " => $abort(\"x\")\npublic func main() => ()\n";
+
     private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
 
     private const string NopeA = "struct A\n    Self is IO\n    associate IO.O is D\n    associate IO.I is Nope\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n";
@@ -355,6 +369,30 @@ public partial class AssociatedInferenceTest
     [InlineData("G3496", "oc-lows-v", "struct C {c}\n    public let f: (ref/i32 during c) -> i32\ncontract CQ\n    associate X\n    func g(self: ref/Self, f: C{u}, h: Self.X) -> i32\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> (ref/i32 during static) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is CQ\n    associate CQ.X is A.(IO).I\n    public func g(self: ref/Self, f: C{u}, h: (ref/i32 during u.c) -> i32) -> i32\n        origin u.c outlives static\n        $abort(\"x\")\npublic func main() => ()\n", "")]
     [InlineData("G3496", "m-nope-own", NopeHead + NopeA + NopeD, NopeRecords)]
     [InlineData("G3496", "r-nope-own", NopeHead + "    associate R\n    func r(self: ref/Self) -> Self.R\n" + NopeA + "    public func r(self: ref/Self) -> i32 => $abort(\"x\")\n" + NopeD, NopeRecords)]
+    // PLAN G3541 (SPEC 8.5.5: "the same value" with the values held pending; labelled from SPEC before the repair). forms: D.V by E.W2 and by
+    // p2 is T.X or U.X as E.W2 is held or not, one Type of the head by its premise (forms-i32: by a premise with a constant); without the
+    // premise D.V has two Types and E.W has none. place: E.W reads D's own Z, so its position supplies nothing; each other position of the
+    // result supplies its own part, whatever stands before it (place-below: in the structure of E.Y). i32 and A.E are one Type only by the
+    // judgment `A is IS`, a conflict: place-three-i lost it with the count of the positions, place-two-i is its control.
+    [InlineData("G3541", "forms", FormsHead + FormsOne + FormsD + FormsOne + FormsE + "U.(C).X" + PlacesEnd, "")]
+    [InlineData("G3541", "forms-i32", FormsHead + "    T.(C).X is i32\n" + FormsD + "    T.(C).X is i32\n" + FormsE + "i32" + PlacesEnd, "")]
+    [InlineData("G3541", "forms-i", FormsHead + FormsD + FormsE + "U.(C).X" + PlacesEnd, "AssociatedTypeInferenceFailed_Kd: Self is P | AssociatedTypeInferenceFailed_Kd: Self is Q")]
+    [InlineData("G3541", "place-first", PlacesHead + "(Self.X, Self.X)" + PlacesD + "(E<A>.(Q).W, i32)" + PlacesEnd, "")]
+    [InlineData("G3541", "place-last", PlacesHead + "(Self.X, Self.X)" + PlacesD + "(i32, E<A>.(Q).W)" + PlacesEnd, "")]
+    [InlineData("G3541", "place-nested", PlacesHead + "(Self.X, Option<Self.X>)" + PlacesD + "(E<A>.(Q).W, Option<i32>)" + PlacesEnd, "")]
+    [InlineData("G3541", "place-below", PlacesHead + "(Self.X, Self.X)" + PlacesD + "E<A>.(Q).Y" + PlacesEnd, "")]
+    [InlineData("G3541", "place-three-v", PlacesHead + "(Self.X, Self.X, Self.X)" + PlacesD + "(E<A>.(Q).W, A.(S).E, A.(S).E)" + PlacesEnd, "")]
+    [InlineData("G3541", "place-three-i", PlacesHead + "(Self.X, Self.X, Self.X)" + PlacesD + "(E<A>.(Q).W, i32, A.(S).E)" + PlacesEnd, "AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("G3541", "place-two-i", PlacesHead + "(Self.X, Self.X)" + PlacesD + "(i32, A.(S).E)" + PlacesEnd, "AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("G3541", "place-none", PlacesHead + "(Self.X, Self.X)" + PlacesD + "(E<A>.(Q).W, E<A>.(Q).W)" + PlacesEnd, "AssociatedTypeInferenceFailed_Kd: Self is P")]
+    [InlineData("G3541", "place-other", PlacesHead + "(Self.X, Self.X)" + PlacesD + "(E<A>.(Q).W, bool)" + PlacesEnd, "IncompatibleContractImplementation_Kd: Self is P")]
+    // PLAN G3552 (SPEC 9.6, 8.5.5): a rooted Type is read as its twin without the root is: a generic one, one inside a Tuple, a nested
+    // Type's qualifier and a base; the last is a cycle of A and B.
+    [InlineData("G3552", "root-generic", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct Cell<T>\n    public var v: T\nstruct A\n    Self is C\n    public func a(self: ref/Self) -> ::Cell<B.(C).X> => $abort(\"x\")\nstruct B\n    Self is C\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3552", "root-inside", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct Cell<T>\n    public var v: T\nstruct A\n    Self is C\n    public func a(self: ref/Self) -> (Option<::Cell<B.(C).X>>, i32) => $abort(\"x\")\nstruct B\n    Self is C\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3552", "root-qualifier", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct Outer<T>\n    public struct Inner\n        public var v: i32\nstruct A\n    Self is C\n    public func a(self: ref/Self) -> ::Outer<B.(C).X>.Inner => $abort(\"x\")\nstruct B\n    Self is C\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3552", "root-base", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nopen struct Bs\n    Self is C\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")\nstruct H: ::Bs\nstruct A\n    Self is C\n    public func a(self: ref/Self) -> H.(C).X => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3552", "root-cycle", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct Cell<T>\n    public var v: T\nstruct A\n    Self is C\n    public func a(self: ref/Self) -> ::Cell<B.(C).X> => $abort(\"x\")\nstruct B\n    Self is C\n    public func a(self: ref/Self) -> A.(C).X => $abort(\"x\")\npublic func main() => ()\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
 
