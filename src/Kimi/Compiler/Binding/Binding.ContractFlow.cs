@@ -448,7 +448,8 @@ public sealed partial class Binding
         own.ExceptWith(given);
         return own;
 
-        // Down the two sides together in the view: what each layer names, and where a side ends, all that both have. A hidden Type goes with what the view reads it as.
+        // Down the two sides together in the view: each slot of a layer with its counterpart, and where a side ends, all that both have. A hidden Type goes with what
+        // the view reads it as.
         void Tie(BoundType left, BoundType right)
         {
             if (!walked.Add((left.Id, right.Id)))
@@ -458,8 +459,7 @@ public sealed partial class Binding
 
             var (one, other) = (this.InView(left, view), this.InView(right, view));
             var ends = one.IsAbstract || other.IsAbstract || one.Components.Count != other.Components.Count;
-            List<BoundOrigin> both = ends ? [.. Stated(left), .. Stated(right)] : ReferenceEquals(one, other) ? [] : [.. Layer(one), .. Layer(other)];
-            ties.Add((both, both));
+            ties.AddRange((ends ? [[.. Stated(left), .. Stated(right)]] : Slots(one).Zip(Slots(other), Pair)).Select(static x => (x, x)));
             ties.AddRange(new[] { (Hidden: left, Form: one), (Hidden: right, Form: other) }.Where(static x => x.Hidden.IsAbstract).Select(x => (this.StatedOrigins(x.Hidden), this.StatedOrigins(x.Form))));
             for (var i = 0; !ends && i < one.Components.Count; i++)
             {
@@ -467,7 +467,9 @@ public sealed partial class Binding
             }
         }
 
-        static IEnumerable<BoundOrigin> Layer(BoundType type) => type.OriginArguments.Append(type.Origin).OfType<BoundOrigin>().Where(static x => !x.IsPerCall);
+        static IEnumerable<BoundOrigin?> Slots(BoundType type) => type.OriginArguments.Append(type.Origin);
+
+        static List<BoundOrigin> Pair(BoundOrigin? one, BoundOrigin? other) => [.. new[] { one, other }.OfType<BoundOrigin>().Where(static x => !x.IsPerCall)];
 
         List<BoundOrigin> Stated(BoundType type) => [.. this.StatedOrigins(type), .. this.StatedOrigins(this.InView(type, view))];
     }
