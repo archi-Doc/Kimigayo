@@ -178,7 +178,7 @@ public class BindingTest
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         compilation.Kotonoha.CreateCodeContext().Parse(Assert.Single(compilation.Kotonoha.RootKoto.NestedContainers), "var c: i32 = b\nvar d: [Values.d of i32] = [0]");
         Assert.False(compilation.Bind().IsComplete);
-        Assert.Equal([DiagnosticCode.CyclicBinding_Kd, DiagnosticCode.InvalidTypeFormation_Kd], compilation.Binding.Issues.Select(static x => x.Code));
+        Assert.Equal([DiagnosticCode.CyclicBinding_Kd], compilation.Binding.Issues.Select(static x => x.Code)); // The length rests on its name (SPEC 23.1.2).
         var c = KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<PropertyKoto>().Single(static x => x.NameKoto.IdentifierName == "c");
         Assert.Equal("i32", c.TypeOf()!.Name);
     }

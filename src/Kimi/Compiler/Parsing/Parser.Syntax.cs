@@ -352,6 +352,10 @@ public static partial class Parser
         else
         {
             cause = reader.Expect(SyntaxForm.OfKeyword);
+            if (reader.CurrentTokenKind is TokenKind.OpenBrace or TokenKind.LessThan)
+            {
+                RecoverItem(ref reader, length, cause); // A ConstantName takes neither (F.5), so the name read so far is no length.
+            }
         }
 
         if (reader.AllowArrayElementInference && reader.CurrentTokenKind == TokenKind.Underscore)
@@ -386,13 +390,9 @@ public static partial class Parser
     }
 
     // ArrayLength := "_" | IntegerLiteral | ConstantName | "(" LengthExpression ")" (F.5). "_" is read before the length, and an Error is a
-    // length that failed where it was read.
+    // length that failed where it was read. Binding judges the path of a name (Binding.Lengths, IsConstantName).
     private static bool IsArrayLength(Koto length)
-        => length is NumberLiteralKoto { IsInteger: true } or ParenthesizedKoto or ErrorKoto || IsConstantName(length);
-
-    // ConstantName := "::"? Name ("." Name)* (F.5).
-    private static bool IsConstantName(Koto length)
-        => length is IdentifierNameKoto or MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName };
+        => length is NumberLiteralKoto { IsInteger: true } or ParenthesizedKoto or ErrorKoto or IdentifierNameKoto or MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName };
 
     // LengthExpression's operators with their binding powers (F.5 LengthExpression, LengthProduct); 0 for any other token.
     private static int LengthOperatorPower(TokenKind kind)

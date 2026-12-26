@@ -777,7 +777,7 @@ public class ConstraintBindingTest
     [Theory]
     [InlineData("group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\nstruct Entry\n    var tag: i32 = Tags.tagOf<Entry>()\n", "")] // e1a
     [InlineData("struct Holder<T>\n    T is Owned\n    var items: Array<T>\nstruct Entry\n    var h: Holder<Entry>\n", "")] // r1
-    [InlineData("group G\n    public let n: [G.n of u8] = [0]\n", "CyclicBinding_Kd 2:12; InvalidTypeFormation_Kd 2:20")] // r2
+    [InlineData("group G\n    public let n: [G.n of u8] = [0]\n", "CyclicBinding_Kd 2:12")] // r2: the length rests on its name (SPEC 23.1.2)
     public void AFactAboutATypeContainingAStoredPropertyReadsItsWrittenType(string source, string records)
     {
         var located = DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n");
