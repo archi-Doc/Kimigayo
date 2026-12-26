@@ -812,6 +812,26 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
 
+    // SPEC 15.3.6 ("A lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"), 15.6.4 (PLAN G3240): the regions of the first two calls have b2's
+    // region for their value, an inner node, and pk's x0 reaches through it both c.s and c2.s. unordered-v: neither is proven to outlive the other, so x0 has no candidate, and no chain that
+    // ends at r starts at a fixed Origin; dev W-690 refuses it, by `c2.s outlives r` among others. first-i, second-i: with either order x0 is the longer one, which must
+    // outlive r. Labels: blind for unordered-v (artifacts/units/m-blind-1225-m-ww), the coordinator's for the others.
+    [Theory]
+    [InlineData("unordered-v", "", "")]
+    [InlineData("first-i", "    origin c.s outlives c2.s\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("second-i", "    origin c2.s outlives c.s\n", "UnprovenOriginRelation_Kd: return t")]
+    public void ACallReachesTheLowerBoundsBehindARegionThatWaited(string form, string premise, string records)
+    {
+        var source = "struct K {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func pt(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> (Option<ref/i32 during x0>, Option<K during x0>) => (we, wd@move)\n" +
+            "func pf(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> Option<K{q}>\n    origin q.s == x0\n    return wd@move\n" +
+            "func pk(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> ref/i32 during x0 => $abort(\"none\")\n" +
+            "func f(d: ref/i32 during r, d2: ref/i32 during r2, hc: K{c}, hd: K{c2}) -> ref/i32 during r\n    origin r2 outlives c.s\n    origin r2 outlives c2.s\n" + premise +
+            "    var b2: Option<ref/i32> = .None\n    let a = pt(b2, .Some(hc@move))\n    let m = a.0\n    let c = pf(m, .Some(hd@move))\n    let t = pk(.None, c@move)\n" +
+            "    b2 = .Some(d2)\n    return t\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
     // SPEC 15.3.6, 15.4.4, 15.6.5, 8.15.2 (PLAN G3240): l4's call waits for b2 where s is owner, and l2's close has that call's region and c2.s as its lower bounds. The close comes first
     // and reads through the region to vc's c.s, so m is the stronger of c.s and c2.s; solved first, the call was b2's region there, which gives the close no order, and m was c2.s (ordered-v
     // refused). free-i: neither outlives the other, so m has no candidate and a Closure proves nothing of it. Labels: the reviewer's (artifacts/units/g3240/review.md).
