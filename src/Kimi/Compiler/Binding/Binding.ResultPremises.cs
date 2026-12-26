@@ -239,9 +239,9 @@ public sealed partial class Binding
         => (premise.Stored is { } longer && !HoldsOwnedAtom(longer) ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null || HoldsOwnedAtom(premise.Stored),
             premise.Outer is { } outer && !HoldsOwnedAtom(outer) ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null || HoldsOwnedAtom(premise.Outer));
 
-    // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its call sees it: the
-    // container's stored Origins are the images that the receiver Type `owner` gives them (OccurrenceOrigins: its arguments, a Slice's layer
-    // Origin; PLAN G3603), and a pair's `o` its Type argument's slot, as the call's clauses are (FormCallClauses).
+    // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
+    // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type
+    // `owner` gives them (OccurrenceOrigins: its arguments, a Slice's layer Origin; PLAN G3603), and a pair's `o` its Type argument's slot, as the call's clauses are (FormCallClauses).
     private BoundOrigin AtCall(BoundOrigin end, BoundType? owner)
         => owner?.Symbol is not { } container ? end
             : this.SubstituteStoredOrigin(end, container.Declaration, OccurrenceOrigins(owner, [BoundOrigin.Static]), types: (BoundType[])owner.Components);
