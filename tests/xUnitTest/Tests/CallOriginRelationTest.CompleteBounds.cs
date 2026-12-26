@@ -791,4 +791,23 @@ public partial class CallOriginRelationTest
             "func f(d: ref/i32 during r, hc: K{c}) -> ref/i32 during r\n" + premise + "    var vc: Option<K{h}> = .None\n    let lc: Option<K{l}> = vc@move\n    vc = .Some(hc@move)\n" + body + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
     }
+
+    // SPEC 15.3.6, 15.4.4, 15.6.5, 8.15.2 (PLAN G3240): l4's call waits for b2 where s is owner, and l2's close has that call's region and c2.s as its lower bounds. The close comes first
+    // and reads through the region to vc's c.s, so m is the stronger of c.s and c2.s; solved first, the call was b2's region there, which gives the close no order, and m was c2.s (ordered-v
+    // refused). free-i: neither outlives the other, so m has no candidate and a Closure proves nothing of it. Labels: the reviewer's (artifacts/units/g3240/review.md).
+    [Theory]
+    [InlineData("ordered-v", "    origin c.s outlives c2.s\n    origin c.s outlives r\n", "    return t\n", "")]
+    [InlineData("ordered-i", "    origin c.s outlives c2.s\n", "    return t\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("free-i", "    origin c2.s outlives r\n", "    let g = func [t] () -> ref/i32 during r => t\n    return g()\n", "UnprovenOriginRelation_Kd: let g = func [t] () -> ref/i32 during r => t")]
+    public void ACloseReadsACallThatWaitsByWhatItRecorded(string form, string premises, string end, string records)
+    {
+        var source = "struct K {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func pg<s2/U>(wa: s2/U during x0, we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> Option<K during x0>\n    s2 is owner or ref\n    return wd@move\n" +
+            "func pk(we: Option<ref/i32 during x0>, wd: Option<K during x0>) -> ref/i32 during x0 => $abort(\"none\")\n" +
+            "func f<s/T>(w: s/i32 during z, n: bool, d: ref/i32 during r, d2: ref/i32 during r2, hc: K{c}, hd: K{c2}) -> ref/i32 during r\n    s is owner or ref\n    origin z outlives c.s\n" +
+            "    origin z outlives c2.s\n    origin z outlives r\n    origin r2 outlives c.s\n    origin r2 outlives c2.s\n    origin r2 outlives r\n" + premises +
+            "    var b2: Option<ref/i32> = .None\n    var vc: Option<K{h}> = .None\n    let l4 = pg(w@move, b2, vc@move)\n    let l2: Option<K{m}> = if n => l4@move else => .Some(hd@move)\n" +
+            "    let t = pk(.None, l2@move)\n    vc = .Some(hc@move)\n    b2 = .Some(d2)\n" + end + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
 }

@@ -216,6 +216,28 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.4.4 (PLAN G3240): n calls against their reading order, each waiting for a `let` slot of its own that waits for the next one's result through a `var`,
+    // so that a body's end has 2n waits and the last alone reads an Origin of the caller. Each call is solved once at its place and once more after the closes, whatever n is
+    // (CallCaseSteps, linear), and that solve reads the chain ahead of it, whose regions have no value yet, so the steps grow at most quadratically (n = 25 to 200, asserted).
+    [Fact]
+    public void WaitingCallsBehindWaitingClosesAreSolvedOnceMoreEach()
+    {
+        int[] sizes = [25, 50, 100, 200];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                "func same(x: Option<C during x0>) -> Option<C during x0> => x@move\nfunc f(p: C) -> i32\n    var v0: Option<C{h}> = .None\n" + string.Concat(Enumerable.Range(0, n).Select(static i =>
+                $"    var v{i + 1}: Option<C{{h{i}}}> = .None\n    let e{i}: Option<C{{l{i}}}> = v{i + 1}@move\n    let m{i} = same(e{i}@move)\n    v{i} = m{i}@move\n")) +
+                $"    v{n} = .Some(p@move)\n    return 0\npublic func main() => ()\n");
+            return (metrics.CallCaseSteps, metrics.CloseMembers, metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows.Zip(sizes), x => Assert.Equal((rows[0].CallCaseSteps / sizes[0] * x.Second, x.Second), (x.First.CallCaseSteps, x.First.CloseMembers)));
+        var steps = rows.Select(static x => x.CandidateSteps).ToArray();
+        Assert.True(MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), string.Join(' ', rows));
+    }
+
     // SPEC 15.3.4, 15.6.5 (PLAN G2918): n nested signatures, each with a result over a `var` region that its input proves at the region's value, z:
     // each region's own (own), or one of a chain (chain). Their rows wait for the body's end, where one round asks each (SettleSignatureRows). Each size
     // is valid. The premise requests, the region reads and the candidate steps grow linearly (n = 16 to 128, asserted; every counter and the time are
