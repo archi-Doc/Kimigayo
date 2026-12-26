@@ -431,12 +431,14 @@ public sealed partial class HirFormsTest
     // no plan-row Adjust). `fail`'s receiver, whose getter's `during static` the premises do not prove, is no rejected input since R7-O1 b1
     // (the relation is A5's row; R4-M109 superseded for call positions), so it takes the two accessors' own Adjusts as `box` does: the
     // setter's exclusive Reborrow in the column, the getter's reference read in the plan row (fail-before: an Error, both its derived value);
-    // `lent`'s, a static Place, is borrowed by each as `box` is (SPEC 11.8).
+    // `lent`'s, a static Place, is borrowed by each as `box` is (SPEC 11.8); `late`'s, whose own call fails at its `T is Owned` clause after
+    // both calls took it, is an Error, whose column and plan row are both its derived value (R4-M109).
     [Fact]
     public void AnUpdateReceiverPublishesEachAccessorsAdjust()
     {
         var c = MinimalEmissionTest.Analyze(DerivedInputs + "func bump(step: i32)\n    var box = Tally.init()\n    box.count += step\n    peek(box.n)\n" +
-            "func fail(t: uniq/Tally) => t.item += 1\nfunc lent() => State.tally.count += 1\n");
+            "func fail(t: uniq/Tally) => t.item += 1\nfunc lent() => State.tally.count += 1\n" +
+            "func own<T>(v: T) -> Tally\n    T is Owned\n    return Tally.init()\nfunc late()\n    let k = 1\n    let r = k@ref\n    own(r).item += 1\n");
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha);
         var box = nodes.Single(static x => x.ToString() == "box" && x.Parent?.ToString() == "box.count");
@@ -450,6 +452,9 @@ public sealed partial class HirFormsTest
             (HirTables.Op(receiver), HirTables.AdjustOf(receiver), HirTables.PlanOf(receiver).Adjust));
         var lent = nodes.Single(static x => x.ToString() == "State.tally" && x.Parent?.ToString() == "State.tally.count");
         Assert.Equal((HirTables.AdjustOf(box), HirTables.PlanOf(box).Adjust), (HirTables.AdjustOf(lent), HirTables.PlanOf(lent).Adjust));
+        var late = nodes.Single(static x => x.ToString() == "own(r)");
+        var derived = new HirAdjust(HirAcquire.Temporary, HirAdaptation.None);
+        Assert.Equal((HirOp.Error, derived, derived), (HirTables.Op(late), HirTables.AdjustOf(late), HirTables.PlanOf(late).Adjust));
     }
 
     // SPEC 23.1.2 (DECISIONS BU-103, BU-110): a consumed Place whose acquisition failed is published Failed: a Param whose Move rests on

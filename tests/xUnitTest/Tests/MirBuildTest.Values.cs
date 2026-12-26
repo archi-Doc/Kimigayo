@@ -782,25 +782,48 @@ public sealed partial class MirBuildTest
             update.Blocks.ToArray().Where(static x => x.Terminator is { Kind: MirTerminatorKind.Call }).Select(static x => x.Terminator.Callee.Symbol?.Name));
     }
 
-    // SPEC 23.1.2 (DECISIONS R4-M109): an input Binding refuses, here a Place whose exclusive Borrow a declared Type would need written, is
-    // its consumer's derived value, an Opaque of the Type the consumer takes, with no Ref of the Place or of a temp of the node's own Type.
+    // SPEC 23.1.2, 13.7.2 (DECISIONS R4-M109): an input Binding refuses, here a Place whose exclusive Borrow a declared Type would need
+    // written, is its consumer's derived value, an Opaque of the Type the consumer takes, with no Ref of the Place or of a temp of the node's
+    // own Type; an update locates a receiver whose own call fails late, at its `T is Owned` clause, once (its argument's call evaluated
+    // once), and its setter's reservation, made there, and its getter each take their own derived value, whose site names no use: the
+    // located receiver holds the Error's derived value, a Temporary part (DECISIONS Z17); the setter takes that reservation.
     [Fact]
     public void ARejectedInputIsItsConsumersDerivedValue()
     {
         var c = Compile("""
             struct Tally
                 public var n: i32 = 0
+                public var item: i32 = 0
+                    get(self: ref/Self) -> i32 => storage
+                    set(self: uniq/Self, value: i32) -> () => storage = value
                 public init() => ()
             func field()
                 var tally = Tally.init()
                 let u: uniq/i32 = tally.n
+            func own<T>(v: T, i: isize) -> Tally
+                T is Owned
+                return Tally.init()
+            func at() -> isize => 0
+            func update()
+                let k = 1
+                let r = k@ref
+                own(r, at()).item += 1
             """);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        Assert.Equal(["ExclusiveBorrowRequired_Kd tally.n"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
+        Assert.Equal(["ExclusiveBorrowRequired_Kd tally.n", "UnprovenConstraint_Kd own(r, at())"], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         var field = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "field");
         Assert.DoesNotContain(field.Statements.ToArray(), static x => x.Rvalue.Kind == MirRvalueKind.Ref);
         Assert.Equal(["uniq/i32"], Opaques(field).Select(static x => x.Type));
+        var update = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "update");
+        var opaques = Opaques(update);
+        Assert.Equal(["Tally", "uniq/Tally", "ref/Tally"], opaques.Select(static x => x.Type));
+        var located = opaques[0].Root;
+        Assert.All(opaques.Skip(1), static x => Assert.Empty(x.Roots));
+        Assert.DoesNotContain(update.Statements.ToArray(), x => x.Rvalue.Kind == MirRvalueKind.Ref && x.Rvalue.Place.Root == located);
+        Assert.Single(update.Blocks.ToArray(), x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee.Symbol.Name: "item.Set" } &&
+            update.Operands[x.Terminator.Start] == MirOperand.Move(new MirPlace(opaques[1].Root)));
+        Assert.Single(update.Blocks.ToArray(), static x => x.Terminator is { Kind: MirTerminatorKind.Call, Callee.Symbol.Name: "at" });
     }
 
     // SPEC 6.6, 3.6, 23.1.2 (DECISIONS R4-M125): a local's declaration Binding rejected, whose symbol it typed, declares its local as a
