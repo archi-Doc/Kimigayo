@@ -303,10 +303,10 @@ public partial class PairAnnotationBindingTest
     [InlineData("contract Source\n    associate Element\nstruct Holder<s/T, U>\n    s is value or valueborrow\n    Self is Source\n    associate Source.Element is s/U\n    var item: s/T\n", new[] { DiagnosticCode.MissingOriginBinding_Kd })]
     [InlineData("struct Holder<s/T, U>\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })]
     [InlineData("struct Holder<s/T, U> {a}\n    let value: s/T\n    let other: s/U during a\n", new[] { DiagnosticCode.UnprovenConstraint_Kd })]
-    [InlineData("contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\nstruct H<s/T, r/U, W>\n    W is Pq\n    U is W.(Pq).Up\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.AnalysisLimit_Kd, DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })] // R7-M240 (N3): beside a reached limit at the use
+    [InlineData("contract C\n    associate X\ncontract HasItem\n    associate Item\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\nstruct Pz<D>\n    D is C\n    Self is HasItem when D.(C).X is i32\n        associate HasItem.Item is u8\nstruct H<s/T, r/U, W>\n    W is HasItem\n    W is Pz<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<B<L>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n    U is W.(HasItem).Item\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.AnalysisLimit_Kd, DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })] // R7-M240 (N3): beside a reached limit at the use
     public void FormationCausesKeepTheirOwnCodes(string source, DiagnosticCode[] codes)
     {
-        var c = Parse(ContractChain.Expand(source));
+        var c = Parse(source);
         Assert.False(c.Bind().IsComplete);
         Assert.Equal(codes, c.Binding.Issues.Select(static x => x.Code));
         Assert.False(c.Binding.CheckBound().IsComplete);

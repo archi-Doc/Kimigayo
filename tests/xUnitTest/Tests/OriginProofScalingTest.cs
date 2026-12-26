@@ -1841,31 +1841,35 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(visits[1] > visits[0] && MirBorrowsTest.Grows(visits, 2), $"well-formed parts {string.Join(", ", visits)}");
     }
 
-    // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
-    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a call
-    // whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
-    // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
-    // constant of the callee's own (8, 16, 32); the declared chain is as long as the written one, since P's premise lists every projection of
-    // it (SPEC 8.3.2), written or not; the well-formed parts the same at every size, as a projection is its atom alone and no
-    // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
-    // formed). Each size is valid, by `origin y outlives b`: the whole analysis records nothing (CarriedMetrics; at size 8 this is
+    // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer,
+    // in an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a
+    // call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct projection (OwnedOrigin's one
+    // atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a constant of the callee's own (8,
+    // 16, 32); the declared chain is as long as the written one, since P's premise lists every projection of it (SPEC 8.3.2), written or
+    // not (one written of 8, 16, 32 declared: the same row); the well-formed parts the same at every size, as a projection is its atom
+    // alone and no level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows
+    // already formed). Each size is valid, by `origin y outlives b`: the whole analysis records nothing (CarriedMetrics; at size 8 this is
     // chain8-v, which C1's merge rejected at `return r` when `var r`'s row was split over P's owned atom, O-757 C1 round 2).
     [Fact]
     public void AChainOfNestedProjectionsHasOneAtomPerProjection()
     {
-        var rows = new[] { 8, 16, 32 }.Select(static n =>
+        var rows = new[] { 8, 16, 32 }.Select(n => Measure(n, n)).ToArray();
+        var declared = new[] { 8, 16, 32 }.Select(static n => Measure(n, 1)).ToArray();
+        output.WriteLine($"chain 8, 16, 32: (size, atoms, well-formed parts, rows) {string.Join(' ', rows)}; 1 of 8, 16, 32: {string.Join(' ', declared)}");
+        Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts == rows[0].Parts && x.Rows == rows[0].Rows, string.Join(' ', rows)));
+        Assert.Equal(rows, declared);
+
+        static (int Size, int Atoms, long Parts, long Rows) Measure(int size, int n)
         {
             var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref/i32 during y>).N", n - 1));
             var chain = inner + ".(C<ref/i32 during y>).N";
-            var c = Carried(ContractChain.Expand($"contract C[{n + 1}]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref/(Q.(C<ref/i32 during z>).N) during c, z: ref/i32) -> ()\n    Q is C[0]<ref/i32 during z>\n    return\n" +
+            var c = Carried(ContractChain.Expand($"contract C[{size + 1}]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref/(Q.(C<ref/i32 during z>).N) during c, z: ref/i32) -> ()\n    Q is C[0]<ref/i32 during z>\n    return\n" +
                 $"func f<P>(t: ref/({chain}) during b, y: ref/i32) -> ref/({chain}) during b\n    P is C<ref/i32 during y>\n    origin y outlives b\n" +
                 $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n"));
             var parts = CarriedMetrics(c).WellFormedParts;
             var atoms = KotoTree.Walk(c.Kotonoha.RootKoto).Sum(static x => HirTables.Of(x).Families.OriginAtoms.Get(x.SyntaxId)?.Count(static a => a?.Projection is not null) ?? 0);
-            return (Size: n, Atoms: atoms, Parts: parts, Rows: (long)c.Binding.Obligations.Count);
-        }).ToArray();
-        output.WriteLine($"chain 8, 16, 32: (size, atoms, well-formed parts, rows) {string.Join(' ', rows)}");
-        Assert.All(rows, x => Assert.True(x.Atoms - x.Size == rows[0].Atoms - rows[0].Size && x.Parts == rows[0].Parts && x.Rows == rows[0].Rows, string.Join(' ', rows)));
+            return (size, atoms, parts, c.Binding.Obligations.Count);
+        }
     }
 
     // SPEC 15.3.5, Input premises (PLAN G2213): a Field whose Function Type takes a chain of n borrow layers: the variance scan reads each

@@ -131,25 +131,32 @@ public sealed class ConditionalCaptureTest
     public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
-    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612): a capture whose Copy proof reads a table cut at the premises' limit is that limit's one
-    // record, at the literal, whether the premise that would prove it is written past the limit (the proof held while the body was
-    // bound, and MIR read the end's: an internal error) or none is; an entry that owes no Copy reaches no limit.
+    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612): a capture whose Copy proof reads a table cut at the closure's limit is that limit's one
+    // record, at the literal; an entry that owes no Copy reaches no limit. W is Copy where the Item is `u8`, which rests on n bindings of
+    // one conformance (PLAN G3285: a chain of premises, the first form of this row, is a finite list now and is decided).
     [Theory]
-    [InlineData("Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Owned", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Owned", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Copy", "func [x@move] () -> i32", null)]
-    [InlineData("Up is Copy", "func [x@ref] () -> i32", null)]
-    public void ACaptureOverACutReadingIsTheLimits(string premise, string literal, string? code)
+    [InlineData("<U>(x: W<U>) -> i32\n    U is Pz<{0}>\n", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("<U>(x: W<U>) -> i32\n    U is Pz<{0}>\n", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("(x: W<Pz<{0}>>) -> i32\n", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("(x: W<Pz<{0}>>) -> i32\n", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("<U>(x: W<U>) -> i32\n    U is Pz<{0}>\n", "func [x@move] () -> i32", null)]
+    [InlineData("<U>(x: W<U>) -> i32\n    U is Pz<{0}>\n", "func [x@ref] () -> i32", null)]
+    public void ACaptureOverACutReadingIsTheLimits(string header, string literal, string? code)
     {
-        var chain = string.Concat(Enumerable.Repeat("Next.(Pq).", 78));
-        var source = ContractChain.Expand("contract Pq[80]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
-            $"func c<T>(x: T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
-            "public func main() -> ()\n    Console.writeLine(\"p\")\n");
-        Assert.Equal(
-            code is null ? [] : [(code, source.IndexOf(literal, StringComparison.Ordinal))],
-            DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Span!.Value.Start)));
+        Assert.Empty(Errors(4, out _));
+        var errors = Errors(34, out var source);
+        Assert.Equal(code is null ? [] : [(code, source.IndexOf(literal, StringComparison.Ordinal))], errors);
+
+        (string Code, int Start)[] Errors(int n, out string source)
+        {
+            source = "contract C\n    associate X\ncontract HasItem\n    associate Item\nstruct L\n    Self is C\n    associate C.X is i32\n" +
+                "struct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n" +
+                "struct Pz<D>\n    D is C\n    Self is HasItem when D.(C).X is i32\n        associate HasItem.Item is u8\n" +
+                "struct W<E>\n    Self is Copy when E is HasItem, E.(HasItem).Item is u8\n    public init() => ()\n" +
+                $"func c{header.Replace("{0}", string.Concat(Enumerable.Repeat("B<", n)) + "L" + new string('>', n), StringComparison.Ordinal)}" +
+                $"    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\npublic func main() -> ()\n    Console.writeLine(\"p\")\n";
+            return [.. DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Span!.Value.Start))];
+        }
     }
 
     // SPEC 7.7.2, 8.2.3, 3.5.1 (PLAN G3389): the environment of a captured projection that premises make `uniq/i32` stores the reference:

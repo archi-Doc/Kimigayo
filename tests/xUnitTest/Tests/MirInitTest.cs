@@ -1708,28 +1708,28 @@ public sealed class MirInitTest
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
-    // SPEC 8.3.3, 13.7.1, 15.1.1, 15.1.2, 23.1.1 (DECISIONS R5-M195, R7-M269): a write whose value's fit rests on Pq's limit is the
-    // undecided placement its decided twin above is, its Right the Error, so its target is located and written whatever its form or its
+    // SPEC 13.7.1, 15.1.1, 15.1.2, 23.1.1 (DECISIONS R5-M195, R7-M269): a write whose value does not fit (HirFormsTest's Unfit) is an
+    // undecided placement as the twin above is, its Right the Error, so its target is located and written whatever its form or its
     // Right: the write initializes an uninitialized local whole, a function's name as its Right too, reinitializes a moved element and
     // calls a Property's setter; a part write into a never-constructed local is still reported at the write; and, as for the decided twin,
     // the Right's move is not built, so a later Move of it is not reported (fail-before, the write an Error statement: the uninitialized
     // local named as a read, UninitializedPlace_Kd at the write and the later use; InternalInvariant_Kd at the setter; the later Move
     // reported; the other rows pass before and after, the last a function's name as the Right).
     [Theory]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up\n    w = g\n    let v = w@move\n    return 0\n", "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: T\n    w = g\n    let v = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
     [InlineData(
-        "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
+        "u8\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
         "        get() -> u8\n            return storage\n        set(value: u8) -> ()\n            storage = value\n    public init() => ()\n",
         "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up = x@move\n    w = g\n    return 0\n", "")]
-    public void ARestedWriteWritesItsTarget(string source, string expected)
+    [InlineData("u8\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: T = x@move\n    w = g\n    return 0\n", "")]
+    public void AnUnfitWriteWritesItsTarget(string source, string expected)
         => Assert.Equal(
             expected.Length == 0 ? [] : expected.Split(" | "),
-            Problems(ContractChain.Expand(HirFormsTest.Pq + source) + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
+            Problems(HirFormsTest.Unfit + source + "struct S\n    public var a: u8 = 0\n    public init() => ()\nfunc g() -> u8 => 0\n"));
 
     // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
     // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the

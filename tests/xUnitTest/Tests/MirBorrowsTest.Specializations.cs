@@ -208,17 +208,18 @@ public sealed partial class MirBorrowsTest
         Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
     }
 
-    // SPEC 8.3.3, 8.2.3 (F's re-read of revision 3, C1): an identity reading that the closure bound cuts may miss a member of a class, and
-    // View reads no flag, so StatedSignature names no position there and what rests on it is at most the limit. Mk's
-    // `Self.(Mk).Next.(Mk).Up is Self` gives T a closure the round limit cuts (TypeIdentityTest's `recn`); a Type with no abstract part reads
-    // no closure.
-    [Fact]
-    public void AStatedTypeOverALimitedIdentityReadingNamesNoPosition()
+    // SPEC 8.3.3, 8.2.3 (F's re-read of revision 3, C1): an identity reading over a supply that SupplyLimit cuts may miss a member of a
+    // class, and View reads no flag, so StatedSignature names no position there and what rests on it is at most the limit: past it
+    // (two of TypeIdentityTest.Fan's largest supplies) no slot has a position, a declaration that has the limit's record, and within it each.
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(-3, false)]
+    public void AStatedTypeOverALimitedIdentityReadingNamesNoPosition(int more, bool limited)
     {
-        var c = MirBuildTest.Compile(ContractChain.Expand("contract Mk[40]\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n" +
-            "func f<T>(t: ref/T, u: ref/i32)\n    T is Mk\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n"));
+        var c = MirBuildTest.Compile(TypeIdentityTest.Fan(more) + "contract M\n    associate Up\nfunc f<T>(t: ref/T, u: ref/i32)\n" +
+            "    T is F0<T, i32>\n    T is F0<T, i64>\n    T is M\n    T.(M).Up is T\n    return\npublic func main() => ()\n");
         var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
-        Assert.Equal((true, false), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
+        Assert.Equal((limited, limited), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
     }
 
     // SPEC 8.13.2, 15.6.4: what a callable that a helper is handed may give counts for the helper's result, held by a Tuple, a struct or an
@@ -251,13 +252,13 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(records, Records(TypeHeightLimitTest.Doubling(12) + growing + "func g<T>" + Header("T") + $"o\nspecialize func g<{key}>" + Header(key) + given + "\npublic func main() => ()\n"));
     }
 
-    // The same where the original's contract passes the premise budget (Unsupported, DECISIONS R7-M306): the located Unsupported_Kd at the
-    // store, none for a body that gives nothing or what the stated Types alone let it give.
+    // The same original with a fan of ten levels beside its identities, once past the premise budget and Unsupported at the store
+    // (DECISIONS R7-M306): its list is read whole (PLAN G3285), so the contract decides, and it gives nothing of `e`.
     [Theory]
     [InlineData("o", "")]
-    [InlineData("e", "Unsupported_Kd e")]
+    [InlineData("e", "IncompatibleContractImplementation_Kd e")]
     [InlineData("$abort(\"x\")", "")]
-    public void AContractPastThePremiseBudgetIsRecordedAtTheStoreItWouldDecide(string given, string records)
+    public void AContractWithAWideSupplyDecidesTheStore(string given, string records)
     {
         const int n = 10;
         var supply = RetentionTest.FiniteSupply("fan", n);
