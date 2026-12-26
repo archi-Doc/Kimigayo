@@ -330,9 +330,9 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 6.5.2, 9.7.2: the Origins of the Containers that enclose the enum are its path's, as their Type arguments are; the enum's
-            // own are inferred (15.3.6), and so is a slot that the path leaves open.
-            for (var i = declaration.OriginNames.Count; i < owner.OriginArguments.Count; i++)
+            // SPEC 6.5.2, 9.7.2: the qualifier's Type keeps its Origins, the enum's own and those of the Containers that enclose it, as it keeps
+            // its Type arguments; only a slot that the path omits is inferred (15.3.6).
+            for (var i = 0; i < owner.OriginArguments.Count; i++)
             {
                 if (owner.OriginArguments[i] is { } origin && !LeftOpen(frame.Node, origin))
                 {

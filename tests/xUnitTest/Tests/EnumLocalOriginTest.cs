@@ -6,7 +6,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class EnumLocalOriginTest
+public partial class EnumLocalOriginTest
 {
     private const string Paths = "contract L\n    associate View\nstruct Outer {o}\n    public let r: ref/i32 during o\n    public init(r: ref/i32 during o) => self.r = r\n    public enum G<T>\n        No\n        Som(T, ref/i32 during o)\n    public enum W {w}\n        Both(ref/i32 during o, ref/i32 during w)\n" +
         "    public open struct Bs\n        public let q: ref/i32 during o\n        public init(q: ref/i32 during o) => self.q = q\n        public enum E3\n            No\n            So(ref/i32 during o)\n    public group Helpers\n        public enum E2\n            No\n            So(ref/i32 during o)\n" +
@@ -98,7 +98,7 @@ public class EnumLocalOriginTest
     [InlineData("base-of-base", Paths + "open struct D : (Outer during static).Bs\n    public init(q: ref/i32 during static) : base(q) => ()\nstruct D2 : D\n    public init(q: ref/i32 during static) : base(q) => ()\nfunc f(x: ref/i32) -> i32\n    let e = D2.E3.So(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = D2.E3.So(x)")]
     [InlineData("inside", Paths + "    public func mk(x: ref/i32) -> i32\n        let e = E.Some(x)\n        return 0\n()", "UnprovenOriginRelation_Kd: let e = E.Some(x)")]
     [InlineData("self", Paths + "        public func mk(x: ref/i32) -> i32\n            let e = Self.Some(x)\n            return 0\n()", "UnprovenOriginRelation_Kd: let e = Self.Some(x)")]
-    [InlineData("result", Paths + "func f(x: ref/i32, y: ref/i32) -> (Outer during x).E\n    origin k.o == y\n    return (Outer{k}).E.None\n()", "UnprovenOriginRelation_Kd: return (Outer{k}).E.None")]
+    [InlineData("result", Paths + "func f(x: ref/i32, y: ref/i32) -> (Outer during x).E\n    let e = (Outer{k}).E.None\n        origin k.o == y\n    return e@move\n()", "UnprovenOriginRelation_Kd: return e@move")]
     [InlineData("own-slot", Paths + "func f(x: ref/i32, y: ref/i32) -> i32\n    let e = (Outer{k}).W.Both(x, y)\n        origin k.o == y\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = (Outer{k}).W.Both(x, y)")]
     [InlineData("argument", "alias (Outer during static)\n" + Paths + "func use<T>(v: T) -> i32 => 0\nfunc f(x: ref/i32) -> i32 => use(E.Some(x))\n()", "UnprovenOriginRelation_Kd: func f(x: ref/i32) -> i32 => use(E.Some(x))")]
     [InlineData("assigned", Paths + "func f(x: ref/i32, y: ref/i32) -> i32\n    var e = (Outer{k}).E.None\n        origin k.o == x\n    e = Outer.E.Some(y)\n    return 0\n()", "UnprovenOriginRelation_Kd: e = Outer.E.Some(y)")]
@@ -121,7 +121,7 @@ public class EnumLocalOriginTest
     [InlineData("open", Paths + "func f(x: ref/i32) -> i32\n    let e = Outer.E.Some(x)\n    return 0\n()")]
     [InlineData("open-local", Paths + "func f(x: ref/i32) -> i32\n    let n = 3\n    let e = Outer.E.Some(n@ref)\n    return 0\n()")]
     [InlineData("result", Paths + "func f(x: ref/i32, y: ref/i32) -> (Outer during x).E\n    return Outer.E.Some(x)\n()")]
-    [InlineData("shorter", Paths + "func f(x: ref/i32, y: ref/i32) -> (Outer during y).E\n    origin k.o == y\n    origin x outlives y\n    return (Outer{k}).E.Some(x)\n()")]
+    [InlineData("shorter", Paths + "func f(x: ref/i32, y: ref/i32) -> (Outer during y).E\n    origin x outlives y\n    let e = (Outer{k}).E.Some(x)\n        origin k.o == y\n    return e@move\n()")]
     [InlineData("pattern", "alias (Outer during static)\n" + Paths + "func f(e: (Outer during x).E, x: ref/i32) -> i32 => match e\n    E.Some(let v) => v\n    E.None => 0\n()")]
     [InlineData("constraint", Paths + "func f<T>(g: (ref/i32 during p) -> ref/i32 during p) -> (Outer during p).J\n    T is L\n    T.View is (Outer during p).J\n    let e: Outer.J = T.View.F(g@move)\n    return e@move\n()")]
     [InlineData("derived", Bases + Derived + "func f(x: ref/i32 during p) -> i32\n    let e = D.E9.So(x)\n    return 0\n()")]
