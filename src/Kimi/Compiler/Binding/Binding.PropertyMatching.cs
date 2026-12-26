@@ -161,6 +161,10 @@ public sealed partial class Binding
                 kind = PropertyWitnessKind.StorageBorrow;
                 proof = this.IsSubtypeAt(field, result.Components[0], conformance.Use, Bridge()) ? this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }
+            else if (result is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: null })
+            {
+                proof = this.UnreadPart(requirement.Property.Declaration.TypeKoto); // A held `ref` Type has no Origin yet (BindType), so the loan is unread.
+            }
             else
             {
                 proof = ConstraintProof.Refuted;
