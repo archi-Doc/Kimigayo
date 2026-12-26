@@ -2150,6 +2150,36 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.3.3, 8.6.1, 8.9.2 (PLAN G3186; `rp-g3186/r10/ex-*`, `rp-g3186/rv10/{u-i,w-v,y-v}-*`): a way that needs the conformance that is being verified is none, so what it would owe is neither owed nor waited for where
+    // another way is left. `act` names a projection of the Type in P's row; its premise is over the Type in P's reference. The last is the use: of one Type, or of P's conformance.
+    [Theory]
+    [InlineData("A: Option<Page<Table<A, C, B>>>; B: Option<Held<A>>; C: (Option<Held<Name>>, Option<Held<D>>); D: Option<Held<C>>", "A", true)]
+    [InlineData("A: Option<Page<Table<D, Name, D>>>; B: Option<Held<C>>; C: Option<Page<Table<C, A, B>>>; D: Option<Held<B>>", "D", true)]
+    [InlineData("A: Option<Held<C>>; B: (Option<Need<P, C>>, Option<Page<Table<C, Name, C>>>); C: Option<Page<Table<C, B, A>>>; P: C, B", "P", true)]
+    [InlineData("A: Option<Page<Table<C, Plain, B>>>; B: Option<Held<A>>; C: (Option<Need<P, B>>, Option<Page<Table<B, B, Name>>>); P: B, B", "P", false)]
+    public void AWayThatNeedsTheConformanceItselfIsNoneInEveryOrder(string keys, string used, bool proven)
+    {
+        static string Over(string text, string origin) => Regex.Replace(text, @"\b([A-DP]|Name|Plain)\b", $"$1 during {origin}");
+        const string Y = "    public let y: ref/i32 during p\n";
+        var types = keys.Split("; ").Select(static x => x.Split(": ")).ToArray();
+        var declared = types.Select(static x => x[0] == "P" ?
+            $"struct P {{p}}\n    Self is Column<{Over(x[1].Split(", ")[0], "p")}>\n{Y}    public init(y: ref/i32 during p) => self.y = y\n    public func act(self: ref/Self, k: ({Over(x[1].Split(", ")[1], "p")}).(Keyed).Code) -> i32 => 7\n" :
+            $"struct {x[0]} {{p}}\n    Self is Keyed\n    associate Keyed.Code is i32\n    associate Keyed.Key is {Over(x[1], "p")}\n{Y}").ToArray();
+        var source = "contract Keyed\n    associate Code\n    associate Key\nstruct Name {p}\n    Self is Keyed\n    associate Keyed.Code is ref/(ref/i32 during p) during static\n    associate Keyed.Key is i32\n" +
+            $"struct Plain {{p}}\n    Self is Keyed\n    associate Keyed.Code is i32\n    associate Keyed.Key is i32\n{Y}struct Held<K>\n    K is Keyed\n    public let x: Option<K>\ncontract Lister<T>\ncontract ByRow<T>: Lister<T>\ncontract ByRank<T>: Lister<T>\n" +
+            "struct Page<D>\n    D is Lister<i32>\n    public let x: Option<D>\nstruct Table<I, J, K>\n    Self is ByRow<i32> when I is Keyed, J is Keyed\n    Self is ByRank<i32> when K is Keyed\n    public let x: Option<(I, J, K)>\n" +
+            "contract Column<D>\n    func act(self: ref/Self, k: i32) -> i32\n        D is Keyed\nstruct Need<P, D>\n    P is Column<D>\n    public let x: Option<P>\nfunc width<T, D>(t: ref/T, d: Option<D>) -> i32\n    T is Column<D>\n    return 0\nfunc only<K>(k: Option<K>) -> i32\n    K is Keyed\n    return 0\n";
+        var call = used == "P" ? "width(P.init(x)@ref, d@move)" : "only(d@move)";
+        foreach (var given in new[] { "    origin q outlives static\n", string.Empty })
+        {
+            var use = $"func go(x: ref/i32 during q) -> i32\n{given}    let d: Option<{Over(used == "P" ? types[^1][1].Split(", ")[0] : used, "q")}> = .None\n    return {call}\n";
+            for (var i = 0; i < declared.Length; i++)
+            {
+                OriginRelationDiagnosticTest.AssertRecords($"{keys}; {i} first; {given}", source + string.Concat(declared[i..]) + string.Concat(declared[..i]) + use, proven || given.Length != 0 ? string.Empty : $"UnprovenOriginRelation_Kd {call}", null);
+            }
+        }
+    }
+
     // SPEC 8.3.3, 8.6.1 (PLAN G3186; `rp-g3186/rv5/pd{f,r}-*`): the same where one of the two is a premise-free conformance whose argument is the signature: a use of it owes the relation, not the declarations.
     [Theory]
     [InlineData(true)]
