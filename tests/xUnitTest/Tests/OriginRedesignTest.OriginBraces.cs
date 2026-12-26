@@ -15,6 +15,7 @@ public partial class OriginRedesignTest
     private const string TwoSlots = "struct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\n";
     private const string Inherited = "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Bare\n        public let q: ref{o}/i32\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\n        OWN\n    public struct Two {origin i, origin j}\n        public let n: ref{i}/i32\n        public let l: ref{j}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, l: ref{j}/i32, m: ref{o}/i32)\n            self.n = n\n            self.l = l\n            self.m = m\n        TWO\n    OUTER\n";
     private const string Projected = "contract Src\n    associate Item\nstruct Box<T>\n    public let v: T\n";
+    private const string ItemOfSlots = "contract Src\n    associate Item\nstruct Cu {origin c}\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\nstruct M {origin w}\n    Self is Src\n    associate Item is Cu{w}\n    public let u: ref{w}/i32\n";
     private const string Box = "struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n";
     private const string Segments = "struct Outer {o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
@@ -355,6 +356,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(p: Pair{b: origin k, a: origin l}) -> ref{k}/i32 => p.left", "UnprovenOriginRelation_Kd")]
     [InlineData("func f(p: Pair{a: origin k, b: origin k}) -> i32 => 0", "DuplicateBinding_Kd")]
     [InlineData("func f(p: Pair{c: origin k}, q: ref{k}/i32) -> ref{k}/i32 => q", "InvalidOriginBinding_Kd")]
+    [InlineData(ItemOfSlots + "    public func g(self: ref/Self, x: ref/i32) -> Self.Item{x} => Cu.init(x)", "InvalidOriginBinding_Kd")]
+    [InlineData(ItemOfSlots + "    public func g(self: ref/Self) -> Self.Item => Cu.init(self.u)", "")]
     public void EntriesFillTheSlotsTheyName(string source, string codes)
     {
         Assert.Equal(codes, Codes(TwoSlots + source));
@@ -464,11 +467,13 @@ public partial class OriginRedesignTest
     [InlineData("struct H\n    public let p: Pair{a: origin k, b: nosuch}", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
     [InlineData("struct H\n    public var c: Option<S{origin k}>\n        get\n        set", "InvalidOriginBinding_Kd k")]
     [InlineData("struct H\n    public var c: Pair{a: origin k, b: nosuch}\n        get\n        set", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
+    [InlineData("struct H\n    public let v: ref{origin k}/i32\n    public init(v: ref{k}/i32) => self.v = v", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd k")]
+    [InlineData("open struct Cu {origin c}\n    public init(v: ref{c}/i32) => ()\nstruct Dk {origin a}: Cu{origin k}\n    public init(v: ref{a}/i32): base(v) => ()\n    public func g(self: ref/Self, z: ref{k}/i32) -> i32 => 0", "InvalidOriginBinding_Kd k")]
     public void StorageDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Unplaced(OneSlot + TwoSlots + source));
 
-    // SPEC 15.3.4, 15.4.2: in a nested signature's input and in a Constraint, a Contract's requirement included, a slot that braces leave unwritten is
-    // completed by a rule that Binding does not have yet (temporary: OB-N8); in a Constraint that is an own slot of the name alone, and a Type
-    // without braces needs complete information.
+    // SPEC 15.3.4, 15.4.2: in a nested signature's input, in a body's expression and in a Constraint, a Contract's requirement included, a slot that
+    // braces leave unwritten is completed by a rule that Binding does not have yet (temporary: OB-N8, an expression OB-N10); in a
+    // Constraint that is an own slot of the name alone, and a Type without braces needs complete information.
     [Theory]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x}) -> i32) -> i32 => 0", "Unsupported_Kd Pair{a: x}")]
     [InlineData("func f(x: ref/i32, cb: (owner/(Pair{a: x})) -> i32) -> i32 => 0", "Unsupported_Kd owner/(Pair{a: x})")]
@@ -480,6 +485,7 @@ public partial class OriginRedesignTest
     [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y, b: static}>\n    return 0", "")]
     [InlineData("contract L\n    associate Item is Pair{a: static}", "Unsupported_Kd Pair{a: static}")]
     [InlineData("contract L\n    associate Item is Pair{a: static, b: static}", "")]
+    [InlineData("func f(x: ref/i32) -> Option<Pair{a: x, b: x}>\n    return Option<Pair{a: x}>.None", "Unsupported_Kd Pair{a: x}")]
     public void WhatBracesLeaveIsUnsupportedOnce(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + Inner("\n", string.Empty) + Projected + source));
 
     // SPEC 15.3.1: a Contract, a group and a length have no slots: no list on their names passes in silence.
