@@ -15,6 +15,7 @@
     { "include": "#numbers" },
     { "include": "#explicit-operations" },
     { "include": "#semantics" },
+    { "include": "#origin-braces" },
     { "include": "#composition-root" },
     { "include": "#case-references" },
     { "include": "#types" },
@@ -187,7 +188,7 @@
           "name": "keyword.other.origin.kimi"
         },
         {
-          "match": "^\\s*(origin)(?=\\s+[\\p{L}\\p{Nl}_])",
+          "match": "^\\s*(origin)(?=\\s+[\\p{L}\\p{Nl}_]|\\s*\\([^()]*\\)\\s*(?:==|outlives\\b))",
           "captures": { "1": { "name": "keyword.other.origin.kimi" } }
         },
         {
@@ -315,10 +316,25 @@
       ]
     },
     "semantics": {
-      "match": "(?<![\\w.])(owner|ref|uniq|obj|rc|arc|objref|objuniq|raw)(/)(?![/*])",
+      "match": "(?<![\\w.])(owner|ref|uniq|obj|rc|arc|objref|objuniq|raw)(?:(/)(?![/*])|(?=\\{))",
       "captures": {
         "1": { "name": "storage.modifier.semantics.kimi" },
         "2": { "name": "punctuation.separator.semantics.kimi" }
+      }
+    },
+    "origin-braces": {
+      "match": "(\\{)([\\w\\s.,:()]*)(\\})(?:(/)(?![/*]))?",
+      "captures": {
+        "1": { "name": "punctuation.section.braces.begin.kimi" },
+        "2": {
+          "patterns": [
+            { "match": "(?<![\\w.])static\\b", "name": "keyword.other.origin.static.kimi" },
+            { "match": "(?<![\\w.])(?:origin|own)\\b", "name": "keyword.other.origin.kimi" },
+            { "include": "$self" }
+          ]
+        },
+        "3": { "name": "punctuation.section.braces.end.kimi" },
+        "4": { "name": "punctuation.separator.semantics.kimi" }
       }
     },
     "composition-root": {
@@ -327,7 +343,7 @@
       "captures": { "1": { "name": "punctuation.definition.builtin.kimi" } }
     },
     "case-references": {
-      "match": "(?<![\\w)\\]>.\"'])(\\.)([\\p{Lu}\\p{Lt}]\\w*)",
+      "match": "(?<![\\w)\\]}>.\"'])(\\.)([\\p{Lu}\\p{Lt}]\\w*)",
       "captures": {
         "1": { "name": "punctuation.accessor.kimi" },
         "2": { "name": "variable.other.enummember.kimi" }
