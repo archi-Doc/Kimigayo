@@ -445,6 +445,11 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 - Revision 2026-10-17, at the owner's request after a readiness review: an opening target never resolves through a
   named alias; alias access is the ordinary §9.4.4 API-signature rule at every access level; A1–A2 form a unit of R7's
   resolver consolidation. The text was restructured and duplicated policy removed.
+- Revision 2026-12-26, by the owner's instruction: the separator is `=` (`alias Name = Target`); the start waits for the
+  owner's move to `docs/implementing`, after the As Naming plan, since R7 ended without this work; SPEC §9.5.1's resting
+  rule decides an opening target that reaches a named alias through a base clause; documentation comments and the owning
+  mark are covered; implementation units of at most one hour a phase. The owner answered its §6's three questions with (A) on 2026-12-26. Added to
+  the mapping: SPEC §§1.2, 2.3, 5.7, 9.5.1, 15.3.4, 22.1. Its landing A waits for PLAN G3309's closer.
 - Planned mapping: §2.1–2.2 → SPEC §§1, 6.1, 6.7, 9.1–9.3, 9.7.1, 18.2 and Appendix F; §2.3 → §§9.2, 9.5–9.6,
   18.1–18.2, 18.4.1; §2.4 → §§3.3.2, 8.1, 9.7.2, 15.3–15.4 and Appendix F; §2.5 → §§6.3.2, 6.5.2, 9.1, 9.7, 10.8;
   §2.6 → §§9.4, 18.2–18.3 and Appendix D; §2.7 → §§18.2.1, 19.1, 19.4; §3 → affected examples; §§4–5 → implementation,
@@ -812,6 +817,17 @@ to Obsolete as superseded."
   rule (plan B §1.3, §3.3). Its other sections (results and ownership, nesting, Deferred Block, migration,
   implementation plan, mapping) transfer to plan B, which revises them. Its §1 precedence over SPEC lapses with its
   closure.
+
+## 2026-10-20 — As naming syntax
+
+- [As Naming Syntax and Implementation Plan](../proposals/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md):
+  一部取り込み (open), registered 2026-12-26 with its revision. No section is integrated or frozen; implementation is
+  unverified, and no support claim follows from this registration.
+- Revision 2026-12-26, by the owner's instruction: `external as internal` stays for parameter names, and a named alias takes
+  `=` in place of `as`. Its precedence covers only its stated changes. Its "PLAN G173" is gone; the accepted
+  `func (x => x)` is PLAN G3543. The owner answered its §7's three questions with (A) on 2026-12-26.
+- Planned mapping: `as` → SPEC §§7.2.1, 7.2.2, 7.3.1, 7.7.1, 8.13.2, 10.1.1, 13.8, 15.7, F.3.1, F.6.1–F.6.3; `=` in an alias → §§1.2, 18.2.1,
+  22.1, F.6.1; Body-only `=>` → §§1.2, 2.1, F.4, F.10. Formal integration requires a later instruction.
 
 ## 2026-10-21 — Implementation-defect plans: M69, S3, premise supply and Transferable, G170 PlanB, G172 (R4's evaluation)
 
@@ -2289,3 +2305,20 @@ proposals (recorded above) moves what is complete.
   `Obsolete/2026-10-13 R4 Completion Plan and Budget.md` and `Obsolete/2026-10-16 Preserves Results by Receiver Place.md`; three more that were broken
   (`Changes/2026-10-11 Code Rules Analyzer.md`, `Changes/2026-10-16 Loan Identity by Base.md`, and one in the R7, R8 and R9 plan) resolve by the move alone. Mentions without a link and this file's earlier entries keep the old path, read at the commit
   before this move. Closure implies no support beyond STATUS.
+
+## 2026-12-26 — Four proposals set aside in archive/Pending; Expected Types and Argument Temporaries moved to docs/implementing
+
+The owner's instruction (K's dialog, 2026-12-26, verbatim): 「docs\proposalsの 2026-10-07 LSP Completion and Implementation Plan.md
+2026-10-09 Kimi Debug Adapter Plan.md 2026-10-10 Contract Conformance Redesign Options.md 2026-10-10 Contract Requirement Bodies and External
+Conformance.md を docs\archive\Pending に入れて 2026-11-15 Expected Types and Argument Temporaries.md の実装作業を開始して。」
+
+- `Pending/2026-10-07 LSP Completion and Implementation Plan.md`, `Pending/2026-10-09 Kimi Debug Adapter Plan.md`, `Pending/2026-10-10 Contract
+  Conformance Redesign Options.md` and `Pending/2026-10-10 Contract Requirement Bodies and External Conformance.md`: set aside, neither adopted nor
+  rejected. Nothing of them is in SPEC or IMPL, no unit is built from them, and each keeps its status line. The debug adapter's prototype
+  results (KD0) stand as recorded. Each goes back to `proposals/` or on to `implementing/` on the owner's instruction.
+- `implementing/2026-11-15 Expected Types and Argument Temporaries.md`: stays 一部取り込み (the entry of 2026-11-15); left are PLAN G3385 to
+  G3387. Its status line, "no section is integrated", is older than that entry, which holds.
+- Links: only relative targets changed, in the five files and in the two that link to them (`Changes/2026-10-10 Compiler Size Reduction and Single
+  MIR Plan.md`; `Obsolete/2026-10-16 Preserves Results by Receiver Place.md`, whose two links were broken before and are repaired with the move).
+  Two links of the Requirement Bodies proposal, to `spec/associated-type-inference.md` and `spec/virtual-dispatch.md`, were broken before the
+  move, since SPEC's renumbering of 2026-10-15 took those files in; they stay so. Mentions without a link keep the old path.

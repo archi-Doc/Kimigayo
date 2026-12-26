@@ -25,6 +25,10 @@ public class RawAddressTest
     [InlineData("var point = Point.init(1, 2)\n    let p = point@raw\n    unsafe\n        let address = p[0].x@raw\n", "raw/i32")]
     [InlineData("var point = Point.init(1, 2)\n    let p = point@raw\n    unsafe\n        let address = (*p)@raw\n", "raw/Point")]
     [InlineData("var values: [3 of i32] = [1, 2, 3]\n    let p = values@raw\n    unsafe\n        let address = (*p)[1]@raw\n", "raw/i32")]
+    [InlineData("var range: Range<i32, i32> = 0..3\n    let address = range@raw\n", "raw/Range")]
+    [InlineData("var end: FromEnd<i32> = ^1\n    let address = end@raw\n", "raw/FromEnd")]
+    [InlineData("var unit: () = ()\n    let address = unit@raw\n", "raw/()")]
+    [InlineData("func none(value: Never) -> ()\n        let address = value@raw\n", "raw/Never")]
     public void TheAddressHasTheStoredTypeOfTheWrittenSlot(string body, string type)
     {
         var source = Point + "public func main()\n    " + body;

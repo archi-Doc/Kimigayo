@@ -1,8 +1,8 @@
 /// The single-element indexing Contract: `receiver[key]` resolves through a conformance to Indexable<Key> and
 /// designates the referent of the reference the selected requirement returns (SPEC 4.7.1).
 ///
-/// Array, UniqSlice, Dictionary and user Types state their conformances in source. A fixed array has no declaration, so
-/// its conformance is a Builtin row; that row and Slice's conformance, in source, remain incomplete (STATUS).
+/// Array, Slice, UniqSlice, Dictionary and user Types state their conformances in source. A fixed array has no
+/// declaration, so its conformance is a Builtin row, which remains incomplete (STATUS).
 /// `a[i]` on a concrete sequence stays the built-in element access (SPEC 4.7.1, 22.1).
 #Lang("Indexable")
 public contract Indexable<Key>
