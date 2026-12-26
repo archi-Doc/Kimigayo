@@ -389,10 +389,10 @@ public sealed partial class Binding
     // can differ (ReadingCanDiffer).
     private Evidence Supply(BoundConstraint proposition, EvidenceView view)
     {
-        var positive = false;
-        var negative = false;
-        var typeIdentity = HasTypeIdentity(view.Premises);
         var negation = this.NegateConstraint(proposition);
+        var positive = OneType(proposition);
+        var negative = OneType(negation);
+        var typeIdentity = HasTypeIdentity(view.Premises);
         int? serial = null; // The loop writes nothing but through Reading.
         for (var current = view.Premises; current is not null; current = current.Parent)
         {
@@ -423,6 +423,9 @@ public sealed partial class Binding
         // subject's leaf rows (SPEC 8.3.2 Exact assumption: a clause at every depth, whatever its spelling).
         var rows = this.ExactAssumption(proposition, negation, view.Premises);
         return new() { Positive = positive || rows.Positive, Negative = negative || rows.Negative };
+
+        // SPEC 8.2.3: an identity that the view's classes state, in whose form its sides are written (no identity is an unfiled fact).
+        static bool OneType(BoundConstraint fact) => fact is { Kind: ConstraintKind.TypeIdentity, Subject: { } type } && ReferenceEquals(type, fact.RequiredType);
     }
 
     // R7-C3 (F's C2 ruling 278; SPEC 8.3.2 "evidence for both polarities ... is contradictory evidence", 8.2.3 "never again at uses"):

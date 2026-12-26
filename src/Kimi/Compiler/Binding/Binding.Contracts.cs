@@ -615,8 +615,24 @@ public sealed partial class Binding
         contract = HasArguments(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
     }
 
+    // SPEC 8.3.2: what a use takes of "`type` is `contract`": the Contract judge's answer, and what the premises state of the opposite, which
+    // contradicts a proven answer and refutes an open one. A use is a requirement of its own beside a failure of its declaration (23.1.2), so
+    // it reads no failed context of its operands (OperandContexts), which a clause's proposition reads (ProveConstraint).
+    private ConstraintProof ProveUse(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
+    {
+        this.BeginProof(site);
+        var proof = this.ProveConformance(type, contract, scope, QuerySite.Nested);
+        if (proof is ConstraintProof.Proven or ConstraintProof.Unknown &&
+            this.Supply(this.NormalizeProofConstraint(this.Proposition(type, contract), scope, out _), this.ViewOf(scope)).Negative)
+        {
+            proof = proof == ConstraintProof.Proven ? ConstraintProof.Error : ConstraintProof.Refuted;
+        }
+
+        return this.EndProof(proof);
+    }
+
     // The Contract atom's judge (JudgeConstraintAtom), from the evidence that proves it alone: whether the opposite is supplied too is the
-    // proposition's (ProveProposition, SPEC 8.3.2), so a use asks ProveConstraint.
+    // proposition's (ProveProposition, SPEC 8.3.2) and a use's (ProveUse).
     private ConstraintProof ProveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.UnprovenInputRead(type, contract, scope) is { } failed)
@@ -727,7 +743,7 @@ public sealed partial class Binding
             var use = this.projectionUses[i];
             this.failedCause = null;
             var frame = this.BeginSite(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-            this.RequireConformance(use.Use, this.ProveConstraint(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
+            this.RequireConformance(use.Use, this.ProveUse(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
         }
     }
 

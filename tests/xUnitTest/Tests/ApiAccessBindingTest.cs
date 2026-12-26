@@ -179,10 +179,12 @@ public class ApiAccessBindingTest
 
     // SPEC 9.4.4, 8.3, 23.1.2 (R7-E2 E2-3b, the Front's y2): a struct's inaccessible constraint clause and its contradicting clauses are two
     // independent failed requirements, both reported: the clause is the cause of the owner's Access record alone, no input of the owner's
-    // other failure (RecordAccessOwner). The twin without the inaccessible clause reports the contradiction alone.
+    // other failure (RecordAccessOwner). The twin without the inaccessible clause reports the contradiction alone. A contradiction in the
+    // premises' classes stays beside a sealed base's record too (8.2.3).
     [Theory]
     [InlineData("internal contract Hidden\npublic struct Box<T>\n    T is Hidden\n    T is i32\n    T is not i32\n", "1*InaccessibleBinding_Kd 1*InvalidConstraint_Kd")]
     [InlineData("public struct Box<T>\n    T is i32\n    T is not i32\n", "1*InvalidConstraint_Kd")]
+    [InlineData("public struct Base\npublic struct Box<T, U, V>: Base\n    T is U\n    U is V\n    T is not V\n", "1*InvalidConstraint_Kd 1*InvalidTypeFormation_Kd")] // the sealed base's own record
     public void AnOwnersOwnFailureStaysBesideItsInaccessibleClause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 

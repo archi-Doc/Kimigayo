@@ -42,10 +42,10 @@ public class ArchitectureRulesTest
     private const string DocumentationReaders = "Checking/Hover/HoverBuilder.cs;Checking/HoverFacts.cs;Checking/HoverPlacement.cs;Lsp/HoverRenderer.cs";
 
     // A Contract in a proposition, other than a library one (SourcePatternStaysAtItsSites' row of that name): the key in place, or the
-    // second argument of its two spellings, Proposition and ProveConstraint's overload with a Contract, which its four arguments tell.
+    // second argument of its spellings: Proposition, and ProveConstraint's overload with a Contract and ProveUse, which their four arguments tell.
     private const string PropositionContract = @"\bnew\(ConstraintKind\.Contract, [^;]*?\bcontract: (?!this\.Library\.)|" +
         @"\bthis\.Proposition\((?:[^(),]|\([^()]*\))+, (?!this\.Library\.)|" +
-        @"\bthis\.ProveConstraint\((?:[^(),]|\([^()]*\))+, (?!this\.Library\.)(?:(?:[^(),]|\([^()]*\))+, ){2}";
+        @"\bthis\.Prove(?:Constraint|Use)\((?:[^(),]|\([^()]*\))+, (?!this\.Library\.)(?:(?:[^(),]|\([^()]*\))+, ){2}";
 
     private const string PropositionContractSites =
         "Binding.AdmittedForms.cs=2;" +
@@ -61,7 +61,7 @@ public class ArchitectureRulesTest
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
-        "Binding.Contracts.cs=1;" +
+        "Binding.Contracts.cs=2;" +
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
@@ -91,7 +91,7 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
-        "Binding.Contracts.cs=3;" +
+        "Binding.Contracts.cs=4;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
         "Binding.InlineLayouts.cs=1;" +
@@ -365,6 +365,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
+        "Binding.ContractSolver.cs:Supply=1 formed", // the proposition's two sides, normalized by its caller
         "Binding.ContractTypes.cs:ContractTypeCore=2 unchanged",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
@@ -975,7 +976,7 @@ public class ArchitectureRulesTest
     //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
     //   JudgeRefutation), a value call's Callable premise, which no conformance states (Check's RequireValueCall), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Dispatch proves nothing again (RequirementWitness' WitnessPath).
-    [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
+    [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveUse|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // PLAN G2646 (SPEC 8.6.1, 9.7.1; Binding.BoundContractReference): a question about a conformance names a reference. The compiler's own questions
     // by declaration, with any arguments: a key that the index selects by afterwards (4.7.1), an operator's operand (13.3.4), a projection's
     // rivals, each then matched by its reference (8.9.1, 8.5.1), an unread identity and a loop's witness. A written Contract asks none.

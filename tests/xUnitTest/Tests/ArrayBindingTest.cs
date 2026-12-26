@@ -120,10 +120,13 @@ public class ArrayBindingTest
     [InlineData("let n: i32 = []\n", "UnresolvedBinding_Kd []")]
     [InlineData("let unknown = []\n", "UnresolvedBinding_Kd []")]
     [InlineData("let r: ref/[2 of i32] = [1, 2]\n", "")]
-    [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: s/[2 of i32] = [1, 2]\n    return 0\nlet done = 0\n", "Unsupported_Kd [1, 2]")]
     [InlineData("func h<s/T>(value: s/T) -> i32\n    s is ref\n    let y: s/[2 of i32] = [1, 2]\n    return 0\nlet done = 0\n", "Unsupported_Kd [1, 2]")]
     [InlineData("func h<s/T>(value: s/T) -> i32\n    s is uniq\n    let y: s/[2 of i32] = [1, 2]\n    return 0\nlet done = 0\n", "Unsupported_Kd [1, 2]")]
-    [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: s/i32 = [1]\n    return 0\nlet done = 0\n", "Unsupported_Kd [1]")]
+    // SPEC 8.2.3 Structure: a layer whose binder admits `owner` alone is its target (`s/[2 of i32]` is `[2 of i32]`), so the position is not
+    // abstract: the literal takes its form, and one that has none of the target's is a mismatch.
+    [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: s/[2 of i32] = [1, 2]\n    return 0\nlet done = 0\n", "")]
+    [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: s/[2 of i32] = [1, 2, 3]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [1, 2, 3]")]
+    [InlineData("func h<s/T>(value: s/T) -> i32\n    s is owner\n    let y: s/i32 = [1]\n    return 0\nlet done = 0\n", "TypeMismatch_Kd [1]")]
     // R7-C3 (F's C2 ruling 307 (1); SPEC 8.2.3, 4.1, 4.3.1): an identity premise makes T the fixed array or Array, so the expectation is
     // not abstract and the literal takes its form: valid, newly accepted (PLAN G1123 narrowed). Their invalid twins keep a Language
     // record (three elements at [2 of i32]; a bool element at Array<i32>), and T with no identity premise keeps the located limit.

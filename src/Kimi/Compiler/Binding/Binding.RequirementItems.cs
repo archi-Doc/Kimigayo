@@ -46,7 +46,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var proof = this.ProveConstraint(group.Self, contract, scope, use);
+                var proof = this.ProveUse(group.Self, contract, scope, use);
                 if (proof == ConstraintProof.Error)
                 {
                     this.RequireConstraint(use, proof, this.capabilityMode);

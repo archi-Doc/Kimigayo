@@ -317,9 +317,10 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 ("reported once, at the declaration where the premises causing it first meet"): whether all that `scope` holds is what one
-    // Contract supplies of one abstract Type: it writes that one premise, no scope around it has any, and the Contract stands as declared,
-    // so no argument makes two of its Types one. Its premises met in the Contract, whose step judges them, and nothing first meets
-    // here. Not where the Contract or `scope`'s own declaration holds an error, on which what reads the premise rests.
+    // Contract supplies of one abstract Type: it writes that one premise, no scope around it has any, and the Contract stands as declared
+    // (its published source state, which holds a closed clause's failure before its record), so no argument makes two of its Types one. Its
+    // premises met in the Contract, whose step judges them, and nothing first meets here. Not where the
+    // Contract or `scope`'s own declaration holds an error, on which what reads the premise rests.
     private bool MetAtItsContract(BindingScope scope, ConstraintEnvironment environment)
     {
         if (environment.DirectFacts.Count != 1 || HirTables.State(scope.Owner) == BindingState.Invalid || (scope.Owner is ContractKoto && HirTables.Symbol(scope.Owner)!.Contract!.Ancestors.Count != 0))
@@ -338,7 +339,7 @@ public sealed partial class Binding
         var met = false;
         foreach (var fact in environment.DirectFacts)
         {
-            met = fact is { Kind: ConstraintKind.Contract, Subject.IsAbstractType: true, Contract: { } contract } &&
+            met = fact is { Kind: ConstraintKind.Contract, Subject.IsAbstractType: true, Contract: { SourceState: ConstraintProof.Proven } contract } &&
                 ReferenceEquals(contract, HirTables.Symbol(contract.Declaration)) && HirTables.State(contract.Declaration) != BindingState.Invalid &&
                 this.scopes.TryGetValue(contract.Declaration, out var source) && source.Constraints is { FailedPremise: null } && !this.identityRecorded.ContainsKey(source);
         }
@@ -601,7 +602,7 @@ public sealed partial class Binding
         var scope = this.ConstraintScope(use.Use);
         var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
             HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConstraint(use.Type, use.Contract, scope, site), true);
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveUse(use.Type, use.Contract, scope, site), true);
     }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
