@@ -63,6 +63,10 @@ public sealed partial class Binding
 
     private readonly HashSet<(AssociatedBinding Binding, int Hold)> problemStates = new();
 
+    // The holds at which the open request proved an entry's fact or a declared path's verdict, newest first (ProvenAtLarger).
+    private readonly List<(int Hold, int Next)> provenHolds = new();
+    private readonly Dictionary<HeldFactKey, int> provenNewest = new();
+
     // The verdicts of the conformances checked in the open request, per hold (VerdictInRequest).
     private readonly Dictionary<(BoundConformancePath Path, int Hold), HeldFactAnswer> requestVerdicts = new();
 
@@ -284,6 +288,8 @@ public sealed partial class Binding
         this.inferenceValues.Clear();
         this.inferenceReads.Clear();
         this.heldFacts.Clear();
+        this.provenHolds.Clear();
+        this.provenNewest.Clear();
         this.inferenceBindingIndex.Clear();
         this.inferenceBindings.Clear();
         this.inferenceHeld.Clear();
@@ -546,11 +552,55 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
+        if (this.ProvenAtLarger(entry.Fact, hold) is >= 0 and var larger)
+        {
+            this.heldFacts.Add((index, hold), this.heldFacts[(index, larger)]);
+            return ConstraintProof.Proven;
+        }
+
         this.heldFacts[(index, hold)] = default;
         var answer = this.JudgeHeldFact(entry, this.HoldAdd(hold, index));
         this.heldFacts[(index, hold)] = answer;
+        this.KeepProven(entry.Fact, hold, answer);
         this.InferenceStates++;
         return answer.Proof!.Value;
+    }
+
+    // SPEC 8.3.3 Finality: a hold of the open request at which `key` (an entry's fact or a declared path's verdict) is Proven, that contains `hold` and
+    // adds held entries only, or -1. What is proven with more facts held is proven with fewer (design-a1c's Lemma M), so no smaller hold
+    // evaluates it again; a held value is no fact (it makes a view pending), so two holds of different values share nothing.
+    private int ProvenAtLarger(HeldFactKey key, int hold)
+    {
+        for (var i = this.provenNewest.GetValueOrDefault(key, -1); i >= 0; i = this.provenHolds[i].Next)
+        {
+            var (at, larger) = (hold, this.provenHolds[i].Hold);
+            while (at != larger)
+            {
+                var (own, other) = (this.inferenceHolds[at], this.inferenceHolds[larger]);
+                if (other.Top < own.Top || (other.Top > own.Top && this.inferenceHoldEntry[other.Top] < this.inferenceBindings.Count))
+                {
+                    break; // a member that only `hold` has, or a value that only the other holds
+                }
+
+                (at, larger) = (other.Top == own.Top ? own.Parent : at, other.Parent);
+            }
+
+            if (at == larger)
+            {
+                return this.provenHolds[i].Hold;
+            }
+        }
+
+        return -1;
+    }
+
+    private void KeepProven(HeldFactKey key, int hold, HeldFactAnswer answer)
+    {
+        if (answer.Proof == ConstraintProof.Proven)
+        {
+            this.provenHolds.Add((hold, this.provenNewest.GetValueOrDefault(key, -1)));
+            this.provenNewest[key] = this.provenHolds.Count - 1;
+        }
     }
 
     // A held fact's judge, its kind's owner's (agreement: ContractAgreement's AssociatedTypeAgrees, with the record a limited answer rests

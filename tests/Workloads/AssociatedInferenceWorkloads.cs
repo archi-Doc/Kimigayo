@@ -113,13 +113,14 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct H{i}\n    Self is HC\n    public func a(self: ref/Self) -> {(i + 1 < n ? $"H{i + 1}.(HC).X" : "D.(C).X")} => $abort(\"a\")\n")) + "()";
 
     // O-639 (e) A1e d2 (twin d2-src; valid by SPEC 8.4.3, 8.6.2, 8.5.5: X is Option<bool>, E's Tag bool): Da's eligibility judge verifies its
-    // source, Db's inherited path, whose heir names E's hole only through C's parent G<E>, so Db's paths are entries only when discovery walks a
-    // bound parent reference's Type arguments.
-    internal static string HeirThroughParentArgument()
+    // source, its base's inherited path, whose heir names E's hole only through C's parent G<E>, so the n heirs below Da have entries only when
+    // discovery walks a bound parent reference's Type arguments.
+    internal static string HeirThroughParentArgument(int n)
         => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<T>\n    T is Kind\n" +
             "    func get(self: ref/Self) -> Option<T.(Kind).Tag>\ncontract C: G<E>\n    associate X\nopen struct B\n    Self is C\n" +
-            "    associate C.X is Option<bool>\n    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\nopen struct Db : B\n" +
-            "struct Da : Db\n    public func h(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"h\")\n" +
+            "    associate C.X is Option<bool>\n    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n" +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"open struct D{i} : {(i == 0 ? "B" : $"D{i - 1}")}\n")) +
+            $"struct Da : D{n - 1}\n" + "    public func h(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"h\")\n" +
             "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> Da.(C).X => $abort(\"tag\")\n()";
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C

@@ -451,13 +451,24 @@ public sealed partial class Binding
     // open around it, its own or that of the ancestors' answer it was given (`inheritedProof`), or the request passed its limit.
     private ConstraintProof VerdictInRequest(BoundConformancePath path, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
     {
-        if (!this.requestVerdicts.TryGetValue((path, this.inferenceOpen.Hold), out var answer))
+        var hold = this.inferenceOpen.Hold;
+        if (this.requestVerdicts.TryGetValue((path, hold), out var answer))
+        {
+            return answer.Proof!.Value;
+        }
+
+        if (this.ProvenAtLarger(HeldFactKey.Eligibility(path), hold) is >= 0 and var larger)
+        {
+            this.requestVerdicts.Add((path, hold), answer = this.requestVerdicts[(path, larger)]);
+        }
+        else
         {
             var mark = this.BeginAnswer();
             answer = this.HeldInheritedVerdict(path, inheritedProof);
             if (!this.EndAnswer(mark, answer.Proof!.Value) && inheritedProof is not { Proof: not ConstraintProof.Proven } && !this.inferenceLimited)
             {
-                this.requestVerdicts.Add((path, this.inferenceOpen.Hold), answer);
+                this.requestVerdicts.Add((path, hold), answer);
+                this.KeepProven(HeldFactKey.Eligibility(path), hold, answer);
             }
         }
 

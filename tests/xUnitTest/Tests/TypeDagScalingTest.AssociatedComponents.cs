@@ -40,6 +40,11 @@ public partial class TypeDagScalingTest
     // O-639 (e) A4-2 (U-SPEC r2.1's heir model; DECISIONS R7-M275; OE-376 item 3): a design consequence: the route reads the gate's
     // eligibility (SPEC 8.2.3 (4)) under the binding's hold (R7-M271 HeldFact), one more held state per heir whose eligibility it reads:
     // the cyclic chain is N(N + 1)/2 + 1 + N (the limit still first reached at 362 heirs), d2's row 9, C2's and C3's rows 3 each.
+    // PLAN G3554: d2 with N heirs below Da is (N * N + 11N + 12) / 2 states, 12 at N = 1 for 9 before: the judge of an heir's `is G<E>` now proves
+    // G's premise `E is Kind` by E's check, which reads Da.(C).X and so asks Da's and Db's `is C`, whose parent is G again. Five states are new, `Da is C`
+    // under {Da G, Db G}, `Db is C` under {Da G, Da C, Db G}, `Da is G` under {Da C}, `Db is G` under {Da G, Da C} and {Da C, Db C}, and two are not
+    // evaluated, `Db is G` and `Db is C` under nothing: a state Proven at a hold answers every smaller hold of the same values (Lemma M), so from 5
+    // heirs on there are fewer than the (N + 2)^2 of before (111 for 144 at 10, 621 for 1,024 at 30). The cyclic chain's states are Unknown: PLAN G1908.
     // O-639 (e) AD (design §7, OE-27 item 5): an identity-premise chain (inf-id's head on every definition; valid by SPEC 8.5.5 (10c),
     // 8.2.3, every X i32) of 30 and 60 is 31 and 61 one-binding components in order, one held state each, whose two evidence Types are
     // one only in the definition's head: the row asserts the states, linear in N, and no record (no head image is pending, OE-254 item 2).
@@ -68,7 +73,9 @@ public partial class TypeDagScalingTest
     [InlineData("cyclic heir chain", 361, 65703)]
     [InlineData("hole chain over one heir", 30, 32)]
     [InlineData("hole chain over one heir", 60, 62)]
-    [InlineData("heir through a parent's argument", 1, 9)]
+    [InlineData("heir through a parent's argument", 1, 12)]
+    [InlineData("heir through a parent's argument", 10, 111)]
+    [InlineData("heir through a parent's argument", 30, 621)]
     [InlineData("heir through a formation Type", 1, 3)]
     [InlineData("heir in a group in a struct", 1, 3)]
     [InlineData("identity-premise chain", 30, 31)]
@@ -236,7 +243,7 @@ public partial class TypeDagScalingTest
         "heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, false),
         "cyclic heir chain" => Verification.AssociatedInferenceWorkloads.HeirChain(size, true),
         "hole chain over one heir" => Verification.AssociatedInferenceWorkloads.HoleChainOverOneHeir(size),
-        "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(),
+        "heir through a parent's argument" => Verification.AssociatedInferenceWorkloads.HeirThroughParentArgument(size),
         "heir through a formation Type" => Verification.AssociatedInferenceWorkloads.HeirThroughFormationType(),
         "heir in a group in a struct" => Verification.AssociatedInferenceWorkloads.HeirInGroupInStruct(),
         "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
