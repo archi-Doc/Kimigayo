@@ -59,7 +59,7 @@ public sealed partial class Binding
             }
 
             var asked = this.lendingAsked[i];
-            if (i > 0 && this.LentThrough(at, output, asked.Referent!, asked.Own!))
+            if (i > 0 && this.LentThrough(at, output, new(HeldPlaceKind.Layer, asked.Referent, default, asked.Own)))
             {
                 return LendingAnswer.Yes;
             }
@@ -151,10 +151,10 @@ public sealed partial class Binding
             this.AddHandedPremises(at.Environment, giver, Array.ConvertAll(inputs, input => this.InView(input, whole))); // Each with its cases, as the contract's own inputs'.
             for (var input = 0; input < inputs.Length; input++)
             {
-                this.CallableValue(at, walks + input, inputs[input], stored: false);
+                this.CallableValue(at, walks + input, inputs[input]);
             }
 
-            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1], stored: true), owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain); // One that states nothing and takes nothing that lends answers for nothing.
+            this.HandedBy(this.CallableValue(at, walks + inputs.Length, giver.Signature.Components[1]), owner, giver.Member is null && !Array.Exists(TyCtxt.Inputs(giver.Signature), this.Leads) ? giver.Carried : giver.Chain); // One that states nothing and takes nothing that lends answers for nothing.
             if (!this.Gifts(at with { LeavesOut = OriginPremiseRules.Of(OriginPremiseRule.Evidence) }, giver, walks, walks + inputs.Length) && list == LendingAnswer.No)
             {
                 list = LendingAnswer.Open;
@@ -299,9 +299,9 @@ public sealed partial class Binding
     }
 
     // A callable's parameter or result, walked past its shared layers too.
-    private HeldWalk CallableValue(in LendingCase at, int index, BoundType type, bool stored)
+    private HeldWalk CallableValue(in LendingCase at, int index, BoundType type)
     {
-        var held = this.Rooted(index, this.InView(type, at.View), stored, handed: true, split: true);
+        var held = this.Rooted(index, this.InView(type, at.View), stored: false, handed: true, split: true);
         this.Places(held, at.View, past: true);
         this.lendingPointees.AddRange(held.Pointees);
         return held;

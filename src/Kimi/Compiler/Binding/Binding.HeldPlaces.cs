@@ -11,8 +11,8 @@ namespace Kimi.Compiler;
 // Outputs: the value's places (HeldPlace), the callables that it holds and the pointees of its raw layers, each in the order met.
 // Invariants: a worklist read first in, first out, so a Place at a small depth is met whatever grows beside it; each (Type, HeldAt) once per
 //   value and case; at most PlacesBound steps through no shared layer and as many past one, and each one left then is a place that says so
-//   (Left). What lies past a shared layer waits until a reader asks for it. No storage verdict is asked (HeldRun), so a part past the height
-//   limit is a place too (Undecided).
+//   (Left). What lies past a shared layer, but for an asked part, waits until a reader asks for it. No storage verdict is asked (HeldRun), so
+//   a part past the height limit is a place too (Undecided).
 // Must not: decide a fit, a relation between two Origins, a row or a record; read a raw layer that states no Origin (O-970 (A)), a pun
 //   (O-1062 (C)), or what an open View Target hides, which is Owned (15.8.1).
 public sealed partial class Binding
@@ -83,9 +83,17 @@ public sealed partial class Binding
         }
 
         at = at with { Cased = at.Cased || TryPairLayer(type, out _, out _) };
-        if (TyCtxt.StatesCallable(type))
+        if (at is { Takes: null, Holder: null } && TyCtxt.StatesCallable(type))
         {
             held.Callables.Add(type);
+        }
+
+        foreach (var (signature, binder, _) in at.Stored && TyCtxt.StatesCallable(type) ? this.types.Callables(type) : [])
+        {
+            // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place.
+            var takes = Array.FindAll(TyCtxt.Inputs(signature), x => Array.IndexOf(at.Takes ?? [], x) < 0 && Array.Exists(this.SummaryOf(x).Nodes, y => !NamesPerCall(y, binder)));
+            held.Binders.Add(binder);
+            this.Enter(held, this.InView(signature.Components[1], view), default(HeldAt) with { Shared = true, Stored = true, Takes = takes.Length == 0 ? at.Takes ?? [] : [.. at.Takes ?? [], .. takes] }, placed: false);
         }
 
         _ = this.BorrowReferent(type, out var own, out _);
@@ -95,16 +103,16 @@ public sealed partial class Binding
         {
             var entry = this.heldHoldings[i];
             var raw = (entry.Flags & HoldFlags.Raw) != 0;
-            var waits = !held.Past && (entry.Step == HoldStep.Shared || (entry.Step == HoldStep.Own && !raw && (entry.Flags & HoldFlags.ReadOnly) != 0));
+            var waits = !held.Past && !at.Stored && (entry.Step == HoldStep.Shared || (entry.Step == HoldStep.Own && !raw && (entry.Flags & HoldFlags.ReadOnly) != 0));
             var part = entry.Part is { } written && !waits ? this.InView(written, view) : entry.Part;
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, (at.Loan ? at : default) with { Origin = own, Shared = true, Raw = false, Cased = at.Cased }, placed: true);
+                    this.Enter(held, part, (at.Loan ? at : default) with { Origin = own, Shared = true, Raw = false, Stored = at.Stored, Cased = at.Cased, Takes = at.Takes, Holder = at.Holder }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
-                    var past = at.Shared && !at.Loan ? at with { Origin = at.Origin ?? own } : at with { Layer = new(part, own), Outer = at.Outer ?? new(part, own), Origin = null, Shared = false, Stored = true };
+                    var past = at.Shared && !at.Loan ? at with { Origin = at.Origin ?? own } : at with { Layer = new(part, own), Outer = at.Outer ?? new(part, own), Origin = null, Shared = false, Stored = !held.Handed };
                     if (part is not null && ReceiverClosure(own, part) is { } literal)
                     {
                         this.EnterReceiver(held, literal, part, past, view);
@@ -125,7 +133,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Cased = at.Cased }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Takes = at.Takes, Holder = at.Holder }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -148,7 +156,7 @@ public sealed partial class Binding
 
                     if (entry.Holds == HoldContent.Owned || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Weak)
                     {
-                        this.Enter(held, part, at with { Loan = held.Handed && !at.Shared }, placed: false); // SPEC 15.3.5: it holds its argument's dependencies and has no Place of it.
+                        this.Enter(held, part, held.Handed ? at with { Loan = !at.Shared } : at with { Holder = at.Holder ?? (at.Shared ? null : at.Layer ?? default(HeldLayer)) }, placed: false); // SPEC 15.3.5: it holds its argument's dependencies and has no Place of it.
                     }
 
                     break;
@@ -180,11 +188,11 @@ public sealed partial class Binding
         }
     }
 
-    // A step of `held`, once. One past a shared layer waits, its Type as written, until a reader asks for it (Places forms it then), and one of
-    // the contract's own values enters only where what it shows can count (Leads).
+    // A step of `held`, once. One past a shared layer that is not asked (Stored) waits, its Type as written, until a reader asks for it (Places
+    // forms it then), and one of the contract's own values enters only where what it shows can count (Leads).
     private void Enter(HeldWalk held, BoundType? type, in HeldAt at, bool placed)
     {
-        var (step, waits) = (new HeldStep(type, at, placed), at.Shared && !held.Past);
+        var (step, waits) = (new HeldStep(type, at, placed), at.Shared && !at.Stored && !held.Past);
         if ((!at.Shared || held.Handed || type is null || this.Leads(type)) && (waits || held.Met.Add(step)))
         {
             (waits ? held.Waiting : held.Steps).Add(step);
@@ -272,14 +280,17 @@ public sealed partial class Binding
         return held;
     }
 
-    // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: the call may
-    // store a value there (the result; below an exclusive layer). Cased: below a pair layer that no case splits, so in some of its cases alone.
+    // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: a part, at any
+    // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Takes: in the result of a callable there, which
+    // lends nothing, the parameters of the path's callables that name an Origin of the contract. Cased: below a pair layer that no case splits, so
+    // in some of its cases alone. Holder: in the argument of a Loan that the contract's own value holds through no shared layer, the last
+    // exclusive layer before the Loan, of no Origin where there is none.
     // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one. Origin: past one, that of the borrow that bounds it.
     // Bound: how long a borrow formed there may last (SPEC 15.6.3): `exchange` hands the last layer out (15.7), so for its own Origin, the
     // longest of the path by well-formedness. Null: a Place of the body, which lasts no Origin of the contract (15.6.5), or, past a shared layer,
     // the payload of an rc or arc handle, which other handles keep past the call. Loan: in the argument of a handed callable's Loan, where an
     // exclusive layer past a shared borrow is one of the path.
-    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, bool Loan)
+    private readonly record struct HeldAt(HeldLayer? Layer, HeldLayer? Outer, BoundOrigin? Origin, bool Shared, bool Raw, bool Stored, bool Cased, bool Loan, BoundType[]? Takes, HeldLayer? Holder)
     {
         internal BoundOrigin? Bound => this.Shared ? this.Origin : this.Layer?.Own;
     }
@@ -307,6 +318,8 @@ public sealed partial class Binding
 
         internal List<BoundType?> Pointees { get; } = new();
 
+        internal List<Koto?> Binders { get; } = new(); // Of the callables whose results it entered (HeldAt.Takes).
+
         internal int Next { get; set; }
 
         internal int Bound { get; set; }
@@ -331,6 +344,7 @@ public sealed partial class Binding
             this.Places.Clear();
             this.Callables.Clear();
             this.Pointees.Clear();
+            this.Binders.Clear();
         }
     }
 }
