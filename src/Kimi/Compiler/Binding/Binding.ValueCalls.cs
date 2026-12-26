@@ -659,7 +659,7 @@ public sealed partial class Binding
                 }
                 else if (operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
                 {
-                    this.RequireInputPremises(at, written ?? parameter, pairs, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved);
+                    this.RequireInputPremises(at, written ?? parameter, pairs, parameter, adapted, this.OwnContribution(at), ownBinder as FunctionKoto, solved, call: null);
                 }
 
                 if (stores && operations[i] is { Source: { } source, ParameterType: { } input })

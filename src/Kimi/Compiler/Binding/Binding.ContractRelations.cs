@@ -464,15 +464,22 @@ public sealed partial class Binding
     //   BoundedInitializer).
     // - SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
     //   conjunct that leaves no row.
-    // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
+    // - the ends are read first (OriginAtUse with the comparison): a region read as a meet is that meet, one end for the steps below (15.3.6). A region that a
+    //   call fixed is asked before that as the region, which the body's row names (ComparedEnd).
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
     // leaf moves OriginRelationDiagnosticTest's def, eq and con (a deferred pair layer's per-call Origin in a result's meet) from
     // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
     private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
-        (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
-        if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
+        var (from, to) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
+        (longer, shorter) = (this.OriginAtUse(from, use, comparison, new(condition)), this.OriginAtUse(to, use, comparison, new(condition)));
+        if (ReferenceEquals(from, to) || longer.Kind == OriginKind.Static || ((!ReferenceEquals(from, longer) || !ReferenceEquals(to, shorter)) && this.LeavesBodyRows(from, to, use, comparison, condition, clause)))
+        {
+            return true;
+        }
+
+        if (ReferenceEquals(longer, shorter))
         {
             return true;
         }

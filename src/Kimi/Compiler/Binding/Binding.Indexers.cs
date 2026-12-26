@@ -318,10 +318,10 @@ public sealed partial class Binding
         }
 
         // The requirement writes only its slots Key and Element, so no end here is one of a declared relation (a null pattern).
-        this.RequireInputPremises(call, null, default, key, null, Contribution.Signature, null, solved: null);
+        this.RequireInputPremises(call, null, default, key, null, Contribution.Signature, null, solved: null, call: null);
         if (element is not null)
         {
-            this.RequireInputPremises(call, null, default, element, null, Contribution.Signature, null, solved: null);
+            this.RequireInputPremises(call, null, default, element, null, Contribution.Signature, null, solved: null, call: null);
         }
     }
 

@@ -121,7 +121,7 @@ public sealed partial class Binding
             return this.Record(binary, BindingRequirement.InvalidConstraint, []);
         }
 
-        var call = this.BindSelectedRequirement(binary, HirTables.ComparisonStorage(binary), [binary.Left, binary.Right], self, members[0].Contract, members[0].Symbol, null, scope, tupleOperator);
+        var call = this.BindSelectedRequirement(binary, HirTables.ComparisonStorage(binary), [binary.Left, binary.Right], self, members[0].Contract, null, members[0].Symbol, null, scope, tupleOperator);
         HirTables.WriteComparisonStorage(binary, call);
         HirTables.WriteComparisonActive(binary, call is not null && this.CallOf(call) is not null);
         return HirTables.ComparisonActive(binary) ? Complete(binary, BoundType.Boolean) : this.CompleteUntyped(binary, call);

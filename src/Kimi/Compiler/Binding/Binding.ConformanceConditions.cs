@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 //   well-formed Type gives (GivenEvidence) and what a use owes (OwedEvidence); a path's conditions at a Type (PathConditions) and the
 //   supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)); and whoever proves `T is C` in a body
 //   by a declared conformance owes its conditions, substituted, at that use (OweEvidence), as rows of the body, which A5 judges; and a Callable
-//   condition that the evidence of such a use rests on supplies there what its comparison relates (SupplyCallable; SPEC 15.8.2, PLAN G3093).
+//   condition that the evidence of such a use rests on supplies there what its comparison relates (SPEC 15.8.2, PLAN G3093) and
+//   leaves its relations over the body's regions as rows of that body, by which its proof holds (OweCallable, LeftToBody; SPEC 15.6.1).
 // - Inputs: the pass's paths with their bindings; the use's atom as its proof read it (ConformanceInput) and the proof's own answers, the
 //   selected conformance and each path's conditions, which are asked again and never carried.
 // - Outputs: the two columns and a signature's clauses, relations in their declaration's terms, and the rows (FormBodyRelation) with the
@@ -123,6 +124,26 @@ public sealed partial class Binding
     internal static bool NamesCallable(BoundConstraint? constraint)
         => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
+    // Whether a clause of `formed`'s Containers (AddFormationAtoms) has a conjunct that compares two whole Types.
+    private static bool ComparesTypes(BoundType formed)
+    {
+        for (var container = (DeclarationContainerKoto?)formed.Symbol!.Declaration; container is { IsRoot: false }; container = container.Parent as DeclarationContainerKoto)
+        {
+            for (var i = 0; i < container.ConstraintNodes.Count; i++)
+            {
+                if (Compares(HirTables.Constraint(container.ConstraintNodes[i])))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool Compares(BoundConstraint? clause)
+            => clause is { Kind: ConstraintKind.Callable or ConstraintKind.TypeIdentity } || (clause is { Kind: ConstraintKind.And } && (Compares(clause.Left) || Compares(clause.Right)));
+    }
+
     // The same of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
     private static bool NamesCallable(BindingSymbol member)
     {
@@ -146,7 +167,7 @@ public sealed partial class Binding
     // being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3). Late: a use in a body after the publication, whose Constraint may still
     // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows). Stated: what it owes is a row that a Type only
     // states (BindingObligation.Stated), also where it is held for the publication. Supplies: a body's use of what the evidence is for, not a Type's formation, so a
-    // Callable condition that it rests on supplies there (SupplyCallable).
+    // Callable condition that it rests on leaves its rows and supplies there (OweCallable).
     private readonly record struct EvidenceUse(
         BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, bool Late = false, bool Stated = false, bool Supplies = false);
 
@@ -272,7 +293,7 @@ public sealed partial class Binding
     // Whether every part of `type` has its Origin slots' images, each distinct part read once (a query of visitedParts). One with a slot left
     // open (an omitted Origin that a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing: its atoms are owed where it
     // is bound (StatesClauses' rule for its clauses). A call's written Type argument leaves none open: an Origin that it omits is an inference
-    // variable, whose rows it owes where it is written (FormWrittenClauses).
+    // variable, whose rows it owes where it is written (FormWrittenClauses). The Origins of a Function Item's own declaration are quantified there (SPEC 15.3.4), no slots.
     private bool SlotsBound(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -283,7 +304,7 @@ public sealed partial class Binding
         bool Bound(BoundType part)
         {
             var origins = OccurrenceOrigins(part, [BoundOrigin.Static]);
-            var all = origins.Length == (part.Symbol?.Schema?.Origins.Count ?? origins.Length) && !origins.Contains(null!);
+            var all = (part.Kind == BoundTypeKind.FunctionItem || origins.Length == (part.Symbol?.Schema?.Origins.Count ?? origins.Length)) && !origins.Contains(null!);
             for (var i = 0; all && i < part.Components.Count; i++)
             {
                 all = !FirstVisit(this.visitedParts, part.Components[i], query, 1) || Bound(part.Components[i]);
@@ -985,6 +1006,92 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4 step 3, 10.8 (the owner's O-983): the conditions of the conformances that the formation of `occurrence`, the Type that `call` opened for its
+    // receiver (OpenOccurrence), uses. They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its own clauses.
+    // A Type that keeps the receiver's Origins owes nothing: the receiver has it.
+    private void OweOccurrence(BoundType? occurrence, Koto call)
+    {
+        if (this.publishesConditions != false && occurrence is not null && this.HasOpenOriginOf(occurrence, call))
+        {
+            foreach (var part in (BoundType[])[.. this.EvidencedParts(occurrence, call)])
+            {
+                this.FormEvidence(this.OwedEvidence(part, call, default) ?? [], call, stated: false);
+            }
+        }
+    }
+
+    // SPEC 15.6.4 step 3, 15.3.6: what the clauses of `occurrence`, the Type that `call` opened for its receiver, relate where they compare two whole Types, a Callable bound
+    // (OweCallable) or a Type identity (BoundIdentity): relations between the call's regions, which bound them, so they are formed before the call fixes its regions.
+    // So does a Type identity of the selected `member`'s own (SPEC 10.1, "After selection"); its Callable clauses are owed with its other conditions (OweMemberEvidence).
+    private void BoundOccurrence(BoundType? occurrence, BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto call)
+    {
+        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
+        {
+            return;
+        }
+
+        foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
+        {
+            if (atom.Kind == ConstraintKind.TypeIdentity)
+            {
+                this.BoundIdentity(atom, scope, call);
+            }
+        }
+
+        if (!this.EvidencedParts(occurrence, call).Exists(ComparesTypes))
+        {
+            return;
+        }
+
+        foreach (var part in (BoundType[])[.. this.evidencedParts])
+        {
+            List<BoundConstraint> clauses = [];
+            this.AddFormationAtoms(clauses, part);
+            foreach (var clause in clauses)
+            {
+                this.BoundClause(this.ContractConstraint(clause, scope, self: null), scope, call);
+            }
+        }
+    }
+
+    // Each conjunct of such a clause.
+    private void BoundClause(BoundConstraint clause, BindingScope scope, Koto call)
+    {
+        if (clause is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            this.BoundClause(left, scope, call);
+            this.BoundClause(right, scope, call);
+        }
+        else if (clause.Kind == ConstraintKind.TypeIdentity)
+        {
+            this.BoundIdentity(clause, scope, call);
+        }
+        else
+        {
+            this.OweCallable(clause, new(scope, OutsideInputs(call)));
+        }
+    }
+
+    // SPEC 15.6.4 step 3 (the owner's O-1201): of the conditions of the conformance `self is contract`, by which `call` calls its requirement at the Type that it opened
+    // (OpenOccurrence), those that bound an own slot of that Type. It is an Origin of the callee's signature there, as in a method's, whose clauses state them
+    // (StateEvidence), so they are rows of the call before it fixes its regions. The call owes every condition against its fixed solution (OweEvidence).
+    private void BoundOwnSlots(BoundType self, BindingSymbol contract, BindingScope scope, Koto call)
+    {
+        if (this.publishesConditions == true && this.HasOpenOriginOf(self, call))
+        {
+            var rows = this.EvidenceOf([this.Proposition(self, contract)], new(scope, OutsideInputs(call), Late: this.formingBody.IsBody));
+            for (var i = rows.Count - 1; i >= 0; i--)
+            {
+                if (!HoldsOpenFrom(rows[i].Shorter, call) || OpenedInArgument(rows[i].Shorter, self, call))
+                {
+                    rows.RemoveAt(i);
+                }
+            }
+
+            this.FormEvidence(rows, call, stated: false);
+        }
+    }
+
     private BoundConstraint Proposition(BoundType type, BindingSymbol contract) => this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract));
 
     // Those of the conformance that proves `type is contract`.
@@ -1242,7 +1349,7 @@ public sealed partial class Binding
                 this.HoldEvidence(constraint, null, new(scope, use));
             }
 
-            this.SupplyCallable(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
+            this.OweCallable(constraint, new(scope, OutsideInputs(use))); // It rests on no column, and the publication may follow the reading of its regions.
             return;
         }
 
@@ -1302,12 +1409,12 @@ public sealed partial class Binding
     }
 
     // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names; a Callable
-    // one supplies where the use does.
+    // one leaves its own rows and supplies where the use does.
     private List<OriginRelation> EvidenceRows(BoundConstraint constraint, in EvidenceUse at)
     {
         if (at.Supplies && constraint.Kind == ConstraintKind.Callable)
         {
-            this.SupplyCallable(constraint, at);
+            this.OweCallable(constraint, at);
         }
 
         return constraint switch
@@ -1318,37 +1425,88 @@ public sealed partial class Binding
         };
     }
 
-    // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): whoever's condition the evidence of a body's use rests on,
-    // a callee's, a conformance's or a Contract's, may call its subject, so all that the subject's comparison with the required signature relates is supplied there. The proof
-    // judged that comparison without a row sink, once for every use; the evidence of this one asks it again with a sink, for its relations alone, each proven: it owes no row.
-    // Of a conjunction, each Callable operand.
-    private void SupplyCallable(BoundConstraint constraint, in EvidenceUse at)
+    // What a use in a body owes by a Callable condition, of a conjunction each such operand, whose subject's comparison with the required signature is read once more with a sink:
+    // - SPEC 15.6.1: where it holds, each relation that it leaves over a region of the body is a row of the body, which A5 judges, and its proof reads it so (callableRows).
+    // - SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): whoever's condition the evidence of a body's use rests on,
+    //   a callee's, a conformance's or a Contract's, may call its subject, so all that the comparison relates is supplied there.
+    private void OweCallable(BoundConstraint constraint, in EvidenceUse at)
     {
         if (constraint is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
         {
-            this.SupplyCallable(left, at);
-            this.SupplyCallable(right, at);
+            this.OweCallable(left, at);
+            this.OweCallable(right, at);
+            return;
         }
-        else if (constraint is { Kind: ConstraintKind.Callable, RequiredType: { } required } &&
-            this.MemberOf(constraint.Subject!, at.Scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
-            this.Supplies(required, this.comparisonRows, subject))
+
+        var start = this.comparisonRows.Count;
+        var holds = this.LeavesCallable(constraint, at.Scope, at.Use);
+        for (var i = start; i < this.comparisonRows.Count; i++)
         {
-            var start = this.comparisonRows.Count;
-            if (subject.Kind == BoundTypeKind.Function)
+            var row = this.Stamped(this.comparisonRows[i]);
+            if (!holds || row.SupplyOnly)
             {
-                new RelationWalk(this, this, at.Use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows));
-            }
-            else
-            {
-                this.DefinitionContractFits(subject, required, at.Use, this.comparisonRows);
+                this.RecordContractSupply(row);
+                continue;
             }
 
-            for (var i = start; i < this.comparisonRows.Count; i++)
+            this.AddObligation(this.comparisonRows[i]);
+            this.callableRows[(row.Body, row.Longer!, row.Shorter!, row.Cases)] = new(row);
+        }
+
+        this.DropComparisonRows(start);
+    }
+
+    // SPEC 15.6.1: the comparison of the Callable condition `constraint` at a use in the body being formed: whether it holds, each relation over a region of that body that it
+    // leaves to it (LeavesBodyRows) and what it supplies appended to comparisonRows. The use that owes the condition forms them (OweCallable); its proof, which forms none,
+    // asks whether the use did (LeftToBody). One that names no such region and supplies nothing is not asked: its proof stands alone.
+    private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
+        => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
+            this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
+            (Array.Exists(this.SummaryOf(subject).Nodes, FollowedKind) || Array.Exists(this.SummaryOf(required).Nodes, FollowedKind) || this.Supplies(required, this.comparisonRows, subject)) &&
+            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
+                : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
+
+    // SPEC 15.6.4 step 3, 15.3.6, 8.2.3: the agreements of Origins over a region that the Type identity `identity`, a clause of a Type that `call` opened or of its callee, needs and no premise
+    // proves, each an equality that bounds the call's regions. Its proof reads their values, from the premises alone, and rests on no row (the owner's O-851 (B)).
+    private void BoundIdentity(BoundConstraint identity, BindingScope scope, Koto call)
+    {
+        var (subject, required, start) = (identity.Subject!, identity.RequiredType!, this.leftPairs.Count);
+        if (this.ClassesOf(scope, HasTypeIdentity(scope) ? [subject, required] : [], out _) is { } classes && classes.Same(subject, required, this.leftPairs, out _))
+        {
+            for (var i = start; i < this.leftPairs.Count; i++)
             {
-                this.RecordContractSupply(this.Stamped(this.comparisonRows[i]));
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, OutsideInputs(call), BindingDeadline.BodyOrigins, null, this.leftPairs[i].A, this.leftPairs[i].B, Equality: true));
+            }
+        }
+
+        this.leftPairs.RemoveRange(start, this.leftPairs.Count - start);
+    }
+
+    // Whether the Callable condition `constraint`, not proven from the premises of `scope`, holds in its body by the rows that a use of it left there (OweCallable): each
+    // relation that its comparison leaves is one that still stands, so that A5 judges it.
+    private bool LeftToBody(BoundConstraint constraint, BindingScope scope)
+    {
+        if (this.callableRows.Count == 0 || this.JudgedBody(scope) is not { IsBody: true } body)
+        {
+            return false;
+        }
+
+        var (start, saved) = (this.comparisonRows.Count, this.EnterBody(body));
+        try
+        {
+            var holds = this.LeavesCallable(constraint, scope, JudgedAt(scope));
+            for (var i = start; holds && i < this.comparisonRows.Count; i++)
+            {
+                var row = this.Stamped(this.comparisonRows[i]);
+                holds = row.SupplyOnly || (this.callableRows.TryGetValue((row.Body, row.Longer!, row.Shorter!, row.Cases), out var left) && this.obligationSet.Contains(left));
             }
 
+            return holds;
+        }
+        finally
+        {
             this.DropComparisonRows(start);
+            this.formingBody = saved;
         }
     }
 

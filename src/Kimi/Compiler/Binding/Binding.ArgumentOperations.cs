@@ -60,8 +60,9 @@ public readonly record struct BoundAdaptation(ExpectedAdaptationKind Kind, Bound
 /// by their classes, 10.4 step 1), a range of the candidate evaluation's positionOperations; Adaptation is then the literal's own fit.
 /// ValueAtParameter marks a SourceType and AdaptedType its fit derived from ParameterType (a composite checked against its expected
 /// Type, ExpectedValueType: its value Type and, at `ref/U`, its owner temporary's borrow), which the call's completion derives again
-/// from the completed ParameterType (SPEC 10.2 row 2, 15.6.4 step 1); every other SourceType is the source's own Type and is never
-/// rewritten.</summary>
+/// from the completed ParameterType (SPEC 10.2 row 2, 15.6.4 step 1), until the call completes its arguments: from there the AdaptedType of
+/// one bound before its call is what it presents by its own Type (CompleteArguments); every other SourceType is the source's own Type and
+/// is never rewritten.</summary>
 public readonly record struct BoundArgumentOperation(Koto? Source, BoundType? SourceType, BoundType? ParameterType, ArgumentOperationKind Kind, ArgumentAdaptation Adaptation, BoundMemberPath? BasePath = null, int ParameterIndex = -1, ConstraintProof ObjectCompatibility = ConstraintProof.Proven, BoundType? AdaptedType = null, bool MissingOrigin = false, Range Positions = default, bool ValueAtParameter = false)
 {
     // Whether a fit made the operation at its parameter: every made operation names its Source or its parameter Type (a prepared
@@ -112,7 +113,8 @@ public sealed partial class Binding
     /// <c>uniq</c> reference from it, and the object-kind terminal's read (AdaptInput's object-terminal arm).
     /// </summary>
     /// <param name="actual">The complete Type of the value.</param>
-    /// <param name="referent">The referent the expected <c>ref</c> Type names.</param>
+    /// <param name="referent">The referent the expected <c>ref</c> Type names, one Type with the terminal apart from Origins; the reference is
+    /// to the terminal that the layers reach.</param>
     /// <param name="scope">The scope whose premises give a pair layer's admitted set.</param>
     /// <param name="layers">The number of reference layers followed, or zero when the layers do not end in the referent.</param>
     /// <returns>The shared reference Type, or null.</returns>
@@ -123,22 +125,17 @@ public sealed partial class Binding
         {
             layers++;
             this.termWalks++;
-            if (ReachesReferent(below, referent))
+            if (this.ReachesReferent(below, referent))
             {
                 var walk = default(ContainmentWalk);
                 this.MeetLayers(actual, layers, ref walk); // SPEC 15.6.3: the layers' Origins, up to the innermost shared one.
-                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [referent], origin: this.WalkOrigin(walk));
+                return this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [below], origin: this.WalkOrigin(walk));
             }
         }
 
         layers = 0;
         return null;
     }
-
-    // SPEC 10.2, 3.4.3: where the walk of safe value-reference layers ends for an expected reference to `referent`: the one end relation
-    // of SharedReferenceThroughLayers, so of each of its readers (the through-layers row; ReceiverThroughLayers, StringThroughLayers and
-    // ElementRead), and of AdaptInput's object-terminal arm, which takes the terminals it is not.
-    private static bool ReachesReferent(BoundType below, BoundType referent) => ReferenceEquals(below, referent);
 
     private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
 
@@ -147,6 +144,13 @@ public sealed partial class Binding
         // Exclusive receivers still require the receiver-preservation fixed point.
         // It reads the receiver's shape alone, whether or not the declaration failed: a use rests on that failure at Check (SPEC 23.1.2).
         => (accessor?.Receiver?.Semantics ?? ReceiverShape(implementation)) is SemanticsKind.Ref or SemanticsKind.ObjRef ? ConstraintProof.Proven : ConstraintProof.Unknown;
+
+    // SPEC 10.2, 3.4.3, 15.6.1: whether what an input reaches, `below`, is the expected reference's `referent`: one Type apart from Origins. The
+    // one end relation of the input's walks: SharedReferenceThroughLayers, so each of its readers (the through-layers row; ReceiverThroughLayers,
+    // StringThroughLayers and ElementRead), AdaptInput's object rows, TryPayloadProjection and ReceiverTarget. Each presents `below`, the Type
+    // that the input has, never `referent`: the fit relates their Origins after selection.
+    private bool ReachesReferent(BoundType below, BoundType referent)
+        => ReferenceEquals(below, referent) || (this.types.SameExceptOrigins(below, referent) && this.SameCompleteType(this.types.Erase(below), this.types.Erase(referent)));
 
     // SPEC 3.4.3, 13.5.5: an input read through a followed pair top layer publishes that layer's admitted set (ImplicitPairAdmitted, the
     // set FollowablePair gives), which HIR's Layers and PreparedOrigin read: the one write of the walk's readers (TryPairReceiver through
@@ -398,7 +402,7 @@ public sealed partial class Binding
         // as the row does (RecordLayersFollow). The view reached names its Place's Origin; the result's own mode gives its (BorrowType). PLAN
         // G1137, G179 (5).
         if (receiver && !explicitBorrow && pattern is { Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq, Components: [var selfType] } &&
-            this.LayerBelow(actual, scope) is { } stored && this.LayersTerminal(stored, scope) is var terminal && !ReachesReferent(terminal, selfType) &&
+            this.LayerBelow(actual, scope) is { } stored && this.LayersTerminal(stored, scope) is var terminal && !this.ReachesReferent(terminal, selfType) &&
             this.ObjectCases(terminal, scope, out var terminalView) != SemanticsMask.None && this.SharedReferenceThroughLayers(actual, terminal, scope, out var follows) is not null)
         {
             var origin = this.FollowOrigin(source, actual, follows + 1);
@@ -428,7 +432,9 @@ public sealed partial class Binding
             return true;
         }
 
-        var projected = path is not null;
+        // SPEC 9.6.1: a receiver whose member a base declares reaches that base, in the scope's one form as the input's own Type is taken.
+        var reachedBase = path is null ? null : this.ContractType(path.Type, scope);
+        var projected = reachedBase is not null;
         if (pattern.IsObjectBorrow)
         {
             if (!this.AdaptObjectBorrow(source.Node!, pattern, actual, scope, explicitBorrow, out adapted, out quality, out kind, receiver, fixedExpectation, deferAcquisition))
@@ -439,7 +445,7 @@ public sealed partial class Binding
             if (projected)
             {
                 // Selection fixes the View Target; Owned erasure is an obligation after selection, never a ranking rule.
-                adapted = this.types.Reference(pattern.Semantics, path!.Type, adapted.Origin);
+                adapted = this.types.Reference(pattern.Semantics, reachedBase!, adapted.Origin);
                 quality = ArgumentAdaptation.CrossSemanticsBorrow;
                 kind = ArgumentOperationKind.BaseBorrow;
             }
@@ -497,7 +503,7 @@ public sealed partial class Binding
         // SPEC 7.3, 9.6.1, 10.2: a receiver or a fixed ref/U argument through one pair layer (several are the through-layers row's
         // below), a receiver projected to the base declaring its member as every receiver is; an exclusive borrow of an owned argument
         // keeps its explicit spelling (SPEC 15.1.5).
-        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
+        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, reachedBase, out adapted, out kind, recordPair))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             return true;
@@ -511,10 +517,10 @@ public sealed partial class Binding
         // judgment yet, so it is not this row's.
         if (receiver && pattern.Semantics is SemanticsKind.Ref or SemanticsKind.Uniq && declaringType is not null &&
             this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], declaringType) &&
-            (projected || (pattern.Semantics == SemanticsKind.Ref && ReferenceEquals(view, declaringType))) &&
+            (projected || (pattern.Semantics == SemanticsKind.Ref && this.ReachesReferent(view, declaringType))) &&
             this.LendsObjectReceiver(source.Node!, scope, objects, pattern.Semantics == SemanticsKind.Uniq))
         {
-            adapted = this.BorrowType(pattern.Semantics, declaringType, this.PlaceOrigin(source));
+            adapted = this.BorrowType(pattern.Semantics, reachedBase ?? view, this.PlaceOrigin(source));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projected ? ArgumentOperationKind.BaseBorrow : ArgumentOperationKind.PayloadProjection;
             return true;
@@ -556,10 +562,10 @@ public sealed partial class Binding
         // RecordLayersFollow).
         if (!explicitBorrow && !projected && !fixedPattern.NamesOpenSlot && this.LayerBelow(actual, scope) is { } below &&
             (target == SemanticsKind.Ref || (receiver && target == SemanticsKind.Uniq && BelowLayer(below) is not null)) &&
-            this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is not null &&
+            this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } reference &&
             (layers > 1 || (target == SemanticsKind.Ref && actual.Semantics == SemanticsKind.Uniq)))
         {
-            adapted = this.BorrowType(target, pattern.Components[0], this.FollowOrigin(source, actual, layers));
+            adapted = this.BorrowType(target, reference.Components[0], this.FollowOrigin(source, actual, layers));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
             if (recordPair)
@@ -627,14 +633,9 @@ public sealed partial class Binding
             return false;
         }
 
-        if (projected)
+        if (reachedBase is not null)
         {
-            if (declaringType is null)
-            {
-                return false;
-            }
-
-            referent = declaringType;
+            referent = reachedBase;
             kind = ArgumentOperationKind.BaseBorrow;
         }
 

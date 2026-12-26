@@ -500,7 +500,9 @@ public sealed partial class Binding
             unifies = this.UnifyTypes(new(asked, CollisionSide.None), new(stated, CollisionSide.None));
             if (exact && unifies && !this.collisionExact)
             {
-                this.collisionExact = read.Classes.Same(asked, stated, out var provisional);
+                var left = this.leftPairs.Count;
+                this.collisionExact = read.Classes.Same(this.ReadPartForm(asked) ?? asked, this.ReadPartForm(stated) ?? stated, this.leftPairs, out var provisional);
+                this.leftPairs.RemoveRange(left, this.leftPairs.Count - left); // Kept, as an `origin` relation is (HeadConditions): each site that forms the member owes it.
                 pending |= provisional; // The relation's declaration is not complete: the reader's table is Provisional (W7).
             }
         }
@@ -653,7 +655,8 @@ public sealed partial class Binding
     //   Open;
     // - each `origin` relation of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
     //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7); each holds in a
-    //   selection's view (SPEC 10.1).
+    //   selection's view (SPEC 10.1). One that names a region or an anchor of a body is the row that each site that forms the member owes there
+    //   (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -691,6 +694,11 @@ public sealed partial class Binding
         {
             var longer = this.SubstituteStoredOrigin(relation.Longer, declaration, arguments);
             var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
+            if (NamesFollowed(longer) || NamesFollowed(shorter))
+            {
+                continue; // The forming site owes it: a row of its body, or, for an Origin of an enclosing one, its verdict (CheckTypeOriginRelations).
+            }
+
             var provisional = false;
             if (!this.OriginOutlivesAt(longer, shorter, view.Owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, view.Owner, ref provisional)))
             {

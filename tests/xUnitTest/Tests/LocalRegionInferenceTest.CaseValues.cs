@@ -40,19 +40,23 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, LentOnce + "func f(a: E{p}, b: E{q}, v: ref/i32 during p.s, w: ref/i32, c: bool) -> i32\n" + premises + body + "public func main() => ()\n", records);
 
     // SPEC 15.3.6 ("outside a contract comparison made there, a bound that is that region is instead its candidate"): x, y and p are one Origin to a call but in a comparison, so the call's
-    // region is the slot that a Function Type names, whichever argument stands first (one-*, order-*), and p where two Types name two slots, which no comparison proves equal (two-*). In a
-    // comparison p outlives x and x does not outlive p (up-v, down-i: the located limit of the owner's O-400 (b)). at-*: x is q where s is owner and `o and q` where it is ref. An argument
+    // region is the slot that a Function Type names, whichever argument stands first (one-*, order-*), and p where two Types name two slots (two-*). A
+    // comparison reads such a slot as its candidate p too (15.6.1), at either end (up-v, down-v; the located limit of the owner's O-400 (b) until Q-1589), so the call's region is p; a `var`
+    // that takes a second value keeps its own region (down-var-i, two-var-i), and no result outlives p (two-turned-q-i). at-*: x is q where s is owner and `o and q` where it is ref. An argument
     // y with such a value stands above the class as the slot, x that a Type `(x) -> x` names on both sides (arg-*; slot-v: through a Type slot).
-    // Labels: blind for arg-* (`artifacts/units/r7-start/labels-b1225ek.tsv`: x-xyr-v .92, x-xyt-v .92, x-xyr-i .94), the others the author's.
+    // Labels: blind for arg-* (`artifacts/units/r7-start/labels-b1225ek.tsv`: x-xyr-v .92, x-xyt-v .92, x-xyr-i .94) and for down-*, two-* and two-turned-* (set 1225hg, .89 to .93), the others the author's.
     [Theory]
     [InlineData("one-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "")]
     [InlineData("one-i", "", "p", "    let w = q\n    let x = p\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, w)\n", "UnprovenOriginRelation_Kd: return call(f@move, w)")]
     [InlineData("order-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during y) -> ref/i64 during y = h\n    return call(f@move, x)\n", "")]
     [InlineData("order-turned-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during y) -> ref/i64 during y = h\n    return turned(x, f@move)\n", "")]
-    [InlineData("two-i", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(f@move, k@move, p)\n", "Unsupported_Kd: return both(f@move, k@move, p)")]
-    [InlineData("two-turned-i", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(k@move, f@move, p)\n", "Unsupported_Kd: return both(k@move, f@move, p)")]
+    [InlineData("two-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(f@move, k@move, p)\n", "")]
+    [InlineData("two-var-i", "", "p", "    let y = p\n    var x = y\n    x = q\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(f@move, k@move, p)\n", "UnprovenOriginRelation_Kd: return both(f@move, k@move, p)")]
+    [InlineData("two-turned-v", "", "p", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(k@move, f@move, p)\n", "")]
+    [InlineData("two-turned-q-i", "", "q", "    let y = p\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    let k: (ref/i64 during y) -> ref/i64 during y = h\n    return both(k@move, f@move, p)\n", "UnprovenOriginRelation_Kd: return both(k@move, f@move, p)")]
     [InlineData("up-v", "", "p", "    let x = p\n    let f: (ref/i64 during x) -> ref/i64 during p = h\n    return call(f@move, p)\n", "")]
-    [InlineData("down-i", "", "p", "    let x = p\n    let f: (ref/i64 during p) -> ref/i64 during x = h\n    return call(f@move, p)\n", "Unsupported_Kd: return call(f@move, p)")]
+    [InlineData("down-v", "", "p", "    let x = p\n    let f: (ref/i64 during p) -> ref/i64 during x = h\n    return call(f@move, p)\n", "")]
+    [InlineData("down-var-i", "", "p", "    var x = p\n    x = q\n    let f: (ref/i64 during p) -> ref/i64 during x = h\n    return call(f@move, p)\n", "UnprovenOriginRelation_Kd: return call(f@move, p)")]
     [InlineData("at-v", "    origin o outlives q\n", "q", "    let x = pick(v@move, q)\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "")]
     [InlineData("at-i", "", "q", "    let x = pick(v@move, q)\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, x)\n", "UnprovenOriginRelation_Kd: return call(f@move, x)")]
     [InlineData("arg-v", "", "(o and q)", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref/i64 during x) -> ref/i64 during x = h\n    return call(f@move, y)\n", "")]

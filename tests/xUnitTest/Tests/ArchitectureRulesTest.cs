@@ -55,7 +55,7 @@ public class ArchitectureRulesTest
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConformanceConditions.Projections.cs=1;" +
-        "Binding.ConformanceConditions.cs=3;" +
+        "Binding.ConformanceConditions.cs=4;" +
         "Binding.ConstraintValidation.cs=1;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractCalls.cs=1;" +
@@ -236,6 +236,7 @@ public class ArchitectureRulesTest
         "Binding.Access.cs:IsReceiverType=1 declared",
         "Binding.Aliases.cs:PrepareAliases=1 declared",
         "Binding.ArgumentKinds.Checked.cs:CheckedClass=1 unchanged",
+        "Binding.ArgumentKinds.Completion.cs:CompleteArguments=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
@@ -245,11 +246,11 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
         "Binding.ArgumentKinds.Wholes.cs:BindWholes=1 key",
         "Binding.ArgumentKinds.Wholes.cs:HoldsNeverPart=1 kind",
-        "Binding.ArgumentOperations.cs:AdaptInput=2 declared",
+        "Binding.ArgumentOperations.cs:AdaptInput=1 declared",
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
-        "Binding.ArgumentOperations.cs:ReachesReferent=1 sufficient",
+        "Binding.ArgumentOperations.cs:ReachesReferent=2 sufficient", // The second beside SameExceptOrigins: both sides without Origins.
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
@@ -452,7 +453,6 @@ public class ArchitectureRulesTest
         "Binding.Patterns.cs:CalculateMatchCoverage=1 kind",
         "Binding.Patterns.cs:ResolvePatternCase=1 declared",
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
-        "Binding.Payloads.cs:TryPayloadProjection=1 sufficient",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
         "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
@@ -761,7 +761,7 @@ public class ArchitectureRulesTest
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
     // subject the judge judged). The well-formedness walk reads none (G2871): the instance it is given is ContractTypeCore's answer.
-    // PLAN G3093 (R7-M610): SupplyCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
+    // PLAN G3093 (R7-M610): OweCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use supplies is of the callable that the judge compared.
     // A further reader fails here until its row is reviewed.
     [InlineData("Readers of a class's Member", "src/Kimi/Compiler", @"\bMemberOf\(", "Binding/Binding.Capabilities.cs=2;Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractTypes.cs=1;Binding/Binding.Contracts.cs=1;Binding/Binding.TypeIdentity.Keys.cs=1")]
     // R7-C2c2 c2-4b (design R4.12b, R4.12c; ClassForm's contract in Keys.cs): an identity class's one form reaches Types only through

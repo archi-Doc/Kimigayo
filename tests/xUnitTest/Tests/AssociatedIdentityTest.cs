@@ -509,7 +509,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
     // SPEC 8.2.3 (Projections, common Function Types), 15.6.5 (DECISIONS R7-M659): a projection selects the path whose reference its view proves
     // identical with its own: Origins equal by premises, quantified ones by position. A relation proven one way, in one Semantics case or of
-    // another region proves nothing, and a proven one gives the Item of the path that holds, in either order of the paths. `item` is what
+    // another region proves nothing, and a proven one gives the Item of the path that holds, in either order of the paths. An equality over a
+    // region of the body selects the path and is owed where the Type is written (region-other: that record alone). `item` is what
     // `f` returns for a local of `type`. Fail-before: every valid row is refused.
     [Theory]
     [InlineData("equal", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", BothWays, "(E during a).(Sel<ref/i32 during b>).Item", "i64", "")]
@@ -519,7 +520,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("quantified", PathAtOrigin, "func f(x: ref/i32 during a)", "    origin a outlives static\n", "Dq.(Sel<((ref/i32) -> i32, ref/i32 during a)>).Item", "i64", "")]
     [InlineData("quantified-fixed", PathAtOrigin, "func f(x: ref/i32 during a)", "    origin a outlives static\n", "Dq.(Sel<((ref/i32 during static) -> i32, ref/i32 during a)>).Item", "i64", "UnsatisfiedConstraint_Kd TypeMismatch_Kd")]
     [InlineData("region", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    let e: E{r} = E.init(x)\n", "(E during a).(Sel<ref/i32 during r.k>).Item", "i64", "")]
-    [InlineData("region-other", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    let e: E{r} = E.init(y)\n", "(E during a).(Sel<ref/i32 during r.k>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("region-other", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    let e: E{r} = E.init(y)\n", "(E during a).(Sel<ref/i32 during r.k>).Item", "i64", "UnprovenConstraint_Kd")]
+    [InlineData("region-other-item", PathAtOrigin, "func f(x: ref/i32 during a, y: ref/i32 during b)", "    let e: E{r} = E.init(y)\n", "(E during a).(Sel<ref/i32 during r.k>).Item", "i32", "UnprovenConstraint_Kd TypeMismatch_Kd")]
     [InlineData("case", PathAtOrigin, "func f<s/T>(x: ref/Box<s/T during a> during b)", "    s is ref\n    origin b outlives a\n", "(E during a).(Sel<ref/i32 during b>).Item", "i64", "")]
     [InlineData("one-case", PathAtOrigin, "func f<s/T>(x: ref/Box<s/T during a> during b)", "    s is owner or ref\n    origin b outlives a\n", "(E during a).(Sel<ref/i32 during b>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
     [InlineData("paths-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref/i32 during a)", "    origin a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref/i32 during a>).Item", "i64", "")]

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -100,6 +101,7 @@ public sealed partial class Binding
         var receiver = operations[argumentCount];
         if (receiver.Source is not null)
         {
+            Debug.Assert(receiver.AdaptedType is null || !this.HasOpenOriginOf(receiver.AdaptedType, call), "A receiver presents its own Type, whose fit bounds the regions that the call opened (OpenOccurrence).");
             this.JudgeCallFit(call, selected, solution.Signature, operations, argumentCount, argumentCount);
         }
 
@@ -124,7 +126,7 @@ public sealed partial class Binding
             // R4 (DECISIONS BU-104): an argument whose root has child rows is judged by them, whether or not its operation adapted it.
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
-                this.RequireInputPremises(at, pattern, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
+                this.RequireInputPremises(at, pattern, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved, call);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -147,7 +149,7 @@ public sealed partial class Binding
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, argument.Parameter.Type!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
+            this.RequireInputPremises(call, argument.Parameter.Type!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved, call: null);
         }
 
         this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solved);
@@ -216,9 +218,11 @@ public sealed partial class Binding
     // SPEC 15.4.4, 10.7: the bounds that a selected call's fits give the Origins omitted in open initializers at the Function Type
     // positions that a call's fit (FormCallFitRows) leaves to applicability. Applicability compares such a position as a whole contract and
     // finds the Origin satisfiable (FitsOriginOutlives); the same fit of each selected input, collected at its source as the call's
-    // judgment is, records the value as the Origin's bound.
+    // judgment is, records the value as the Origin's bound. A comparison that holds by relations over regions, the call's own among them (OpenOccurrence), leaves
+    // them as rows of the body, formed before the call fixes its regions (FormComparisonRows).
     private void CollectFitBounds(ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount)
     {
+        var rows = this.comparisonRows.Count;
         this.collectingFits = true;
         try
         {
@@ -229,7 +233,7 @@ public sealed partial class Binding
                     // SPEC 10.1, 10.3, 15.6.1: applicability fitted the structural part alone (FitsStructuralPartAt); a Function Type
                     // position's whole contract and its implementation's own well-formedness are judged here, after selection, at the
                     // argument (DECISIONS R4-M155, landing review B1).
-                    var walk = new RelationWalk(this, this, at, OriginPart.Structural);
+                    var walk = new RelationWalk(this, this, at, OriginPart.Structural) { Rows = this.comparisonRows };
                     if (!walk.Fits(adapted, parameter))
                     {
                         _ = this.FailMismatch(at, at, adapted, parameter, walk.Failure);
@@ -241,6 +245,8 @@ public sealed partial class Binding
         {
             this.collectingFits = false;
         }
+
+        this.FormComparisonRows(rows);
     }
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
@@ -260,7 +266,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
-                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax) { Cases = Required(row.Cases) });
+                    this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax) { Cases = Required(row.Cases), OfSignature = true });
                 }
             }
         }

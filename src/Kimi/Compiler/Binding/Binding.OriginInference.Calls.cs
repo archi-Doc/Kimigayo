@@ -205,7 +205,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
-    // that some case leaves without a value; one that a case has already stands there. One that waited is solved over what the call itself recorded (AtCall), as a relation of "a later use" gives it none. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position is a variable of the call, for a fit gives such
+    // that some case leaves without a value; one that a case has already stands there. One that waited is solved over what the call itself recorded (AtCall), as a relation of "a later use" gives it none. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position that no equality bounds is a variable of the call, for a fit gives such
     // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
@@ -222,7 +222,7 @@ public sealed partial class Binding
                         this.callGiven.Add((this.callNodes.Count, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded }));
                     }
 
-                    this.AddCallNode(region, open.Row, false, true, regions.Placed.GetValueOrDefault(region));
+                    this.AddCallNode(region, open.Row, false, open.ForCandidate.Parents.Exists(static x => x.Equal), regions.Placed.GetValueOrDefault(region));
                     asks |= Asks(open, this.callNodes[^1].Rows);
                 }
             }
@@ -239,13 +239,15 @@ public sealed partial class Binding
                 var row = this.Region(node.Region)!.ForCandidate;
                 foreach (var bound in row.Parents)
                 {
-                    RelateRead(Recorded(bound.Origin), new(node.Region), varying is null ? default : bound.Cases);
+                    var stated = !this.NamesCall(bound.Origin) || (bound.Formed && IsDeclaringSlot(bound.Origin) && IsDeclaringSlot(node.Region));
+                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases);
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
                 {
                     var end = Recorded(row.Below(i).Origin);
-                    if (node.Rows != default || this.callIndex.ContainsKey(end.Origin))
+                    // Between two of the regions, it is the end's own bound.
+                    if ((node.Tied || node.Rows != default) && !this.callIndex.ContainsKey(end.Origin))
                     {
                         RelateRead(new(node.Region), end, varying is null ? default : row.Below(i).Cases);
                     }
@@ -754,7 +756,7 @@ public sealed partial class Binding
             {
                 if (this.callIndex.TryGetValue(AtomAt(longer.Origin, i), out var above))
                 {
-                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter);
+                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter with { Argument = longer.Argument });
                 }
             }
 
@@ -924,7 +926,7 @@ public sealed partial class Binding
         {
             // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
             var position = row.Row.At(this.callAt.Fixed);
-            if (row.Tied && (this.callInference is not null || position is not (OriginVariance.Covariant or OriginVariance.Contravariant)) && this.CallPartner(row) is { } partner)
+            if ((row.Tied || (this.callInference is null && position is not (OriginVariance.Covariant or OriginVariance.Contravariant))) && this.CallPartner(row) is { } partner)
             {
                 return new(partner); // "Unless fixed by equality"
             }
@@ -943,7 +945,7 @@ public sealed partial class Binding
             if (!ReadsLowerBounds(position, upper is not null))
             {
                 // Whether an upper bound gives something decides the side, so where only one whose value is not known yet does, the side is not known either.
-                return upper is null ? Form() : position == OriginVariance.Covariant || row.Lowers.Count == 0 || this.WaitingAtoms(upper) < AtomCount(upper) ? new(upper) : new(null) { Waits = true };
+                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) ? new(upper) : new(null) { Waits = true };
             }
 
             var (lower, waits) = this.CallLower(at);
@@ -951,6 +953,23 @@ public sealed partial class Binding
 
             // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone.
             CallValue Form() => form is null ? default : new(form) { Recorded = true };
+        }
+
+        // Whether each lower end is one that the Type of the one argument that bounds the class from above states (StatedAtArgument): then it leaves the side to that bound.
+        static bool LowersStated(CallClass row)
+        {
+            foreach (var lower in row.Lowers)
+            {
+                foreach (var upper in row.Uppers)
+                {
+                    if (lower.Argument is null || !ReferenceEquals(upper.Argument, lower.Argument))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
     }
 
@@ -1025,6 +1044,11 @@ public sealed partial class Binding
         for (var i = 0; i < row.Uppers.Count; i++)
         {
             var (gives, recorded) = this.ReadCallUpper(row.Uppers[i], at);
+            if (gives is not null && this.StatedAtArgument(row, row.Uppers[i], gives))
+            {
+                continue;
+            }
+
             if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
             {
                 given = given is null ? gives : i < row.Every || !this.OutlivesInCase(gives, given) ? this.Meet(given, gives) : given;
@@ -1034,6 +1058,58 @@ public sealed partial class Binding
         }
 
         return (given, given is null ? form : null);
+    }
+
+    // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: whether the upper bound `end` of `row`, another region of the declaring Type that `gives` its value, comes from an argument whose own Type states it
+    // (RegionBound.Formed) and repeats it: that Type holds what bounds both regions, and the value is the one that it gives there, as the body reads both. The Type is asked, not the
+    // argument that a bound names: arguments of one Type give one bound, which keeps one of them. The relation was judged or recorded where that Type was formed, so the
+    // value of `row` is the argument's own Origin, not its meet with `gives`. The call owes the relation over its values all the same (HandBounds), so leaving the bound out admits no
+    // program that the relation refuses.
+    private bool StatedAtArgument(CallClass row, CallEnd end, BoundOrigin gives)
+    {
+        if (!this.callIndex.TryGetValue(end.Origin, out var node) || end.Argument is not { } argument || BoundTypeOf(argument) is not { } type)
+        {
+            return false;
+        }
+
+        var (held, bounded) = (this.SummaryOf(type).Nodes, false);
+        for (var i = 0; !bounded && i < row.Uppers.Count; i++)
+        {
+            bounded = Gives(row.Uppers[i]);
+        }
+
+        if (!bounded)
+        {
+            return false;
+        }
+
+        var (of, stated) = (this.callClassOf[node], false);
+        foreach (var upper in this.callClasses[of].Uppers)
+        {
+            if (Gives(upper))
+            {
+                stated = this.ReadCallUpper(upper, of).Gives is { } read && ReferenceEquals(Read(read), Read(gives));
+                if (!stated)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return stated;
+
+        bool Gives(CallEnd upper)
+        {
+            var (read, given) = (Read(upper.Origin), false);
+            for (var i = 0; !given && !this.NamesCall(upper.Origin) && i < held.Length; i++)
+            {
+                given = ReferenceEquals(Read(held[i]), read);
+            }
+
+            return given;
+        }
+
+        BoundOrigin Read(BoundOrigin origin) => this.RegionValueIn(origin, this.BodyFunction(this.formingBody), this.callAt.Fixed);
     }
 
     // SPEC 15.3.6 ("What a bound gives": "In a meet that is an upper bound, such an operand gives nothing as well: the other operands give the candidate"): what `end`, an
@@ -1492,7 +1568,7 @@ public sealed partial class Binding
     }
 
     // A variable of the open solve: its region in the body (CallName), its positions and whether the call opens it for a part that waits (J2; OriginInference.OpensRegion), whether
-    // evidence relates it from both sides (a polarity of 3; true of a region that the body has recorded bounds on, whose row says it).
+    // evidence states an equality of it (a polarity of 3; of a region that the body has recorded bounds on, a bound that is one, RegionBound.Equal).
     // Placed: what a region at a contravariant place of the result adds, where no input names it at a covariant one (PlaceBelow).
     private readonly record struct CallNode(BoundOrigin Region, RegionRow Row, bool Waits, bool Tied, RegionRow Placed)
     {
@@ -1503,7 +1579,11 @@ public sealed partial class Binding
     }
 
     // An end of a relation as the solve reads it, a variable by its region. Projects: a projection's atom in it names variables, so it is still the callee's expression, read in each case (CaseEnd).
-    private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false);
+    // Argument: of a bound that the call recorded, the argument, or the receiver, whose fit gives it or, between two regions of the declaring Type, whose Type states it (StatedAtArgument); null for any other.
+    private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false)
+    {
+        public Koto? Argument { get; init; }
+    }
 
     // `Longer outlives Shorter` in `Cases`. Premise: what a layer or an instantiated input needs to be well formed (15.6.4 step 3), an upper bound of its shorter end alone.
     private readonly record struct CallOutlives(CallEnd Longer, CallEnd Shorter, RegionCases Cases, bool Premise);

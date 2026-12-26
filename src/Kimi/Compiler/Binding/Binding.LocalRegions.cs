@@ -311,9 +311,13 @@ public sealed partial class Binding
 
         bool Own { get; }
 
+        bool Formed { get; }
+
+        bool Equal { get; }
+
         BoundOrigin? Beside { get; }
 
-        TEntry WithCases(RegionCases cases, bool own);
+        TEntry InCasesOf(TEntry entry);
     }
 
     // The region graph's version: every recorded bound moves it, so a body's last one is the whole-body graph.
@@ -576,6 +580,21 @@ public sealed partial class Binding
         var body = BodyOwner(use);
         var read = this.RegionValueIn(origin, body, cases.Fixed);
         return ReferenceEquals(read, origin) || this.ReadsOneAbove(origin, body, read, cases) ? read : origin;
+    }
+
+    // SPEC 15.6.5 ("equal to its candidate ... when it has one"), 15.3.6: `origin`, whose `let` regions are read already (RegionValueAtUse), with each `var` region of `body` that has an
+    // answer, itself or a meet's operand, read as its candidate where that is one Origin in every case, each such region that the candidate names read in turn.
+    private BoundOrigin SolvedAtUse(BoundOrigin origin, Koto? body)
+    {
+        var image = new VarCandidateImage(this, body);
+        return this.MeetImage(origin, ref image, out _);
+    }
+
+    private readonly struct VarCandidateImage(Binding binding, Koto? body) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom)
+            => binding.OwnVarRegion(atom, body) && binding.ReadsVarPath(atom, binding.Region(atom)) && binding.RegionValue(atom, RegionCases.Every) is ({ } value, var every, _) && ReferenceEquals(value, every)
+                ? binding.SolvedAtUse(value, body) : atom;
     }
 
     // SPEC 15.3.6, 15.6.5 (R7-O2 A1+A2): an Origin with each region that the body of `function` reads as its value read so: a `let` region
@@ -1061,6 +1080,20 @@ public sealed partial class Binding
     // RowBinders; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
     private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
+    // Whether `origin` is of a followed kind, or a meet that holds one.
+    private static bool NamesFollowed(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (NamesFollowed(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return FollowedKind(origin);
+    }
+
     // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a shared raw Borrow gives the published Origin
     // no bound and is not judged against it"): SourcesAbove's test of what it keeps.
     private static bool RawFormedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
@@ -1232,7 +1265,7 @@ public sealed partial class Binding
     // R1 (t4d-j3; SPEC 8.1.2, 15.3.1): records `entry` among a row's entries, which keep per Origin the largest sets of cases,
     // pairwise incomparable. A stored entry of its Origin within it makes it redundant, and nothing is written. Otherwise the first stored one it
     // lies within takes its cases in place (its index and evidence kept, so the walks' order and LocalRegionSourceUse's evidence are
-    // dev's), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
+    // dev's, save where the new one alone is an argument's own statement, RegionBound.Formed), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
     // write like an add: EnsureWritable precedes it, and the caller moves the graph's version when it wrote. A Closure's own entries
     // (ClosureDef.Carried, `region` null) are no row of the graph.
     private static bool MergeEntry<TEntry>(LocalRegion? region, List<TEntry> entries, TEntry entry)
@@ -1246,18 +1279,18 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (entry.Cases.Within(entries[i].Cases) && (entry.Own || !entries[i].Own))
+            if (entry.Cases.Within(entries[i].Cases) && (entry.Own || !entries[i].Own) && (entries[i].Formed || !entry.Formed) && (entries[i].Equal || !entry.Equal))
             {
                 return false; // Present wherever the new one is; stored entries are incomparable, so none before it was replaced.
             }
 
-            if (entries[i].Cases.Within(entry.Cases) && (entries[i].Own || !entry.Own))
+            if (entries[i].Cases.Within(entry.Cases) && (entries[i].Own || !entry.Own) && (entry.Formed || !entries[i].Formed) && (entry.Equal || !entries[i].Equal))
             {
                 EnsureWritable(region);
                 if (at < 0)
                 {
                     at = i;
-                    entries[i] = entries[i].WithCases(entry.Cases, entry.Own);
+                    entries[i] = entries[i].InCasesOf(entry);
                 }
                 else
                 {
@@ -6218,7 +6251,7 @@ public sealed partial class Binding
 
     // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in.
     private RegionBound BoundOf(in BindingObligation row)
-        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row) };
+        => new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = this.OwnRelation(row), Formed = OwnRelationForm(row) && !row.OfSignature, Equal = row.Equality };
 
     // The relation `source outlives target` on both of its sides: the target's (RecordBound) and the source's (RecordRegionTarget). `body` is
     // the body the relation is formed in (RecordRegionTarget).
@@ -6723,9 +6756,16 @@ public sealed partial class Binding
         // the row's region's is `Giving`'s answer (TakenBounds); null where the region is the whole end there; of one to be read again (LocalRegion.Unread), the meet as named; null in every other bound.
         public BoundOrigin? Beside { get; init; }
 
+        // SPEC 15.6.1, 15.6.4 step 3: whether an argument whose own Type states it brings the bound: a layer's relation or a clause of the Type's declaration, none that the called
+        // signature alone asks (BoundOf writes it; Binding.StatedAtArgument). The evidence of such a bound stays with the entry.
+        public bool Formed { get; init; }
+
+        // SPEC 15.3.6 ("Unless fixed by equality"), 15.6.4 step 3: whether the row that gives the bound is an equality (BoundOf), which fixes a call's region at every position (SolveCallRegions).
+        public bool Equal { get; init; }
+
         internal RegionEntry Entry => new(this.Origin, this.Cases) { Own = this.Own };
 
-        RegionBound IRegionEntry<RegionBound>.WithCases(RegionCases cases, bool own) => this with { Cases = cases, Own = own };
+        RegionBound IRegionEntry<RegionBound>.InCasesOf(RegionBound entry) => this with { Evidence = entry.Formed && !this.Formed ? entry.Evidence : this.Evidence, Cases = entry.Cases, Own = entry.Own, Formed = entry.Formed, Equal = entry.Equal };
     }
 
     // An Origin a slot region is recorded to outlive (LocalRegion.Targets) with its Semantics cases, as RegionBound's. An exact entry of a `let` row
@@ -6758,9 +6798,11 @@ public sealed partial class Binding
         // publishes (LeadsTo), and the published Origin is asked of it (SuppliedEnds).
         public bool Supplied { get; init; }
 
+        bool IRegionEntry<RegionEntry>.Formed => false;
+
         BoundOrigin? IRegionEntry<RegionEntry>.Beside => null;
 
-        RegionEntry IRegionEntry<RegionEntry>.WithCases(RegionCases cases, bool own) => this with { Cases = cases, Own = own };
+        RegionEntry IRegionEntry<RegionEntry>.InCasesOf(RegionEntry entry) => this with { Cases = entry.Cases, Own = entry.Own };
     }
 
     // SPEC 15.3.6, 15.3.5, 8.1.2, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region variable's positions in its declaration's Type (RowOf), of

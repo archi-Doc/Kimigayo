@@ -362,6 +362,11 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
+            if (this.LeftToBody(proposition, scope))
+            {
+                return ConstraintProof.Proven;
+            }
+
             if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
