@@ -30,6 +30,7 @@ internal sealed partial class TyCtxt
     private readonly List<BoundOrigin> choices = [BoundOrigin.Static]; // By number, from 1: `static` itself is none.
     private readonly Dictionary<BoundType, List<(int[] At, BoundType Part)>> numberedParts = new(ReferenceEqualityComparer.Instance); // One Numbered's, by the numbers there.
     private readonly List<FlowPair> contractPairs = new(); // Meet's scratch.
+    private readonly HashSet<(BoundOrigin Left, BoundOrigin Right)> placed = new(); // ClosurePlaces' scratch.
 
     // Stage 1's graphs (Premises), with the lifetime of the retentions beside it (ResetRetentions), and each Subst's numbered one (null: past
     // FlowBound).
@@ -129,6 +130,35 @@ internal sealed partial class TyCtxt
     {
         pairs.Clear();
         binding.Pair(left, right, variance, pairs);
+    }
+
+    /// <summary>Gets the Origins of a Closure's Type, each with the one that its definition's body names there (SPEC 15.6.5).</summary>
+    /// <param name="closure">The Closure's Type.</param>
+    /// <param name="places">What receives each two of them once, emptied first.</param>
+    /// <returns>Whether two of them differ: else the Type says what the body names.</returns>
+    internal bool ClosurePlaces(BoundType closure, List<FlowPair> places)
+    {
+        places.Clear();
+        if (ClosureDef.Of(closure)?.EnvironmentType is not { } definition || ReferenceEquals(closure, definition))
+        {
+            return false;
+        }
+
+        this.Pair(closure, definition, OriginVariance.Covariant, places);
+        this.placed.Clear();
+        var (count, differs) = (0, false);
+        for (var i = 0; i < places.Count; i++)
+        {
+            var place = places[i];
+            if (this.placed.Add((place.Left, place.Right)))
+            {
+                places[count++] = place;
+                differs |= !ReferenceEquals(place.Left, place.Right);
+            }
+        }
+
+        places.RemoveRange(count, places.Count - count);
+        return differs;
     }
 
     /// <summary>Adds where a Type of one who calls a contract meets the contract's: an operand's its input's, the destination's its result's.</summary>

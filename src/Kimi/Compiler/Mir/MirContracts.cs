@@ -23,6 +23,9 @@ internal sealed class MirContracts(TyCtxt types)
 {
     private readonly Dictionary<ContractFlow, ContractRow> rows = new(ReferenceEqualityComparer.Instance);
     private readonly MirFormed formed = new(types, new MirCases(types));
+    private readonly List<FlowPair> places = new(); // AddFormed's: the Origins of a Closure's Type, each with its definition's there.
+    private readonly List<(int Node, BoundOrigin At)> ends = new();
+    private readonly HashSet<BoundType> held = new(ReferenceEqualityComparer.Instance);
 
     // The rows being computed, in Tarjan's order, each with the lowest one that its computation reached and whether one asked for it open;
     // `asker` is the one whose computation asks (-1: none). Empty between questions.
@@ -186,7 +189,8 @@ internal sealed class MirContracts(TyCtxt types)
         return this.Row(this.formed.Of(program, definition));
     }
 
-    /// <summary>Adds the relations that the nested bodies form which a body names where a view of it reaches, between two Origins of that body.</summary>
+    /// <summary>Adds the relations that the nested bodies form which a body names where a view of it reaches, between two Origins of that body, and
+    /// those that each Closure's Type in the body carries between its own (SPEC 15.6.5): what the Closure's body forms, and what it is given as a premise.</summary>
     /// <param name="program">The program.</param>
     /// <param name="body">The body.</param>
     /// <param name="view">The view.</param>
@@ -194,18 +198,21 @@ internal sealed class MirContracts(TyCtxt types)
     internal void AddFormed(MirProgram program, MirBody body, long view, List<(BoundOrigin From, BoundOrigin To)> pairs)
     {
         this.Read(program);
+        this.places.Clear();
         foreach (var definition in this.formed.Named(body, view))
         {
-            var row = this.Formed(program, definition);
-            var origins = row.Premises.Origins;
-            for (var from = 0; from < origins.Length; from++)
+            this.AddFormed(program, body, definition, pairs);
+        }
+
+        this.held.Clear();
+        foreach (ref readonly var local in body.Locals)
+        {
+            foreach (var closure in local.Type is { } type ? types.HandedCallables(type, out _) : [])
             {
-                for (var to = 0; to < origins.Length && this.Shows(origins[from], body); to++)
+                if (closure.Kind == BoundTypeKind.Closure && this.held.Add(closure) && types.ClosurePlaces(closure, this.places))
                 {
-                    if (from != to && row.Edge(from, to) && this.Shows(origins[to], body))
-                    {
-                        pairs.Add((origins[from], origins[to]));
-                    }
+                    this.AddFormed(program, body, closure.Symbol!, pairs);
+                    this.AddGiven(body, closure.Symbol!, pairs);
                 }
             }
         }
@@ -290,6 +297,72 @@ internal sealed class MirContracts(TyCtxt types)
         }
 
         return changed;
+    }
+
+    // What one nested body forms, at the places of a Type of its callable (`places`): an Origin that the Type does not have is there the one that its
+    // name means (SPEC 15.6.5).
+    private void AddFormed(MirProgram program, MirBody body, BindingSymbol definition, List<(BoundOrigin From, BoundOrigin To)> pairs)
+    {
+        var row = this.Formed(program, definition);
+        var origins = row.Premises.Origins;
+        this.ends.Clear();
+        foreach (var (at, origin, _) in this.places)
+        {
+            if (row.Premises.Node(origin) is >= 0 and var node && this.Shows(at, body))
+            {
+                this.ends.Add((node, at));
+            }
+        }
+
+        var placed = this.ends.Count;
+        for (var node = 0; node < origins.Length; node++)
+        {
+            if (this.Shows(origins[node], body) && !this.Placed(placed, node))
+            {
+                this.ends.Add((node, origins[node]));
+            }
+        }
+
+        foreach (var (from, at) in this.ends)
+        {
+            foreach (var (to, other) in this.ends)
+            {
+                if (from != to && row.Edge(from, to))
+                {
+                    pairs.Add((at, other));
+                }
+            }
+        }
+    }
+
+    // What a Closure's body is given as a premise between the Origins of its captures (SPEC 15.6.4, 15.6.5), at the places of its Type.
+    private void AddGiven(MirBody body, BindingSymbol closure, List<(BoundOrigin From, BoundOrigin To)> pairs)
+    {
+        using var given = types.UniversalRelations(new MirDefKey(closure, MirBodyKind.Closure).Body);
+        foreach (var (other, target, _) in this.places)
+        {
+            given.Close(target, default);
+            foreach (var (at, origin, _) in this.places)
+            {
+                if (!ReferenceEquals(origin, target) && this.Shows(at, body) && this.Shows(other, body) && given.Outlives(origin))
+                {
+                    pairs.Add((at, other));
+                }
+            }
+        }
+    }
+
+    private bool Placed(int count, int node)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            if (this.ends[i].Node == node)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether an Origin is one of a body, not one that a signature in it chooses per call, nor a hidden part's.
