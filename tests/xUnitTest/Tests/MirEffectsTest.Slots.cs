@@ -26,6 +26,7 @@ public sealed partial class MirEffectsTest
 
     private const string AskFails = "IncompatibleContractImplementation_Kd Self is Quiet 18446744073709551615";
     private const string AskLimited = "OwnershipDepthLimit_Kd Self is Quiet 18446744073709551615";
+    private const string AskLocated = "Unsupported_Kd Self is Quiet 18446744073709551615";
 
     // The Transferable proof of Fwd's part ends at its limit: a binder's layer under an unknown outer Semantics.
     private const string Forwarded = "open struct Base\n    public init() => ()\nstruct Any<s/T>\n    let b: Option<s/Base during static> = .None\n    public init() => ()\n" +
@@ -90,7 +91,7 @@ public sealed partial class MirEffectsTest
     [Theory]
     [InlineData("T is Owned and Copy", "Option<T> = .None", AskFails)]
     [InlineData("T is Owned and Copy and Transferable", "Option<T> = .None", "")]
-    [InlineData("T is Owned and Copy and Transferable", "Fwd<T> = Fwd<T>.init()", "Unsupported_Kd Self is Quiet 1")]
+    [InlineData("T is Owned and Copy and Transferable", "Fwd<T> = Fwd<T>.init()", AskLocated)]
     public void AStaticsTypeIsTransferableUnderTheReadersPremises(string premises, string item, string expected)
         => Assert.Equal(Expected(expected), Problems(Forwarded + $"struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: {item}\n" +
             $"group W\n    public func peek<T>() -> i32\n        {premises}\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
