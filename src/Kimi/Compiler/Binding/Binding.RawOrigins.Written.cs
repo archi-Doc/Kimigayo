@@ -16,7 +16,7 @@ public sealed partial class Binding
     private BoundOrigin? WrittenRawOrigin(TypeSemanticsKoto annotation, Koto use)
     {
         var written = annotation.OriginExpression is { } expression ? KotoHelper.UnwrapParentheses(expression) : null;
-        if (written is not IdentifierNameKoto { IdentifierName: "self" } || annotation.OriginArguments is not null || StorageType(annotation) is null || !InlineStorage(annotation))
+        if (written is not IdentifierNameKoto { IdentifierName: "self" } || annotation.NamesSlots || StorageType(annotation) is null || !InlineStorage(annotation))
         {
             return this.FailOrigin(use);
         }

@@ -165,10 +165,11 @@ public static partial class Parser
         }
 
         var span = SourceSpan.FromBounds(keyword.Span.Start, Math.Max(keyword.Span.End, expression.Span.End));
+        var origins = new OriginEntries(span, new OriginEntry(OriginEntryKind.Name, expression.Span, expression));
         if (type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } target)
         {
             // SPEC 3.3.2: during is accepted on the borrow Semantics, raw (an optional Origin, SPEC 5.7) and a pair binder.
-            target.SetBorrowOrigin(expression, span);
+            target.SetOrigins(origins, span);
             if (target.SemanticsParameter is null && target.SemanticsKind is SemanticsKind.Owner or SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc)
             {
                 reader.Diagnostic.Add(keyword.Span, DiagnosticCode.BorrowOriginSemantics_Kd);
@@ -178,7 +179,7 @@ public static partial class Parser
         else if (type is TypeSemanticsKoto { IsNamedType: true, HasOrigin: false } named)
         {
             // SPEC 3.3.2, 15.3.1: after a named Type, during binds the only slot of a one-slot schema; Binding checks the schema.
-            named.SetSlotBinding(expression, span);
+            named.SetOrigins(origins, span);
         }
         else
         {
@@ -324,16 +325,14 @@ public static partial class Parser
             RecoverItem(ref reader, annotated, reader.Diagnostic.LastError);
         }
 
-        annotated.SetOrigin(origin.Expression, origin.Arguments, origin.Span.End);
-        if (origin.InvalidContent || origin.Arguments is not null ||
-            (origin.Expression is not ErrorKoto && origin.Expression is not IdentifierNameKoto { IdentifierName: not ("static" or "_") }))
+        annotated.SetOrigins(origin.List, origin.Span);
+        if (origin.InvalidContent || origin.List is not { Items: [{ Slot: null, Value: ErrorKoto or IdentifierNameKoto { IdentifierName: not ("static" or "_") } }] })
         {
             reader.Diagnostic.Add(origin.Span, DiagnosticCode.OriginBindingSetName_Kd);
             RecoverItem(ref reader, annotated, reader.Diagnostic.LastError);
         }
 
-        annotated.MarkBindingSet(reader.CurrentTokenKind == TokenKind.Slash);
-        if (reportLegacyBorrow && annotated.IsLegacyBorrowCandidate)
+        if (reportLegacyBorrow && annotated.HasOrigin && reader.CurrentTokenKind == TokenKind.Slash)
         {
             reader.Diagnostic.Add(origin.Span, DiagnosticCode.LegacyBorrowOrigin_Kd);
             var cause = reader.Diagnostic.LastError;
@@ -345,15 +344,13 @@ public static partial class Parser
         return annotated;
     }
 
-    private static (Koto? Expression, OriginArgument[]? Arguments, SourceSpan Span, bool InvalidContent, DiagnosticKey? Cause) ParseOriginBraces(ref TokenReader reader)
+    // A list in braces: a binding set's name, or the malformed lists of its recovery, whose last entry without a slot name stays, first.
+    private static (OriginEntries? List, SourceSpan Span, bool InvalidContent, DiagnosticKey? Cause) ParseOriginBraces(ref TokenReader reader)
     {
         var open = reader.Read();
-        Koto? expression = null;
-        // Named lists are short; grow the result array directly instead of a list plus a copy.
-        OriginArgument[]? arguments = null;
-        var argumentCount = 0;
+        OriginEntry? unnamed = null;
+        List<OriginEntry>? named = null;
         var invalidContent = false;
-        var end = open.Span.End;
         while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseBrace or TokenKind.EndBlock))
         {
             if (reader.CurrentTokenKind == TokenKind.Underscore)
@@ -363,24 +360,17 @@ public static partial class Parser
             }
             else if (reader.CurrentTokenKind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) == TokenKind.EqualsGreaterThan)
             {
-                var name = reader.GetIdentifier(reader.Read());
+                var name = reader.Read();
+                var slot = reader.GetIdentifier(name);
                 reader.Advance();
-
-                if (arguments is null)
-                {
-                    arguments = new OriginArgument[2];
-                }
-                else if (argumentCount == arguments.Length)
-                {
-                    Array.Resize(ref arguments, argumentCount * 2);
-                }
-
-                arguments[argumentCount++] = new(name, ParseOriginExpression(ref reader));
+                var value = ParseOriginExpression(ref reader);
+                (named ??= []).Add(new(OriginEntryKind.Set, SourceSpan.FromBounds(name.Span.Start, Math.Max(name.Span.End, value.Span.End)), value, slot));
             }
             else
             {
-                invalidContent |= expression is not null || arguments is not null;
-                expression = ParseOriginExpression(ref reader);
+                invalidContent |= unnamed is not null || named is not null;
+                var value = ParseOriginExpression(ref reader);
+                unnamed = new(OriginEntryKind.Set, value.Span, value);
             }
 
             if (!reader.TryConsume(TokenKind.Comma))
@@ -390,14 +380,9 @@ public static partial class Parser
         }
 
         var cause = reader.ExpectCloser(TokenKind.CloseBrace, out var close);
-        end = Math.Max(end, close.End);
-
-        if (arguments is not null && argumentCount != arguments.Length)
-        {
-            Array.Resize(ref arguments, argumentCount);
-        }
-
-        return (expression, arguments, SourceSpan.FromBounds(open.Span.Start, end), invalidContent, cause);
+        var span = SourceSpan.FromBounds(open.Span.Start, Math.Max(open.Span.End, close.End));
+        OriginEntry[]? entries = unnamed is not { } first ? named?.ToArray() : named is null ? [first] : [first, .. named];
+        return (entries is null ? null : new(span, entries), span, invalidContent, cause);
     }
 
     private static Koto ParseOriginExpression(ref TokenReader reader)

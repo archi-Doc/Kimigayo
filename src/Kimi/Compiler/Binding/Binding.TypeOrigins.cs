@@ -176,7 +176,7 @@ public sealed partial class Binding
         // a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
         if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
         {
-            if (annotation?.OriginArguments is not null)
+            if (annotation?.NamesSlots == true)
             {
                 return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
@@ -276,7 +276,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.1: braces never apply Origins. A trailing during binds the only slot of a one-slot schema (the target decided
             // above); it adds no borrow layer.
-            if (written && annotation!.OriginArguments is not null)
+            if (written && annotation!.NamesSlots)
             {
                 return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
