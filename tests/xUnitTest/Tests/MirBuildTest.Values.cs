@@ -145,7 +145,8 @@ public sealed partial class MirBuildTest
     [InlineData("do => [w, 1]")]
     [InlineData("loop => exit [w, 1]")]
     public void ASettersFailedValueIsDeliveredIntoItsParametersSlot(string value)
-        => CompilationTestHelper.AssertRecordsAtLines(value, $"""
+    {
+        var source = $"""
             struct S
                 public init() => ()
                 public computed v: [2 of i32]
@@ -156,7 +157,9 @@ public sealed partial class MirBuildTest
                 s.v = {value}
             public func main() => ()
 
-            """, "TypeMismatch_Kd: *");
+            """;
+        CompilationTestHelper.AssertRecordsAtLines(value, source, "TypeMismatch_Kd: *");
+    }
 
     // SPEC 13.2: a unary plus on an operand other than a number literal (a direct literal is one Literal, SPEC 12.3.2) is that operand's
     // value, unchanged: no operation is built (MirBuilder.Primitive's PrefixPlus row).

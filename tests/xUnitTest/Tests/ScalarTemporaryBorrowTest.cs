@@ -299,8 +299,11 @@ public class ScalarTemporaryBorrowTest
     [InlineData("shared", "let r = look(match c\n        true => Box.init(1)@arc\n        false => Box.init(2)@arc\n    ) + look(do => Box.init(1)@rc) + look(loop => exit Box.init(1)@obj)", "")]
     [InlineData("uniq-i", "let r = change(Box.init(1)@obj)", "NoApplicableOverload_Kd: let r = change(Box.init(1)@obj)")]
     public void AJoinOfHandlesAtAnObjectReferenceIsOneTemporary(string form, string statement, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc look(x: objref/Box) -> i32 => 0\n" +
-            "func change(x: objuniq/Box) -> i32 => 0\nfunc t(c: bool) -> i32\n    let first = Box.init(3)@obj\n    let second = Box.init(4)@obj\n    " + statement + "\n    return 0\n()", records);
+    {
+        var source = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc look(x: objref/Box) -> i32 => 0\n" +
+            "func change(x: objuniq/Box) -> i32 => 0\nfunc t(c: bool) -> i32\n    let first = Box.init(3)@obj\n    let second = Box.init(4)@obj\n    " + statement + "\n    return 0\n()";
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
 
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a function value's call takes the Place Origin of every borrowed temporary that waits for its
     // solve as an input of its Origins, as a direct call does: a fill, a mixed range or a Tuple literal at the root, a fill at an

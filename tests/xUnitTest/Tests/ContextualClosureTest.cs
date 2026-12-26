@@ -107,8 +107,10 @@ public class ContextualClosureTest(ITestOutputHelper output)
     [InlineData("let r = if c => (func () => 1)..3 else => 0..3", false)]
     [InlineData("let r: i32 = func (x) => x", false)]
     public void AnAnonymousFunctionAtNoCallableKeepsItsBodysRecords(string statement, bool body)
-        => CompilationTestHelper.AssertRecordsAtLines(statement, $"func f(c: bool) -> ()\n    {statement}\npublic func main() => ()\n",
-            $"TypeMismatch_Kd: {statement}" + (body ? $" | UnresolvedBinding_Kd: {statement}" : string.Empty));
+    {
+        var records = $"TypeMismatch_Kd: {statement}" + (body ? $" | UnresolvedBinding_Kd: {statement}" : string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(statement, $"func f(c: bool) -> ()\n    {statement}\npublic func main() => ()\n", records);
+    }
 
     [Trait("Purpose", "Allocation")]
     [Fact]
