@@ -6,9 +6,10 @@ using System.Runtime.InteropServices;
 namespace Kimi.Compiler;
 
 // Binding.TypeIdentity's class keys and forms (the entry file states the component's contract; R7-C2c2 c2-1, c2-4b): ClassKey, a
-// Type's key in a view's identity table, which only ContractSolver's premise supply reads; Order, the total structural order whose
-// least parameter or projection is a class's key (IdentityClasses.Representative); MemberOf, an atom judge's subject; and ClassForm,
-// a Type's one form in a view (its contract below). The table keeps each key and form until its next Open.
+// Type's key in a view's identity table, which ContractSolver's premise supply and the edges of the Origin premises (AddKeyPremises) read;
+// Order, the total structural order whose least parameter or projection is a class's key (IdentityClasses.Representative), and the one
+// spelling of equal Function Types that no class holds (FunctionOf); MemberOf, an atom judge's subject; and ClassForm, a Type's one form
+// in a view (its contract below). The table keeps each key and form until its next Open.
 public sealed partial class Binding
 {
     // R7-C2c2: a total structural order on Types that never reads premise order (ClassKey's least member): projection depth, kind,
@@ -74,7 +75,7 @@ public sealed partial class Binding
     // premise rows are the class's, SPEC 8.2.3 "a Contract fact about a Type is evidence for an identical one, also where that Type is
     // constructed"), else the Type over its components' keys (congruence), whose class is asked again. A lent row meeting the member's
     // closed world is contradictory evidence (ProveConformance's polarity join, SPEC 8.3.2), never a Proven over a Refuted. A
-    // key names the class to the premise supply only; no reader sees it as a Type. Each
+    // key names the class to the premise supply and to an Origin premise's edge alone; no reader sees it as a Type. Each
     // Type is keyed once per table (the table keeps it), so a request's keys cost the distinct Types it compares; a warm pass finds
     // the rebuilt Types interned and the table's capacity kept, and allocates nothing.
     private BoundType ClassKey(BoundType type, IdentityClasses classes)
@@ -143,8 +144,7 @@ public sealed partial class Binding
     //   (AcquiredType, through ValueForm: SPEC 7.7.2, an entry `x` is the initializer of `let x = x`). The
     //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
     //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
-    //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
-    //   is read by its step alone. (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
+    //   receiver Type, and EvaluateProjection's normal form, both in the use's view; each form is read by its step alone. (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
     //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
@@ -282,11 +282,12 @@ public sealed partial class Binding
         }
     }
 
-    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs.
+    // The Type over its components' keys, whose class is asked again; the Type itself when no component's key differs. A Function Type of no
+    // class is keyed by the spelling that stands for it (FunctionOf), a closed one too.
     private BoundType CongruentKey(BoundType type, IdentityClasses classes)
     {
         var count = type.Components.Count;
-        if (count == 0 || !type.ContainsParameter)
+        if (count == 0)
         {
             return type;
         }
@@ -303,11 +304,11 @@ public sealed partial class Binding
 
             if (!changed)
             {
-                return type;
+                return classes.FunctionOf(type);
             }
 
             var rebuilt = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
-            return classes.Representative(rebuilt) ?? rebuilt;
+            return classes.Representative(rebuilt) ?? classes.FunctionOf(rebuilt);
         }
         finally
         {

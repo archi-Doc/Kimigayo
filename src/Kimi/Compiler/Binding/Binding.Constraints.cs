@@ -514,18 +514,16 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 9.3 (PLAN G2426): a body's functions' Constraints bind with their rank, after the formations are published and before
-    // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
-    // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
-    // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes), what
-    // waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
-    // projections' access (ValidateConstraintProjectionAccess').
-    // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction).
-    // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
-    // a body (EntersBody, read before any clause of the step binds) bind after the others: the first half, then the second, each in
-    // declaration order with its passes 0 and 2. A first-half Constraint reads no body, so every Constraint a demanded body reads is bound
-    // but a second-half one whose pass has not begun (UnreachedClause: the read is a located limit). Then the scopes' premises, and then
-    // the rank's headers (BindLaterHeaders).
+    // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264):
+    // BindConstraints' per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as
+    // written; PLAN G2437): passes 0 and 2, their scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the
+    // clauses name (PublishStatedTypes), what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments,
+    // VerifyEarlyProjections; G2588 r2.4) and their projections' access (ValidateConstraintProjectionAccess'). The functions of
+    // laterHeaders are exactly those that BindConstraints leaves out (BodyFunction). SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded
+    // body may read any function's Constraints, so the functions whose Constraints enter a body (EntersBody, read before any clause of the
+    // step binds) bind after the others: the first half, then the second, each in declaration order with its passes 0 and 2. A first-half
+    // Constraint reads no body, so every Constraint a demanded body reads is bound but a second-half one whose pass has not begun
+    // (UnreachedClause: the read is a located limit). Then the scopes' premises, and then the rank's headers (BindLaterHeaders).
     private void BindBodyFunctionConstraints(int rank)
     {
         var uses = this.projectionUses.Count;

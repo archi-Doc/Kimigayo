@@ -22,6 +22,96 @@ public partial class TypeIdentityTest
         "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\n" +
         "func f<T, U>(a: T, b: T, c: U) -> i32\n    T is not U\n    return 0\nfunc f<A, B, C>(a: Inv<ref/A during oa>, b: Inv<ref/B during ob>, c: Inv<ref/C during oc>) -> i32 => 1\n";
 
+    // SPEC 8.2.3, 8.3.2, 15.2.3 (PLAN G3285): a declaration's premises are whole before its body is read, so a use adds none, and an
+    // unresolved projection's Origins are its class's in the view, however many identities stand between the two (AddKeyPremises). Each
+    // valid program (-v) with its invalid twin (-i).
+    // key-*: `Self.(Tree).N is Owned` of a Type two names, two Contracts, a cycle, a family's application or a proven-equal Origin away
+    // (key-origin-i: equal modulo Origins alone), and an Origin that a deeper identity bounds. own-*: that join proves no identity itself, whose
+    // Origins the declaration's own relations compare: `T.(P).X.(Q).Z` and `U.(Q).Z` are one Type for what both are said to be, which
+    // `origin a == c` alone allows. again-*: the identity table asks for an Origin while it is built, and the join waits for it. bad-*: a class
+    // in error joins nothing, and what misses it rests on its record. func-*: two spellings of one Function Type are one argument (SPEC
+    // 15.6.1). order-*: one answer with no use before the call, with one before it and with one behind it.
+    public static TheoryData<string, string, string> UsesThatSupplyNothingRows()
+    {
+        const string Trees = "contract Tree\n    associate N\ncontract OTree: Tree\n    Self.(Tree).N is Owned\ncontract P\n    associate X\ncontract Q\n    associate Z\n" +
+            "contract R<V>\n    associate Y\ncontract L\n    associate Item(o)\ncontract L1: L\n    Self.(L).Item(static) is OTree\n    associate L.Item(o) is Tree\n";
+        const string Functions = "contract W<A>\n    associate I\ncontract W2<A>\n    associate J is W<A>\ncontract G\nfunc need<Y>(y: ref/Y) -> i32\n    Y is G\n    return 0\n";
+        const string Steps = "contract D4\n    associate X4\ncontract D3\n    associate X3 is D4\ncontract D2\n    associate X2 is D3\ncontract D1\n    associate X1 is D2\n" +
+            "func need<Y>(y: ref/Y) -> i32\n    Y is D4\n    return 0\n";
+        const string Origins = "p: ref/i32 during a, q: ref/i32 during c";
+        const string Relation = "UnprovenOriginRelation_Kd: ";
+        const string Proof = "UnprovenConstraint_Kd: ";
+        var rows = new TheoryData<string, string, string>();
+        foreach (var (row, types, premises, valid, invalid, held) in new[]
+        {
+            ("key-via", "T, U, V", "T is P|T.(P).X is U|T.(P).X is V", "U is OTree", "U is Tree", "V"),
+            ("key-two", "T, U, V", "T is P|U is Q|T.(P).X is U|U.(Q).Z is V", "V is OTree", "V is Tree", "T.(P).X.(Q).Z"),
+            ("key-cycle", "T", "T is P|T.(P).X is T", "T is OTree", "T is Tree", "T.(P).X.(P).X"),
+            ("key-family", "T, V", "T is L1", "V is T.(L).Item(static)", "V is T.(L).Item(a)", "V"),
+            ("key-origin", "T, U", "T is R<ref/i32 during a>|T is R<ref/i32 during c>|T.(R<ref/i32 during c>).Y is Tree|U is OTree|T.(R<ref/i32 during a>).Y is U",
+                "origin a == c", "origin a outlives c", "T.(R<ref/i32 during c>).Y"),
+            ("again", "T, U, V", "T is P|T is Q|T.(P).X is U|T.(P).X is V|T.(Q).Z is ref/i32 during a|T.(Q).Z is ref/i32 during c|origin a == c",
+                "U is OTree", "U is Tree", "V"),
+        })
+        {
+            Held(row + "-v", types, $"{premises}|{valid}", held, string.Empty);
+            Held(row + "-i", types, $"{premises}|{invalid}", held, Relation);
+        }
+
+        foreach (var (row, projection) in new[] { ("bad-same-i", "T.(P).X"), ("bad-other-i", "T.(Q).Z") })
+        {
+            var premises = $"T is P|T is Q|U is OTree|T.(P).X is U|T.(P).X is V|{projection} is Option<string>|{projection} is Option<i32>";
+            Held(row, "T, U, V", premises, "V", $"InvalidConstraint_Kd: {projection} is Option<i32>");
+        }
+
+        foreach (var (row, types, premises, last) in new[]
+        {
+            ("own-congruent", "T, U", "T is P|U is Q|T.(P).X is U|T.(P).X.(Q).Z is ref/i32 during a", "U.(Q).Z is ref/i32 during c"),
+            ("own-self", "T, U", "T is P|T.(P).X is U|T.(P).X is ref/i32 during a", "U is ref/i32 during c"),
+            ("own-pair", "T, U", "T is P|U is Q|T.(P).X is U.(Q).Z|T.(P).X is ref/i32 during a", "U.(Q).Z is ref/i32 during c"),
+        })
+        {
+            Add(row + "-v", Trees, $"{types}>({Origins}", $"{premises}|{last}|origin a == c", "return 0", string.Empty);
+            Add(row + "-i", Trees, $"{types}>({Origins}", $"{premises}|{last}", "return 0", Proof + last);
+        }
+
+        foreach (var (twin, bound, argument, input) in new[] { ("-v", "ref/i32 during a", "A", "ref/i32"), ("-i", "i32", "B", "uniq/i32") })
+        {
+            const string Use = "let w: Option<ref/(ref/i32 during a) during q> = .None";
+            var closed = $"let n: Option<ref/T.(W2<({input}) -> i32>).J.(W<({input}) -> i32>).I> = .None";
+            var bounds = $"T is P|U is Q|T.(P).X is U|U.(Q).Z is R<{bound}>";
+            Add("key-bound" + twin, Trees, "T, U>(p: ref/i32 during a, y: ref/T.(P).X.(Q).Z during q", bounds, Use + "|return 0", Refused(twin, Relation + Use));
+            const string Facts = "T is W2<(ref/i32, A) -> i32>|T is W2<(ref/i32, B) -> i32>|T.(W2<(ref/i32, A) -> i32>).J is U|U is G";
+            var header = $"T, A, B, U>(u: ref/T.(W2<(ref/i32, {argument}) -> i32>).J";
+            Add("func-fact" + twin, Functions, header, Facts, "return need(u)", Refused(twin, Proof + "return need(u)"));
+            Add("func-closed" + twin, Functions, "T>(i: ref/T.(W2<(ref/i32) -> i32>).J", "T is W2<(ref/i32) -> i32>", closed + "|return 0", Refused(twin, Proof + closed));
+        }
+
+        foreach (var (twin, last) in new[] { ("-v", ".(D3).X3"), ("-i", string.Empty) })
+        {
+            const string Use = "let a: Option<ref/T.(D1).X1.(D2).X2.(D3).X3.(D4).X4> = .None";
+            const string Call = "let r = need(u)";
+            foreach (var (row, body) in new[] { ("order-none", $"{Call}|return r"), ("order-before", $"{Use}|{Call}|return r"), ("order-behind", $"{Call}|{Use}|return r") })
+            {
+                Add(row + twin, Steps, "T, U>(u: ref/U", $"T is D1|T.(D1).X1.(D2).X2{last} is U", body, Refused(twin, Proof + Call));
+            }
+        }
+
+        return rows;
+
+        // One use whose Type holds `held`'s N behind a borrow: well formed where N's Origins outlive it.
+        void Held(string row, string types, string premises, string held, string records)
+        {
+            var use = $"let w: Option<ref/{held}.(Tree).N during b> = .None";
+            Add(row, Trees, $"{types}>({Origins}, b: ref/i32", premises, use + "|return 0", records == Relation ? Relation + use : records);
+        }
+
+        void Add(string row, string contracts, string header, string premises, string body, string records)
+            => rows.Add(row, $"{contracts}func f<{header}) -> i32\n    {$"{premises}|{body}".Replace("|", "\n    ", StringComparison.Ordinal)}\npublic func main() => ()\n", records);
+
+        static string Refused(string twin, string record) => twin == "-i" ? record : string.Empty;
+    }
+
     [Theory]
     [InlineData("conf-v", OriginPair + "func f(x: ref/i32 during a, y: ref/i32 during b) -> i32\n    origin a outlives b\n    origin b outlives a\n    return has<E during a>(.None, y)\n", "")]
     [InlineData("conf-swap-v", OriginPair + "func f(x: ref/i32 during a, y: ref/i32 during b) -> i32\n    origin b outlives a\n    origin a outlives b\n    return has<E during a>(.None, y)\n", "")]
@@ -59,4 +149,9 @@ public partial class TypeIdentityTest
     [InlineData("one-inv-i", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T, U>(a: T, b: U, c: U) -> i32\n    T is not U\n    return 0\nfunc f<A, B, C>(a: Inv<ref/A during oa>, b: Inv<ref/B during ob>, c: Inv<ref/C during oc>) -> i32 => 1\nfunc host(p: ref/i32, r: ref/i32) -> i32\n    origin p outlives r\n    let g: (Inv<ref/i32 during p>, Inv<ref/i32 during r>, Inv<ref/i32 during r>) -> i32 = f\n    return 0\n", "AmbiguousBinding_Kd: let g: (Inv<ref/i32 during p>, Inv<ref/i32 during r>, Inv<ref/i32 during r>) -> i32 = f")]
     public void TypesThatDifferInOriginsAloneAreOneWhereEachPairIsProvenEqual(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1418-O1]", program + "()", records);
+
+    [Theory]
+    [MemberData(nameof(UsesThatSupplyNothingRows))]
+    public void AUseSuppliesNoPremise(string row, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(row, source, records);
 }

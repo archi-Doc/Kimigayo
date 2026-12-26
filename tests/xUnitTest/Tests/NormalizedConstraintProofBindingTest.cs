@@ -99,11 +99,13 @@ public class NormalizedConstraintProofBindingTest
     // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
     // the compiler before G2978 and after it.
     // PLAN G3285 (SPEC 8.3.2): an entry holds the whole supply of its view, nine Trees below `T is CopyTree`, not the links that a request
-    // asked for, and no entry of grounds is formed beside it: 44 -> 198. A use whose premise that list holds asks nothing (SupplyUse), so
+    // asked for, and no entry of grounds is formed beside it: 44 -> 198. A use whose premise that list holds asks nothing, so
     // its header's entry of 48 pairs is not formed: 198 -> 150 (traced by formation).
+    // Now no use asks at all: the entry of Derived's view that its header's use formed, and that the agreement's read and the premises'
+    // judgment found, is formed by each of the two: 150 -> 201 (48 pairs, 3 readings; traced by formation; the library's fall from 400 to 383).
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(150, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(201, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -220,9 +222,12 @@ public class NormalizedConstraintProofBindingTest
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 7 + 2 + 2 -> 0 + 4 + 2, 4 + 1 + 1 -> 0 + 2 + 1,
     // 6 + 2 + 4 -> 0 + 4 + 4: 11, 6, 12 -> 6, 3, 8 (re-traced with the document-local cut: unchanged).
+    // PLAN G3285 (SPEC 8.3.2: a use supplies nothing): the header's `T.(K).E` asked for its premise and formed the entry that the agreement's
+    // read and the premises' judgment then found; it asks nothing now, so the read forms its own and the judgment the kept one: one formation
+    // more where the projection's identity is read (traced by formation).
     [Theory]
-    [InlineData("U", true, 6)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
-    [InlineData("T", true, 2)] // PLAN G3285: no entry of grounds: 3 -> 2, 8 -> 6
+    [InlineData("U", true, 7)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
+    [InlineData("T", true, 3)] // PLAN G3285: no entry of grounds: 3 -> 2, 8 -> 6; then 6 -> 7, 2 -> 3
     [InlineData("U", false, 6)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {
