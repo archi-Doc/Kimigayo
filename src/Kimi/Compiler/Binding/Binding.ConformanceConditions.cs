@@ -134,7 +134,20 @@ public sealed partial class Binding
     internal static bool NamesCallable(BoundConstraint? constraint)
         => constraint is { Kind: ConstraintKind.Callable } || (constraint is { Kind: ConstraintKind.And } && (NamesCallable(constraint.Left) || NamesCallable(constraint.Right)));
 
-    // The same of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
+    // `type` with its places apart (PlacesApart), each bound to `declaration`; `behind` takes what `type` has at each position of that one.
+    internal BoundType Apart(BoundType type, Koto declaration, List<BoundOrigin?> behind)
+    {
+        var apart = new PlacesApart(this, declaration);
+        var made = apart.Part(type, default);
+        foreach (var place in this.Positions(made))
+        {
+            behind.Add(place.Origin is { } atom ? apart.Of(atom) : null);
+        }
+
+        return made;
+    }
+
+    // NamesCallable of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
     private static bool NamesCallable(BindingSymbol member)
     {
         var named = false;
@@ -1809,7 +1822,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 (the owner's O-1214 (A); PLAN G3471): what the conditions of `path`, one of `member`, relate at the places of `asked`: where the conformance's own reference
     // has an Origin above a condition's longer end, or below its shorter one, the Origin that `asked` has there stands for that end. Both are read at `type` with its places
-    // apart (PlacesApart), and what `type` has at a place is put in last: no condition relates two places at one Origin of the conformance, nor two that only `type` makes one.
+    // apart (PlacesApart), and what `type` has at a place is put in last: a condition relates no two places that only `type` makes one, but those that a declaration makes one.
     // `type` itself is read beside this (PathsLeave), so of several paths each relation that they have there is still one of all (Common).
     private List<OriginRelation> PlacedRows(BoundConformancePath path, BoundConformance member, BoundType type, BoundType asked, in EvidenceUse at)
     {
@@ -1820,11 +1833,11 @@ public sealed partial class Binding
         return [.. this.PathRows(path, self, at).SelectMany(static x => x.Equality ? new[] { x, x with { Longer = x.Shorter, Shorter = x.Longer } } : [x]).SelectMany(row =>
             places.Where(x => HeldAlone(x.Stated, row.Longer)).Select(static x => x.Asked).Append(this.MeetImage(row.Longer, ref apart, out _)).SelectMany(longer =>
                 places.Where(x => HeldAlone(row.Shorter, x.Stated)).Select(static x => x.Asked).Append(this.MeetImage(row.Shorter, ref apart, out _))
-                    .Where(shorter => !HeldAlone(longer, shorter)).Select(shorter => row with { Longer = longer, Shorter = shorter, Equality = false })))];
+                    .Select(shorter => row with { Longer = longer, Shorter = shorter, Equality = false })))];
     }
 
-    // A Type of `declaration` with a fixed Origin of its own at each place (Part), and of each the Origin that the Type has there (Of). A Function's part is a contract and keeps
-    // its own; past PlaceBound places equal parts share theirs, which only relates more.
+    // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there. A
+    // Function's part is a contract and keeps its own; past PlaceBound places equal parts share theirs, which only relates more.
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
         private const int PlaceBound = 64;
@@ -1834,6 +1847,11 @@ public sealed partial class Binding
 
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
+            if (origin.Kind == OriginKind.Static || binding.ReadsStatic(origin))
+            {
+                return origin;
+            }
+
             this.held.Add(origin);
             return binding.OriginAtom(declaration, OriginKind.ConstraintSet, this.held.Count - 1);
         }
