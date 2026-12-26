@@ -1335,7 +1335,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (PLAN G3604): the body of a requirement may give what it has to the callables that the requirement's own Constraints state, for an argument of its
-    // Contract, or its Self, may be the Type of what it has; what such a callable gives for it is lent as long. Another parameter, which none of them names, is the call's.
+    // Contract, or its Self, may be the Type of what it has; what such a callable gives for it is lent as long. Another parameter, which none of them names, is the call's;
+    // and an argument that is Owned takes none.
     [Theory]
     [InlineData("Z is Kk<D>\n        S is Z.(Kk<D>).It", "S", true)]
     [InlineData("Z is Mk\n        Z.(Mk).It is D\n        S is Z.(Mk).Ot", "S", true)]
@@ -1343,9 +1344,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("Z is Kq<S>\n        Z.(Kq<S>).It is D", "S", true)]
     [InlineData("W is Kq<S>\n        W.(Kq<S>).It is D", "S", true)]
     [InlineData("D is Get<S>", "S", true)]
+    [InlineData("D is Get<S>", "S", false, "D is Owned")]
     [InlineData("Z is Kk<Self>\n        S is Z.(Kk<Self>).It", "S", true)]
     [InlineData("Z is Kk<D>", "S", false)]
-    public void TheCallablesOfARequirementsConstraintsTakeWhatItsBodyHas(string clause, string result, bool tied)
+    public void TheCallablesOfARequirementsConstraintsTakeWhatItsBodyHas(string clause, string result, bool tied, string premise = "")
     {
         foreach (var given in new[] { string.Empty, ", d: Option<ref/D during u>" })
         {
@@ -1372,6 +1374,7 @@ public sealed partial class MirBorrowsTest
                     func mid<X, W, D, S, Z>(x: X, m: uniq/Array<i32> during a) -> ()
                         X is Give<ref/Array<i32> during a, W, D>
                         {{clause.Replace("Self", "X")}}
+                        {{premise}}
                         let r = x.mk<S, Z>(m@follow@ref{{(given.Length == 0 ? string.Empty : ", .None")}})
                         {{first}}
                         {{last}}
