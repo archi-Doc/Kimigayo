@@ -1352,7 +1352,7 @@ public sealed partial class Binding
         }
     }
 
-    // Per binding of a component, before its request (the owner's O-484 (1 a); C4 ruling 11; BindBeforeRequest has bound the requirement
+    // Per binding of a component, before its request (the owner's O-484 (1 a); C4 ruling 11; BindHeads has bound the requirement
     // headers): its sources, the function requirements of the definition's paths whose required Type names the binding (SPEC 8.5.5
     // Extraction: a source is a requirement's identified implementation; NamesBinding), and its direct reads, the component's bindings
     // its sources' candidates' written Types name (the candidates identification looks up, RequirementCandidates) and the premises its runs

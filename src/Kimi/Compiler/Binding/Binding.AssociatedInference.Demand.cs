@@ -263,11 +263,13 @@ public sealed partial class Binding
                 end++;
             }
 
-            this.BindBeforeRequest(start, end);
+            this.BindHeads(start, end);
             if (!this.RunComponent(component, start, end))
             {
                 this.RunComponent(component, start, end); // its entries alone, its bindings now published (their answers at ∅ are Final)
             }
+
+            this.BindHeads(start, end); // a later component's runs read these with their values
 
             start = end;
         }
@@ -509,7 +511,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.9.2 as revised, 8.3.3 Finality (R7-M105's held relation; O-639 (e) A1c §3.4; DECISIONS R7-M271): a held fact's answer under
-    // the open hold. An entry outside the open request, or read before the request's tables exist (BindBeforeRequest), is its published
+    // the open hold. An entry outside the open request, or read before the request's tables exist (BindHeads), is its published
     // answer, or `held` (Unknown) before its component's request of entries ended (the reader's table Provisional, W7). In the open
     // request every answer is Provisional (`held`): Unknown while the open hold holds the entry; else its state (entry, hold n
     // Reach(entry)), the one memo key, evaluated at its first need with the entry added to the open hold (JudgeHeldFact), so a read of
@@ -742,9 +744,8 @@ public sealed partial class Binding
     // as dev's batch binds them (each path's function requirements and IdentifyRequirement's candidates): a header naming no value of the
     // component completes, one naming one is bound partially and abandoned (BindFunctionHeader), its projections kept for the runs to
     // normalize under their holds. No run binds a header (BindHeader) or keeps a formed binding (ResolveAssociated); the header loop and
-    // the reset loop after the requests bind and form them finally. Once a component: before its second request (its entries') the Types formed
-    // here still name the values that the first has published, and an identification outside a request is kept.
-    private void BindBeforeRequest(int start, int end)
+    // the reset loop after the requests bind and form them finally. Bound again when the component is published: its open heads complete.
+    private void BindHeads(int start, int end)
     {
         for (var b = start; b < end; b++)
         {
@@ -753,9 +754,9 @@ public sealed partial class Binding
                 this.BindRequirements(path);
             }
 
-            if (this.inferenceComponents[b] is not AssociatedInference { Published: false } batch)
+            if (this.inferenceComponents[b] is not AssociatedInference batch)
             {
-                continue; // a held entry, a stateless node, or a published batch (a request of entries alone)
+                continue; // a held entry or a stateless node
             }
 
             foreach (var path in batch.Paths)

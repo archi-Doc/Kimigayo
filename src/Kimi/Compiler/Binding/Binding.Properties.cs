@@ -107,7 +107,7 @@ public sealed partial class Binding
         }
     }
 
-    private void BindPropertyHeader(BoundProperty property)
+    private bool BindPropertyHeader(BoundProperty property)
     {
         var syntax = property.Declaration;
         var scope = this.DeclarationScope(property.Symbol);
@@ -115,8 +115,14 @@ public sealed partial class Binding
         this.BindAccessorReceiver(property.Setter);
         var getterScope = property.Getter.Declaration is { } get ? this.scopes[get] : scope;
         property.Symbol.Type = this.BindType(syntax.TypeKoto!, property.IsStored ? scope : getterScope); // SPEC 11.6: stated, or the parser's recovery Type.
+        if (Withheld(syntax.TypeKoto, property.Symbol.Type))
+        {
+            return false;
+        }
+
         this.BindAccessorSignature(property.Getter); // SPEC 11.3: they read the Property's Type.
         this.BindAccessorSignature(property.Setter);
+        return true;
     }
 
     private void BindAccessorReceiver(BoundAccessor accessor)

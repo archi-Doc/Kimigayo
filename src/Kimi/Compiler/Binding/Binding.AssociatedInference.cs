@@ -849,7 +849,7 @@ public sealed partial class Binding
 
     // The pass's identification of a requirement in a path, kept on the path (BoundConformancePath.RequirementMatches) until the pass
     // ends; a pending one is identified again. R7-C4 (C4 ruling 19 P1): a request's runs read the kept one too, made before the request
-    // (BindBeforeRequest) where a binding of the component reads pending, so a kept identification read no held answer and is a function
+    // (BindHeads) where a binding of the component reads pending, so a kept identification read no held answer and is a function
     // of (path, requirement) for every state; one made inside a request may read a held answer (Provisional) and is never kept, nor is
     // one whose key reads a held part (Unknown, R7-C2e2 e2-5b: it rests on the obligations open where it is made).
     private RequirementMatch IdentifyRequirement(BoundConformancePath path, BoundRequirement identity)
