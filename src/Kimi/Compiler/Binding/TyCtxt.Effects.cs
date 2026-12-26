@@ -111,6 +111,9 @@ internal sealed partial class TyCtxt
         return type is null ? ConstraintProof.Error : binding.ProveTransferable(type, binding.EffectPremises(definition), Binding.QuerySite.AfterPass, out limited);
     }
 
+    // SPEC 15.2.3, 22.4.3: whether OwnedOrigins of a closed Type has an Origin (Binding.OwnsOrigin), which shutdown asks of a static's.
+    internal bool OwnsOrigin(BoundType type) => binding.OwnsOrigin(type);
+
     // SPEC 8.13.3: a body a call of a function with a substitution may run, by index (Binding.Implementation); null past the last.
     internal BindingSymbol? Implementation(BindingSymbol function, Subst? subst, int index) => binding.Implementation(function, subst, index);
 

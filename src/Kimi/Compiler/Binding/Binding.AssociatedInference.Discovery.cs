@@ -702,13 +702,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.5.5 Completion (PLAN G3554): the conformances that a condition of the pass may ask a run to prove, by the declaration's row.
-        var asks = false;
-        for (var p = 0; p < paths.Count && !asks; p++)
-        {
-            asks = paths[p].Premises is not null;
-        }
-
-        for (var p = 0; asks && p < paths.Count; p++)
+        for (var p = 0; p < paths.Count; p++)
         {
             if (paths[p].InheritedFrom is null && this.InferringDefinition(paths[p].Type) is null && this.declarationRows.TryGetValue(paths[p].Type, out var asked))
             {

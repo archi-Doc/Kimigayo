@@ -562,24 +562,52 @@ public sealed partial class Binding
                 binding.ProblemSource = binding.ProblemReads[0].Source;
             }
 
-            if (binding.Problem != InferenceProblem.None && this.inferenceValues[(binding, this.inferenceEmptyHold)].State == HeldState.Missing)
+            // The source can be another path's, whose own hole has the problem (Problem): the values are this one's in either case.
+            if (this.inferenceValues[(binding, this.inferenceEmptyHold)].State == HeldState.Missing)
             {
                 var hole = this.inferenceBindingIndex[binding];
-                for (var next = this.NextRead(run.ValueReads, hole, -1); next >= 0; next = this.NextRead(run.ValueReads, hole, next))
+                var query = this.visitedParts.Begin(this.storageVersion);
+                try
                 {
-                    var start = this.SourcesRead(this.inferenceReads[next].Value);
-                    for (var s = start; s < this.bindingSources.Count; s++)
+                    for (var next = this.NextRead(run.ValueReads, hole, -1); next >= 0; next = this.NextRead(run.ValueReads, hole, next))
                     {
-                        // A value held in the frozen run is the definition's own, no evidence whatever it is (SPEC 8.5.5 Frozen premises).
-                        if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value &&
-                            !(this.inferenceBindingIndex.TryGetValue(value, out var index) && this.HoldContains(run.Hold, index)))
-                        {
-                            binding.MissingReads.Add(value);
-                        }
+                        AddReads(binding, this.inferenceReads[next].Value, query);
                     }
-
-                    this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
                 }
+                finally
+                {
+                    this.visitedParts.End(query);
+                }
+            }
+        }
+
+        // The value that `type` names, and those that its parts name: `Id<D.(C).X>.(R).Y` rests on Id's binding and on D's.
+        void AddReads(AssociatedBinding binding, BoundType type, uint query)
+        {
+            if (!this.FirstVisit(type, query))
+            {
+                return;
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol is not null)
+            {
+                var start = this.SourcesRead(type);
+                for (var s = start; s < this.bindingSources.Count; s++)
+                {
+                    // A value held in the frozen run is the definition's own, no evidence whatever it is (SPEC 8.5.5 Frozen premises).
+                    if (this.AssociatedBindingOf(this.bindingSources[s].Path.RootPath, this.bindingSources[s].Key) is { } value &&
+                        !(this.inferenceBindingIndex.TryGetValue(value, out var index) && this.HoldContains(run.Hold, index)))
+                    {
+                        binding.MissingReads.Add(value);
+                    }
+                }
+
+                this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                AddReads(binding, type.Components[i], query);
             }
         }
     }
@@ -922,9 +950,12 @@ public sealed partial class Binding
 
         // Past OQ2's items (SPEC 8.3.3 Limits): ProblemDetail is the node holding the record the binding rests on: the conformance use
         // holding the component's one record (DecideAtLimit), or a reached limit's record an extraction position's actual part rests on
-        // (ExtractAssociatedEvidence; O-639 (e) A4-2); or, of the implementation's limit, the use whose binding has evidence that the inference
-        // could not judge (AssociatedBinding.Undecided, SettleUndecided).
+        // (ExtractAssociatedEvidence; O-639 (e) A4-2).
         Limit,
+
+        // The implementation's limit (PLAN G3554): the binding has evidence that the inference could not judge (AssociatedBinding.Undecided,
+        // SettleUndecided). ProblemDetail is the conformance use holding the record, as Limit's, for it and each binding that rests on it.
+        Undecided,
     }
 
     // SPEC 8.5.5 Identification: a requirement's candidates, the members of the conforming Self its name selects; the one lookup
