@@ -808,15 +808,10 @@ public partial class KimiLibraryShapeTest
         // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
         Assert.Empty(paths.Where(static x => x.OriginConditions.Count != 0).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
 
-        // SPEC 15.8.2 (PLAN G3093): nor does one rest on a Callable condition, its own, its Type's (each Container's) or its Contract's, by which its use would supply.
+        // SPEC 15.6.4 (PLAN G3093, G3188): nor does one name a callable, in a binding, in what it rests on or in a parent's reference, by which its use would supply: so a pass reads its own
+        // paths alone for whether any does (Binding.publishesConditions).
         var binding = MirBuildTest.Compile("public func main() => ()\n").Binding;
-        Assert.Empty(paths.Where(x => (x.Premises?.Operands.ToArray().Cast<IsKoto>() ?? []).Concat(Clauses(x.Type)).Concat(Clauses(x.Contract))
-            .Any(c => binding.NamesCallable(HirTables.Constraint(c)))).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
-
-        static IEnumerable<IsKoto> Clauses(BindingSymbol symbol) => Containers(symbol.Declaration).SelectMany(static x => x.ConstraintNodes);
-
-        static IEnumerable<DeclarationContainerKoto> Containers(Koto? declaration)
-            => declaration is DeclarationContainerKoto { IsRoot: false } container ? [container, .. Containers(container.Parent)] : [];
+        Assert.Empty(paths.Where(binding.NamesCallable).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
     }
 
     // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached

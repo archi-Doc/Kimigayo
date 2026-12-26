@@ -178,6 +178,33 @@ public partial class ClosureResultOriginTest
         }
     }
 
+    // What leads to a callable is read of each declaration once (Binding.PublishLeading; PLAN G3188), in whatever order they stand: a chain of n conformances, or of n bindings, whose last alone
+    // names a callable, from its end or against its direction, where read round by round it took n of them (n = 20 and 80).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhatLeadsToACallableIsReadOfEachDeclarationOnce(bool bindings)
+    {
+        var (few, many) = (Work(20, false), Work(80, false));
+        Assert.Equal(60, many - few);
+        Assert.Equal((few, many), (Work(20, true), Work(80, true)));
+
+        int Work(int n, bool against)
+        {
+            var types = Enumerable.Range(0, n + 1).Select(i => (bindings, i == n) switch
+            {
+                (false, false) => $"struct S{i}<T>\n    Self is G{i} when T is G{i + 1}\n",
+                (false, true) => $"struct S{i}<F, A, Q>\n    Self is G{i} when F is Callable<(A, uniq/Q) -> ()>\n",
+                (true, false) => $"struct S{i}<T>\n    T is G{i + 1}\n    Self is G{i}\n    associate G{i}.F is Option<T.(G{i + 1}).F>\n",
+                _ => $"struct S{i}<A, Q>\n    Self is G{i}\n    associate G{i}.F is Option<(A, uniq/Q) -> ()>\n",
+            });
+            var c = CompilationTestHelper.ParseSuccess(string.Concat(Enumerable.Range(0, n + 1).Select(i => $"contract G{i}\n{(bindings ? "    associate F\n" : string.Empty)}")) +
+                string.Concat(against ? types : types.Reverse()) + "public func main() => ()\n");
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.EvidencePathWork;
+        }
+    }
+
     private static string Growing(string form)
     {
         // `lead`: the callable that every condition of the circle asks of F, if any; else Zc alone asks one.

@@ -87,12 +87,12 @@ public sealed partial class Binding
     // (SupplyLimit): each a limit (ProduceFailures).
     private readonly List<Koto> undecidedUses = new();
 
-    // SPEC 15.6.4 (PLAN G3188): the declared conformances whose evidence leads to a callable (PublishLeading), each by its Type's declaration and by none, for a subject that names
-    // no declaration, and its Contract's.
-    private readonly HashSet<(BindingSymbol? Type, BindingSymbol Contract)> leading = [];
+    // SPEC 15.6.4 (PLAN G3188): what leads to a callable (PublishLeading): each declared conformance whose evidence does, by its Type's declaration and by none, for a subject that names no
+    // declaration, and its Contract's (LeadingKey); and, with no Type, each associated Type that some declared path binds to a Type that names a callable, so that a projection of it may.
+    private readonly HashSet<(BindingSymbol? Type, BindingSymbol Of)> leading = [];
 
-    // SPEC 15.6.4 (PLAN G3188): the associated Types that some declared path binds to a Type that names a callable (PublishBindings), so that a projection of one may name it.
-    private readonly HashSet<BindingSymbol> callableBindings = [];
+    // The keys that what is being read asked of `leading` and that are not there (IsLeading): only while PublishLeading reads.
+    private List<(BindingSymbol? Type, BindingSymbol Of)>? askedKeys;
 
     // The conditions being read as they are written (WrittenConditions): reused.
     private readonly List<BoundConstraint> writtenConditions = [];
@@ -125,7 +125,7 @@ public sealed partial class Binding
     private HashSet<EvidenceRest> evidenceHeld = [];
 
     // Whether some path of the pass publishes a condition, or leads to a callable (PublishLeading), by which its use supplies; null until the pass
-    // publishes (HoldConformanceConditions). The library's do neither (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
+    // publishes (HoldConformanceConditions). The library's publish none and none of them names a callable (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
 
     // Whether BindDeclarations runs, from its start (HoldConformanceConditions) to its end (EndConformanceConditions): the only time an owe
@@ -134,21 +134,23 @@ public sealed partial class Binding
 
     private int evidencePaths;
 
-    /// <summary>Gets the paths whose conditions were read at a Type (PathConditions) in the latest pass, read by the scaling tests.</summary>
+    /// <summary>Gets the paths whose conditions were read, at a Type (PathConditions) or for what leads to a callable (PublishLeading), in the latest pass, read by the scaling tests.</summary>
     internal int EvidencePathWork => this.evidencePaths;
 
-    // SPEC 15.6.4, 15.8.2 (PLAN G3188): whether `constraint` may hand a callable to the body that assumes it, whatever the place in it: a Callable one its subject, any other a value
-    // of a Type that it names, in the arguments of a Contract reference or at a side of an identity. The subject of a Contract is given by nothing: its own evidence says what it
-    // hands on. A conjunction hands on what each operand does. Asked of a condition as written too, where only a use knows which Type a projection is (`T.F is V.F`): what it hands
-    // on is read of the reduced condition (AddHandedBy). Internal for KimiLibraryShapeTest.
-    internal bool NamesCallable(BoundConstraint? constraint) => constraint switch
+    // Whether `path` names a callable by itself, in a binding or in what it rests on: asked while nothing leads to one, where PublishLeading has nothing to start from without it. Internal
+    // for KimiLibraryShapeTest.
+    internal bool NamesCallable(BoundConformancePath path)
     {
-        { Kind: ConstraintKind.And } => this.NamesCallable(constraint.Left) || this.NamesCallable(constraint.Right),
-        { Kind: ConstraintKind.Callable } => this.NamesFunction(constraint.RequiredType),
-        { Kind: ConstraintKind.TypeIdentity } => this.NamesFunction(constraint.Subject) || this.NamesFunction(constraint.RequiredType),
-        { Kind: ConstraintKind.Contract } => this.NamesFunction(constraint.Contract!.Type),
-        _ => false,
-    };
+        foreach (var (_, binding) in path.AssociatedStorage)
+        {
+            if (this.NamesFunction(binding))
+            {
+                return true;
+            }
+        }
+
+        return this.Leads(path);
+    }
 
     // The clauses, as written, of the Container `declaration` and of those around it, added to `conditions`.
     private static void AddClausesAround(List<BoundConstraint> conditions, Koto? declaration)
@@ -171,10 +173,35 @@ public sealed partial class Binding
     }
 
     // The key of a declared conformance in `leading`; a subject that names no declaration has none.
-    private static (BindingSymbol? Type, BindingSymbol Contract) LeadingKey(BindingSymbol? type, BindingSymbol contract)
+    private static (BindingSymbol? Type, BindingSymbol Of) LeadingKey(BindingSymbol? type, BindingSymbol contract)
         => (type?.Declaration is DeclarationContainerKoto declaration ? HirTables.Symbol(declaration) : null, HirTables.Symbol(contract.Declaration)!);
 
-    // Whether a Function Type stands in `type`, or a projection of an associated Type that some path binds to one (callableBindings). One whose inputs and result can store no
+    // SPEC 15.6.4, 15.8.2 (PLAN G3188): whether `constraint` may hand a callable to the body that assumes it, whatever the place in it: a Callable one its subject, any other a value
+    // of a Type that it names, in the arguments of a Contract reference or at a side of an identity. The subject of a Contract is given by nothing: its own evidence says what it
+    // hands on. A conjunction hands on what each operand does. Asked of a condition as written too, where only a use knows which Type a projection is (`T.F is V.F`): what it hands
+    // on is read of the reduced condition (AddHandedBy).
+    private bool NamesCallable(BoundConstraint? constraint) => constraint switch
+    {
+        { Kind: ConstraintKind.And } => this.NamesCallable(constraint.Left) || this.NamesCallable(constraint.Right),
+        { Kind: ConstraintKind.Callable } => this.NamesFunction(constraint.RequiredType),
+        { Kind: ConstraintKind.TypeIdentity } => this.NamesFunction(constraint.Subject) || this.NamesFunction(constraint.RequiredType),
+        { Kind: ConstraintKind.Contract } => this.NamesFunction(constraint.Contract!.Type),
+        _ => false,
+    };
+
+    // Whether what `key` names leads to a callable; what does not is noted for PublishLeading.
+    private bool IsLeading((BindingSymbol? Type, BindingSymbol Of) key)
+    {
+        var leads = this.leading.Contains(key);
+        if (!leads)
+        {
+            this.askedKeys?.Add(key);
+        }
+
+        return leads;
+    }
+
+    // Whether a Function Type stands in `type`, or a projection of an associated Type that some path binds to one (leading). One whose inputs and result can store no
     // Origin (`() -> ()`) lets a callable keep nothing (MayStore), so it does not count. Each distinct part once.
     private bool NamesFunction(BoundType? type)
     {
@@ -186,25 +213,13 @@ public sealed partial class Binding
         bool Part(BoundType part)
         {
             var names = part is { Kind: BoundTypeKind.Function, StoresOrigin: true } ||
-                (part is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated } && this.callableBindings.Contains(associated));
+                (part is { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated } && this.IsLeading((null, associated)));
             for (var i = 0; !names && i < part.Components.Count; i++)
             {
                 names = part.Components[i] is { StoresOrigin: true } inner && this.FirstVisit(inner, query) && Part(inner);
             }
 
             return names;
-        }
-    }
-
-    // The associated Types that `path` binds to a Type that names a callable, by the bindings read so far.
-    private void PublishBindings(BoundConformancePath path)
-    {
-        foreach (var (associated, binding) in path.AssociatedStorage)
-        {
-            if (this.NamesFunction(binding))
-            {
-                this.callableBindings.Add(associated.Symbol);
-            }
         }
     }
 
@@ -256,7 +271,7 @@ public sealed partial class Binding
     private bool Leads(BoundConstraint condition) => this.NamesCallable(condition) || condition switch
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.Leads(left) || this.Leads(right),
-        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.leading.Contains(LeadingKey(subject.Symbol, contract)),
+        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.IsLeading(LeadingKey(subject.Symbol, contract)),
         _ => false,
     };
 
@@ -280,13 +295,13 @@ public sealed partial class Binding
     {
         foreach (var ancestor in path.Contract.Contract!.AncestorStorage)
         {
-            if (this.NamesFunction(ancestor.Type) || this.leading.Contains(LeadingKey(path.Type, ancestor)))
+            if (this.NamesFunction(ancestor.Type) || this.IsLeading(LeadingKey(path.Type, ancestor)))
             {
                 return true;
             }
         }
 
-        return this.Leads(this.WrittenConditions(path)) || (path.InheritedFrom is { } source && this.leading.Contains(LeadingKey(source.Type, source.Contract)));
+        return this.Leads(this.WrittenConditions(path)) || (path.InheritedFrom is { } source && this.IsLeading(LeadingKey(source.Type, source.Contract)));
     }
 
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
@@ -486,11 +501,10 @@ public sealed partial class Binding
         }
 
         var publishes = false; // Assigned after the walk, so an owe during it is held as any before it.
-        var supplies = false; // Whether some path, by the bindings read so far, leads to a callable by what it names itself (Leads, while no conformance is known to).
+        var supplies = false; // Whether some path names a callable by itself.
         var related = false; // Whether a formed subject can have a row: a Type of some path has a premise, or names a projection of the library's.
         this.evidenceParts.Clear();
         this.leading.Clear();
-        this.callableBindings.Clear();
         foreach (var path in this.impls.InPass.Paths)
         {
             path.OriginConditions.Clear();
@@ -499,8 +513,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.PublishBindings(path);
-            supplies = supplies || this.Leads(path);
+            supplies = supplies || this.NamesCallable(path);
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
             {
                 // The binding as written (NameBinding), whose applications of a family need its clauses (SPEC 8.5.4), and as formed, so that one fixed
@@ -530,10 +543,10 @@ public sealed partial class Binding
         }
 
         this.restingSubjects.Clear();
-        if (supplies || this.callableBindings.Count != 0)
+        if (supplies)
         {
             this.PublishLeading();
-            publishes |= this.leading.Count != 0;
+            publishes = true;
         }
 
         if (publishes)
@@ -1134,14 +1147,9 @@ public sealed partial class Binding
         // their evidence; whoever calls into it supplies what they hand on.
         if (this.formingBody.IsBody && declaringType?.Symbol?.Declaration is DeclarationContainerKoto container && this.ContainersLead(container))
         {
-            List<BoundConstraint> clauses = [];
-            this.AddFormationAtoms(clauses, declaringType);
-            foreach (var clause in clauses)
+            foreach (var clause in this.LeadingClauses(declaringType, scope))
             {
-                if (this.publishesConditions is null || this.Leads(clause))
-                {
-                    this.UsedEvidence(this.ContractConstraint(clause, scope, null), scope, use);
-                }
+                this.UsedEvidence(clause, scope, use);
             }
         }
     }
@@ -1350,21 +1358,21 @@ public sealed partial class Binding
         }
     }
 
-    // What forming `formed` proves is what the bodies of its declaration assume: of a use that supplies, its clauses that lead to a callable (evidenceGivers).
-    private void GiveClauses(BoundType formed, in EvidenceUse at)
+    // What the formation of `formed` proves, which the bodies of its declaration assume, and which may lead to a callable, as `scope` reads it: before the publication any may.
+    private List<BoundConstraint> LeadingClauses(BoundType formed, BindingScope scope)
     {
         List<BoundConstraint> clauses = [];
+        this.AddFormationAtoms(clauses, formed);
+        clauses.RemoveAll(x => this.publishesConditions is not null && !this.Leads(x));
+        return clauses.ConvertAll(x => this.ContractConstraint(x, scope, null));
+    }
+
+    // Of a use that supplies, those of `formed` (evidenceGivers).
+    private void GiveClauses(BoundType formed, in EvidenceUse at)
+    {
         if (at.Supplies)
         {
-            this.AddFormationAtoms(clauses, formed);
-        }
-
-        foreach (var clause in clauses)
-        {
-            if (this.Leads(clause))
-            {
-                this.evidenceGivers.Add(new(this.ContractConstraint(clause, at.Scope, null)));
-            }
+            this.evidenceGivers.UnionWith(this.LeadingClauses(formed, at.Scope).Select(static x => new Giver(x)));
         }
     }
 
@@ -1780,31 +1788,45 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4, 8.3.3 (PLAN G3188): which declared conformances lead to a callable (Leads). Two least fixed points over the declarations, the frozen library's too, in which no
-    // argument takes part: first the associated Types that a binding makes a callable's (callableBindings), then the conformances. So a use reads for its supply only what may supply
-    // (Supply), and Types that grow in what does not are never read.
+    // SPEC 15.6.4, 8.3.3 (PLAN G3188): what leads to a callable (leading), one least fixed point over the declarations, the frozen library's too, in which no argument takes part. So a use
+    // reads for its supply only what may supply (Supply), and Types that grow in what does not are never read. One key that leads is enough for whatever asked it, so each path is read
+    // once: what does not lead yet waits under each key that it asked, and leads with the first of them.
     private void PublishLeading()
     {
-        for (var known = -1; known != this.callableBindings.Count;)
+        Dictionary<(BindingSymbol? Type, BindingSymbol Of), List<(BindingSymbol? Type, BindingSymbol Of)>> waiting = [];
+        Stack<(BindingSymbol? Type, BindingSymbol Of)> found = [];
+        List<(BindingSymbol? Type, BindingSymbol Of)> asked = this.askedKeys = [];
+        foreach (var path in this.impls.Paths)
         {
-            known = this.callableBindings.Count;
-            foreach (var path in this.impls.Paths)
+            this.evidencePaths++;
+            foreach (var (associated, binding) in path.AssociatedStorage)
             {
-                this.PublishBindings(path);
+                Publish((null, associated.Symbol), this.NamesFunction(binding));
+            }
+
+            if (!path.Invalid)
+            {
+                Publish(LeadingKey(path.Type, path.Contract), this.Leads(path));
             }
         }
 
-        for (var grew = true; grew;)
+        this.askedKeys = null;
+
+        void Publish((BindingSymbol? Type, BindingSymbol Of) read, bool leads)
         {
-            grew = false;
-            foreach (var path in this.impls.Paths)
+            asked.ForEach(x => (CollectionsMarshal.GetValueRefOrAddDefault(waiting, x, out _) ??= []).Add(read));
+            asked.Clear();
+            if (leads)
             {
-                var key = LeadingKey(path.Type, path.Contract);
-                if (!path.Invalid && !this.leading.Contains(key) && this.Leads(path))
+                found.Push(read);
+            }
+
+            while (found.TryPop(out var key))
+            {
+                if (this.leading.Add(key))
                 {
-                    this.leading.Add(key);
-                    this.leading.Add(LeadingKey(null, path.Contract));
-                    grew = true;
+                    found.Push((null, key.Of)); // Met again, it ends here.
+                    waiting.GetValueOrDefault(key)?.ForEach(found.Push);
                 }
             }
         }
