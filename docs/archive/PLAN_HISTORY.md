@@ -1408,6 +1408,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1796** (Front; class 2) by Q-1476 (W-685, DECISIONS R7-M583): its fault stood in the removed file; `artifacts/units/o639-e/twins/ad/{ad-r6,ad-r6c}` (before: `CheckFaulted_Kd`) are accepted (blind VALID .90, .94).
   - **G2978** (Back; the owner's O-1106 (8)) by Q-1476 (W-685, DECISIONS R7-M583): a recursive Contract is an error at its declaration (SPEC 8.3.3); `artifacts/units/r7-start/g402/rev/p/{b1-pq,b1-qp}`.
   - **G3256** (Back; carried by G2978's row) by Q-1476 (W-685, DECISIONS R7-M583): `IsRecursive`'s query is gone; `b1-pq` is a test row.
+  - **G1200** (Middle; an R7 exception) by Q-1653 (W-686, DECISIONS R7-M714): A5 proves a static's initialization by the slot, so the false `ComparisonLoanConflict_Kd` for a static with several slots is gone.
+  - **G300** (P42; a limit) by Q-1653 (W-686, DECISIONS R7-M714): the `EnclosingInstance` gap of a Closure in a generic container's group static is gone; every such static keeps the static-storage limit at its declaration (P42).
   - **G2931** (Back; class 1 by name, no leak in 59 programs) by Q-1641 (6044801517, 4971f23f8b, W-682, DECISIONS R7-M703): an erased value that names, in a signature alone, a region which a later line bounds by a local was accepted.
   - **G3393** (Front; class 4; the plan of G172) by Q-1611 (1401eaf6a8, W-682, DECISIONS R7-M704): an excluded associated value is named with its place; what R7-M105 listed for deletion is gone, or stays with a reason.
   - **G3391** (Back; class 4) by Q-1610 (be55044303, W-682): the four small repairs left of the work items of 2026-10-12 (C3b, C3c, C3f, C1m).
