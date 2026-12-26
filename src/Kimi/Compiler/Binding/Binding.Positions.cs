@@ -376,7 +376,7 @@ public sealed partial class Binding
         return (this.held[type.Id] & 1) != 0;
     }
 
-    // The abstract parts that stand at a position of one of `types` (OriginPlace.Hidden), each once, with no list formed: the library's Types keep none that the
+    // The abstract parts whose owned atom stands at a position of one of `types` (PlaceOrigin), each once, with no list formed: the library's Types keep none that the
     // analysis of a program asks for.
     private HashSet<BoundType> HiddenParts(ReadOnlySpan<BoundType> types)
     {
@@ -395,12 +395,16 @@ public sealed partial class Binding
                 return;
             }
 
-            if (type.IsAbstract && !type.IsPairLayer)
+            var (own, below) = this.PlacesOf(type);
+            for (var i = 0; i < own; i++)
             {
-                parts.Add(type);
+                if (this.PlaceOrigin(this.OwnPlace(type, i)) is { OwnedType: { } part })
+                {
+                    parts.Add(part);
+                }
             }
 
-            for (var i = 0; i < this.PlacesOf(type).Parts; i++)
+            for (var i = 0; i < below; i++)
             {
                 Walk(Part(type, i));
             }
