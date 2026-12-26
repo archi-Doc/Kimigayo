@@ -255,7 +255,6 @@ public class ArchitectureRulesTest
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
         "Binding.ArrayInference.cs:BindContextualArrayLiteral=1 kind",
         "Binding.AsWritten.cs:Composed=3 unchanged",
-        "Binding.AsWritten.cs:Through=1 unchanged",
         "Binding.AsWritten.cs:Written=1 unchanged",
         "Binding.AsWritten.cs:WrittenEnvironment=1 unchanged",
         "Binding.AsWritten.cs:WrittenProjection=1 kind",
