@@ -191,11 +191,10 @@ public sealed partial class Binding
     // failed keeps that record (the recorder's range rule). A call that forms no result (OweClauses) has the first alone.
     private void RequireCallVerdicts(Koto node, CallPlan call, BindingMode mode)
     {
-        var formed = this.IsCurrent(node);
         var use = this.VerdictUse(node);
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(node, call, this.ConstraintScope(node), use), mode, target);
-        if (formed)
+        if (!call.FormsNoResult)
         {
             this.RequireCallTypes(node, call, mode, call.Target);
         }

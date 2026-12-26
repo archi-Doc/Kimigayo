@@ -52,7 +52,7 @@ public sealed partial class Binding
                 SubstitutionOf(function, call),
                 call.DeclaringType,
                 call.DeclaringType,
-                this.IsCurrent(node) ? default : this.AllSlots(call.TypeArguments.Length),
+                call.FormsNoResult ? this.AllSlots(call.TypeArguments.Length) : default,
                 infersOwner: false)
             {
                 Call = node,

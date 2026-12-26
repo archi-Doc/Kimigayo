@@ -91,7 +91,7 @@ public sealed partial class Binding
     // SPEC 10.1, "projections in them resolved": whether the argument that a projection D stores starts at (`T.(K).Next`) has the property by its own
     // declaration, whatever its own arguments are: asked at that declaration's Type and in its scope, where a `static` that it writes or requires
     // is known; one that the use writes is not read. A binding that starts at a parameter of that declaration again is asked of its argument.
-    private bool ArgumentDeclares(BoundType stored, BoundType instance, BindingSymbol question)
+    private bool ArgumentDeclares(BoundType stored, BoundType instance, CapabilityWork work)
     {
         var root = stored;
         while (root.Kind == BoundTypeKind.AssociatedProjection)
@@ -99,7 +99,7 @@ public sealed partial class Binding
             root = root.Components[0];
         }
 
-        if (ReferenceEquals(root, stored) || root is not { Kind: BoundTypeKind.Parameter, Symbol: { } formal } || ContainerSlot(instance.Symbol!.Declaration, formal) is not (>= 0 and var slot) ||
+        if (stored.Kind != BoundTypeKind.AssociatedProjection || root is not { Kind: BoundTypeKind.Parameter, Symbol: { } formal } || ContainerSlot(instance.Symbol!.Declaration, formal) is not (>= 0 and var slot) ||
             instance.Components[slot] is not { Symbol: { Declaration: DeclarationContainerKoto declaration } symbol } argument)
         {
             return false;
@@ -109,8 +109,9 @@ public sealed partial class Binding
         var components = own.Components.ToArray();
         components[slot] = this.SelfType(symbol);
         var scope = this.ConstraintScope(declaration);
-        return this.StoredType(stored, this.types.Rebuild(own, components, own.Origin, own.OriginArguments.ToArray())) is { } bound &&
-            (this.ProveConstraint(bound, question, scope, QuerySite.Nested) == ConstraintProof.Proven || this.ArgumentDeclares(this.CallableContractType(bound, scope), argument, question));
+        return this.StoredType(stored, this.types.Rebuild(own, components, own.Origin, own.OriginArguments.ToArray())) is { } projected &&
+            this.CallableContractType(projected, scope) is var bound &&
+            (this.RequestCapability(bound, work.Intrinsic, scope, QuerySite.Nested) == ConstraintProof.Proven || this.ArgumentDeclares(bound, argument, work));
     }
 
     // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
@@ -171,10 +172,10 @@ public sealed partial class Binding
             this.ScopeReads.Origin = null;
             var asked = summary.Parts[i];
             var mapped = this.StoredType(asked.Type, work.Type);
-            var question = asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic;
             var proof = mapped is null ? ConstraintProof.Unknown
-                : declared is not null && this.ArgumentDeclares(asked.Type, work.Type, question) ? ConstraintProof.Proven
-                : this.SignatureCapability(work, mapped, this.ProveConstraint(mapped, question, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
+                : declared is not null && asked.Intrinsic == work.Intrinsic.Intrinsic && this.ArgumentDeclares(asked.Type, work.Type, work) ? ConstraintProof.Proven
+                : this.SignatureCapability(
+                    work, mapped, this.ProveConstraint(mapped, asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, mapped);
         }
