@@ -1526,7 +1526,7 @@ public sealed partial class Binding
         };
     }
 
-    // SPEC 15.6.4, 8.2.3, 15.2.3 (the owner's O-1258 (A); PLAN G3135): what a premise that passes Loans relates by itself, whatever evidence it has: an identity makes the Origins
+    // SPEC 15.6.4, 8.2.3, 15.2.3 (the owner's O-1258 (A); PLAN G3135): what one premise that passes Loans, no `and` or `or`, relates by itself beside its evidence: an identity makes the Origins
     // at each same place one, and what is Owned stores Origins that outlive `static`.
     private List<OriginRelation> OwnRows(BoundConstraint constraint, in EvidenceUse at) => constraint switch
     {
@@ -1557,7 +1557,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.6.1, 8.9.2 (PLAN G3160): the operands of an `or` are the ways to it as the paths of a conformance are (PathsLeave, AddWays), each with what its own evidence
-    // leaves: each that is Proven at `at`, at a late use an Unknown one too, which is open; of what each way gives (EvidenceUse.ByEach) each that is not Refuted there, an
+    // leaves: each that is Proven at `at`, which a question that passes Loans asks at the places set apart, at a late use an Unknown one too, which is open; of what each way gives (EvidenceUse.ByEach) each that is not Refuted there, an
     // Unknown one included, by a question that judges nothing, as a path's (Unavailable). One without a relation frees the others, or gives nothing. A premise that states the `or` is one to a use, which its caller has made (PremiseRefines).
     private List<OriginRelation> AlternativeRows(BoundConstraint constraint, in EvidenceUse at)
     {

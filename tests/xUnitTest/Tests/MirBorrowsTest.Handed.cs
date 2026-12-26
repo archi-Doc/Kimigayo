@@ -495,6 +495,20 @@ public sealed partial class MirBorrowsTest
             "x@uniq, n@follow[0]@ref",
             "Q<X, Y>"));
 
+    // As above, SPEC 8.9.2 (`g3471/gives/rv4/p/jm-hdr-{i,free-v}`): an alternative of S's own `or` relates what its evidence does, and frees the arguments where the Type has the other
+    // too, which relates nothing.
+    [Theory]
+    [InlineData("M", true)]
+    [InlineData("Mz", false)]
+    public void AnAlternativeThatRelatesNothingFreesTheArguments(string type, bool kept)
+        => Assert.Equal(kept ? "ComparisonLoanConflict_Kd n@follow = [1, 2]" : string.Empty, Scoped(
+            "contract Zz9\nstruct Mz {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    associate V is Option<ref/(ref/i32 during a) during b>\n    Self is Zz9\n    public init() => ()\n" +
+            "struct S<D> {a, b}\n    D is Mix<ref/i32 during a, ref/i32 during b> or Zz9\n    Self is P<ref/i32 during b, ref/i32 during a>",
+            $"S<{type}{{u}}>{{t}}",
+            "origin t.a == a\n    origin t.b == a\n    origin u.a == a\n    origin u.b == a",
+            "x: uniq/X, y: Y",
+            "x@uniq, n@follow[0]@ref"));
+
     // As above, SPEC 8.3.2 (`g3471/gives/rv/p/s9-i`): what Z is SameT<A, B> supplies.
     [Theory]
     [InlineData("\n    A is B", true)]
