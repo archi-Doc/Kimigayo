@@ -45,6 +45,9 @@ public sealed partial class Binding
     private readonly List<(BindingSymbol Contract, int From)> leadsWalk = new();
     private (BindingScope? Scope, int Serial) referencesView; // the view that they are of
 
+    // Whether the walk so far is a function of its view: every availability it read was Complete, and it did nothing for its asker's site alone.
+    private bool WalkRepeats => this.enumerateCompletion == Completion.Complete && !this.enumerateSited;
+
     // SPEC 8.3.2: whether what `contract` supplies, at any depth, holds a fact that is no conformance of Self or of an associated Type of Self: a Type identity, a
     // negation, a Semantics or Callable premise, `or`, a fact about another Type (a longer path among them), a family's pattern, or what an arithmetic
     // Contract brings. So each derived conformance is one step from its subject or from the subject's own.
@@ -212,7 +215,7 @@ public sealed partial class Binding
 
                 this.Saturate(view.Premises, this.enumerateClasses);
                 rows = this.derivedRows[0];
-                if (keeps && this.enumerateCompletion == Completion.Complete && !this.enumerateSited)
+                if (keeps && this.WalkRepeats)
                 {
                     index.KeepDerived(key, rows);
                 }
@@ -520,7 +523,7 @@ public sealed partial class Binding
                 }
             }
 
-            return this.enumerateCompletion == Completion.Complete && !this.enumerateSited;
+            return this.WalkRepeats;
         }
         finally
         {
