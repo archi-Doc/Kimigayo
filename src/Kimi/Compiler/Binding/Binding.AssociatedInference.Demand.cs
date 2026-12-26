@@ -70,8 +70,8 @@ public sealed partial class Binding
     // The verdicts of the conformances checked in the open request, per hold (VerdictInRequest).
     private readonly Dictionary<(BoundConformancePath Path, int Hold), HeldFactAnswer> requestVerdicts = new();
 
-    // The proofs of `Type is Contract` by declared conformances that the open request made (ProofInRequest), per state of the premises
-    // (SerialOf), hold and kind of read (FormationRead).
+    // The proofs of `Type is Contract` by declared conformances that the open request made (ProofInRequest), per state of the premises,
+    // hold and kind of read (FormationRead).
     private readonly Dictionary<(BoundType Type, BindingSymbol Contract, BindingScope Scope, int Serial, int Hold, bool Formation), RequestProof> requestProofs = new();
 
     // The values that one walk over MissingReads has met, in its order (UndecidedRead; problemStates tells one met before).
