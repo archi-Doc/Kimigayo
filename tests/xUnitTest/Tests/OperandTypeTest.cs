@@ -495,6 +495,37 @@ public class OperandTypeTest
         }
     }
 
+    // SPEC 8.2.3, 4.6.2: where `s` admits owner alone, `s/X` is X at each S, E or T of a position too: for an omitted boundary, one that waits
+    // and a literal-only one. The invalid twins put another Type there.
+    [Theory]
+    [InlineData("take(..one(5), x, a)", "take(..one(5), a, a)")]
+    [InlineData("take(one(5).., a, y)", "take(one(5).., a, x)")]
+    [InlineData("take(..5, x, a)", "take(..5, y, a)")]
+    [InlineData("take(5.., v, y)", "take(5.., v, v)")]
+    [InlineData("closed(1..=one(5), v)", "closed(1..=one(5), x)")]
+    [InlineData("closed(1..=5, v)", "closed(1..=5, y)")]
+    [InlineData("take(..^one(5), x, e)", "take(..^one(5), x, v)")]
+    [InlineData("take(..^5, x, e)", "take(..^5, x, v)")]
+    [InlineData("take(if c => ..one(5) else => ..6, x, a)", "take(if c => ..one(5) else => ..6, y, a)")]
+    public void ARangesPositionIsReadBelowItsOwnerLayers(string valid, string invalid)
+    {
+        const string Header = """
+            func one<Q>(x: Q) -> Q => x@move
+            func take<X, Y>(r: Range<X, Y>, m: X, n: Y) -> i32
+                X is Position
+                Y is Position
+                return 0
+            func closed<X>(r: ClosedRange<X, X>, m: X) -> i32
+                X is Position
+                return 0
+            func g<s/T>(m: s/T, c: bool, a: i32, x: s/Start, y: s/End, v: s/i32, e: FromEnd<s/i32>)
+                s is owner
+
+            """;
+        Assert.Empty(Records("let r = " + valid, Header));
+        Assert.NotEmpty(Records("let r = " + invalid, Header));
+    }
+
     // SPEC 13.3: the left operand is evaluated before the right one also where the right one, or the expected Type, gives it its Type.
     [Fact]
     public void AnOperandTypedFromTheRightIsEvaluatedFirst()

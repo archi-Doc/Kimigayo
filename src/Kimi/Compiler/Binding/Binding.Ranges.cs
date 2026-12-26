@@ -92,7 +92,7 @@ public sealed partial class Binding
     // when each written boundary fits its S or E and each omitted one is Start or End.
     private bool FitsLiteralPosition(Koto node, BoundType type, BindingScope scope) => node switch
     {
-        FromEndIndexKoto fromEnd => this.FromEndOffsetType(type) is { } offset && this.FitsInputLiteral(fromEnd.Operand, offset, scope),
+        FromEndIndexKoto fromEnd => this.OperandTypesAt(fromEnd, type, scope, out var offset, out _) && this.FitsInputLiteral(fromEnd.Operand, offset!, scope),
         RangeKoto range => this.OperandTypesAt(range, type, scope, out var start, out var end) &&
             (start is null || this.FitsInputLiteral(range.Start!, start, scope)) && (end is null || this.FitsInputLiteral(range.End!, end, scope)),
         _ => false,

@@ -154,19 +154,20 @@ public sealed partial class Binding
         => expected is not null && this.ExpectedTypeOf(expected) is { } type && this.BuiltinNumeric(type, scope, site) ? type : null;
 
     // SPEC 12.3.1, 13.3.1, 4.6.1, 4.6.2: the Type that `type` gives each operand of an operation (IsOperation), null for one it does not
-    // reach: a shift's count, an omitted boundary. False where the operation has no value of that Type, so none is reached.
+    // reach: a shift's count, an omitted boundary. An S, E or T is read below its owner layers (SPEC 8.2.3). False where the operation has
+    // no value of that Type, so none is reached.
     private bool OperandTypesAt(Koto operation, BoundType type, BindingScope scope, out BoundType? first, out BoundType? second)
     {
         if (operation is RangeKoto range)
         {
             var shaped = this.IsRangeShape(range, type);
-            (first, second) = (range.Start is null ? null : ExpectedChild(range, 0, type), range.End is null ? null : ExpectedChild(range, 1, type));
+            (first, second) = (range.Start is null ? null : Below(ExpectedChild(range, 0, type)), range.End is null ? null : Below(ExpectedChild(range, 1, type)));
             return shaped && (first is not null || Omitted(type.Components[0], this.StartType)) && (second is not null || Omitted(type.Components[1], this.EndType));
         }
 
         if (operation is FromEndIndexKoto)
         {
-            (first, second) = (this.FromEndOffsetType(type), null);
+            (first, second) = (Below(this.FromEndOffsetType(type)), null);
             return first is not null && (IsOpenAtom(first) || this.IsIntegerOperand(first, scope, operation));
         }
 
@@ -175,7 +176,9 @@ public sealed partial class Binding
         second = operation is BinaryKoto && kind is not (KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan) ? type : null;
         return this.BuiltinNumeric(type, scope, operation) && this.LeftOperatorApplicability(type, kind, scope, operation).Failure == BindingRequirement.None;
 
-        static bool Omitted(BoundType position, BoundType omitted) => ReferenceEquals(position, omitted) || IsOpenAtom(position);
+        BoundType? Below(BoundType? position) => position is null ? null : this.BelowOwnerLayers(position, scope);
+
+        bool Omitted(BoundType position, BoundType omitted) => ReferenceEquals(Below(position), omitted) || IsOpenAtom(position);
     }
 
     // SPEC 12.3.1, 13.3.1, 13.4: the operands of a built-in operation, one of a unary one (`second` null). One without a Type of its own
