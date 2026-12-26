@@ -1433,3 +1433,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2658** (Back; class 1, native in safe code) by Q-1593a (W-690, DECISIONS R7-M729, R7-M730): every way of a Type to a Contract reference answers, in no order.
   - **G3445** (Back; class 1, native in safe code) by Q-1632 (W-690, DECISIONS R7-M695): an assignment supplies what its callable may store by its contract, as a call does.
   - **G3106**, for every struct and enum (Back; class 3) with Q-1632 (W-690, DECISIONS R7-M696); its row keeps the views and the direct call.
+  - **G3585** (Back; class 1, a native leak in safe code) by Q-1681 (W-690, DECISIONS R7-M732): what a specification holds is asked of each path that it specifies, by what that path alone gives.
