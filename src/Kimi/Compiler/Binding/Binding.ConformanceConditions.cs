@@ -225,8 +225,7 @@ public sealed partial class Binding
         return named;
     }
 
-    // The conditions, as written, that `path` rests on by itself: its own, the clauses of its Type and of its Contract, those of the Containers around either, and
-    // its Type's conformance to each ancestor of its Contract, whose reference may name the callable (SPEC 8.8.3); until the next reading.
+    // The conditions, as written, that `path` rests on by itself: its own, the clauses of its Type and of its Contract, and those of the Containers around either; until the next reading.
     private List<BoundConstraint> WrittenConditions(BoundConformancePath path)
     {
         this.writtenConditions.Clear();
@@ -242,11 +241,6 @@ public sealed partial class Binding
             AddWritten(this.writtenConditions, clause);
         }
 
-        foreach (var ancestor in path.Contract.Contract!.AncestorStorage)
-        {
-            this.writtenConditions.Add(this.Proposition(this.SelfType(path.Type), ancestor));
-        }
-
         return this.writtenConditions;
     }
 
@@ -255,7 +249,7 @@ public sealed partial class Binding
     {
         this.writtenConditions.Clear();
         AddClausesAround(this.writtenConditions, container);
-        return this.writtenConditions.Count != 0 && (this.publishesConditions is null || this.leading.Count != 0 || this.writtenConditions.Exists(this.NamesCallable));
+        return this.writtenConditions.Count != 0 && (this.publishesConditions is null || this.leading.Count != 0 || this.Leads(this.writtenConditions));
     }
 
     // Whether a use reads `condition` for what it supplies: it hands on a callable itself, or the evidence for it leads to one.
@@ -266,9 +260,34 @@ public sealed partial class Binding
         _ => false,
     };
 
-    // The same of what `path` rests on: a condition of its own (WrittenConditions), or the conformance of the base that it is inherited from.
+    // The same of any of `conditions`; a loop, since every pass asks it of each path.
+    private bool Leads(List<BoundConstraint> conditions)
+    {
+        foreach (var condition in conditions)
+        {
+            if (this.Leads(condition))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The same of what `path` rests on: a condition of its own (WrittenConditions), its Type's conformance to an ancestor of its Contract, by whose reference it may name the callable
+    // itself (SPEC 8.8.3), or that of the base that it is inherited from.
     private bool Leads(BoundConformancePath path)
-        => this.WrittenConditions(path).Exists(this.Leads) || (path.InheritedFrom is { } source && this.leading.Contains(LeadingKey(source.Type, source.Contract)));
+    {
+        foreach (var ancestor in path.Contract.Contract!.AncestorStorage)
+        {
+            if (this.NamesFunction(ancestor.Type) || this.leading.Contains(LeadingKey(path.Type, ancestor)))
+            {
+                return true;
+            }
+        }
+
+        return this.Leads(this.WrittenConditions(path)) || (path.InheritedFrom is { } source && this.leading.Contains(LeadingKey(source.Type, source.Contract)));
+    }
 
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
     // use of a definition whose own choice of the paths is not known yet, which owes each path's. Comparison: the Callable comparison that it is read in,
@@ -467,7 +486,7 @@ public sealed partial class Binding
         }
 
         var publishes = false; // Assigned after the walk, so an owe during it is held as any before it.
-        var supplies = false; // Whether a condition of some path, by the bindings read so far, hands on a callable.
+        var supplies = false; // Whether some path, by the bindings read so far, leads to a callable by what it names itself (Leads, while no conformance is known to).
         var related = false; // Whether a formed subject can have a row: a Type of some path has a premise, or names a projection of the library's.
         this.evidenceParts.Clear();
         this.leading.Clear();
@@ -481,7 +500,7 @@ public sealed partial class Binding
             }
 
             this.PublishBindings(path);
-            supplies = supplies || this.WrittenConditions(path).Exists(this.NamesCallable);
+            supplies = supplies || this.Leads(path);
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
             {
                 // The binding as written (NameBinding), whose applications of a family need its clauses (SPEC 8.5.4), and as formed, so that one fixed
