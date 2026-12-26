@@ -288,6 +288,8 @@ public class ScalarTemporaryBorrowTest
     [InlineData("overload-assigned", Handles + "    var p: objref/Box = q\n    p = loop => exit pick(1)\n", "")]
     [InlineData("overload-place", Handles + "    let p: objref/Box = if c => pick(1) else => q\n", "TransferRequired_Kd: let p: objref/Box = if c => pick(1) else => q")]
     [InlineData("generic-borrow", Handles + "    let k = cell(3@i32)\n    let p: objref/Cell<i32> = if c => k@objref else => cell(5)\n", "TypeMismatch_Kd: let p: objref/Cell<i32> = if c => k@objref else => cell(5)")]
+    [InlineData("nested-borrow", Handles + "    let k = cell(3@i32)\n    let p: objref/Cell<i32> = do => (if c => k@objref else => cell(5))\n", "TypeMismatch_Kd: let p: objref/Cell<i32> = do => (if c => k@objref else => cell(5))")]
+    [InlineData("found-borrow", Handles + "    let k = cell(3@i32)\n    let p = if c => k@objref else => (if c => k@objref else => cell(5))\n", "TypeMismatch_Kd: let p = if c => k@objref else => (if c => k@objref else => cell(5))")]
     [InlineData("borrows-use", Handles + "    let p: objref/Box = if c => view(1, q@objref) else => q\n    let k = read(p)\n", "")]
     [InlineData("exit", Handles + "    let p: ref/() = loop => exit\n", "")]
     [InlineData("exit-use", Handles + "    let p: ref/() = loop => exit\n    let k = readUnit(p)\n", "ComparisonLoanConflict_Kd: let p: ref/() = loop => exit")]
@@ -295,6 +297,22 @@ public class ScalarTemporaryBorrowTest
     [InlineData("exit-argument", Handles + "    let k = readUnit(loop => exit)\n", "")]
     [InlineData("end", Handles + "    let p: ref/() = do\n        say()\n        say()\n", "")]
     public void ASourceThatWaitsOrHasNoOperandIsAnOwnerValueByItsResult(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 step 3, 3.6: a Target Result Type `ref/U` that a join finds itself is as a declared one where the position acquires the join: with
+    // an owner value that waited among its sources the join is one temporary of U, which the binding borrows until the statement ends (read
+    // after it: the Loan record), and a borrow whose referent is no read Type does not fit U.
+    [Theory]
+    [InlineData("if", OneValues + "    let r = if c => q else => same(1)\n", "")]
+    [InlineData("match", OneValues + "    let r = match c\n        true => same(1)\n        false => q\n", "")]
+    [InlineData("loop", OneValues + "    let r = loop\n        if c => exit q\n        exit same(1)\n", "")]
+    [InlineData("label", OneValues + "    let r = label w: do\n        if c => exit to w same(1)\n        exit to w q\n", "")]
+    [InlineData("nested", OneValues + "    let r = if c => (do => q) else => (if c => same(1) else => q)\n", "")]
+    [InlineData("tuple", OneValues + "    let p = (1, if c => q else => same(1) + 1)\n", "")]
+    [InlineData("discard", OneValues + "    _ = if c => q else => same(1)\n", "")]
+    [InlineData("read", OneValues + "    let r = if c => q else => same(1)\n    let u: i32 = read(r)\n", "ComparisonLoanConflict_Kd: let r = if c => q else => same(1)")]
+    [InlineData("case", OneValues + "    let o: Option<i32> = .Some(2)\n    let r = if c => o@ref else => .Some(1)\n", "TypeMismatch_Kd: let r = if c => o@ref else => .Some(1)")]
+    public void AJoinThatFindsAReferenceBesideAWaitingValueIsOneTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 steps 3 and 4, 3.8, 15.6.1 (PLAN G3555): a join of Places and borrow values assigned to a `ref/U` or `objref/U` Place, whose

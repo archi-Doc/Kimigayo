@@ -328,7 +328,7 @@ public sealed partial class Binding
             actual = this.BindNodeCore(node, scope, expected ?? result);
         }
 
-        expected = formed;
+        expected = formed ?? (actual is null ? null : this.FoundPosition(node));
         this.regionSteps++; // the node is bound: a call's regions have their call's Type (CallRegionComplete), a row of before may not (RegionTableKey)
 
         // SPEC 8.3.3 Limits, 23.1.2 (the owner's O-690 (a), DECISIONS R7-M275): the node publisher's reading of a rested projection. A
@@ -401,6 +401,13 @@ public sealed partial class Binding
         // SPEC 3.5: without a fixed expected Type, the bare acquisition of a Place storing an exclusive reference Reborrows it.
         return expected is null ? this.StoredReborrow(node, actual) : HirTables.ErasedType(node) ?? actual;
     }
+
+    // SPEC 14.9.2 step 3: the Type of the position of a join at no expected Type that is one value of the Target Result Type that step 2
+    // found (DecideResult), at which its value is adapted; null for any other node, a source of such a join among them (ValuePosition), and
+    // where the value is discarded, which keeps no borrow.
+    private BoundType? FoundPosition(Koto node)
+        => DeliversResult(node) && this.resultContexts.TryGetValue(node, out var context) && context.Inferred && !Discards(Grouped(node)) &&
+            this.ValuePosition(node, null) is null ? context.Position : null;
 
     // SPEC 8.2.3 (ClassForm's Readings: a reader of a published Type forms what it reads in its own view; the owner's O-690 (a)): C2's one
     // re-forming. In a body, a Type holding an abstract part is read as ContractType forms it in the node's view, since a published Type

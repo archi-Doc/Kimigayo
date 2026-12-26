@@ -226,8 +226,7 @@ public sealed partial class Binding
     {
         expected = ResultExpectation(target, expected);
         var context = this.RentResult();
-        var position = expected ?? (this.PositionTarget(target, out _) is { } outer && this.resultContexts.TryGetValue(outer, out var above) ? above.Position : null);
-        context.Position = DeliversResult(target) && this.BorrowsOneValue(position) ? position : null;
+        context.Position = this.ValuePosition(target, expected);
         context.SetTarget(context.Position is null ? expected : null);
         context.Inferred = expected is null;
         this.resultContexts[target] = context;
@@ -417,6 +416,13 @@ public sealed partial class Binding
         if (conflict != ComparisonFailureKind.None)
         {
             context.Conflict(conflict);
+        }
+        else if (awaiting && context.Target is null && context.Position is null && common is not null && IsBareAcquisitionPosition(node) && this.OneValueAt(node, common))
+        {
+            // SPEC 14.9.2 step 3: the Target Result Type that step 2 found is as a declared one of a position that acquires the join: one
+            // value of it, decided as at a declared Type and adapted so (BindAndAdaptNode, FoundPosition). A consumer with an operation of
+            // its own on the join (an operand, `@ref`) has no such position: HIR keeps one operation for one node.
+            return this.DecideWaiting(node, context, common);
         }
 
         // SPEC 14.9.2 steps 3 and 4: each source that awaits its position takes the Target Result Type, by its late Type (no Never

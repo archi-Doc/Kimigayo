@@ -159,7 +159,8 @@ public sealed partial class Binding
 
         // The Type of the position at which the join, a selection, `do` or `loop`, is decided once its sources are collected, none of them
         // bound at it (SPEC 14.9.2 step 3; TargetAt): of a declared `ref/U` or `objref/U`, and of a join that is a source at one, from its
-        // beginning, of any other join that waited once its position decides it (DecideWaiting); null for any other.
+        // beginning, of any other join that waited once its position decides it (DecideWaiting), and the Target Result Type that a join
+        // found itself where it is one value of it (step 2; DecideResult); null for any other.
         internal BoundType? Position { get; set; }
 
         // Whether no declaration, construct rule or caller's expected Type fixed the result, so Binding infers it.

@@ -431,14 +431,16 @@ public sealed partial class Binding
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records
     // are independent of it), which a match that is not exhaustive withholds (PublishVerdict).
-    // Otherwise its sources take the Type the position supplies, as a Target Result Type fixed by an outer expectation, or, without
-    // one, it decides as a root (DecideResult); a source bound meanwhile, whoever bound it, supplies the Type it took, and one holding
-    // parts bound since is Deferred (BoundSince).
+    // Otherwise its sources take the Type the position supplies, as a Target Result Type fixed by an outer expectation or the one that the
+    // join found itself where it is one value of it (DecideResult), or, without one, it decides as a root (DecideResult), at the position of
+    // the join that it is a source of (ValuePosition); a source bound meanwhile, whoever bound it, supplies the Type it took, and one
+    // holding parts bound since is Deferred (BoundSince).
     private BoundType? DecideWaiting(Koto node, ResultContext context, BoundType? expected)
     {
+        expected = ResultExpectation(node, expected);
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
-            this.BindWaitedSources(node, context, ResultExpectation(node, expected));
+            this.BindWaitedSources(node, context, expected);
             return this.PublishVerdict(node, context, null);
         }
 
@@ -452,8 +454,8 @@ public sealed partial class Binding
             }
         }
 
-        context.Position = ResultExpectation(node, expected);
-        context.SetTarget(this.TargetAt(node, context.Position));
+        context.Position = this.ValuePosition(node, expected);
+        context.SetTarget(this.TargetAt(node, expected));
         if (context.Target is { } type)
         {
             this.BindWaitedSources(node, context, type);
