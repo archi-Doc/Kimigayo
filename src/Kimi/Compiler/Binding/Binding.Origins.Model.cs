@@ -811,7 +811,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }
 
-// The Origin declaration of a definition, a Type or a local (SPEC 15.3.1-15.3.6): its binding sets, the replacements that resolve its
+// The Origin declaration of a definition, a Type or a local (SPEC 15.3.1-15.3.6): the names it declares outside a signature, the replacements that resolve its
 // omitted Origins, its pending slots and its clauses, with the records they are made of (Binding.OriginDeclarations.cs binds them).
 // OriginDeclaration's contract (its state has one read path, its members below, and one formation, `Forming`):
 // - Responsibility: the state of one owner's Origin declaration across a bind, and every answer another component reads from it.
@@ -820,7 +820,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
-//   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
+//   `DeclaredAt`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
 //   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
 //   that their formation uses (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
@@ -832,7 +832,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   it `Resolves` and is `Completed` as one with no failed clause, and only the pending slots a failed clause names (RestsOnFailedClause)
 //   stay Unbound, each resting on `PendingCause`: the first failed clause, or the Type, alias target or payload operand that failed
 //   before completion, or a local's initializer that gave no Type (RestPendingOn).
-// - Before completion ends: begun, `Set` answers and `Relations` is empty; during completion `Relations` holds the clauses bound so far.
+// - Before completion ends: begun, `DeclaredAt` answers and `Relations` is empty; during completion `Relations` holds the clauses bound so far.
 // - Invariants: a state member is private; every read outside the formation's files is one of the read members, so the readers of a
 //   declaration are their callers; Reset returns every answer to the unbegun declaration's (not `Resolves`, not `Completed`, empty).
 // - Prohibitions: no read member writes or decides; no second copy of a state member; `Forming` outside the formation's files.
@@ -840,7 +840,7 @@ public sealed partial class Binding
 {
     internal sealed class OriginDeclaration(Koto owner)
     {
-        private readonly Dictionary<string, TypeSemanticsKoto> sets = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, TypeSemanticsKoto> declared = new(StringComparer.Ordinal);
         private readonly Dictionary<BoundOrigin, BoundOrigin> replacements = new(ReferenceEqualityComparer.Instance);
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
@@ -919,10 +919,11 @@ public sealed partial class Binding
         internal BoundOrigin? Substitution(BoundOrigin origin) => this.replacements.GetValueOrDefault(origin);
 
         // Whether the declaration's own Types name a binding set (SPEC 15.3.4).
-        internal bool HasSets => this.sets.Count != 0;
+        internal bool HasSets => this.declared.Count != 0;
 
-        // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
-        internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
+        // The Origin that the declaration declares under `name` outside a signature, or that was refused (SPEC 15.3.4): the Type it stands in,
+        // whatever its completion's outcome.
+        internal TypeSemanticsKoto? DeclaredAt(string name) => this.declared.GetValueOrDefault(name);
 
         // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
         // CloseEqualities), which FixDeclaredRegions records as written ones.
@@ -975,7 +976,7 @@ public sealed partial class Binding
             this.failedClauses?.Clear();
             this.scope = null;
             this.body = default;
-            this.sets.Clear();
+            this.declared.Clear();
             this.replacements.Clear();
             this.pending.Clear();
             this.relations.Clear();
@@ -996,7 +997,7 @@ public sealed partial class Binding
 
             internal ref List<(BoundOrigin? Left, BoundOrigin? Right)>? FailedClauses => ref declaration.failedClauses;
 
-            internal Dictionary<string, TypeSemanticsKoto> Sets => declaration.sets;
+            internal Dictionary<string, TypeSemanticsKoto> Declared => declaration.declared;
 
             internal Dictionary<BoundOrigin, BoundOrigin> Replacements => declaration.replacements;
 

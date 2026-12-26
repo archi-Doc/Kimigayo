@@ -46,7 +46,7 @@ public sealed partial class Binding
         }
 
         var function = this.ConstraintScope(obligation.Use).Function;
-        return (function is not null && IsSignatureLength(obligation.Use, function)) || this.ProveLength(length, function);
+        return (function is not null && InSignature(obligation.Use, function)) || this.ProveLength(length, function);
     }
 
     // Whether the local whose Type or initializer holds `use` bound both, so that BindVariableCore discharged the inferences of the

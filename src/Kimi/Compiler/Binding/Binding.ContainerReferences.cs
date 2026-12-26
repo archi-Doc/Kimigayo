@@ -174,7 +174,7 @@ public sealed partial class Binding
     // SPEC 15.3.1: a binding set introduces a new set name and never applies an existing Origin or set. The later set is the location
     // and the binding its check hit is related, as its record names it (RecordReusedName): role 2, an Origin slot; role 1, the first
     // declaration of the name in the declaration or scope where the check found it; at its part where the record has a Span fact.
-    private void ReportDuplicateBindingSet(TypeSemanticsKoto annotation, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
+    private void ReportReusedOrigin(TypeSemanticsKoto annotation, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact named)
     {
         var name = annotation.DeclaredOrigin!;
         var note = $"A binding set introduces a new set name and never applies an existing Origin or set (SPEC 15.3.1); {name} is already declared in this scope";

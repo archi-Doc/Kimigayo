@@ -637,7 +637,7 @@ public sealed partial class Binding
         return target.Forms is not null || target.Kind switch
         {
             OriginTargetKind.Environment => true,
-            OriginTargetKind.Set => !this.RefusedOrigins(target.Set!) && (target.Symbol is not null || (HirTables.TypeOf(target.Set!) is null && this.NamesEnterBody(target.Set!, target.Scope!))),
+            OriginTargetKind.Declared => !this.RefusedOrigins(target.Declared!) && (target.Symbol is not null || (HirTables.TypeOf(target.Declared!) is null && this.NamesEnterBody(target.Declared!, target.Scope!))),
             OriginTargetKind.Input => this.InputEnters(target.Scope!, target.Input),
             OriginTargetKind.Value => target.Symbol is { } value && (value.Kind == BindingSymbolKind.Local
                 ? !ReferenceEquals(value.Declaration, OriginOwner(use))

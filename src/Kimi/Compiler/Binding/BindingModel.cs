@@ -1392,7 +1392,8 @@ internal sealed class BindingScope(Koto owner)
 
     internal Dictionary<string, BoundOrigin>? Origins { get; set; }
 
-    internal Dictionary<string, TypeSemanticsKoto>? OriginSets { get; set; }
+    // The Origins that the annotations of the scope's locals declare (SPEC 15.3.4), the first of equal names.
+    internal Dictionary<string, TypeSemanticsKoto>? DeclaredOrigins { get; set; }
 
     internal ConstraintEnvironment? Constraints
     {
@@ -1480,7 +1481,7 @@ internal sealed class BindingScope(Koto owner)
         this.Parameters?.Values?.Clear();
         this.Values.Clear();
         this.Origins?.Clear();
-        this.OriginSets?.Clear();
+        this.DeclaredOrigins?.Clear();
         this.Constraints?.Reset();
         this.evaluatedPremises?.Reset();
         this.HeadFilled = false;

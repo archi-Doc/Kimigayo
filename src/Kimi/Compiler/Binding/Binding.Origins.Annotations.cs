@@ -30,7 +30,7 @@ public sealed partial class Binding
         None,
         Environment,
         Duplicate,
-        Set,
+        Declared,
         Scalar,
         Input,
         Value,
@@ -577,11 +577,11 @@ public sealed partial class Binding
             return null;
         }
 
-        if (target.Kind == OriginTargetKind.Set)
+        if (target.Kind == OriginTargetKind.Declared)
         {
-            if (this.RefusedOrigins(target.Set!))
+            if (this.RefusedOrigins(target.Declared!))
             {
-                refused = target.Set; // Its Type has its record; bound here, it would be bound from inside itself.
+                refused = target.Declared; // Its Type has its record; bound here, it would be bound from inside itself.
                 return true;
             }
 
@@ -590,7 +590,7 @@ public sealed partial class Binding
                 this.QueryValueType(setLocal);
             }
 
-            carrier = this.BindOriginSetType(target.Set!, current);
+            carrier = this.BindOriginSetType(target.Declared!, current);
             return true;
         }
 
@@ -659,18 +659,18 @@ public sealed partial class Binding
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing (one lookup, so a reader that asks only where a name leads reads the
-    // same answer: EntersBody, PLAN G2497): the candidate a name finds and the scope it finds it in, by OriginCandidate's rule. A set of the
-    // use's own Origin owner; else, from the innermost scope out: Environment where that scope holds a candidate and is a literal's whose
+    // same answer: EntersBody, PLAN G2497): the candidate a name finds and the scope it finds it in, by OriginCandidate's rule. A name that the
+    // use's own Origin owner declares; else, from the innermost scope out: Environment where that scope holds a candidate and is a literal's whose
     // environment the owner's header would be bound ahead of (EnvironmentPending; FindOriginCandidate demands it and reads again), a
-    // same-scope conflict (Duplicate), a set (Symbol: the local a local set's name demands), a scalar Origin, an input of the scope's owner
+    // same-scope conflict (Duplicate), a declared name (Symbol: the local that a local's one demands), a scalar Origin, an input of the scope's owner
     // (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none.
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
     {
         var owner = OriginOwner(use);
         if (owner is not null && !ReferenceEquals(owner, scope.Owner) &&
-            this.originDeclarations.GetValueOrDefault(owner)?.Set(name) is { } localSet)
+            this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(name) is { } own)
         {
-            return new(OriginTargetKind.Set, scope, localSet);
+            return new(OriginTargetKind.Declared, scope, own);
         }
 
         FunctionKoto? forms = null;
@@ -678,13 +678,13 @@ public sealed partial class Binding
         {
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
                 competing.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture && Visible(competing);
-            var set = this.originDeclarations.GetValueOrDefault(current.Owner)?.Set(name);
+            var declared = this.originDeclarations.GetValueOrDefault(current.Owner)?.DeclaredAt(name);
 
-            // SPEC 15.3.4's Local set row: a local set is visible in its Type, its clauses and the following scope.
-            var visibleSet = current.OriginSets?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } localOwner &&
+            // SPEC 15.3.4's row of a local: what its annotation declares is visible in its Type, its clauses and the following scope.
+            var visibleLocal = current.DeclaredOrigins?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } localOwner &&
                 (ReferenceEquals(localOwner, owner) || localOwner.Span.End <= use.Span.Start) ? local : null;
             var entry = current.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null;
-            var pending = (entry || visibleValue || set is not null || visibleSet is not null || current.Origins?.ContainsKey(name) == true) &&
+            var pending = (entry || visibleValue || declared is not null || visibleLocal is not null || current.Origins?.ContainsKey(name) == true) &&
                 this.EnvironmentPending(owner, current);
             if (pending && !DeclaredEntry(current, name))
             {
@@ -694,20 +694,20 @@ public sealed partial class Binding
             // A written entry the closure header already declared (BindClosureArgument) is read on, after the environment is demanded.
             forms ??= pending ? current.Function : null;
 
-            if (visibleValue && (current.Origins?.ContainsKey(name) == true || set is not null))
+            if (visibleValue && (current.Origins?.ContainsKey(name) == true || declared is not null))
             {
                 return new(OriginTargetKind.Duplicate, current) { Forms = forms };
             }
 
-            if (set is not null)
+            if (declared is not null)
             {
-                return new(OriginTargetKind.Set, current, set) { Forms = forms };
+                return new(OriginTargetKind.Declared, current, declared) { Forms = forms };
             }
 
-            if (visibleSet is not null)
+            if (visibleLocal is not null)
             {
-                var demanded = OriginOwner(visibleSet) is { } setOwner && !ReferenceEquals(setOwner, owner) ? HirTables.Symbol(setOwner) : null;
-                return new(OriginTargetKind.Set, current, visibleSet, demanded) { Forms = forms };
+                var demanded = OriginOwner(visibleLocal) is { } declaring && !ReferenceEquals(declaring, owner) ? HirTables.Symbol(declaring) : null;
+                return new(OriginTargetKind.Declared, current, visibleLocal, demanded) { Forms = forms };
             }
 
             if (current.Origins?.TryGetValue(name, out var scalar) == true)
@@ -1098,7 +1098,7 @@ public sealed partial class Binding
 
     // A lookup's answer (OriginTargetOf): its kind, the scope it ends in, what it names there, and the literal whose environment it
     // demands before it reads on (Forms: a scope whose written entry the closure header already declared, AheadOfEnvironment's demand).
-    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, TypeSemanticsKoto? Set = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, FunctionKoto? Forms = null);
+    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, TypeSemanticsKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, FunctionKoto? Forms = null);
 
     /// <summary>The `deferredDefaults` family's one accessor (DECISIONS BU-220): a pass family, a result slot's deferred default
     /// (ProveDefaultOwned), kept in its node's module's NodeColumns at its SyntaxId; absent after a pass until the column's first write.</summary>
