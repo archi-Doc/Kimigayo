@@ -1022,9 +1022,23 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 step 3, 15.3.6: what the clauses of `occurrence`, the Type that `call` opened for its receiver, relate where they compare two whole Types, a Callable bound
     // (OweCallable) or a Type identity (BoundIdentity): relations between the call's regions, which bound them, so they are formed before the call fixes its regions.
-    private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
+    // So does a Type identity of the selected `member`'s own (SPEC 10.1, "After selection"); its Callable clauses are owed with its other conditions (OweMemberEvidence).
+    private void BoundOccurrence(BoundType? occurrence, BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call) || !this.EvidencedParts(occurrence, call).Exists(ComparesTypes))
+        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
+        {
+            return;
+        }
+
+        foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
+        {
+            if (atom.Kind == ConstraintKind.TypeIdentity)
+            {
+                this.BoundIdentity(atom, scope, call);
+            }
+        }
+
+        if (!this.EvidencedParts(occurrence, call).Exists(ComparesTypes))
         {
             return;
         }
@@ -1452,7 +1466,7 @@ public sealed partial class Binding
             (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
 
-    // SPEC 15.6.4 step 3, 15.3.6, 8.2.3: the agreements of Origins over a region that the Type identity `identity`, a clause of a Type that `call` opened, needs and no premise
+    // SPEC 15.6.4 step 3, 15.3.6, 8.2.3: the agreements of Origins over a region that the Type identity `identity`, a clause of a Type that `call` opened or of its callee, needs and no premise
     // proves, each an equality that bounds the call's regions. Its proof reads their values, from the premises alone, and rests on no row (the owner's O-851 (B)).
     private void BoundIdentity(BoundConstraint identity, BindingScope scope, Koto call)
     {

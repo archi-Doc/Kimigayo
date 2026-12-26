@@ -632,7 +632,7 @@ public sealed partial class Binding
         }
 
         var occurrence = selected.IsConstructor ? null : evaluation.Self ?? selectedType;
-        this.BoundOccurrence(occurrence, evaluation.Scope, call);
+        this.BoundOccurrence(occurrence, symbol, solution.Pairs, selectedType, evaluation.Scope, call);
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweOccurrence(occurrence, call);
