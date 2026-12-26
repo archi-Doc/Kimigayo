@@ -150,9 +150,8 @@ public sealed partial class Binding
     // the update's operation fits its result. A standard `get` reads and a standard `set` writes the Field's Place as the body reads it
     // (MemberRead), which also types the storage node; a custom accessor's Type is its call's. A side without a Type leaves the update
     // unresolved, as the read is. The storage is reached through the receiver the target names, located once as an exclusive borrow of
-    // the referent below its safe value-reference layer (LayerBelow; a pair layer followed as its accessor calls follow it, PLAN G1112):
-    // a bare static Property names none, so its update is the located Unsupported_Kd until P42 binds a static Property's update (the
-    // qualified form is the later phases' limit).
+    // the referent below its safe value-reference layer (LayerBelow; a pair layer followed as its accessor calls follow it, PLAN G1112);
+    // a static Property has no receiver (SPEC 11.3.1), so its bare and its qualified name update one Place, its slot.
     private BoundType? BindPropertyUpdate(Koto target, BindingScope scope)
     {
         var property = HirTables.Symbol(target)!.Property!;
@@ -164,12 +163,13 @@ public sealed partial class Binding
             return this.CompleteUntyped(target, this.propertyCalls.GetValueOrDefault((target, PropertyAccessorKind.Get)), this.propertyCalls.GetValueOrDefault((target, PropertyAccessorKind.Set)), property.Symbol.Declaration);
         }
 
-        if (target is not MemberAccessKoto node)
+        this.propertyUpdateInputs[target] = destination;
+        if (IsStatic(property.Symbol))
         {
-            return this.Record(target, BindingRequirement.Unsupported, []);
+            return Complete(target, result);
         }
 
-        this.propertyUpdateInputs[node] = destination;
+        var node = (MemberAccessKoto)target;
         var owner = HirTables.TypeOf(node.Left)!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
         var type = this.BorrowType(SemanticsKind.Uniq, referent, this.PlaceOrigin(node.Left));

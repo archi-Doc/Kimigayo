@@ -225,12 +225,40 @@ public partial class LocalRegionInferenceTest
     [InlineData("own-input", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var rr: Option<D{r}> = .Some(D.init(o))\n    let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None\n    let dr: D during r.s = D.init(o)\n    let w = func [e4] (z: ref/i32 during b, d: ref/D, e: Option<ref/(ref/i32 during h.s) during d.s>) -> ref/i32 during d.s => z\n    rr = .Some(D.init(w(b, dr@ref, e7)))", "let get = func [rr@move] () -> ref/i32 during o\n        match rr\n            .Some(let d) => return d.v\n            .None => return $abort(\"no\")\n    return get()", "let w = func [e4] (z: ref/i32 during b, d: ref/D, e: Option<ref/(ref/i32 during h.s) during d.s>) -> ref/i32 during d.s => z")]
     [InlineData("behind", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = o\n    let get = func [r] () -> ref/i32 during o => r\n    var r3 = o\n    r3 = q\n    let get3 = func [r3] () -> ref/i32 during o => r3\n    return get3()", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
     [InlineData("loop", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z", "var r = o\n    var t = o\n    var i = 0\n    while i < 3\n        let get = func [t] () -> ref/i32 during o => t\n        r = get()\n        t = w(b)\n        i += 1\n    return r", "let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z")]
+    [InlineData("own-region", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during c.s) -> ref/i32 during h.s => z@follow@ref\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
+    [InlineData("empty-result", "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    let w = func [e4] () -> Option<ref/(ref/i32 during b) during h.s> => .None\n    let e9 = w()\n    let w2 = func [e9] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w2(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
+    [InlineData("stated-equal", "var c2: Option<C{d}> = .None\n        origin d.s == b\n    let e9: Option<ref/(ref/i32 during d.s) during h.s> = .None\n    let w = func [e9] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)", "var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()", "var r = pk(o, .Some(q))")]
     public void WhatARegionReadFromBelowLeadsToIsOutlivedByItsValue(string form, string evidence, string body, string line)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), $"UnprovenOriginRelation_Kd: {line}");
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
 
         string Program(string premise) => FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}", $"    {evidence}\n    {body}\n");
+    }
+
+    // The callable's own input names the region: its call asks it of b, and e7's Type of h.s, whose end is o. Label: blind INVALID .94, set 1225-m-uh.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd: let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None | UnprovenOriginRelation_Kd: let w = func [e4, e7] (z: ref/i32 during c.s) -> ref/i32 during o => z")]
+    [InlineData("    origin b outlives o\n", "")]
+    public void ACalledClosureThatNamesTheRegionProvesNoMore(string premise, string records)
+    {
+        var body = "    let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n    let e4: Option<ref/(ref/i32 during c.s) during h.s> = .None\n    var rr: Option<D{r}> = .Some(D.init(o))\n    let e7: Option<ref/(ref/i32 during h.s) during r.s> = .None\n" +
+            "    let w = func [e4, e7] (z: ref/i32 during c.s) -> ref/i32 during o => z\n    return w(b)\n";
+        CompilationTestHelper.AssertRecordsAtLines(premise, FromBelow($"func k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}", body), records);
+    }
+
+    // d.s is c.s through a call, whose region c.s's bound b reaches before the call or behind it. Labels: blind INVALID .91 and .92, set 1225-m-uh.
+    [Theory]
+    [InlineData("before", "    {0}    {1}")]
+    [InlineData("behind", "    {1}    {0}")]
+    public void ARegionThatACallMakesOneWithAnotherHasItsBounds(string form, string order)
+    {
+        var body = string.Format(order, "let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n", "let dd: Option<C{d}> = idc(cc@move)\n") +
+            "    let e4: Option<ref/(ref/i32 during d.s) during h.s> = .None\n    let w = func [e4] (z: ref/i32 during b) -> ref/i32 during h.s => z\n    let q = w(b)\n    var r = pk(o, .Some(q))\n    let get = func [r] () -> ref/i32 during o => r\n    return get()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), "UnprovenOriginRelation_Kd: var r = pk(o, .Some(q))");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    origin b outlives o\n"), string.Empty);
+
+        string Program(string premise) => FromBelow($"func idc(c: Option<C{{x}}>) -> Option<C during x.s> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref/i32 during o\n{premise}", body);
     }
 
     // Two such regions in a row: d.s has p and o, c.s has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.

@@ -23,7 +23,8 @@ namespace Kimi.Compiler;
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
 //   C3c); whether some body of the view can make two Types one, read over its whole premises with every Origin set aside
-//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
+//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); whether two Types of one structure agree in their
+//   per-call Origins, the free ones aside (OneButForFreeOrigins, the Type relation's question; PLAN G3474); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
 //   (HeadIdentityReading), both over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a
 //   view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
@@ -876,6 +877,14 @@ public sealed partial class Binding
     private bool ProvenButForOrigins(BoundType a, BoundType b, BindingScope scope)
         => this.SameCompleteType(this.types.Erase(a), this.types.Erase(b)) ||
             (HasTypeIdentity(scope) && this.PremiseClassesOf(a, b, scope) is { } classes && classes.Same(this.types.Erase(a), this.types.Erase(b)));
+
+    // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure are shown to be one whatever their free Origins, those that no
+    // Function Type in them quantifies: their quantification structures agree (8.2.3's Function row). Where neither has a per-call Origin there is
+    // nothing to compare, and no table is asked; one with a table being built is not shown. Its one reader is the Type relation (RelationWalk).
+    private bool OneButForFreeOrigins(BoundType a, BoundType b, BindingScope scope)
+        => (!this.HoldsPerCall(a) && !this.HoldsPerCall(b)) || this.ClassesOf(scope, [], out _)?.SameButForFreeOrigins(a, b) == true;
+
+    private bool HoldsPerCall(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, static x => x is { Kind: not OriginKind.Intersection, IsRigid: false } && IdentityClasses.Quantifies(x));
 
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).

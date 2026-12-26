@@ -73,6 +73,7 @@ public sealed partial class Binding
         private (BoundType X, BoundType Y, int First) innermost; // the innermost walked Function pair and the start of its own entries in `correspondence`
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
+        private bool freeAside; // whether two Origins that no Function Type quantifies count as one (SameButForFreeOrigins)
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
         private IdentityClasses? aside; // OriginsAside's table, reused
         private bool setAside; // whether it is this closed table's (Open clears it)
@@ -540,6 +541,34 @@ public sealed partial class Binding
             this.parts.RemoveRange(start, this.parts.Count - start);
             provisional = !same && this.meetProvisional;
             return same;
+        }
+
+        // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure (SPEC 3.8's, which their reader compares) are one where any
+        // two Origins that no Function Type quantifies count as one (freeAside): every pair of their parts meets, as in Same, but by its own parts
+        // alone: a class relates no per-call Origin. A quantified Origin that differs in some Semantics cases alone is not shown to agree.
+        internal bool SameButForFreeOrigins(BoundType a, BoundType b)
+        {
+            var (start, same) = (this.parts.Count, true);
+            this.compared.Clear();
+            this.reading++;
+            this.freeAside = true;
+            try
+            {
+                this.parts.Add((a, b));
+                for (var i = start; same && i < this.parts.Count; i++)
+                {
+                    var (x, y) = this.parts[i];
+                    same = ReferenceEquals(x, y) || !this.compared.Add((x, y)) || this.Meet(x, y) == One;
+                }
+
+                return same;
+            }
+            finally
+            {
+                this.parts.RemoveRange(start, this.parts.Count - start);
+                this.freeAside = false;
+                this.reading--;
+            }
         }
 
         // SPEC 8.2.3's Refuted (PLAN G866), read by the one table the premise meets read (Meet): a node stands for its class's Member
@@ -1797,7 +1826,7 @@ public sealed partial class Binding
         // application's layer at a Function position) they are no form of that domain: Unsupported.
         private byte OriginMeet(BoundOrigin? a, BoundOrigin? b)
             => !ReferenceEquals(a, b) && (Quantifies(a) || Quantifies(b)) ? Unsupported
-                : binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
+                : this.freeAside || binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract

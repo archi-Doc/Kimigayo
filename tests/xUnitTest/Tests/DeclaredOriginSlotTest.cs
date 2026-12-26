@@ -24,6 +24,8 @@ public class DeclaredOriginSlotTest
 
     private const string SlotW = "struct W {s}\n    public var items: Array<ref/i32 during s>\n    public init(items: Array<ref/i32 during s>) => self.items = items@move\n";
 
+    private const string VirtualSlotColumns = "Base(Covariant! Invariant Covariant) Far(Covariant! Covariant) Hold(Covariant! Invariant Covariant) Mid(Covariant!)";
+
     private const string Item = "contract C\n    associate Item(a) is i32\nstruct S\n    Self is C\n";
 
     // An exclusive slot a value may leave empty.
@@ -404,6 +406,29 @@ public class DeclaredOriginSlotTest
         }
     }
 
+    // SPEC 15.3.5, Virtual slots (PLAN G3447, G3474): what a virtual's Constraints fix in its declaration's Type slots, and what each declaration that
+    // passes its own parameter on takes from that, in either order of them: the variance and whether the argument keeps its per-call Origins (`!`).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhatAVirtualsConstraintFixesReachesEachDeclarationThatPassesItsParameterOn(bool reverse)
+    {
+        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse) + Main);
+        Assert.Equal(VirtualSlotColumns, Columns(c));
+    }
+
+    // The same slots again: a warm bind joins what the Constraints name from nothing (Binding.Origins.Schemas' reset) and allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AVirtualsConstraintsRebindWithoutAllocating()
+    {
+        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref/i32 during static>, x: ref/i32 during w) -> objref/Mid<(ref/i32) -> ref/i32 during w> => h\n" + Main);
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid);
+        Assert.Equal(VirtualSlotColumns, Columns(c));
+    }
+
     // The work of the slots' fixed point, the rows of positions that it asks included, is linear in the declarations, whether each reads the next one or the last.
     [Theory]
     [InlineData(false)]
@@ -423,6 +448,25 @@ public class DeclaredOriginSlotTest
             return (work.Visits - empty.Visits, work.Rows - empty.Rows);
         }
     }
+
+    // Base's virtuals name T beside no Origin of a call, U beside one, and X in no Constraint; Mid derives from it, Hold and Far hold it, Far by Hold.
+    private static string VirtualSlots(bool reverse)
+    {
+        string[] declarations =
+        [
+            "contract Has<G>\n",
+            "open struct Base<T, U, X>\n    public let t: Option<T>\n    public let u: Option<U>\n    public let x: Option<X>\n    public init()\n        self.t = .None\n        self.u = .None\n        self.x = .None\n" +
+            "    public virtual func keep(self: objref/Self) -> i32\n        T is Owned\n        return 0\n    public virtual func fix(self: objref/Self, x: ref/i32 during e) -> i32\n        U is Has<ref/i32 during e>\n        return 0\n",
+            "open struct Mid<A>: Base<A, i32, i32>\n    public init() => ()\n",
+            "struct Hold<A, B, C> {h}\n    public let b: objref/Base<A, B, C> during h\n",
+            "struct Far<A, B> {h}\n    public let b: Hold<Option<A>, i32, B> during h\n",
+        ];
+        return string.Concat(reverse ? declarations.Reverse() : declarations);
+    }
+
+    private static string Columns(Compilation c)
+        => string.Join(' ', KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().OrderBy(static x => x.Name, StringComparer.Ordinal).Select(static x =>
+            $"{x.Name}({string.Join(' ', x.SymbolOf()!.Schema!.GenericSlots.Select(static slot => slot.OriginVariance + (slot.KeepsQuantification ? "!" : string.Empty)))})"));
 
     // A record's 1-based line:column, as the corpus cells write it.
     private static string At(string source, SourceSpan? span)
