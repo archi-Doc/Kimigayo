@@ -175,12 +175,11 @@ public sealed partial class Binding
     // (temporary but for a raw layer's: the plan Origin Brace Notation, OB-N7 to OB-N12, whose units read each form or give it its Error).
     private static bool Unread(TypeSemanticsKoto written)
         => written.OriginEntries is { } entries && (!entries.IsSingle || (entries.Items[0].Kind == OriginEntryKind.Declaration && DeclaringSignature(written) is null) ||
-            written.Parent switch
-            {
-                MemberAccessKoto path => ReferenceEquals(path.Left, written),
-                IsKoto clause => ReferenceEquals(clause.Left, written),
-                _ => false,
-            });
+            IsBracedSegment(written) || (written.Parent is IsKoto clause && ReferenceEquals(clause.Left, written)));
+
+    // SPEC F.5: whether a node is a path's segment with Origin braces; an effect item's selector indexes these for the gate.
+    private static bool IsBracedSegment(Koto node)
+        => node is TypeSemanticsKoto { HasOrigin: true, Parent: MemberAccessKoto path } && ReferenceEquals(path.Left, node);
 
     // The regions a local's equalities fixed at its completion (SubstituteOriginEqualities, FixedRegion), numbered first: BindVariableCore
     // numbers the local's other regions after them.

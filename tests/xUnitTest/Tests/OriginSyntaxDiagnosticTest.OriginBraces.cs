@@ -139,6 +139,10 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("a + C§{§r} is T", "ExpectedSyntax_Kd", null)]
     [InlineData("x@i64?§{§r}", "ExpectedSyntax_Kd", null)]
     [InlineData("b §{§ }", "ExpectedSyntax_Kd", null)]
+    [InlineData("C.init§{§r}.x", "ExpectedSyntax_Kd", "Expected '('")]
+    [InlineData("x@uniq§{§r}", "ExpectedSyntax_Kd", null)]
+    [InlineData("x@ref§{§r}?{r}", "ExpectedSyntax_Kd", null)]
+    [InlineData("x@copy§{r}§.y", "OriginBracesTarget_Kd", null)]
     public void BracesInAnExpressionAreOneRecord(string expression, string code, string? message)
         => OneRecord("func f(r: ref/i32)\n    let z = " + expression, code, message);
 
@@ -147,6 +151,10 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("if a §{§ return 1 }")]
     [InlineData("if a §{§ if a { if a { return 1 } } }")]
     [InlineData("if C§{§r}")]
+    [InlineData("if a@move §{§ return 1 }")]
+    [InlineData("while a@copy §{§ return 1 }")]
+    [InlineData("for i in a@ref §{§ return 1 }")]
+    [InlineData("match a@uniq §{§ true => 1 }")]
     [InlineData("if x is T §{§ return 1 }")]
     [InlineData("while a §{§ return 1 }")]
     [InlineData("for i in 0..3 §{§ return 1 }")]
@@ -171,10 +179,6 @@ public sealed partial class OriginSyntaxDiagnosticTest
 
     // SPEC 13.5.1, 13.6.4, F.5, F.6.2: the places whose Name takes no braces.
     [Theory]
-    [InlineData("let z = x@uniq§{§r}", "MisplacedSyntax_Kd")]
-    [InlineData("let z = x@ref§{§r}?{r}", "MisplacedSyntax_Kd")]
-    [InlineData("let z = x@move§?§{r}", "MisplacedSyntax_Kd")]
-    [InlineData("let z = x@copy§{§r}.y", "MisplacedSyntax_Kd")]
     [InlineData("let z = x@§ref{r}/i32§", "MisplacedSyntax_Kd")]
     [InlineData("let z = x@C{r}.In§(§1)", "MisplacedSyntax_Kd")]
     [InlineData("let z = x is §C{r}§.In", "MisplacedSyntax_Kd")]
