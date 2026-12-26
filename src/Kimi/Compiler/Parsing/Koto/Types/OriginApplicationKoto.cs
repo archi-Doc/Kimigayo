@@ -35,11 +35,6 @@ public sealed class OriginApplicationKoto : ExpressionKoto
     /// <summary>Gets a copy of the entries' values.</summary>
     public IReadOnlyList<Koto> ArgumentNodes => Array.ConvertAll(this.OriginEntries.Items, static x => x.Value);
 
-    /// <summary>Replaces an entry's value by its index.</summary>
-    /// <param name="index">The entry's index.</param>
-    /// <param name="replacement">The detached replacement node.</param>
-    public void ReplaceArgument(int index, Koto replacement) => this.ReplaceChild(this.OriginEntries.Items[index].Value, replacement);
-
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {

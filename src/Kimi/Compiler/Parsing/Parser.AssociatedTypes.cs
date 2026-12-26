@@ -136,11 +136,13 @@ public static partial class Parser
         {
             for (var i = 0; i < application.OriginEntries.Items.Length; i++)
             {
-                var parameter = application.OriginEntries.Items[i].Value;
+                ref var entry = ref application.OriginEntries.Items[i];
+                var parameter = entry.Value;
                 if (parameter is not IdentifierNameKoto { IdentifierName: not ("_" or "static") } && parameter.Expected(SyntaxForm.Name) is { } cause)
                 {
                     // The application keeps a recovery parameter, so Binding's own check of its Origins rests on the Error.
-                    application.ReplaceArgument(i, new ErrorKoto(ref reader, parameter.Span) { Cause = cause });
+                    parameter.Parent = null;
+                    entry.Value = new ErrorKoto(ref reader, parameter.Span) { Cause = cause, Parent = application };
                 }
             }
         }
