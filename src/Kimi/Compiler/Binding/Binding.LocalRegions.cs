@@ -4052,7 +4052,7 @@ public sealed partial class Binding
             {
                 if (bounds[i].Own == own && bounds[i].Cases.In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read && Compared(read) is { } bound)
                 {
-                    recorded[present] = read;
+                    recorded[present] = bounds[i].Recorded ? null : read;
                     lowers[present++] = bound;
                 }
             }
@@ -4075,7 +4075,7 @@ public sealed partial class Binding
             return best > 1 ? chosen : -1;
         }
 
-        int Rank(int k) => this.Giving(recorded[k]!, member.Body, borrows) is null ? 1 : FixedIn(recorded[k]!, member.Body) ? 3 : 2;
+        int Rank(int k) => recorded[k] is not { } end || this.Giving(end, member.Body, borrows) is null ? 1 : FixedIn(end, member.Body) ? 3 : 2;
 
         // What `read`, a Target's, is compared as in the case; null where it is no bound there.
         BoundOrigin? Compared(BoundOrigin read)
@@ -5345,11 +5345,44 @@ public sealed partial class Binding
     // (a lower bound where `lower`), needs an answer the close does not have. A lower reader compares its bounds by value, so an own `var`
     // region read as an atom (no answer until its body's relations are complete: ReadThrough does not admit it); every reader reads a `let`
     // region of its body through its value, so one that is `Pending` and not of an open set: an earlier declaration's, or a set of this one
-    // that waits. An upper reader keeps a `var` region as recorded and needs none. A nested body reads an enclosing `Pending` region as an
+    // that waits. An upper reader needs a `var` region's where another bound stands beside it (UpperWaits). A nested body reads an enclosing `Pending` region as an
     // enclosing region, fixed there with no answer yet (NoAnswer, the deferral fact), so a nested close never waits for another body (M's
     // ruling 4.1).
     private bool Unanswered(BoundOrigin atom, bool lower, Koto? body)
         => (lower && this.OwnVarRegion(atom, body) && !this.ReadThrough(atom, body)) || (this.NamesPending(atom, body) && !this.Waiting(atom));
+
+    // SPEC 15.3.6 ("What a bound gives"): whether an upper bound of `variable` is an own `var` region without an answer (Unanswered) and another bound, upper or
+    // lower, stands beside it, so that whether the region has a candidate decides which of them the variable's is. Its one bound is its value either way.
+    private bool UpperWaits(int variable, Koto? body)
+    {
+        var (run, bounds, start, open) = (this.outlivesVariables[variable], this.valueAtoms, this.valueAtoms.Count, false);
+        for (var m = run.Start; run.Uppers && m < run.Start + run.Count; m++)
+        {
+            foreach (var bound in this.TakenBounds(this.outlivesMembers[m]))
+            {
+                this.BoundEntries(bound.Entry, body, bounds);
+            }
+        }
+
+        for (var i = start; !open && i < bounds.Count; i++)
+        {
+            open = this.Unanswered(bounds[i].Origin, true, body);
+        }
+
+        for (var m = run.Start; open && run.Lowers && m < run.Start + run.Count; m++)
+        {
+            bounds.AddRange(this.Region(this.outlivesMembers[m])!.Targets);
+        }
+
+        var waits = false;
+        for (var i = start + 1; open && !waits && i < bounds.Count; i++)
+        {
+            waits = !ReferenceEquals(bounds[i].Origin, bounds[start].Origin);
+        }
+
+        bounds.RemoveRange(start, bounds.Count - start);
+        return waits;
+    }
 
     // Whether `origin`, or an operand of it, is a `Pending` region of `body`.
     private bool NamesPending(BoundOrigin origin, Koto? body)
@@ -5612,6 +5645,11 @@ public sealed partial class Binding
             return link;
         }
 
+        for (var k = start; !link.Waits && k < set.Count; k++)
+        {
+            link.Waits = this.UpperWaits(set[k], body);
+        }
+
         if (link.Waits)
         {
             this.HoldWaiting(start);
@@ -5827,7 +5865,7 @@ public sealed partial class Binding
         {
             if (bounds[i].Cases.In(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read)
             {
-                none = !this.NamesVariable(read, variable) && (this.NamesWaiting(read) || this.Giving(read, member.Body, borrows) is null);
+                none = !this.NamesVariable(read, variable) && (bounds[i].Recorded || this.NamesWaiting(read) || this.Giving(read, member.Body, borrows) is null);
                 ends[count++] = read;
             }
         }

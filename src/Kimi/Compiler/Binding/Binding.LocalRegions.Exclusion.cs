@@ -333,6 +333,18 @@ public sealed partial class Binding
         return only;
     }
 
+    // SPEC 15.3.6 ("a bound that is a variable without a candidate, or a meet of such regions alone, gives nothing"): whether `end`, a whole lower bound, is only such regions (OnlyRead).
+    private bool EachOnlyRead(BoundOrigin end, Koto? body, BorrowPattern borrows)
+    {
+        var only = end.Kind == OriginKind.Intersection || this.OnlyRead(end, body, borrows);
+        for (var i = 0; only && end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+        {
+            only = this.OnlyRead(end.Operands[i], body, borrows);
+        }
+
+        return only;
+    }
+
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, in a solve of the body being bound, as
     // what each gives (Giving); as recorded where neither gives anything ("No candidate"). The order of the bounds does not matter.
     private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound)
@@ -416,7 +428,7 @@ public sealed partial class Binding
     // SPEC 15.3.6: the bounds that form the candidate of the case variable at `set` (its rows in one case, CaseRows), on the side asked, appended to
     // `into`, none that names the variable itself (SetNamed), so no member is asked whether its fellow gives: the upper ones that each member's candidate reads
     // (TakenBounds), in order, as atoms (BoundEntries), as what each gives (KeepGiving); the lower ones, whole, each an end that the candidate is proven to
-    // outlive, whether or not it gives something (CaseStrongest), an own one only beside a candidate by the ordinary ones (HasCandidateBy; PLAN G2483). The
+    // outlive, marked where it gives nothing (Recorded, EachOnlyRead; CaseStrongest), an own one only beside a candidate by the ordinary ones (HasCandidateBy; PLAN G2483). The
     // candidates read it (CaseAtoms; CaseStrongest, a slot's lower side), and what a slot without one is read as (RecordedLower).
     private void CaseTaking(int set, bool lowers, Koto? body, List<RegionEntry> into)
     {
@@ -433,7 +445,7 @@ public sealed partial class Binding
             {
                 if (has || !bound.Own)
                 {
-                    into.Add(bound);
+                    into.Add(bound with { Recorded = this.EachOnlyRead(bound.Origin, body, members[0].Borrows) });
                 }
             }
 
