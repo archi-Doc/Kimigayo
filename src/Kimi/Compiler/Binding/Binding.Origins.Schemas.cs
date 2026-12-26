@@ -150,7 +150,7 @@ public sealed partial class Binding
                 origin.InStoredSignature = false;
                 origin.Layers = PositionLayers.None;
                 origin.ResetCases();
-                if (i < origins.Count && scope.Parent is { } enclosing && FindAbstractOrigin(origin.Name, enclosing) is not null)
+                if (i < origins.Count && this.HiddenBy(origin.Name, node, scope) is not null)
                 {
                     this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
@@ -161,19 +161,6 @@ public sealed partial class Binding
                     this.RecordNumbered(node, BindingRequirement.Duplicate, []);
                 }
             }
-        }
-
-        static BoundOrigin? FindAbstractOrigin(string name, BindingScope scope)
-        {
-            for (var current = scope; current is not null; current = current.Parent)
-            {
-                if (current.Origins?.TryGetValue(name, out var origin) == true)
-                {
-                    return origin;
-                }
-            }
-
-            return null;
         }
     }
 

@@ -122,8 +122,8 @@ public sealed partial class Binding
             return true;
         }
 
-        if (requirement == BindingRequirement.InvalidOrigin && node is TypeSemanticsKoto { HasOrigin: true } &&
-            HirTables.Symbol(TypeKoto.TransparentInner(node) ?? node)?.Declaration is DeclarationContainerKoto { OriginNames: OriginNameList { Cause: { } header } })
+        if (requirement == BindingRequirement.InvalidOrigin && node is TypeSemanticsKoto { HasOrigin: true } name &&
+            OwnOrigins(name) is OriginNameList { Cause: { } header })
         {
             record = header;
             return true;

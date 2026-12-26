@@ -156,7 +156,7 @@ test('colors number literals and Tuple indices', () => {
 });
 
 test('colors declarations, Types and calls', () => {
-  const header = 'public func insert<P>(self: uniq/Self, index: P, value: T) -> Option<ref/T during self>';
+  const header = 'public func insert<P>(self: uniq/Self, index: P, value: T) -> Option<ref{self}/T>';
   expectScope(header, 'public', 'storage.modifier.access');
   expectScope(header, 'func', 'storage.type.function');
   expectScope(header, 'insert', 'entity.name.function');
@@ -166,7 +166,6 @@ test('colors declarations, Types and calls', () => {
   expectScope(header, '/', 'punctuation.separator.semantics');
   expectScope(header, 'Self', 'variable.language.self');
   expectScope(header, 'Option', 'entity.name.type');
-  expectScope(header, 'during', 'keyword.other.origin');
   expectNoScope(header, 'index', 'entity.name');
   expectScope('public struct Array<T>', 'Array', 'entity.name.type');
   expectScope('public struct Array<T>', 'struct', 'storage.type.declaration');
@@ -207,7 +206,12 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('let filled = [N of _]', 'of', 'keyword.other.of');
   expectScope('let filled = [N of _]', '_', 'variable.language.wildcard');
   expectScope('func sum<length N>(values: [N of i32]) -> i32', 'length', 'storage.modifier.length');
-  expectScope('    origin r.source == self.source', 'origin', 'keyword.other.origin');
+  expectScope('    origin b outlives a.source', 'origin', 'keyword.other.origin');
+  expectScope('    origin b outlives a.source', 'outlives', 'keyword.other.origin');
+  expectScope('    origin b outlives static', 'static', 'keyword.other.origin.static');
+  expectScope('    origin(b) == a', 'origin', 'keyword.other.origin');
+  expectScope('    origin (a and b) outlives c', 'origin', 'keyword.other.origin');
+  expectScope('    origin(b)', 'origin', 'entity.name.function.call');
   expectScope('func f() -> ref/i32 during static', 'static', 'keyword.other.origin.static');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'specialize', 'storage.modifier.specialize');
   expectScope('    specialize func tryResolve<isize>(self: isize) -> bool', 'tryResolve', 'entity.name.function');
@@ -220,13 +224,13 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('    private set', 'private', 'storage.modifier.access');
   expectScope('        get(self: ref/Self) -> i32 => self.storedValue', 'get', 'storage.type.accessor');
   expectScope('    get() -> f64', 'get', 'storage.type.accessor');
-  expectScope('    associate Iterable.IteratorType(source) is ArrayIterator<T> during source', 'associate', 'storage.type.associate');
+  expectScope('    associate Iterable.IteratorType{origin source} is ArrayIterator<T>{source}', 'associate', 'storage.type.associate');
   expectScope('    T is owning', 'owning', 'storage.modifier.semantics.category');
   // Elsewhere the same words are ordinary Names.
   // A function result is a Type (SPEC 7.1), so `place` after `->` is an ordinary Name too.
-  expectNoScope('func index(self: ref/Self) -> place ref/V during self', 'place', 'storage');
-  const names = 'let during = origin + when + place + length + of + static + unsafe';
-  for (const word of ['during', 'origin', 'when', 'place', 'length', 'of', 'static', 'unsafe']) {
+  expectNoScope('func index(self: ref/Self) -> place ref{self}/V', 'place', 'storage');
+  const names = 'let during = origin + own + when + place + length + of + static + unsafe';
+  for (const word of ['during', 'origin', 'own', 'when', 'place', 'length', 'of', 'static', 'unsafe']) {
     expectNoScope(names, word, 'keyword');
     expectNoScope(names, word, 'storage');
   }
@@ -234,6 +238,54 @@ test('colors contextual keywords only in their contexts', () => {
   expectNoScope('let owner = ref + raw', 'owner', 'storage');
   expectNoScope('let owner = ref + raw', 'ref', 'storage');
   expectNoScope('let total = value', 'value', 'storage');
+});
+
+test('colors Origin braces', () => {
+  const header = 'func pick(a: ref{origin near}/i32, b: ref{b.at}/i32) -> Pair{left: near and a, right: static}?';
+  expectScope(header, 'ref', 'storage.modifier.semantics', 1);
+  expectScope(header, '{', 'punctuation.section.braces.begin');
+  expectScope(header, 'origin', 'keyword.other.origin');
+  expectScope(header, '}', 'punctuation.section.braces.end');
+  expectScope(header, '/', 'punctuation.separator.semantics', 1);
+  expectScope(header, 'and', 'keyword.operator.expression.logical');
+  expectScope(header, 'static', 'keyword.other.origin.static');
+  expectScope(header, '?', 'keyword.operator.optional');
+  // The Name of an Origin and the label of a slot stay plain, as every value Name and argument label.
+  for (const [name, occurrence] of [['near', 0], ['near', 1], ['left', 0]] as const) {
+    assert.deepEqual(covering(kimi, header, name, occurrence).flatMap(token => token.scopes), ['source.kimi']);
+  }
+  expectScope('struct Join<T> {origin left, origin right}', 'origin', 'keyword.other.origin', 1);
+  expectScope('let tail: raw{own}/T', 'raw', 'storage.modifier.semantics');
+  expectScope('let tail: raw{own}/T', 'own', 'keyword.other.origin');
+  expectScope('func f(x: s{self}/T)', '/', 'punctuation.separator.semantics');
+  expectScope('func f(x: ref{(a and b)}/T)', '/', 'punctuation.separator.semantics');
+  expectScope('func f(x: s{self}/T)', 'self', 'variable.language.self');
+  expectScope('    associate LentItem{origin step} for uniq{step}/Self', 'uniq', 'storage.modifier.semantics');
+  expectScope('    associate LendingIterator.LentItem{_} is Item', '_', 'variable.language.wildcard');
+  // A path goes on after the braces: what follows is a Type, not an enum Case.
+  expectScope('T.(Source).Item is Cursor{y}.Item', 'Item', 'entity.name.type', 1);
+  expectScope('T.(Holds).View{a}', 'View', 'entity.name.type');
+  expectScope('let c = Cursor{r}.init(r)', 'init', 'keyword.other.construction');
+});
+
+test('leaves braces, Names and lines beside Origin braces alone', () => {
+  expectNoScope('let text = "{origin own}"', 'origin own', 'keyword');
+  expectNoScope('// ref{origin a}/T', 'origin', 'keyword');
+  expectNoScope('let x = f(own, origin and ready)', 'own', 'keyword');
+  expectNoScope('let x = f(own, origin and ready)', 'origin', 'keyword');
+  expectNoScope('let owner = ref + raw', 'raw', 'storage');
+  expectNoScope('func f(x: s{owner}/T)', 'owner', 'keyword');
+  // A comment and the end of an interpolation stay outside the pair.
+  expectScope('struct View<T> {origin a}// note', '// note', 'comment');
+  expectScope('struct View<T> {origin a // the source}', '}', 'comment');
+  assert.ok(tokenize(kimi, 'let text = "\\(Cursor{) of x}"').closed);
+  // Division after an adaptation target, with the spaces of STYLE.
+  expectScope('let y = x@Vec<f32>{a} / z', '/', 'keyword.operator.arithmetic');
+  // An open pair of braces changes no other line.
+  const open = 'struct View<T> {origin\n    static let limit: i32 = 1';
+  expectScope(open, 'static', 'storage.modifier.static');
+  assert.ok(tokenize(kimi, open).closed);
+  expectScope('struct Join {\n    origin left,\n    origin right\n}', 'origin', 'keyword.other.origin', 1);
 });
 
 test('colors noinit only as the whole unparenthesized declaration initializer', () => {
@@ -261,6 +313,7 @@ test('colors directives, Attributes, explicit operations and Composition Root op
   expectScope('return values[0]@ref', 'ref', 'storage.modifier.semantics');
   expectScope('let pointer = value@raw', 'raw', 'keyword.operator.expression.explicit');
   expectScope('let pointer = address@raw/u8', 'raw', 'storage.modifier.semantics');
+  expectScope('let pointer = address@raw{own}/u8', 'raw', 'storage.modifier.semantics');
   expectScope('let wide = self@u128', 'u128', 'support.type.primitive');
   expectScope('let wide = self@u128', '@', 'keyword.operator.explicit');
 });
@@ -272,6 +325,10 @@ test('colors operators and marks unavailable tokens', () => {
   expectScope('func f() -> i32 => 1', '->', 'keyword.operator.arrow');
   expectScope('func f() -> i32 => 1', '=>', 'keyword.operator.arrow');
   expectScope('x <<= 2', '<<=', 'keyword.operator.assignment.compound');
+  expectScope('x += 1', '+=', 'keyword.operator.assignment.compound');
+  // `++` and `--` are no operators (SPEC F.2.1).
+  expectNoScope('x++', '++', 'keyword.operator.increment');
+  expectNoScope('x--', '--', 'keyword.operator.increment');
   expectScope('a != b', '!=', 'keyword.operator.comparison');
   expectScope('0..=5', '..=', 'keyword.operator.range');
   expectScope('a and not b or c', 'not', 'keyword.operator.expression.logical');

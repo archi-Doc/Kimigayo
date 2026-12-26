@@ -29,6 +29,9 @@ public class RequirementTypeParsingTest
     [InlineData("(S during y).Item")]
     [InlineData("(S during y).(C).Item")]
     [InlineData("((S during y).Item or i32)")]
+    [InlineData("O{y}.K")]
+    [InlineData("Pair{a: y}.Item")]
+    [InlineData("(S{k}.(C).Item or O{y}.K)")]
     public void RequirementsPreserveSyntaxThroughWritingAndReload(string requirement)
     {
         var tree = ParseTestHelper.ParseSuccess($"func use<T>(value: T)\n    T is {requirement}\n    ()");
@@ -41,6 +44,22 @@ public class RequirementTypeParsingTest
         ParseTestHelper.AssertValid(restored);
         Assert.Equal(written, ParseTestHelper.Unparse(restored));
         AssertParents(restored.RootKoto);
+    }
+
+    // SPEC F.6.2, 8.5: an associated Type with its Origin arguments is a subject, one node in every region that takes a Constraint.
+    [Theory]
+    [InlineData("func f<T>(y: ref/i32)\n    T.(L).X{y} is Copy\n    return", "T.(L).X{y}")]
+    [InlineData("func f<T>(y: ref/i32)\n    T is L\n    T.X{y} is Copy\n    return", "T.X{y}")]
+    [InlineData("struct S<T> {y}\n    T.(L).X{y} is Copy", "T.(L).X{y}")]
+    [InlineData("struct S<T> {y}\n    Self is Copy when T.(L).X{y} is Copy", "T.(L).X{y}")]
+    [InlineData("contract K<T>\n    func g(self: ref/Self, y: ref/i32) -> i32\n        T.X{y} is Copy", "T.X{y}")]
+    [InlineData("func f<T>(y: ref/i32)\n    Pair{a: y}.Item is Copy\n    return", "Pair{a: y}.Item")]
+    public void ASubjectWithBracesIsOneNodeInEveryRegion(string source, string subject)
+    {
+        var tree = ParseTestHelper.ParseSuccess(source);
+        var clause = Assert.Single(KotoTree.Walk(tree.RootKoto).OfType<IsKoto>(), x => x.Left.ToString() == subject);
+        Assert.False(clause.IsRuntimeTest);
+        Assert.Equal(subject[^1] == '}', clause.Left is TypeSemanticsKoto { IsTransparentWrapper: true, HasOrigin: true, Type: MemberAccessKoto });
     }
 
     [Theory]

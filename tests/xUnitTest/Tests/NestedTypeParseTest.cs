@@ -79,6 +79,20 @@ public class NestedTypeParseTest
         AssertTree(outer);
     }
 
+    // SPEC F.5, 15.3.1: each segment of a path has its own braces, and the last ones are the Type's.
+    [Fact]
+    public void ASegmentOwnsItsBraces()
+    {
+        var type = Assert.IsType<TypeSemanticsKoto>(ParseParameterType("Outer{a}.Inner{b}"));
+        var path = Assert.IsType<MemberAccessKoto>(type.Type);
+        var segment = Assert.IsType<TypeSemanticsKoto>(path.Left);
+        Assert.Equal(("b", "a"), (type.OriginName, segment.OriginName));
+        Assert.Equal("Outer{a}", segment.ToString());
+        Assert.Equal(("Inner", "Outer{a}.Inner"), (path.Right.ToString(), path.ToString()));
+        Assert.Same(path, segment.Parent);
+        AssertTree(type);
+    }
+
     [Fact]
     public void GroupingDoesNotCreateASingletonTuple()
     {
