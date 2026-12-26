@@ -214,7 +214,7 @@ public sealed partial class RecursiveContractTest
     // identical with `T.(Tree).Child.(Tree).Child`, an AT3 (SPEC 8.2.3), so it is Copy; the view has no identity premise, so it keeps rows.
     private const string Orders = OrdersHead + "    Self.(Tree).Alias is Self.(Tree).Child\n" + OrdersTail;
 
-    private const string OrdersHead = "contract Tree[6]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other is Tree\n    associate Free\n" +
+    private const string OrdersHead = "contract Tree[9]\n    associate Child is Tree\n    associate Alias is Tree\n    associate Other is Tree\n    associate Free\n" +
         "contract AT3[9]: Tree, Copy\n    Self.(Tree).Child is AT3\n";
 
     private const string OrdersTail = "contract AT2: Tree, Copy\n" +

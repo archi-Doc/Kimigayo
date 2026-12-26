@@ -231,6 +231,8 @@ public sealed partial class Binding
         internal BoundConstraint? Raw { get; init; }
 
         internal BindingScope? Stated { get; init; }
+
+        internal ICheckCause? Limit { get; init; }
     }
 
     // Supply's answer: whether the valid premises supply the proposition (Positive) and its negation (Negative).
@@ -297,8 +299,8 @@ public sealed partial class Binding
 
     // A row joins `list` from `start`: one row per Contract reference, and per proposition and stating scope for a leaf row. A row
     // derived again keeps the strongest availability with that derivation's Source, the earlier derivation's where they are equal
-    // (the class header's Invariants give the order).
-    private static void AddRow(List<PremiseRow> list, int start, PremiseRow row)
+    // (the class header's Invariants give the order), and the first limit of its derivations. Whether the row is new or stronger.
+    private static bool AddRow(List<PremiseRow> list, int start, PremiseRow row)
     {
         for (var i = start; i < list.Count; i++)
         {
@@ -306,16 +308,14 @@ public sealed partial class Binding
             if (ReferenceEquals(same.Symbol, row.Symbol) && ReferenceEquals(same.Clause, row.Clause) &&
                 (row.Clause is null || ReferenceEquals(same.Stated, row.Stated)))
             {
-                if (row.Available && !same.Available)
-                {
-                    list[i] = row;
-                }
-
-                return;
+                var stronger = row.Available && !same.Available;
+                list[i] = (stronger ? row : same) with { Limit = same.Limit ?? row.Limit };
+                return stronger;
             }
         }
 
         list.Add(row);
+        return true;
     }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, and the scopes of the pass view's base paths (a path's, its head's,
@@ -519,7 +519,10 @@ public sealed partial class Binding
     {
         if (IsContractSelf(subject) && subject.Symbol!.SelfOf is { } self)
         {
-            AddRow(into, start, new(self, this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead)));
+            var outer = this.SetAsideLimit();
+            var available = this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead);
+            AddRow(into, start, new(self, available) { Limit = this.ScopeReads.Limit });
+            this.ScopeReads.Limit = outer;
         }
 
         for (var current = view.Premises; current is not null; current = current.Parent)
@@ -537,10 +540,12 @@ public sealed partial class Binding
                     if ((this.enumerateDepth == 1 || ReferenceEquals(raw, fact)) &&
                         (this.FactAt(fact, subject) ?? (this.SameClass(RowAtom(fact)!.Subject!, subject) ? fact : null)) is { } stated)
                     {
+                        var outer = this.SetAsideLimit();
                         var available = this.WalkAvailable(this.AvailableConstraintFact(environment, raw, out var factRead), factRead) &&
                             (kind != ConstraintKind.Contract || this.WalkAvailable(this.AvailableContractPremise(stated.Contract!, out var contractRead), contractRead));
                         var row = kind == ConstraintKind.Contract ? new PremiseRow(stated.Contract, available) : new(null, available) { Clause = stated };
-                        AddRow(into, start, row with { Raw = raw, Stated = current });
+                        AddRow(into, start, row with { Raw = raw, Stated = current, Limit = this.ScopeReads.Limit });
+                        this.ScopeReads.Limit = outer;
                     }
                 }
             }
@@ -641,8 +646,10 @@ public sealed partial class Binding
     }
 
     // What a supply rests on whose clause its Contract's own view refuses (a failed premise, or one that forms a cycle: FailRecursive): it gives nothing.
-    private PremiseFailure? RefusedSupply(in DerivedFact supply)
-        => this.premiseFailures != 0 && supply.Origin is { } clause && HirTables.Constraint(clause) is { } origin ? this.FailedClauseRead(clause, origin) : null;
+    private PremiseFailure? RefusedSupply(in DerivedFact supply) => this.RefusedClause(supply.Origin);
+
+    private PremiseFailure? RefusedClause(IsKoto? clause)
+        => this.premiseFailures != 0 && clause is not null && HirTables.Constraint(clause) is { } origin ? this.FailedClauseRead(clause, origin) : null;
 
     // An availability read of the outermost walk: its Completion joins the walk's (the class header's Kept rows).
     private bool WalkAvailable(bool available, Completion completion)
@@ -789,7 +796,7 @@ public sealed partial class Binding
             {
                 if (fact is { Kind: ConstraintKind.Contract, Contract.Contract: { } shape, Subject: { } subject })
                 {
-                    this.AddContractPremises(shape, subject, scope, fact);
+                    this.AddContractPremises(shape, subject, scope, fact, whole: environment.DirectFacts.Contains(fact) || IsFamilyPattern(subject));
                 }
             }
 
@@ -848,14 +855,27 @@ public sealed partial class Binding
     }
 
     // One step of a scope's supply: what `self is shape` gives, a fact of it or what a use proved (`from`), null for a Contract's own `Self is C`.
-    private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope, BoundConstraint? from)
+    // Past the first step (`whole`: false) a conformance that leads to conformances alone is not listed (Derives): its reader finds it from `self is shape`.
+    private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope, BoundConstraint? from, bool whole = true)
     {
         var environment = scope.Constraints ??= new();
         foreach (var (ancestor, declaration, premise, clause) in new ContractSupply(this, shape, self, scope))
         {
             if (premise is not null)
             {
+                if (!whole && this.Derives(premise, self))
+                {
+                    environment.MarkUnlisted();
+                    continue;
+                }
+
                 this.AddConstraintFact(environment, premise, shape.Symbol, clause, from);
+                continue;
+            }
+
+            if (!whole && ancestor >= 0 && !this.Tells(declaration.Symbol))
+            {
+                environment.MarkUnlisted();
                 continue;
             }
 

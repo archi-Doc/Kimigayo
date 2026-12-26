@@ -189,6 +189,8 @@ internal sealed class ConstraintEnvironment
 {
     private readonly Dictionary<BoundConstraint, int> firstRows = new(ReferenceEqualityComparer.Instance); // FirstRow's
     private readonly List<int> nextRows = new(); // NextRow's, by row
+    private readonly List<(BoundConstraint Fact, int Next)> contractFacts = new(); // ContractFact's
+    private readonly Dictionary<BoundType, int> contractsOf = new(ReferenceEqualityComparer.Instance); // FirstOf's
 
     private PremiseFailure? premiseFailure; // R7-C3 B1': FailedPremise's cause, made once
 
@@ -222,6 +224,9 @@ internal sealed class ConstraintEnvironment
     // an environment's facts (Binding.CloseTable, PremiseErrorSupplier), which reads no other fact, and the Origin premises' identity
     // walk (Binding.AddConstraintPremises). Written only by Add and Reset, as Facts is, so it holds exactly Facts' identity facts.
     internal List<BoundConstraint> IdentityFacts { get; } = new();
+
+    // Whether the list leaves out a conformance that the scope's premises supply (Binding.Derives), which its readers find from the listed ones.
+    internal bool Unlisted { get; private set; }
 
     // The facts that are no identity and file no row of a subject (Binding.RowAtom), in Facts' order: what Binding.Supply reads fact by fact.
     internal List<BoundConstraint> UnfiledFacts { get; } = new();
@@ -302,6 +307,12 @@ internal sealed class ConstraintEnvironment
         var added = this.Facts.Add(fact);
         if (added)
         {
+            if (fact is { Kind: ConstraintKind.Contract, Subject: { } type, Contract: not null })
+            {
+                this.contractFacts.Add((fact, this.contractsOf.GetValueOrDefault(type, -1)));
+                this.contractsOf[type] = this.contractFacts.Count - 1;
+            }
+
             this.HasAssociatedProjection |= fact.HasAssociatedProjection;
             this.HasInterpretedPart |= fact.HasInterpretedPart;
             this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } ||
@@ -342,6 +353,17 @@ internal sealed class ConstraintEnvironment
         (this.Declared, this.Cut) = (this.DerivedFacts.Count, cut);
         this.HasTypeIdentity |= cut;
     }
+
+    internal void MarkUnlisted()
+    {
+        this.Version += this.Unlisted ? 0 : 1;
+        this.Unlisted = true;
+    }
+
+    // The Contract facts whose subject is `type` itself: the place of the last one, and the fact at a place with the place before it; -1 for none.
+    internal int FirstOf(BoundType type) => this.contractsOf.GetValueOrDefault(type, -1);
+
+    internal (BoundConstraint Fact, int Next) ContractFact(int place) => this.contractFacts[place];
 
     // The first of DerivedFacts' rows that supply `fact`, and the next one after `row`; -1 for none.
     internal int FirstRow(BoundConstraint fact) => this.firstRows.GetValueOrDefault(fact, -1);
@@ -478,6 +500,9 @@ internal sealed class ConstraintEnvironment
         this.DerivedFacts.Clear();
         this.firstRows.Clear();
         this.nextRows.Clear();
+        this.contractFacts.Clear();
+        this.contractsOf.Clear();
+        this.Unlisted = false;
         this.IdentityFacts.Clear();
         this.UnfiledFacts.Clear();
         this.HeadTypes?.Clear();

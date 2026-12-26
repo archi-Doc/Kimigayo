@@ -361,7 +361,11 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:ValidateAssociatedOverlapAgreement=1 key", // the pairs of one bucket, each with those before it
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractRelations.cs:OweInput=1 sufficient",
-        "Binding.ContractSolver.Rows.cs:FirstRows=1 unchanged",
+        "Binding.ContractSolver.Derived.cs:AddSeed=1 key", // PLAN G3285: the walk's nodes and a supplied conformance's own subject, interned
+        "Binding.ContractSolver.Derived.cs:Derives=2 key",
+        "Binding.ContractSolver.Derived.cs:MoveRows=2 unchanged",
+        "Binding.ContractSolver.Derived.cs:ReadReferences=2 key",
+        "Binding.ContractSolver.Rows.cs:AddListedRows=1 unchanged",
         "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
@@ -815,7 +819,7 @@ public class ArchitectureRulesTest
     // proposition's Type as ContractType's answer (W4) in its class's form (W7).
     // PLAN G3285: TypeIdentity.Supply.cs's three: Supplied's answer for what is no Contract premise, an empty meet's identity; StatedClasses'
     // test of it (a supply not Complete decides nothing); and Row, its one row of a fact that such a supply said.
-    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=5;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.Supply.cs=2")]
+    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Derived.cs=2;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=5;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.Supply.cs=2")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
@@ -892,7 +896,7 @@ public class ArchitectureRulesTest
     // - a component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
-    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
+    [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ContractSolver.Derived.cs=1;Binding/Binding.ContractSolver.Rows.cs=5;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")] // O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
     [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
     [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=8;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
@@ -1256,15 +1260,15 @@ public class ArchitectureRulesTest
         string[] walk =
         [
             "AddFactRows", "AddSpellings", "ProjectionOf", "RowAtom", "AddRow", "AvailableContractPremise", "AvailableConstraintFact", "StandingFact", "RefusedSupply", "DerivedFailure", "WalkAvailable",
-            "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
+            "RefusedClause", "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
         ];
         string[] allowed =
         [
             "Add", "AddRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey",
             "CongruentKey", "Constraint", "Contains", "ContractConstraint", "FactAt", "FailedClauseRead", "FirstRow", "FreshFamilies", "GetValueOrDefault",
             "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "KeyOf", "Meet", "NextRow", "ProjectionMembers",
-            "ProjectionOf", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative", "Return", "RolePart", "RowAtom",
-            "SameClass", "SetKey", "StandingFact", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
+            "ProjectionOf", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedClause", "RefusedSupply", "RemoveRange", "RentTypes", "Representative", "Return", "RolePart", "RowAtom",
+            "SameClass", "SetAsideLimit", "SetKey", "StandingFact", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }
             .Select(static x => File.ReadAllText(Path.Combine(Repository.Root, "src/Kimi/Compiler/Binding", x)))

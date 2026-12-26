@@ -213,26 +213,10 @@ public sealed partial class Binding
             this.enumerateWalking++; // No request starts inside the walk (RowsRequest).
             (walking, this.enumerateCompletion, this.enumerateSited) = (true, Completion.Complete, false);
             var (outer, start) = (this.SetAsideLimit(), into.Count);
-            this.AddFactRows(subject, SubjectKey(subject, this.types), request.View, index, into, start);
-            if (!ReferenceEquals(request.Key, subject))
+            this.AddRows(subject, request.Key, request.View, index, into, start);
+            for (var i = start; i < into.Count; i++)
             {
-                this.AddFactRows(request.Key, SubjectKey(request.Key, this.types), request.View, index, into, start);
-            }
-
-            if (index.Patterns)
-            {
-                var spellings = this.enumerateSpellings.Count;
-                this.enumerateSpellings.Add(subject);
-                this.AddSpellings(subject, this.enumerateSpellings);
-                for (var i = spellings; i < this.enumerateSpellings.Count; i++)
-                {
-                    if (this.enumerateSpellings[i] is { Kind: BoundTypeKind.AssociatedProjection } spelling)
-                    {
-                        this.AddFactRows(spelling, PatternKey(spelling, this.types), request.View, index, into, start);
-                    }
-                }
-
-                this.enumerateSpellings.RemoveRange(spellings, this.enumerateSpellings.Count - spellings);
+                this.ScopeReads.Limit ??= into[i].Limit;
             }
 
             // SPEC 23.1.2: what a refused premise of a prefix would supply for the subject rests on it (AvailableConstraintFact's limit), so its rows are read.
@@ -240,6 +224,10 @@ public sealed partial class Binding
             {
                 prefix = prefix.Components[0];
                 this.AddFactRows(prefix, SubjectKey(prefix, this.types), request.View, index, into, own);
+                for (var i = own; i < into.Count; i++)
+                {
+                    this.ScopeReads.Limit ??= into[i].Limit;
+                }
             }
 
             var limit = this.TakeOwnLimit(outer);
@@ -259,6 +247,40 @@ public sealed partial class Binding
         }
 
         return request.Classes;
+    }
+
+    // The listed rows of `subject` and of its class key, those of a family's pattern that it may be written as, and those that the view moved to it.
+    private void AddListedRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index, List<PremiseRow> into, int start)
+    {
+        this.AddFactRows(subject, SubjectKey(subject, this.types), view, index, into, start);
+        if (!ReferenceEquals(key, subject))
+        {
+            this.AddFactRows(key, SubjectKey(key, this.types), view, index, into, start);
+        }
+
+        if (index.Patterns)
+        {
+            var spellings = this.enumerateSpellings.Count;
+            this.enumerateSpellings.Add(subject);
+            this.AddSpellings(subject, this.enumerateSpellings);
+            for (var i = spellings; i < this.enumerateSpellings.Count; i++)
+            {
+                if (this.enumerateSpellings[i] is { Kind: BoundTypeKind.AssociatedProjection } spelling)
+                {
+                    this.AddFactRows(spelling, PatternKey(spelling, this.types), view, index, into, start);
+                }
+            }
+
+            this.enumerateSpellings.RemoveRange(spellings, this.enumerateSpellings.Count - spellings);
+        }
+
+        if (this.enumerateDepth == 1 && index.Moved.TryGetValue(key, out var moved))
+        {
+            foreach (var row in moved)
+            {
+                AddRow(into, start, row);
+            }
+        }
     }
 
     // R7-C2c2 c2-3a: the candidate readers' rows (name discovery: FindAssociated, RequirementMember): FirstRows' rows, whatever
@@ -390,7 +412,9 @@ public sealed partial class Binding
         if (!index.Kept)
         {
             var (formations, stores) = (this.readingFormations, this.readingStores);
-            if (this.IndexNormalized(index, request.View) != request.Serial)
+            int? serial = this.IndexNormalized(index, request.View);
+            var settled = this.IndexMoved(index, request.View, ref serial);
+            if ((serial ?? SerialOf(request.View.Premises)) != request.Serial)
             {
                 throw new InvalidOperationException($"The preparation of the request for `{request.Subject}` moved its own view (InternalInvariant; R7-C2a).");
             }
@@ -398,7 +422,8 @@ public sealed partial class Binding
             keep &= formations == this.readingFormations; // Every reading of the preparation was a kept one.
 
             // Every reading it formed was kept, and its class keys are final (R7-C2e2-1's N1).
-            index.Kept = request.Final && this.readingFormations - formations == this.readingStores - stores;
+            index.Kept = request.Final && settled && this.readingFormations - formations == this.readingStores - stores;
+            keep &= settled;
         }
 
         return (index, keep);
@@ -464,6 +489,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            index.Unlisted |= environment.Unlisted;
             foreach (var fact in environment.Facts)
             {
                 if (RowAtom(fact) is { Subject: { } subject })
@@ -633,6 +659,12 @@ public sealed partial class Binding
         internal Dictionary<(BindingScope Scope, ConstraintKind Kind, BindingSymbol? Symbol, BoundType Type), List<(BoundConstraint Raw, BoundConstraint Fact)>> Buckets { get; }
             = new();
 
+        // Whether a scope of the view leaves a conformance unlisted (ConstraintEnvironment.Unlisted).
+        internal bool Unlisted { get; set; }
+
+        // The derived conformances that the view reads at another Type, by that Type's key (IndexMoved).
+        internal Dictionary<BoundType, List<PremiseRow>> Moved { get; } = new(ReferenceEqualityComparer.Instance);
+
         // The kept rows (the class header's Kept rows) by the subject that asked.
         internal Dictionary<BoundType, KeptRows> Rows { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -645,6 +677,8 @@ public sealed partial class Binding
             this.Kept = false;
             this.Readings = false;
             this.Patterns = false;
+            this.Unlisted = false;
+            this.Moved.Clear();
             this.Buckets.Clear();
             this.used = 0;
             this.Rows.Clear();
@@ -659,15 +693,21 @@ public sealed partial class Binding
                 return;
             }
 
-            if (this.rowsUsed == this.rowLists.Count)
-            {
-                this.rowLists.Add(new(rows.Length));
-            }
-
-            var copy = this.rowLists[this.rowsUsed++];
-            copy.Clear();
+            var copy = this.TakeRows();
             copy.AddRange(rows);
             this.Rows[subject] = new(copy, limit, sited);
+        }
+
+        // A derived row that the view reads at the Type of `key`: whether it is new or stronger.
+        internal bool Move(BoundType key, in PremiseRow row)
+        {
+            if (!this.Moved.TryGetValue(key, out var rows))
+            {
+                this.Moved.Add(key, rows = this.TakeRows());
+            }
+
+            this.Readings = true;
+            return AddRow(rows, 0, row);
         }
 
         // One fact of an environment of the view in its own kind's bucket under the subject key of `at` (a projection's declaration
@@ -721,5 +761,17 @@ public sealed partial class Binding
         // fact itself (a TypeIdentity or Semantics fact, filed under its written subject: IndexWritten). The bucket's kind is the
         // fact's own (Add): a negation's is Not, whatever its atom's (R7-C2c2 c2-5b2).
         private static BoundConstraint FilingAtom(BoundConstraint fact) => RowAtom(fact) ?? fact;
+
+        private List<PremiseRow> TakeRows()
+        {
+            if (this.rowsUsed == this.rowLists.Count)
+            {
+                this.rowLists.Add(new());
+            }
+
+            var rows = this.rowLists[this.rowsUsed++];
+            rows.Clear();
+            return rows;
+        }
     }
 }

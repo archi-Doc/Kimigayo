@@ -259,6 +259,29 @@ public sealed partial class Binding
             }
         }
 
+        // A constructed member of each class that Members lists and that has another member, appended to `into` (IndexMoved's Types).
+        internal void ConstructedMembers(List<BoundType> into)
+        {
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                if (this.ListedRoot(this.types[n]) != n || this.next[this.head[n]] < 0)
+                {
+                    continue;
+                }
+
+                var m = this.head[n];
+                while (m >= 0 && this.types[m].Kind is BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection)
+                {
+                    m = this.next[m];
+                }
+
+                if (m >= 0)
+                {
+                    into.Add(this.types[m]);
+                }
+            }
+        }
+
         // Whether a Type, or one of its class, has a part in a final erroneous class (the producer channel's question).
         internal bool Holds(BoundType? type)
             => type is not null && this.Worst != One && (this.Failed(type) || this.Scanned(type).Holds || this.HoldsPart(type));

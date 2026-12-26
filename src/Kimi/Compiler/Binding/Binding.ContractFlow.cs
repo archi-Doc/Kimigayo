@@ -171,7 +171,7 @@ public sealed partial class Binding
             // SPEC 15.3.4, 15.6.1: a nested signature's result is judged where it occurs and is no premise: it holds by the inputs', or passes nothing.
             this.OwnPremises(environment, callee, inputs, callee is null ? null : result, types?.Declaring);
             this.AddClausePremises(environment, callee is null ? types?.Target.Declaration : use, types); // A signature's too, asked as a requirement's (TyCtxt.ChosenAt).
-            this.AddInstancePremises(environment, callee, types);
+            this.AddInstancePremises(environment, callee, types, inputs, result, handed);
             if (callee is { IsRequirement: true } && types is { Self.HasAbstractPart: false, Declaring: not null })
             {
                 this.AddEvidence(environment, types, OriginPremiseRule.Evidence);

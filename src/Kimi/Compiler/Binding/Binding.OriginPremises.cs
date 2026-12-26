@@ -857,22 +857,67 @@ public sealed partial class Binding
                 continue;
             }
 
-            var bounds = shape.AssociatedTypes.Count != 0 && HasArguments(contract);
-            if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
+            this.AddContractFact(environment, subject, shape, HasArguments(contract) ? constraints.Stated(contract.Type!) : null, from, types, rule);
+        }
+    }
+
+    // One of them: `subject is` the Contract of `shape`, whose reference is `reference` (null without arguments).
+    private void AddContractFact(OriginPremiseEnvironment environment, BoundType subject, BoundContract shape, BoundType? reference, Koto from, Subst? types, OriginPremiseRule rule)
+    {
+        var bounds = shape.AssociatedTypes.Count != 0 && reference is not null;
+        if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
+        {
+            return;
+        }
+
+        if (shape.ImpliesOwned)
+        {
+            AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
+        }
+
+        if (bounds && this.Instantiated(reference!, types) is { } stated)
+        {
+            this.AddStoredPremises(environment, stated, owned, OriginPremiseRule.Associated);
+        }
+    }
+
+    // SPEC 15.2.3, 8.3.2 (PLAN G3285): the same premises of the Contract facts at the projection `subject` that the scopes from `scope` outward supply and no
+    // list holds (SuppliedReferences). Such a fact matters only where a premise names `subject`: what its reference stores is stored by the
+    // listed premise it comes from, by the subject of that one or by none, so the atoms of the prefixes have it by that premise already. Its
+    // callers: the law of a projection, for each one that the graph of a use names (AddProjectionPremises), and a contract's graph (AddNamedPremises).
+    private void AddSuppliedPremises(OriginPremiseEnvironment environment, BoundType subject, BindingScope scope, Koto from, Subst? types, OriginPremiseRule rule)
+    {
+        var start = this.suppliedReferences.Count;
+        this.SuppliedReferences(subject, scope, this.suppliedReferences);
+        for (var i = start; i < this.suppliedReferences.Count; i++)
+        {
+            var contract = this.suppliedReferences[i];
+            this.AddContractFact(environment, subject, HirTables.Symbol(contract.Declaration)!.Contract!, HasArguments(contract) ? contract.Type : null, from, types, rule);
+        }
+
+        this.suppliedReferences.RemoveRange(start, this.suppliedReferences.Count - start);
+    }
+
+    // AddSuppliedPremises for each projection that `named`, Types in the terms of `scope`, name at any depth, each once.
+    private void AddNamedPremises(OriginPremiseEnvironment environment, List<BoundType> named, BindingScope scope, Koto from, Subst? types, OriginPremiseRule rule)
+    {
+        for (var i = 0; i < named.Count; i++)
+        {
+            var type = named[i];
+            if (!type.NamesAssociatedProjection || !this.namedTypes.Add(type))
             {
                 continue;
             }
 
-            if (shape.ImpliesOwned)
+            if (type.Kind == BoundTypeKind.AssociatedProjection)
             {
-                AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
+                this.AddSuppliedPremises(environment, type, scope, from, types, rule);
             }
 
-            if (bounds && this.Instantiated(constraints.Stated(contract.Type!), types) is { } reference)
-            {
-                this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
-            }
+            named.AddRange(type.Components);
         }
+
+        this.namedTypes.Clear();
     }
 
     // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P); PLAN G2479): the Types the where clause of `signature` itself names (WhereType) are well
@@ -966,6 +1011,11 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            if (environment.Supplier is { } supplier)
+            {
+                this.AddSuppliedPremises(environment, projection, supplier, supplier.Owner, null, OriginPremiseRule.Declaration);
+            }
+
             for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
                 var other = environment.Atoms[atom].Node;
@@ -1187,6 +1237,7 @@ public sealed partial class Binding
         }
 
         this.AddConstraintPremises(environment, from, null, environment.Comparison.Scope); // SPEC 8.8.2, 15.3.7: a conformance's, from its own scope.
+        environment.Supplier = environment.Instance is null ? environment.Comparison.Scope ?? (from is null ? null : this.ConstraintScope(from)) : null;
         this.Assume(environment, environment.Comparison);
         this.AddProjectionPremises(environment);
     }
@@ -1655,6 +1706,9 @@ public sealed partial class Binding
         // Outside a comparison, the nodes R5 was applied to, in order (AddLocalPlacePremises).
         internal int LocalPlaces { get; set; }
 
+        // The scope whose Contract premises the graph has as written, asked for what they supply to each projection it names (AddProjectionPremises); null for none.
+        internal BindingScope? Supplier { get; set; }
+
         // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
         internal int Projections { get; set; }
 
@@ -1726,6 +1780,7 @@ public sealed partial class Binding
             this.Use = null!;
             this.Comparison = default;
             this.Shorter = null;
+            this.Supplier = null;
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (0, 0);
             this.Base = default;

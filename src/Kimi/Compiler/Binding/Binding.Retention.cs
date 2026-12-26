@@ -207,7 +207,7 @@ public sealed partial class Binding
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, use, clauses);
-            this.AddInstancePremises(environment, callee, types);
+            this.AddInstancePremises(environment, callee, types, inputs, result, bounds);
             if (callee.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
             {
                 this.AddEvidence(environment, types, OriginPremiseRule.Evidence);
@@ -276,7 +276,7 @@ public sealed partial class Binding
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types);
-            this.AddInstancePremises(environment, callee.Types is null ? null : callee.Binder, callee.Types); // A Function value's, an abstract F's and a destruction's state none.
+            this.AddInstancePremises(environment, callee.Types is null ? null : callee.Binder, callee.Types, inputs, result, bounds); // A Function value's, an abstract F's and a destruction's state none.
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -374,7 +374,7 @@ public sealed partial class Binding
                     this.Hand(fact.Subject!, fact, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
-                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed))
+                    this.AvailableConstraintFact(constraints, fact, out _) && !(this.HandedContract(subject, contract, scope, handed) && this.HandedSupply(subject, contract, constraints, scope, handed)))
                 {
                     return false;
                 }
@@ -601,6 +601,77 @@ public sealed partial class Binding
                 return way;
             default:
                 throw new InvalidOperationException($"No rule says what a use of {atom.Kind} proved (InternalInvariant).");
+        }
+    }
+
+    // What a listed premise `subject is contract` supplies and the list does not hold (Binding.ContractSolver.Derived.cs; SPEC 8.3.2, 15.6.4): the body may
+    // call the functions of each such conformance at a value that any call gave it, so each hands them, whether the walk over the signatures
+    // reaches its Type or not. Only into Contracts below which a function stands (Hands).
+    private bool HandedSupply(BoundType subject, BindingSymbol contract, ConstraintEnvironment constraints, BindingScope scope, List<HandedCallable> handed)
+    {
+        if (!constraints.Unlisted)
+        {
+            return true;
+        }
+
+        var (start, first) = (this.suppliedConformances.Count, this.conjuncts.Count);
+        try
+        {
+            this.suppliedConformances.Add((subject, contract));
+            for (var i = start; i < this.suppliedConformances.Count; i++)
+            {
+                var (self, source) = this.suppliedConformances[i];
+                if (!this.Hands(source))
+                {
+                    continue;
+                }
+
+                foreach (var (ancestor, declaration, premise, clause) in new ContractSupply(this, source.Contract!, self, scope))
+                {
+                    if (premise is null)
+                    {
+                        if (ancestor >= 0 && !Hand(self, declaration.Symbol))
+                        {
+                            return false;
+                        }
+
+                        continue;
+                    }
+
+                    if (this.RefusedClause(clause) is null)
+                    {
+                        AddConjuncts(this.conjuncts, premise);
+                    }
+
+                    for (var c = first; c < this.conjuncts.Count; c++)
+                    {
+                        if (this.conjuncts[c] is { Kind: ConstraintKind.Contract, Subject: { } at, Contract: { } supplied } && !Hand(at, supplied))
+                        {
+                            return false;
+                        }
+                    }
+
+                    this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
+            this.suppliedConformances.RemoveRange(start, this.suppliedConformances.Count - start);
+        }
+
+        bool Hand(BoundType at, BindingSymbol supplied)
+        {
+            if (this.retentionContracts.Contains((at, supplied)) || !this.AvailableContractPremise(supplied, out _))
+            {
+                return true;
+            }
+
+            this.suppliedConformances.Add((at, supplied));
+            return this.HandedContract(at, supplied, scope, handed);
         }
     }
 
@@ -1168,9 +1239,50 @@ public sealed partial class Binding
     // that the instance brings the Contract facts of the scope that wrote it (retentionWriter), as written, the callee's own scope in a call
     // of itself too. These relate the caller's Origins and make no value an argument's, so they are of rule Associated (TieLeavesOut). The
     // writer's identities are the view's (InView, AddFormPremises).
-    private void AddInstancePremises(OriginPremiseEnvironment environment, Koto? callee, Subst? types)
+    // What the premises of each scope supply and its list does not hold is asked at each projection that the contract names in the scope's own terms:
+    // the callee's by its declared signature, where Types and handed callables (`handed`), the writer's by the instance's `inputs` and `result`.
+    private void AddInstancePremises(
+        OriginPremiseEnvironment environment, Koto? callee, Subst? types, ReadOnlySpan<BoundType> inputs, BoundType result, ReadOnlySpan<HandedCallable> handed)
     {
         this.AddConstraintPremises(environment, callee, types);
+        var named = this.contractTypes;
+        if (callee is not null)
+        {
+            for (var i = -1; callee is FunctionKoto && i < InputCount(callee); i++)
+            {
+                if (this.types.Signature(HirTables.Symbol(callee)!, null, i, out _) is { } declared)
+                {
+                    named.Add(declared);
+                }
+            }
+
+            foreach (var callable in handed)
+            {
+                if (callable.Declared is { } declared)
+                {
+                    named.Add(declared);
+                }
+            }
+
+            var own = this.ConstraintScope(callee);
+            for (var scope = own; scope is not null; scope = scope.Parent)
+            {
+                if (scope.Constraints is { } constraints)
+                {
+                    foreach (var fact in constraints.DirectFacts)
+                    {
+                        if (WhereType(fact) is { } type)
+                        {
+                            named.Add(type);
+                        }
+                    }
+                }
+            }
+
+            this.AddNamedPremises(environment, named, own, callee, types, OriginPremiseRule.Declaration);
+            named.Clear();
+        }
+
         if (types is null || TyCtxt.HasAbstractPart(types))
         {
             for (var scope = this.retentionWriter; scope is not null; scope = scope.Parent)
@@ -1179,6 +1291,14 @@ public sealed partial class Binding
                 {
                     this.AddContractFacts(environment, constraints, scope.Owner, null, OriginPremiseRule.Associated);
                 }
+            }
+
+            if (this.retentionWriter is { } writer)
+            {
+                named.AddRange(inputs);
+                named.Add(result);
+                this.AddNamedPremises(environment, named, writer, writer.Owner, null, OriginPremiseRule.Associated);
+                named.Clear();
             }
         }
     }
