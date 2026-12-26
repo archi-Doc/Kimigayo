@@ -59,15 +59,13 @@ public sealed partial class RetentionTest
         => Assert.Equal(keepsY, KeepsLast(Bind(program + "\n")));
 
     // PLAN G1985 (DECISIONS R7-M306, F's ruling 10: a limit never decides retention): a call of FiniteSupply's "fan" f, then a write of
-    // y, the storage's input. Below Binding.OriginsAsideBudget the supply is read whole and nothing keeps y (fan7-v, accepted); past it
-    // the table is Limited and the call is the located Unsupported_Kd, no Language record (on 04958eee5: ComparisonLoanConflict_Kd at
-    // `y = 3`).
-    // Rule R (SPEC 15.6.4; DECISIONS Q34) reads no supply: at X = SK the slot's projection and y's are both `ref/i32 during a`, so h keeps y at
-    // every size, and no budget is met.
+    // y, the storage's input. The supply is read whole at every size (PLAN G3285: the budget on its identities, past which the call was
+    // Unsupported_Kd, is gone). Rule R (SPEC 15.6.4; DECISIONS Q34) reads no supply: at X = SK the slot's projection and y's are both
+    // `ref/i32 during a`, so h keeps y at every size.
     [Theory]
     [InlineData(7, "ComparisonLoanConflict_Kd y = 3")]
     [InlineData(10, "ComparisonLoanConflict_Kd y = 3")]
-    public void ASupplyPastTheBudgetIsUnsupportedAtTheCall(int n, string expected)
+    public void AWideSupplyIsReadWholeAtTheCall(int n, string expected)
     {
         static string Each(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
         var program = FiniteSupply("fan", n) +
