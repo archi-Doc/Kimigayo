@@ -974,9 +974,11 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4 (PLAN G3614; `f-repairs/percall/{atk7,fix7}/p`): what the declared signature of a requirement names otherwise than by an own Type parameter is fixed, also where
     // a call gives that very Type for one, written or inferred, and where the premises of the caller give it a form: it takes what the signature's other Types bring, and stands above what
     // a call chooses. What the signature names by the parameter alone stays the call's, and a place takes only where the signature lets it (`h` past a shared layer).
-    // A Function part relates the names that stand in it, whatever a body could do with it and Copy or not (w6, p1, w8c), those of a Function inside it too (nf), in several steps by a shared
-    // name (p1t) or a clause (c2k): what is given for a parameter there may have what the fixed name has, but one past a shared layer alone (w8r), one whose Type in the call names no Origin
-    // (fl1), and one that stands outside the Function parts where nothing is kept, or nowhere (fl1k), takes nothing.
+    // A Function part relates the names that stand in it as the comparison of a value's Type with it does (SPEC 15.3.7): an input goes in, also past a shared layer (sh1, s1, s4), a result
+    // comes out, a reference too (rr1), and what may be written through goes both ways (w6, p1), which a Type proven Copy may not of itself (w8c, w8t, z11; pvu, ptu: by the places of what
+    // the call gives); a Function inside it turns the sides round (nf, nfc). In several steps by a shared name, in any order (p1t, rep), or by a clause (c2k). One past a shared layer
+    // alone (w8r), one whose Type in the call names no Origin (fl1), `static` (st1), and one that stands outside the Function parts where nothing is kept, or nowhere (fl1k), takes
+    // nothing.
     [Theory]
     [InlineData("func run<T>(self: ref/Self, h: uniq/@I.(Src).Item, e: E, n: Option<T>)", "", "var g = x.deep()|x.run<@I>(g@uniq, e, .None)", true)] // b8h
     [InlineData("func run<T>(self: ref/Self, p: uniq/T, h: uniq/@I.(Src).Item, e: E)", "", "var p = x.own()|var g = x.deep()|x.run(p@uniq, g@uniq, e)", true)] // b8u
@@ -988,10 +990,20 @@ public sealed partial class MirBorrowsTest
     [InlineData("func run<T>(self: ref/Self, t: T, f: (T, @I) -> T, e: E) -> T", "", "let g = x.run<i32>(1, pick<i32, @I>, e)", false)] // w6k
     [InlineData("func run<T>(self: ref/Self, t: T, f: (@I) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), one<@I>, e)", false)] // w7
     [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T) -> @I, e: E) -> T", "", "let g = x.run<@I>(x.own(), x.own(), same<@I>, e)", true)] // p1
-    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T) -> @I, e: E) -> T", "|@I is Copy", "let g = x.run<@I>(x.own(), x.own(), same<@I>, e)", true)] // w8c
-    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T, @I) -> i32, e: E) -> T", "|@I is Copy", "let g = x.run<@I>(x.own(), x.own(), both<@I, @I>, e)", true)] // w8t
+    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T) -> @I, e: E) -> T", "|@I is Copy", "let g = x.run<@I>(x.own(), x.own(), same<@I>, e)", false)] // w8c
+    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T, @I) -> i32, e: E) -> T", "|@I is Copy", "let g = x.run<@I>(x.own(), x.own(), both<@I, @I>, e)", false)] // w8t
     [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T, (@I) -> i32) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), x.own(), both<@I, (@I) -> i32>, e)", true)] // nf
+    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T, (@I) -> i32) -> i32, e: E) -> T", "|@I is Copy", "let g = x.run<@I>(x.own(), x.own(), both<@I, (@I) -> i32>, e)", false)] // nfc
+    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T, @I) -> i32, e: E) -> T", "|@I is Copy", "let g = x.run<Bag<@I>>(Bag.init(x.own()), Bag.init(x.own()), both<Bag<@I>, @I>, e)", false)] // z11
+    [InlineData("func run<T>(self: ref/Self, t: T, u: T, f: (T, ref/@I) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), x.own(), look<@I, @I>, e)", true)] // sh1
+    [InlineData("func run<T>(self: ref/Self, t: uniq/T, f: (uniq/T, ref/@I) -> (), e: E)", "", "var g = x.own()|x.run<@I>(g@uniq, lay<@I, @I>, e)", true)] // s1
+    [InlineData("func run<T>(self: ref/Self, t: uniq/T, f: (uniq/T, ref/@I) -> (), e: E)", "|@I is Copy", "var g = x.own()|x.run<@I>(g@uniq, lay<@I, @I>, e)", true)] // pvu
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (T, ref/@I) -> (), e: E)", "|@I is Copy", "var g = x.own()|x.run(g@uniq, lay<@I, @I>, e)", true)] // ptu
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (ref/@I) -> T, e: E) -> T", "", "let g = x.run<@I>(x.own(), seen<@I>, e)", true)] // s4
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (@I, ref/T) -> ref/T, e: E) -> T", "", "let g = x.run<@I>(x.own(), back<@I, @I>, e)", true)] // rr1
+    [InlineData("func run<T>(self: ref/Self, t: T, f: (T, ref/i32 during static) -> i32, k: (@I, ref/i32 during static) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), held<@I>, held<@I>, e)", false)] // st1
     [InlineData("func run<T, U>(self: ref/Self, t: T, u: T, f: (T) -> U, k: (U) -> @I, e: E) -> T", "", "let g = x.run<@I, @I>(x.own(), x.own(), same<@I>, same<@I>, e)", true)] // p1t
+    [InlineData("func run<T, U>(self: ref/Self, t: T, k: (U) -> @I, f: (T) -> U, e: E) -> T", "", "let g = x.run<@I, @I>(x.own(), same<@I>, same<@I>, e)", true)] // rep
     [InlineData("func run<T>(self: ref/Self, t: T, f: (ref/T) -> @I, e: E) -> T", "", "let g = x.run<@I>(x.own(), seen<@I>, e)", false)] // w8r
     [InlineData("func run<T>(self: ref/Self, t: T, f: (T) -> T, k: (@I) -> i32, e: E) -> T", "", "let g = x.run<@I>(x.own(), same<@I>, one<@I>, e)", false)] // n4
     [InlineData("func run<T, V>(self: ref/Self, t: T, f: (@I) -> V, e: E) -> T", "", "let g = x.run<@I, i32>(x.own(), one<@I>, e)", false)] // fl1
@@ -1011,6 +1023,7 @@ public sealed partial class MirBorrowsTest
         const string Item = "W.(Src).Item";
         const string Declared = "struct Bag<V>\n    Self is Src\n    associate Item is V\n    public var v: V\n    public init(v: V) => self.v = v@move\nfunc pick<A, B>(p: A, q: B) -> A => p@move\nfunc one<B>(q: B) -> i32 => 1\n" +
             "func same<B>(q: B) -> B => q@move\nfunc both<A, B>(p: A, q: B) -> i32 => 1\nfunc turn<A, B>(q: A) -> B => turn<A, B>(q@move)\nfunc seen<B>(q: ref/B) -> B => seen<B>(q)\n" +
+            "func look<A, B>(p: A, q: ref/B) -> i32 => 1\nfunc lay<A, B>(p: uniq/A, q: ref/B) -> () => ()\nfunc back<A, B>(p: A, q: ref/B) -> ref/B => q\nfunc held<B>(p: B, q: ref/i32 during static) -> i32 => 1\n" +
             "struct Hold<A, B>\n    let f: (A) -> B\n    public init(f: (A) -> B) => self.f = f@move\n";
         Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
             $"W is Src|{Item} is Src|func own(self: ref/Self) -> {Item}|func deep(self: ref/Self) -> {Item}.(Src).Item|{requirement}".Replace("@I", Item, StringComparison.Ordinal),

@@ -419,10 +419,11 @@ public sealed partial class Binding
     // SPEC 15.6.4: a requirement that its own contract hands, with the Origins that its declared signature names otherwise than by an own Type parameter, as the call's instance has them in
     // `view` (HandedCallable.Fixed). They are fixed whatever the call gives: `x.put<X.(Hd).H>(..)` gives a Type that `t: uniq/Self.(Hd).H` names too, and in the instance the two are one. Each
     // with whether it takes a Loan: false for one that the call gives for a parameter as well, where no place that the signature names besides takes any. The names of one Function part are
-    // related, and those of one clause: own parameters, each with its projections, whose Type in the call names an Origin, and fixed Origins. In a Function part each leads, but one that
-    // stands past a shared layer alone, and in no result, takes nothing, nor does `static`. A fixed one takes where it leads, in one step or several, to an own parameter that stands outside the
-    // Function parts where something may be kept or given back. Nothing of the requirement is the call's where a Type of the signature or of a clause is past a limit or does not substitute: it
-    // has no Member then.
+    // related by their places in it, as the comparison of a value's own Type with the asked one passes Loans (SPEC 15.3.7), and those of one clause all with each other: own parameters, each
+    // with its projections, at the places of the Type that the call gives, and fixed Origins. A place of a Function part leads where it is contravariant or invariant, and takes where it is
+    // covariant, or invariant and not past a shared layer alone; one of an abstract Type is invariant unless the Type is proven Copy (CopyFacts.Exclusive). `static` takes nothing. A fixed
+    // Origin takes where it leads, in one step or several, to an own parameter that stands outside the Function parts where something may be kept or given back. Nothing of the requirement is
+    // the call's where a Type of the signature or of a clause is past a limit or does not substitute: it has no Member then.
     internal HandedCallable WithFixed(HandedCallable itself, RetentionView view)
     {
         var (named, reaching, member) = (new Dictionary<BoundOrigin, bool>(ReferenceEqualityComparer.Instance), new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance), itself.Member!);
@@ -434,67 +435,24 @@ public sealed partial class Binding
             return itself with { Member = null };
         }
 
-        var parts = clauses.ConvertAll(static x => (Names: x, Takers: x));
+        var (parts, copies) = (clauses.ConvertAll(static x => (Leaders: x, Takers: x)), new TyCtxt.CopyFacts(this, view.Premises!));
         for (var f = 0; f < functions.Length; f++)
         {
             parts.Add(([], []));
-            foreach (var function in f == 0 ? functions[..1] : this.types.HandedCallables(functions[f], out _))
+            if (!Read(functions[f], false, f == 0 ? null : []))
             {
-                if (function.Kind != BoundTypeKind.Function)
-                {
-                    continue;
-                }
-
-                var inputs = TyCtxt.Inputs(function);
-                for (var i = 0; i <= inputs.Length; i++)
-                {
-                    var (type, result) = (i < inputs.Length ? inputs[i] : function.Components[1], i == inputs.Length);
-                    if (this.PastPositionLimit(type))
-                    {
-                        return itself with { Member = null };
-                    }
-
-                    foreach (ref readonly var place in this.Positions(type))
-                    {
-                        if (this.PlaceOrigin(place) is not { } origin)
-                        {
-                            continue;
-                        }
-
-                        var (own, part) = (this.OwnParameter(parameters, origin), place.Hidden is { } hidden ? this.Instantiated(hidden, member) : null);
-                        if (place.Origin is null && part is null)
-                        {
-                            return itself with { Member = null };
-                        }
-
-                        foreach (var at in place.Origin is { } written ? [this.InstanceOrigin(written, member)] : this.CallableOrigins(this.InView(part!, view)))
-                        {
-                            var keeps = f == 0 && Keeps(place, result);
-                            if (own is null)
-                            {
-                                named[at] = keeps || named.GetValueOrDefault(at) || this.OwnParameter(member, at) is null;
-                            }
-                            else if (keeps)
-                            {
-                                reaching.Add(own);
-                            }
-
-                            parts[^1].Names.AddRange(f > 0 ? [own ?? at] : []);
-                            parts[^1].Takers.AddRange(f > 0 && (result || !place.PastShared) ? [own ?? at] : []);
-                        }
-                    }
-                }
+                return itself with { Member = null };
             }
         }
 
         for (var count = -1; count != reaching.Count;)
         {
             count = reaching.Count;
-            foreach (var (names, takers) in parts)
+            foreach (var (leaders, takers) in parts)
             {
                 if (takers.Exists(x => x.Kind != OriginKind.Static && reaching.Contains(x)))
                 {
-                    reaching.UnionWith(names);
+                    reaching.UnionWith(leaders);
                 }
             }
         }
@@ -508,6 +466,75 @@ public sealed partial class Binding
         }
 
         return itself with { Fixed = named };
+
+        // The names of a Function into the last part, and of each inside it, whose inputs and result change sides where it is an input (`turned`): each once a side (`walked`). The
+        // declared signature itself (`walked` null) is no part. Whether each of its Types is within the limit and substitutes.
+        bool Read(BoundType function, bool turned, HashSet<(BoundType, bool)>? walked)
+        {
+            if (function.Kind != BoundTypeKind.Function || walked?.Add((function, turned)) == false)
+            {
+                return true;
+            }
+
+            var inputs = TyCtxt.Inputs(function);
+            for (var i = 0; i <= inputs.Length; i++)
+            {
+                var (type, result) = (i < inputs.Length ? inputs[i] : function.Components[1], i == inputs.Length);
+                if (this.PastPositionLimit(type))
+                {
+                    return false;
+                }
+
+                foreach (ref readonly var place in this.Positions(type))
+                {
+                    if (this.PlaceOrigin(place) is not { } origin)
+                    {
+                        continue;
+                    }
+
+                    var given = place.Hidden is { } hidden && this.Instantiated(hidden, member) is { } part ? this.InView(part, view) : null;
+                    if (place.Origin is null && (given is null || this.PastPositionLimit(given)))
+                    {
+                        return false;
+                    }
+
+                    var (own, keeps, above) = (this.OwnParameter(parameters, origin), walked is null && Keeps(place, result), given is null ? default : place);
+                    foreach (var at in own is not null ? [] : given is null ? [this.InstanceOrigin(origin, member)] : this.CallableOrigins(given))
+                    {
+                        named[at] = keeps || named.GetValueOrDefault(at) || this.OwnParameter(member, at) is null;
+                    }
+
+                    foreach (ref readonly var at in given is null ? [place] : this.Positions(given))
+                    {
+                        if (this.PlaceOrigin(at) is not { } stands)
+                        {
+                            continue;
+                        }
+
+                        var name = own ?? (given is null ? this.InstanceOrigin(origin, member) : stands);
+                        var exclusive = above.ExclusiveLayers > 0 || copies.Exclusive(at);
+                        var gives = result ^ turned ^ (above.Variance == OriginVariance.Contravariant) ^ (at.Variance == OriginVariance.Contravariant);
+                        if (keeps && own is not null)
+                        {
+                            reaching.Add(own);
+                        }
+
+                        parts[^1].Leaders.AddRange(walked is not null && (exclusive || !gives) ? [name] : []);
+                        parts[^1].Takers.AddRange(walked is not null && (gives || (exclusive && !above.PastShared && (above.ExclusiveLayers > 0 || !at.PastShared))) ? [name] : []);
+                    }
+                }
+
+                foreach (var inside in walked is null ? [] : this.types.HandedCallables(type, out _))
+                {
+                    if (!Read(inside, result == turned, walked))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
     }
 
     // An Origin that a callee declares, as a call's Subst gives it.
