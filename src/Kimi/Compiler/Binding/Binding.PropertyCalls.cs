@@ -222,12 +222,12 @@ public sealed partial class Binding
     private bool BindPropertyCall(Koto node, BoundAccessor accessor, BindingScope scope, Koto? input)
     {
         // Accessors use the same complete declaring Type as methods (CallDeclaringType), including nominal Types with only Origin slots and a
-        // requirement's bound Contract reference.
+        // requirement's bound Contract reference; a static's bare name has it too (SPEC 9.5, 9.7.1: DeclaringOccurrence, for every spelling).
         var selection = node is MemberAccessKoto selected && this.memberSelections.TryGetValue(selected, out var memberSelection) ? memberSelection : default;
         var receiver = accessor.Receiver is null ? null : (node as MemberAccessKoto)?.Left;
         var requirement = accessor.Property.Declaration.IsContractRequirement && node is MemberAccessKoto requirementUse &&
             this.requirementGroups.TryGetValue(requirementUse, out var requirementGroup) && requirementGroup.Properties.Count == 1 ? requirementGroup : null;
-        var declaringType = requirement is null ? selection.DeclaringType : this.ContractType(requirement.PropertyContracts[0].Type!, scope);
+        var declaringType = requirement is null ? this.DeclaringOccurrence(node, accessor.Property.Symbol, scope) : this.ContractType(requirement.PropertyContracts[0].Type!, scope);
 
         // SPEC 11.3, 11.4, 23.1.2: a use of an accessor whose `get` result or stored `set` input is not its Property's Type (the
         // declaration's TypeMismatch_Kd) takes the Type those rules fix, so what reads the use is judged against it; once validation

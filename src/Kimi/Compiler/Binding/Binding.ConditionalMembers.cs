@@ -33,7 +33,7 @@ public sealed partial class Binding
     private BoundType? DeclaringOccurrence(Koto? name, BindingSymbol member, BindingScope scope)
         => (name is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
             : name is not null && this.ImportedContainer(name).Environment is { } environment ? environment
-            : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
+            : this.HoldingType(member) is { } holder && TyCtxt.HasInstance(holder) ? this.SelfType(holder) : null)
             is { } declaringType ? this.ContractType(declaringType, scope) : null;
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a
