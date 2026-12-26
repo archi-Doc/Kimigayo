@@ -121,7 +121,9 @@ public sealed partial class Binding
         }
 
         this.BindAccessorSignature(property.Getter); // SPEC 11.3: they read the Property's Type.
+        this.CompleteAccessorSignature(property.Getter);
         this.BindAccessorSignature(property.Setter);
+        this.CompleteAccessorSignature(property.Setter);
         return true;
     }
 
@@ -194,11 +196,22 @@ public sealed partial class Binding
 
         accessor.Result = syntax!.ReturnType is { } result ? this.BindType(result, scope) : accessor.Kind == PropertyAccessorKind.Get ? property.Type : BoundType.Unit;
         accessor.SignatureSymbol!.Type = accessor.Result;
+    }
+
+    // SPEC 11.3, 15.3.3: the Origins of a written accessor's signature, completed once, and the Types that take them.
+    private void CompleteAccessorSignature(BoundAccessor accessor)
+    {
+        if (!accessor.IsPresent || accessor.IsStandard)
+        {
+            return;
+        }
+
+        var syntax = accessor.Declaration!;
         this.CompleteOriginDeclaration(this.originDeclarations.GetValueOrDefault(syntax));
         accessor.Receiver = (syntax.ReceiverType is null ? null : HirTables.TypeOf(syntax.ReceiverType)) ?? accessor.Receiver;
         accessor.Input = (syntax.ValueType is null ? null : HirTables.TypeOf(syntax.ValueType)) ?? accessor.Input;
         accessor.Result = (syntax.ReturnType is null ? null : HirTables.TypeOf(syntax.ReturnType)) ?? accessor.Result;
-        accessor.SignatureSymbol.Type = accessor.Result;
+        accessor.SignatureSymbol!.Type = accessor.Result;
         if (accessor.SelfSymbol is { } self)
         {
             self.Type = accessor.Receiver;
