@@ -61,7 +61,7 @@ public sealed partial class Binding
         // The survey (SurveyResult) decides a join with a literal source before it binds, beside TargetAt, which decides a declared one after.
         // Only an argument's join that its call does not classify needs it (`read(do => 3)`): it goes once each is PartKind.Join.
         return IsAggregateArgument(core) || IsUnfittedLiteral(core) || (IsOperation(core) && this.IsCheckedCall(core)) || (ControlFlowExpression(core) is { } join &&
-            (this.KindOf(core) == PartKind.Join ? !this.HoldsErasedSource(join, referent) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
+            (this.KindOf(core) == PartKind.Join ? this.OneValueAt(join, type!) : HirTables.TypeOf(core) is null && this.SurveyResult(join, scope).OneValue))
             ? referent : null;
     }
 
@@ -74,7 +74,7 @@ public sealed partial class Binding
         if (!DeliversResult(part) || !this.resultContexts.TryGetValue(part, out var context))
         {
             return HirTables.TypeOf(part) is { } type ? !this.IsBarePlace(part) && OwnerResult(type)
-                : this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
+                : IsAggregateArgument(part) || IsUnfittedLiteral(part) || this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) &&
                     this.CheckedAt(part, kind, position, this.ConstraintScope(part)).OwnsResult == true;
         }
 

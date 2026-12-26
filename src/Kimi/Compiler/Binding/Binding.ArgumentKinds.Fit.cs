@@ -192,11 +192,6 @@ public sealed partial class Binding
             return CandidateApplicability.Applicable;
         }
 
-        if (ControlFlowExpression(source) is { } join && this.KindOf(source) == PartKind.Join)
-        {
-            return this.FitsJoin(join, expected, out _) ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
-        }
-
         if (source is RangeKoto range && IsMixedRange(range))
         {
             // SPEC 4.6.2: the candidate's range of this shape supplies each literal-only boundary's S or E; a typed boundary
@@ -210,7 +205,7 @@ public sealed partial class Binding
             return start != CandidateApplicability.Applicable ? start : this.ProbeRangeBoundary(range.End!, ExpectedChild(range, 1, expected)!, scope);
         }
 
-        throw new InvalidOperationException("A composite argument is a Tuple, array or Dictionary literal, a join or a mixed range (InternalInvariant).");
+        throw new InvalidOperationException("An aggregate argument is a Tuple, array or Dictionary literal or a mixed range (InternalInvariant).");
     }
 
     // SPEC 10.5.1, 10.4 step 1: a literal argument's part (LiteralPart) at its position, fitted as an argument (FitArgument), its
@@ -350,7 +345,7 @@ public sealed partial class Binding
                 (PartKind.Aggregate, TupleLiteralKoto tuple) => this.ShapeFits(TupleShapeAt(tuple, type)),
                 (PartKind.Aggregate, ArrayLiteralKoto array) => this.ShapeFits(this.ArrayShapeAt(array, type)),
                 (PartKind.Aggregate, DictionaryLiteralKoto dictionary) => this.ShapeFits(ExpectedChild(dictionary, 0, type) is not null),
-                (PartKind.Typed, var node) when common is not null && this.TypedPositionPart(part) is not null =>
+                (_, var node) when this.TypedPositionPart(part) is not null =>
                     this.FitTyped(part, node, type, this.ConstraintScope(part), part, out operation) == CandidateApplicability.Applicable,
                 _ when this.IsAggregatePart(part) => this.FitsWholeAt(part, type),
                 _ => this.LateType(part, type) is { } late && this.FitsStructuralPartAt(late, type, part), // A typed part (SPEC 10.1, 15.6.1).
@@ -403,7 +398,10 @@ public sealed partial class Binding
         var valueType = this.ExpectedValueType(node, type, scope, out var temporary, out var borrow);
         var first = this.positionOperations.Count;
         var met = this.waitingParts.Count;
-        var result = this.ProbeAggregateArgument(node, valueType, scope);
+        var least = ArgumentAdaptation.Exact;
+        var join = this.KindOf(node) == PartKind.Join ? ControlFlowExpression(node) : null;
+        var result = join is null ? this.ProbeAggregateArgument(node, valueType, scope)
+            : this.FitsJoin(join, valueType, out least) ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
         if (temporary is not null)
         {
             this.WaitingWithin(met, 0); // The literal is the layer's target, the owner temporary of U at `ref/U` (Materialization).
@@ -420,7 +418,7 @@ public sealed partial class Binding
             valueType,
             type,
             temporary is not null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.Value,
-            ExpectedTypeClass(temporary),
+            join is null || this.HoldsOwnerValue(join, valueType) ? ExpectedTypeClass(temporary) : least,
             Positions: first..this.positionOperations.Count,
             AdaptedType: borrow,
             ValueAtParameter: true);
