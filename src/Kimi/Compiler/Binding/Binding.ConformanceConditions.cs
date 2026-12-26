@@ -1946,7 +1946,7 @@ public sealed partial class Binding
     private OneImage MadeOne(List<OriginRelation> rows)
     {
         OriginPremiseEnvironment environment = new(shared: false);
-        foreach (var row in rows.Where(static x => x.Cases.IsEvery))
+        foreach (var row in rows.FindAll(static x => x.Cases.IsEvery))
         {
             this.AddPremise(environment, row.Longer, row.Shorter, equality: false, OriginPremiseRule.Handed, RegionCases.Every);
         }
