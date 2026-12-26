@@ -4,7 +4,7 @@ namespace Kimi.Compiler.Mir;
 
 // MirOrigins' meet law at a shorter end (SPEC 15.3.6: `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`), the last step
 // of ClassEdges, so that Judge's chains and Outlives' walks both read its edges.
-// - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is not one of m's operands, an edge
+// - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is neither one of m's operands nor a meet of them alone (OperandEdge), an edge
 //   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node;
 //   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
 //   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below,
@@ -422,8 +422,24 @@ internal sealed partial class MirOrigins
         return count;
     }
 
-    // Whether an edge is an operand's into its own meet (`o outlives (o and ...)`, a fact that bounds nothing).
-    private bool OperandEdge(in ClassEdge edge) => this.IsMeet(edge.Head) && this.OperandOf(edge.Head, edge.Tail, edge.Site);
+    // Whether an edge into a meet holds by the meet's form and so bounds nothing: an operand's (`o outlives (o and ...)`), or that of a meet of
+    // its operands alone (`(o and p) outlives (o and p and ...)`). What is above that shorter meet is judged at the shorter one's own bounds, and
+    // each choice of the longer one names every Origin of a choice of the shorter one, so no relation is lost.
+    private bool OperandEdge(in ClassEdge edge)
+    {
+        if (!this.IsMeet(edge.Head) || !this.IsMeet(edge.Tail))
+        {
+            return this.IsMeet(edge.Head) && this.OperandOf(edge.Head, edge.Tail, edge.Site);
+        }
+
+        var (at, named) = (this.Operands(edge.Tail, edge.Site), 0);
+        while (named < this.MeetOperands(edge.Tail) && this.OperandOf(edge.Head, this.operandNodes[at + named], edge.Site))
+        {
+            named++;
+        }
+
+        return named == this.MeetOperands(edge.Tail);
+    }
 
     // Whether `node` is an operand of the meet m (Operands first: it may grow operandNodes).
     private bool OperandOf(int m, int node, SourceRef site)
