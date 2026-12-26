@@ -1717,17 +1717,21 @@ public sealed partial class Binding
         var (verified, gives) = (at.Verified, at.Assumed);
         var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || (!gives && (x == verified || this.evidenceHeld.Contains(x)))));
         var each = gives || (this.evidenceStood.Count == 0 && alone.Exists(way => way.Awaits.Overlaps(this.evidenceForming)));
+        var free = alone.Exists(static way => Settled(way.Awaits));
+
+        // The ways that count, for their rows and for what they wait for alike: where none stands alone and free, each but one that needs the path being verified, if another is left.
+        var left = alone.Count != 0 && (each || free) ? alone : each || ways.FindAll(way => !way.Awaits.Any(x => x == verified)) is not { Count: > 0 } others ? ways : others;
         List<OriginRelation> owed = alone switch
         {
             _ when each && alone.Exists(static way => way.Rows.Count == 0) => [],
             _ when each => alone.Count > 1 ? this.Common(alone.ConvertAll(static way => way.Rows), at.Use) : [.. alone.SelectMany(static way => way.Rows)],
             // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
-            _ when !alone.Exists(static way => Settled(way.Awaits)) => [.. ways.SelectMany(static way => way.Rows)],
+            _ when !free => [.. left.SelectMany(static way => way.Rows)],
             [var only] => only.Rows,
             _ when at.Every => [.. alone.SelectMany(static way => way.Rows)],
             _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
         };
-        return (owed, alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits).ToHashSet());
+        return (owed, alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : left.SelectMany(static way => way.Awaits).Where(x => alone.Count == 0 || x.Depth is null).ToHashSet());
     }
 
     // SPEC 8.6.1, 8.9.2, 15.6.1 (PLAN G2658, G3186): the conformances whose paths are the ways to `type is reference`: for a use, and for what is available in a verification
