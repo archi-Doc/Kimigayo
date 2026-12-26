@@ -602,10 +602,11 @@ public class ClosureEnvironmentOriginTest
     // written Borrow (wmix), and a Borrow beside a capture entry of its Place (rent, wrentr). Valid: a construction over two such captured
     // Borrows, whose clause `a outlives b` bounds its own `b` to the meet of both, which leaves nowhere (cl2, SPEC 15.6.4 step 3; PLAN G966
     // supersedes ruling G922-37, which read the argument's Origin as the slot's), one Borrow reached twice (rloopv, rgenv, rparv, in2v, dr2v), the referent of a reference (rgenf) or of the receiver (sti), the environment
-    // (om1s), `static` (stlv, and an immutable static's Borrow, sfl), one meet in either order (wmeet), `during self`, the receiver's one
-    // atom (win2d), and a comparison reading a parameter or a local through beside, or as, a Borrow of it (rrp, rrl, rrs; ruling G922-19: the
-    // atoms stay apart). A static var (sfm) and its `storage` in its accessor are such roots (stv, stv32; one Borrow of it, valid: stv1; SPEC
-    // 15.2.3). Pinned at their records: inw and drw. Two environment bindings' Borrows under a borrowed receiver are both its receiver Origin (om1sd, valid; PLAN G922 envr, class 2).
+    // (om1s), `static` (stlv, and an immutable static's Borrow, sfl), one meet in either order (wmeet), `during self`, the receiver's one atom
+    // (win2d), and a comparison reading a parameter or a local through beside, or as, a Borrow of it (rrp, rrl, rrs; ruling G922-19: the atoms
+    // stay apart). A static var (sfm) and its `storage` in its accessor are such roots (stv, stv32; one Borrow of it, valid: stv1; SPEC
+    // 15.2.3). Pinned at their records: inw and drw. Two environment bindings' Borrows under a borrowed receiver are both its receiver Origin
+    // (om1sd, valid; PLAN G922 envr, class 2).
     [Theory]
     [InlineData("tml", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t@ref\n    let b = t@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]
     [InlineData("ml7", "func outer(p: ref/i64) -> i32\n    let t = (p, p)\n    let a = t.0@ref\n    let b = t.1@ref\n    let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x")]

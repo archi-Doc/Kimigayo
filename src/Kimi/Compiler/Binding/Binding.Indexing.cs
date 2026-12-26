@@ -16,20 +16,19 @@ namespace Kimi.Compiler;
 //   In the Index and Pattern contexts a node's scopes are created and its symbols declared (containers,
 //   functions, parameters, locals, generic and length parameters (in their scope's formal-parameter table, BindingScope.Parameters),
 //   each struct's, enum's and Contract's Self (DeclareSelf), enum cases, pattern bindings and guard candidates); a test function
-//   the build does not include is resolved without indexing its signature or body, which the ExcludedTest context walks for its
-//   Layout and misplaced Test attributes only; a valid one is still declared, so its declaration is judged in every build (SPEC
-//   6.7.2, 18.6), and access keeps it from every product candidate set. A node no context indexes (an effect item's selector and
-//   Name, SPEC 8.11.1, but its selector's written Type arguments, SPEC 9.7, which the Selector context indexes; a handled attribute's
-//   operand) has only its row reset (ResetOnly, Selector). A capture entry, which its literal judges (SPEC 7.7.2), is listed with
-//   nothing indexed under it. The steps keep each action after the
-//   subtree it follows: a loop binding's declaration after its entry, a Self context's Self after its declaration's subtree (so its
-//   parameters' provisional slots do not count it), an arm's candidates after its Pattern's subtree, a match's arms after its
-//   Expression's.
+//   the build does not include is resolved without indexing its signature or body, which the ExcludedTest context walks for their
+//   Layout and misplaced Test attributes only; a valid one is still declared and its Attributes indexed, so its declaration is judged
+//   in every build (SPEC 6.7.2, 18.6), and access keeps it from every product candidate set. A node no context indexes (an effect item's
+//   selector and Name, SPEC 8.11.1, but its selector's written Type arguments, SPEC 9.7, which the Selector context indexes; a handled
+//   attribute's operand) has only its row reset (ResetOnly, Selector). A capture entry, which its literal judges (SPEC 7.7.2), is
+//   listed with nothing indexed under it. The steps keep each action after the subtree it follows: a loop binding's declaration after
+//   its entry, a Self context's Self after its declaration's subtree (so its parameters' provisional slots do not count it), an arm's
+//   candidates after its Pattern's subtree, a match's arms after its Expression's.
 // - Inputs: the numbered source trees and the restored library (Library.Restore); the scopes and symbols kept across passes.
 // - Outputs: the pass's nodes, pattern nodes, aliases, scopes and symbols, and the failures recorded in this file: Duplicate (Declare,
 //   a repeated Semantics parameter), InvalidTypeFormation (a second self parameter, a property with neither storage nor getter),
-//   Unsupported (an unknown marker on an excluded test), InvalidTestDefinition and InvalidLayoutAttribute (IndexInvalidTestAttribute,
-//   IndexLayoutAttribute), with the attributes' targets invalidated (InvalidateAttributeTarget).
+//   InvalidTestDefinition and InvalidLayoutAttribute (IndexInvalidTestAttribute, IndexLayoutAttribute), with the attributes' targets
+//   invalidated (InvalidateAttributeTarget).
 // - Invariants: the walk's depth is its stack's, not the host's; the stack is one array kept across passes, never re-entered, and
 //   emptied when a walk ends, a faulted one included, so no edited-away tree stays reachable and a faulted Bind faults no later one.
 // - Prohibitions: no name is resolved and no written Type, header or expression is bound here; no row resets a node (ResetEntry does).
@@ -283,6 +282,11 @@ public sealed partial class Binding
             return;
         }
 
+        if (node.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } } && node.CodeContext.SourceDocument is { } source)
+        {
+            scope = this.DocumentScope(source, this.ModuleScope(node), node.Parent); // SPEC 6.1.1: a root node's, included or not.
+        }
+
         if (node is FunctionKoto test && TestDefinition.Marker(test) is { } marker && !TestDefinition.IsIncluded(this.compilation, test))
         {
             this.IndexExcludedTest(test, marker, scope);
@@ -325,11 +329,6 @@ public sealed partial class Binding
 
             stack.PushChildren(node, scope, IndexEntryKind.Pattern, IndexEntryKind.Pattern);
             return;
-        }
-
-        if (node.Parent is CodeBlockKoto { Parent: FunctionKoto { IsGenerated: true } } && node.CodeContext.SourceDocument is { } source)
-        {
-            scope = this.DocumentScope(source, this.ModuleScope(node), node.Parent);
         }
 
         switch (node)
@@ -501,10 +500,13 @@ public sealed partial class Binding
     {
         if (attribute.Kind == AttributeKind.Test)
         {
-            if (TestDefinition.MarkedFunction(attribute) is { } testOwner && TestDefinition.IsIncluded(this.compilation, testOwner) && TestDefinition.IsValidSyntax(testOwner))
+            if (TestDefinition.MarkedFunction(attribute) is { } testOwner && TestDefinition.IsValidSyntax(testOwner))
             {
-                HirTables.WriteMeaning(attribute, BoundType.Unit);
-                HirTables.WriteState(attribute, BindingState.Resolved);
+                if (TestDefinition.IsIncluded(this.compilation, testOwner))
+                {
+                    HirTables.WriteMeaning(attribute, BoundType.Unit); // An excluded test's marker keeps its reset row.
+                    HirTables.WriteState(attribute, BindingState.Resolved);
+                }
             }
             else
             {
@@ -552,6 +554,7 @@ public sealed partial class Binding
     {
         HirTables.WriteMeaning(test, BoundType.Unit);
         HirTables.WriteState(test, BindingState.Resolved);
+        var attributes = IndexEntryKind.ExcludedTest;
         if (!TestDefinition.IsValidSyntax(test))
         {
             // Its signature has names to bind, so it stays undeclared: its declaration's own records appear only in a Test
@@ -567,25 +570,10 @@ public sealed partial class Binding
             this.DeclareFunction(test, scope);
             this.GetScope(test, scope);
             this.nodes.Add(test);
-            for (var attribute = test.AttributeChain; attribute is not null; attribute = attribute.AttributeChain)
-            {
-                if (!ReferenceEquals(attribute, marker))
-                {
-                    if (attribute.Kind == AttributeKind.Layout)
-                    {
-                        // The ExcludedTest context reports Layout's wrong target.
-                        continue;
-                    }
-
-                    // No Mod marker registry exists yet; selection does not recognize an unknown marker.
-                    this.ClearFailure(attribute);
-                    this.RecordPending(attribute, BindingRequirement.Unsupported, []);
-                    this.nodes.Add(attribute);
-                }
-            }
+            attributes = IndexEntryKind.Index; // SPEC 6.7, 6.7.2: its Attributes are judged with its declaration, in every build.
         }
 
-        this.indexStack.PushChildren(test, scope, IndexEntryKind.ExcludedTest, IndexEntryKind.ExcludedTest);
+        this.indexStack.PushChildren(test, scope, attributes, IndexEntryKind.ExcludedTest);
     }
 
     // The ExcludedTest context's row: a Layout attribute's wrong target, whose operand is reset only, a misplaced Test marker and the
