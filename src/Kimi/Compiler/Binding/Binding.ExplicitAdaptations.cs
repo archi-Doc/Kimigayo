@@ -270,10 +270,11 @@ public sealed partial class Binding
         return verdict;
     }
 
-    // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (BorrowFailure:
-    // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure (an
-    // Origin relation the result does not rest on excepted) is recorded or it depends on one. `operation` is never None: each caller
-    // records a None with the failure of the walk that selected it (ExplicitAdaptationPlan.Select; OE-417).
+    // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (a constructor's
+    // Field, lent exclusively, PLAN G166; BorrowFailure's Unsupported, not recorded, so that another case's Language error is reported
+    // instead, SPEC 23.1.1), false once its failure (an Origin relation the result does not rest on excepted) is recorded or it depends
+    // on one. `operation` is never None: each caller records a None with the failure of the walk that selected it
+    // (ExplicitAdaptationPlan.Select; OE-417).
     private bool? CheckAdaptationCase(
         ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, ConversionBinding operation, ReadOnlySpan<PairCase> cases)
     {
@@ -329,7 +330,7 @@ public sealed partial class Binding
             if (source.IsObjectBorrow && target.IsObjectBorrow ? !this.LendsView(conversion.Left, source, exclusive)
                 : this.OwnedLending(conversion.Left, scope, exclusive, explicitBorrow: true, receiver: false, fixedExpectation: false) is null)
             {
-                var failure = this.BorrowFailure(conversion.Left, scope, exclusive);
+                var failure = this.BorrowFailure(conversion.Left, exclusive);
                 if (failure == BindingRequirement.Unsupported)
                 {
                     return fits ? null : false;

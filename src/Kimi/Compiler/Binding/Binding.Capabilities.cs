@@ -59,7 +59,16 @@ public sealed partial class Binding
 
     internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Sealed, scope, site);
 
-    internal ConstraintProof ProveTransferable(BoundType type, BindingScope scope, QuerySite site) => this.ProveConstraint(type, this.Library.Transferable, scope, site);
+    // SPEC 8.11.2, 8.3.3 Limits (DECISIONS R7-M642): the Transferable query, whose answer nothing combines, with whether its Unknown rests on a
+    // located limit (a component summary's site, BU-22), which the proof says while it is open: settled (EndProof), such an Unknown is an
+    // Error as a failed node's is.
+    internal ConstraintProof ProveTransferable(BoundType type, BindingScope scope, QuerySite site, out bool limited)
+    {
+        this.BeginProof(site);
+        var proof = this.ProveConstraint(type, this.Library.Transferable, scope, QuerySite.Nested);
+        limited = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is not null;
+        return this.EndProof(proof);
+    }
 
     // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
     // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has

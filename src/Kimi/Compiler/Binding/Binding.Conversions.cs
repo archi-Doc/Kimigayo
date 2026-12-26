@@ -460,7 +460,7 @@ public sealed partial class Binding
                 return this.BorrowRawPlace(conversion, pattern.Semantics, actual);
             }
 
-            if (pattern.SafeReferent is not null && pattern.Origin is null && this.BorrowablePlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
+            if (pattern.SafeReferent is not null && pattern.Origin is null && this.LendsPlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
             {
                 var storage = this.BorrowType(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
                 Complete(conversion.Right, storage);
@@ -478,7 +478,7 @@ public sealed partial class Binding
                 (pattern.Origin is not null && !this.CheckTypeUse(adapted, pattern, conversion, OriginVariance.Covariant, out failure)))
             {
                 return failure.IsCondition ? this.RecordMismatch(conversion, conversion, adapted, pattern, failure)
-                    : this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, pattern.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq), conversion.Left);
+                    : this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, pattern.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq), conversion.Left);
             }
 
             var result = pattern.Origin is null ? adapted : pattern;
@@ -570,7 +570,7 @@ public sealed partial class Binding
                 var pattern = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [operandType.Components[0]]);
                 if (!this.AdaptObjectBorrow(conversion.Left, pattern, operandType, scope, true, out var adapted, out _, out _))
                 {
-                    return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, semantics == SemanticsKind.ObjUniq), conversion.Left);
+                    return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, semantics == SemanticsKind.ObjUniq), conversion.Left);
                 }
 
                 Complete(conversion.Right, adapted);
@@ -590,7 +590,7 @@ public sealed partial class Binding
                 var pattern = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [operandType]);
                 if (!this.AdaptInput(conversion.Left, FixedPattern.Open(pattern), operandType, scope, null, null, out var adapted, out _, out _, explicitBorrow: true))
                 {
-                    return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, semantics == SemanticsKind.Uniq), conversion.Left);
+                    return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, semantics == SemanticsKind.Uniq), conversion.Left);
                 }
 
                 Complete(conversion.Right, adapted);

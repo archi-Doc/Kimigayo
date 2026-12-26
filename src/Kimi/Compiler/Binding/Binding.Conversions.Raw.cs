@@ -41,7 +41,7 @@ public sealed partial class Binding
         }
         else if (!this.AdaptInput(conversion.Left, FixedPattern.Open(this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [stored])), stored, scope, null, null, out borrowed, out _, out _, explicitBorrow: true))
         {
-            return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, exclusive: false), conversion.Left);
+            return this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, exclusive: false), conversion.Left);
         }
 
         Complete(conversion.Right, borrowed);

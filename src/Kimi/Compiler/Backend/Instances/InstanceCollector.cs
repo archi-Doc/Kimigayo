@@ -69,10 +69,8 @@
 // Admission (K 4.6, X19): a new key is admitted once; its representative is its settled substitution, or the first Type that requests it.
 // What a body writes, a Type (TypeOf, In) or a callee's substitution (Edge), is held settled (TyCtxt.Settled; DECISIONS R7-M659), so one
 // value has one key however its Type was spelled and no Origin selects anything after Binding; a Type of an instance that still holds an
-// abstract part, a projection without an Item included, is open (Open). A request of a definition generic in its context whose
-// substitution does not carry the instance it instantiates in
-// (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
-// generic container's group static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without
+// abstract part, a projection without an Item included, is open (Open). A request of a definition generic in its context carries the
+// instance it instantiates in (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153). OCC-X's refused witness and a requirement call's or requirement Item's witness without
 // a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
 // X33 (a), R5-M82); growth (DECISIONS R5-M170):
 // a 17th generation of an identity (a body's definition, a DropGlue's declaration) on an admission chain, its height grown

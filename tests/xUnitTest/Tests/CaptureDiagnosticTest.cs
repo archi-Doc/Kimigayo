@@ -43,7 +43,7 @@ public class CaptureDiagnosticTest
     private const string ValidatedCapture = "    public func good(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        T is Iter<i32>\n        let c = func [t@move] () -> () => ()\n        return";
 
     // A function whose parameter x, a pair layer whose owner case Reborrows its target beside an invariant case, a capture entry holds only as a
-    // located limit (SPEC 23.1.1; Captures' interim row, PLAN G254c).
+    // located limit (SPEC 23.1.1; Captures' interim row, PLAN G1355).
     private const string LimitedLayer = "func f<s/T>(m: s/T, x: s/(uniq/i32 during b) during a, w: ref/i32 during a, z: ref/i32 during b) -> i32\n    s is owner or uniq\n";
 
     // SPEC 7.7.2: a capture name that a later entry, or a parameter, repeats is one DuplicateBinding_Kd at the later name, with the
