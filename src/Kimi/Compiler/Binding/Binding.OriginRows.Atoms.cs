@@ -473,8 +473,8 @@ public sealed partial class Binding
             !FixedIn(atom, body) && !PendingAtom(atom) && this.RootKind(atom, role) == OriginAtomKind.Finite;
 
     // SPEC 15.6.5 ("a fixed Origin contains every point of the body"): whether an Origin is fixed in `body` by a contract that encloses it or by
-    // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or a set's
-    // that its Constraint names, for which a caller may choose an Origin of `body`; nor, conservatively, a Closure result's (FixedByResult); an
+    // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or one
+    // that its Constraint declares, for which a caller may choose an Origin of `body`; nor, conservatively, a Closure result's (FixedByResult); an
     // abstract Type's owned atom only where every Origin its Type names is (PartsFixedAround): it stands for OwnedOrigins of the Type's binding,
     // which may be any of them (SPEC 15.2.3, Unresolved projections; PLAN G2692: `OwnedOrigins(P.(K).X(r.p))` with r.p a region of `body`).
     private bool FixedAround(BoundOrigin origin, ExecutableBody body)

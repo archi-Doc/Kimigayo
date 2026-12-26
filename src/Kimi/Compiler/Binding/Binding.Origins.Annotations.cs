@@ -484,7 +484,11 @@ public sealed partial class Binding
         if (result is not null)
         {
             result = this.SlotAtUse(this.InitializerSlot(result), syntax);
-            HirTables.WriteState(syntax, BindingState.Resolved);
+            if (!ReferenceEquals(this.RestingPart(result), syntax))
+            {
+                HirTables.WriteState(syntax, BindingState.Resolved); // The name of an Origin that stays open keeps its record (OmittedOrigin).
+            }
+
             HirTables.WriteMeaning(syntax, result);
         }
 
@@ -927,8 +931,16 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (context.Position == TypePosition.Explicit && (this.Declares(use) || LeavesOwnSlot(use, aggregateSlot)) && ConstraintOf(use) is not null)
+        if (context.Position == TypePosition.Explicit && (this.Declares(use) || LeavesOwnSlot(use, aggregateSlot)) && ConstraintOf(use) is { } clause)
         {
+            // SPEC 8.5.4: what a Contract's clause leaves open for an associated Type is one unknown Origin for each projection, not one of the clause:
+            // Binding has none yet (temporary: PLAN G3690). It stays unbound, and what reads it rests on this record.
+            if (clause.Parent is ContractKoto && HirTables.TypeOf(clause.Left)?.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                this.Record(use, BindingRequirement.Unsupported, []);
+                return this.OriginAtom(use, OriginKind.Unbound, aggregateSlot);
+            }
+
             // SPEC 15.3.4, 15.4.2: an Origin that a Constraint declares and no relation fixes is quantified, a fixed Origin that no caller substitutes, and
             // so is an own slot that braces leave unwritten there, outside a Function Type.
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, (use as IdentifierNameKoto)?.IdentifierName);

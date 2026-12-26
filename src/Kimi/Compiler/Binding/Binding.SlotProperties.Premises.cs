@@ -351,8 +351,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or a set's that a clause of the original relates to one or
-    // to another set. A set that no clause relates quantifies every choice (SPEC 15.3.4), so no call chooses it.
+    // Whether an Origin named is one that a call of `original` chooses (NamesPerCall), or one of the original's Constraints that a clause relates to
+    // one or to another of them. One that no clause relates quantifies every choice (SPEC 15.3.4), so no call chooses it.
     private struct CallNames(FunctionKoto original, OriginDeclaration? declaration) : IPremiseJoin
     {
         internal bool Found;

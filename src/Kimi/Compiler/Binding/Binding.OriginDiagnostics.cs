@@ -118,6 +118,8 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
+            case OriginKind.ConstraintSet when origin.Binder is TypeKoto written && HirTables.TypeOf(written)?.Symbol?.Schema is { } schema:
+                return new("omitted", schema.Origins[origin.Slot].Name + " in " + written); // SPEC 15.4.2: a slot that braces leave unwritten there, by its name.
             case OriginKind.Input or OriginKind.Inference or OriginKind.ConstraintSet when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
                     ? new("expression", projection) : new("omitted", occurrence.ToString());

@@ -279,13 +279,14 @@ public partial class OriginRedesignTest
     [InlineData("enum Q<T> {origin h}\n    One(ref{h}/i32)\n    Self is Marker when T is Marker\n        origin h outlives h", "MisplacedSyntax_Kd 4:9")]
     public void AWhenListsOriginIsItsOwn(string source, string records) => Assert.Equal(records, Placed(source));
 
-    // SPEC 15.3.4: a Contract-wide clause and an associated-Type requirement declare for themselves.
+    // SPEC 15.3.4: a Contract-wide clause and an associated-Type requirement declare for themselves; an open name there is unsupported
+    // (AnOpenOriginOfAnAssociatedTypeIsUnsupported).
     [Theory]
-    [InlineData("contract Lens\n    associate Item\n    Self.Item is Cur{origin n}", "")]
-    [InlineData("contract Lens\n    associate Item\n    Self.Item is Cur{origin n}\n    func read(self: ref/Self) -> ref{n}/i32", "MissingOriginBinding_Kd 4:38")]
-    [InlineData("contract Lens\n    associate Item\n    associate Other\n    Self.Item is Cur{origin n}\n    Self.Other is Cur{origin n}", "")]
-    [InlineData("contract L\n    associate Item is Cur{origin k}", "")]
-    [InlineData("contract L\n    associate Item is Cur{origin k}\n    func m(self: ref/Self) -> ref{k}/i32", "MissingOriginBinding_Kd 3:35")]
+    [InlineData("contract Lens\n    associate Item\n    Self.Item is Cur{origin n}", "Unsupported_Kd 3:29")]
+    [InlineData("contract Lens\n    associate Item\n    Self.Item is Cur{origin n}\n    func read(self: ref/Self) -> ref{n}/i32", "Unsupported_Kd 3:29 | MissingOriginBinding_Kd 4:38")]
+    [InlineData("contract Lens\n    associate Item\n    associate Other\n    Self.Item is Cur{origin n}\n    Self.Other is Cur{origin n}", "Unsupported_Kd 4:29 | Unsupported_Kd 5:30")]
+    [InlineData("contract L\n    associate Item is Cur{origin k}", "Unsupported_Kd 2:34")]
+    [InlineData("contract L\n    associate Item is Cur{origin k}\n    func m(self: ref/Self) -> ref{k}/i32", "Unsupported_Kd 2:34 | MissingOriginBinding_Kd 3:35")]
     [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    public let v: ref{w}/i32", "")]
     public void AContractsClauseDeclaresItsOwn(string source, string records) => Assert.Equal(records, Placed(source));
 
@@ -383,10 +384,6 @@ public partial class OriginRedesignTest
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y}\n    func in(p: T.(Src).Item) -> ref{y}/i32 => p.left\n    return 0", "")]
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y}\n    func in(p: T.(Src).Item) -> ref{y}/i32 => p.right\n    return 0", "UnprovenOriginRelation_Kd 4:47")]
     [InlineData("struct G<T>\n    public let n: i32\n    public init(v: T, y: ref/i32)\n        T is Pair{a: y}\n        self.n = v.right@follow", "")]
-    [InlineData("contract L\n    associate Item is Pair{a: static}", "")]
-    [InlineData("contract Lens\n    associate Item\n    Self.Item is Pair{b: static}", "")]
-    [InlineData("contract L: Src\n    associate Src.Item is Pair{a: static}", "")]
-    [InlineData("contract L\n    associate Item is Pair{a: static}\nstruct R\n    Self is L\n    associate Item is Pair{a: static, b: static}", "InvalidAssociatedType_Kd 4:5")]
     [InlineData("struct R\n    Self is Src\n    associate Item is Pair{a: static}", "MissingOriginBinding_Kd 3:23")]
     [InlineData("struct R<T> {origin h}\n    T is Src\n    T.(Src).Item is Pair{a: h}\n    public let w: ref{h}/i32\n    public let x: T.(Src).Item", "")]
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 3:21")]
@@ -394,6 +391,50 @@ public partial class OriginRedesignTest
     [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\nfunc f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Outer.Own{y}\n    return 0", "InvalidConstraint_Kd 10:6 | InvalidConstraint_Kd 12:21 | MissingOriginBinding_Kd 12:21")]
     [InlineData("contract L\n    associate Item is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:23")]
     public void AnUnwrittenSlotOfAConstraintIsQuantified(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 8.5.4: an Origin that a Contract's clause leaves open for an associated Type is one unknown Origin for each projection, which Binding does not
+    // have yet (PLAN G3690), so B's Item never passes for A's: one Unsupported_Kd, at the declared name or at the Type whose slot is unwritten, and none
+    // at a use that rests on it. Where a local has Origins of its own (`var p = x.get()`), the program is valid and unsupported.
+    [Theory]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:23")]
+    [InlineData("contract L\n    associate Item is rc/Pair{a: static}\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:26")]
+    [InlineData("contract L: Src\n    associate Item is Pair{a: static}", "Unsupported_Kd 2:23")]
+    [InlineData("contract L: Src\n    associate Src.Item is Pair{a: static, b: origin k}", "Unsupported_Kd 2:53")]
+    [InlineData("contract L\n    associate Item is ref{origin k}/i32\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:34")]
+    [InlineData("contract L\n    associate Item is Box<Cur{origin k}>\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:38")]
+    [InlineData("contract L\n    associate Item is () -> ref{origin k}/i32\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:40")]
+    [InlineData("contract L\n    associate Item is Cur{origin k}\n        origin static outlives k\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:34")]
+    [InlineData("contract L\n    associate V{origin s} is Pair{a: s}", "Unsupported_Kd 2:30")]
+    [InlineData("contract L\n    associate Item is Pair{a: origin j, b: origin k}\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:38 | Unsupported_Kd 2:51")]
+    [InlineData("contract L\n    associate Item is Pair{a: origin j, b: origin k}\n        origin j == k\n    func get(self: ref/Self) -> Self.Item", "Unsupported_Kd 2:38")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> A.(L).Item\n    A is L\n    B is L\n    return y.get()", "Unsupported_Kd 2:23")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> i32\n    A is L\n    B is L\n    var p: A.(L).Item = x.get()\n    p = y.get()\n    return 0", "Unsupported_Kd 2:23")]
+    [InlineData("contract L\n    associate Item\n    Self.Item is Pair{a: static}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> A.(L).Item\n    A is L\n    B is L\n    return y.get()", "Unsupported_Kd 3:18")]
+    [InlineData("contract L<X>\n    X is Src\n    X.(Src).Item is Pair{a: static}\n    func get(self: ref/Self) -> X.(Src).Item\nfunc f<A, B, Y, Z>(x: ref/A, y: ref/B) -> Y.(Src).Item\n    Y is Src\n    Z is Src\n    A is L<Y>\n    B is L<Z>\n    return y.get()", "Unsupported_Kd 3:21")]
+    [InlineData("contract L\n    associate Item is Pair{a: static, b: origin k}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> A.(L).Item\n    A is L\n    B is L\n    return y.get()", "Unsupported_Kd 2:49")]
+    [InlineData("contract L\n    associate Item is Pair{a: static, b: origin k}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> i32\n    A is L\n    B is L\n    var p: A.(L).Item = x.get()\n    p = y.get()\n    return 0", "Unsupported_Kd 2:49")]
+    [InlineData("contract L\n    associate Item\n    Self.Item is Pair{a: static, b: origin k}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> A.(L).Item\n    A is L\n    B is L\n    return y.get()", "Unsupported_Kd 3:44")]
+    [InlineData("contract L<X>\n    X is Src\n    X.(Src).Item is Pair{a: static, b: origin k}\n    func get(self: ref/Self) -> X.(Src).Item\nfunc f<A, B, Y, Z>(x: ref/A, y: ref/B) -> Y.(Src).Item\n    Y is Src\n    Z is Src\n    A is L<Y>\n    B is L<Z>\n    return y.get()", "Unsupported_Kd 3:47")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> i32\n    A is L\n    B is L\n    var p = x.get()\n    p = y.get()\n    return 0", "Unsupported_Kd 2:23")]
+    [InlineData("contract L\n    associate Item is Pair{a: static}\nstruct R\n    Self is L\n    associate Item is Pair{a: static, b: static}", "Unsupported_Kd 2:23 | InvalidAssociatedType_Kd 4:5")]
+    [InlineData("contract L\n    associate Item is Pair{a: static, b: origin k}\n        origin k == static\n    func get(self: ref/Self) -> Self.Item\nfunc f<A, B>(x: ref/A, y: ref/B) -> A.(L).Item\n    A is L\n    B is L\n    return y.get()", "")]
+    [InlineData("struct S {origin x}\n    Self is Src\n    associate Src.Item is Pair{a: static, b: x}\n    public let v: ref{x}/i32", "")]
+    [InlineData("contract L\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nfunc f<T>(x: ref/T) -> i32\n    T is L\n    T.(L).Item is Pair{a: static}\n    let p = x.get()\n    return 0", "")]
+    [InlineData("contract L<X>\n    X is Pair{a: static}\n    func get(self: ref/Self) -> i32", "")]
+    public void AnOpenOriginOfAnAssociatedTypeIsUnsupported(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 23.1: a relation on a slot that braces leave unwritten names the slot, so two of one Type read apart.
+    [Theory]
+    [InlineData("Pair{a: y}", "right", "the omitted Origin of b in Pair{a: y}")]
+    [InlineData("Pair{b: y}", "left", "the omitted Origin of a in Pair{b: y}")]
+    public void ARecordNamesTheUnwrittenSlot(string written, string field, string text)
+    {
+        var source = $"func f<T>(p: T, y: ref/i32) -> ref{{static}}/i32\n    T is {written}\n    return p.{field}\n{TwoSlots}public func main() => ()\n";
+        var output = DiagnosticCorpus.Check(source);
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
+        Assert.Contains(text, console.Text, StringComparison.Ordinal);
+    }
 
     // SPEC 15.3.1, 15.3.4: a refused name that declares nothing covers no later one of its name that is declared: a local's, a path segment's,
     // a member's under a base clause's.
