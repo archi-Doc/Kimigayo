@@ -76,7 +76,7 @@ a SPEC basis and owner approval.
 | `HirCompletion` | 3 |
 | `ExpansionKind` | 6 |
 | `IntrinsicId` | 32 |
-| `MirStatementKind` | 5 |
+| `MirStatementKind` | 6 |
 | `MirRvalueKind` | 11 |
 | `MirTerminatorKind` | 7 |
 | `MirProjectionKind` | 7 |
@@ -85,7 +85,7 @@ a SPEC basis and owner approval.
 | `MirAggregateKind` | 6 |
 | `LayoutNeed` | 4 |
 
-These are the unchanged pre-retirement limits, except `BindingRequirement`'s 94 (its 93 owner-approved members and `None`, DECISIONS Q28, O-563 (a)), `IntrinsicId`'s 32, R8-I1's 27 (DECISIONS R5-M137, R8-M6, R8-M44, R8-M52), OSF2's `VolatileRead` and `VolatileWrite` and OSF1a's `Instruction` and OSF3b's `InterruptEntry` (the owner's O-489, verbatim 「O-489 全てa」, 2026-11-22: the plan's decision 43, OSF's four ids; DECISIONS T-M23, T-M59, T-M65) and `MonotonicClock` (the Tatara plan's decision 25, the owner's O-478 (i) (a), verbatim 「O-478 (i) a (ii) a (iii) a (iv) a」; DECISIONS T-M32), and `MirTerminatorKind`'s 7, the case branch `CaseSwitch` (the owner's O-446 (a), verbatim 「O-446 a」, 2026-11-19; DECISIONS R7-M59). `LayoutNeed` (`None`,
+These are the unchanged pre-retirement limits, except `MirStatementKind`'s 6 (`Deliver`; the owner, O-1269 (A), DECISIONS R7-M735), `BindingRequirement`'s 94 (its 93 owner-approved members and `None`, DECISIONS Q28, O-563 (a)), `IntrinsicId`'s 32, R8-I1's 27 (DECISIONS R5-M137, R8-M6, R8-M44, R8-M52), OSF2's `VolatileRead` and `VolatileWrite` and OSF1a's `Instruction` and OSF3b's `InterruptEntry` (the owner's O-489, verbatim 「O-489 全てa」, 2026-11-22: the plan's decision 43, OSF's four ids; DECISIONS T-M23, T-M59, T-M65) and `MonotonicClock` (the Tatara plan's decision 25, the owner's O-478 (i) (a), verbatim 「O-478 (i) a (ii) a (iii) a (iv) a」; DECISIONS T-M32), and `MirTerminatorKind`'s 7, the case branch `CaseSwitch` (the owner's O-446 (a), verbatim 「O-446 a」, 2026-11-19; DECISIONS R7-M59). `LayoutNeed` (`None`,
 `Parts`, `Element`, `TypeArguments`; the owner, DECISIONS R5-M149) is the Backend's one statement of what a form's generated code reads a
 layout of besides its by-value storage: `LayoutNeeds`' rows (projection steps, operators, comparison nodes) and the intrinsic
 rows' `Need` column; a new form adds a row.
