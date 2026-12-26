@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
 //   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 step
 //   1), written by its one writer SetTarget: the expectation the join begins with (BeginResult), a written array shape's Type (4.3.1,
-//   InferArrayResult) and the one its Waiting join's position decides (DecideWaiting); step 2's is decided once, over the bound sources
+//   InferArrayResult) and the one its position decides, of a Waiting join and of one at a `ref/U` or `objref/U` (Position; DecideWaiting,
+//   TargetAt, step 3); step 2's is decided once, over the bound sources
 //   (DecideResult), and is never Target; (3) what a join awaits, derived from its sources where it is read (AwaitingOf: SourcesAwait,
 //   read by AwaitsFor; DECISIONS R7-M342); (4) the tries whose failure return waits for an anonymous function's inferred result
 //   (FailureReturns, SPEC 17.3), listed by Binding.Try and checked by it once the result is decided (CheckFailureReturns); (5) a

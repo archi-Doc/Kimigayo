@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 //   (ExpectedTypeOf).
 // - Inputs: the part, the position's Type and the part's scope (a join's survey); the sources of a join its call classifies (ResultContext).
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow;
-//   HoldsOwnerValue, whether a bound part is or holds an owner value (SPEC 3.4.1), which ThroughSources reads.
+//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources and TargetAt read; TargetAt, the
+//   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting).
 // - Invariants: a value is an owner value of a literal form: a Tuple literal with elements, an array literal or fill, a mixed range or
 //   a Dictionary literal (IsAggregateArgument), an untyped literal, a literal-only expression (12.3) or an operation whose operands all
 //   wait (BindOperands: they take U, whose value is its own; 12.3.1); or a value join, an unbound

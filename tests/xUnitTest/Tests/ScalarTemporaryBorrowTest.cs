@@ -27,6 +27,10 @@ public class ScalarTemporaryBorrowTest
 
     private const string Fills = FillCallees + FillCaller;
 
+    private const string OneValues = "struct Box\n    public let n: i64\n    public init(n: i64) => self.n = n\ngroup Global\n    public var count: i32 = 0\n" +
+        "func makeBox() -> Box => Box.init(3)\nfunc five() -> i64 => 5\nfunc same<T>(value: T) -> T => value@move\nfunc view<T>() -> ref/T => $abort(\"view\")\n" +
+        "func read(value: ref/i64) -> i32 => 0\nfunc t(c: bool, q: ref/i64) -> i32\n    let b = makeBox()\n";
+
     private const string FillElements = "func kq(x: (i64, ref/[2 of i64] during a)) -> i32 => 0\nfunc kq32(x: (i64, ref/[2 of i32] during a)) -> i32 => 0\n" +
         "func ka(x: [2 of ref/[2 of i64] during a]) -> i32 => 0\nfunc ka32(x: [2 of ref/[2 of i32] during a]) -> i32 => 0\n" +
         "enum E {s}\n    P(ref/[2 of i64] during s)\n    P32(ref/[2 of i32] during s)\n" + Fills;
@@ -229,6 +233,29 @@ public class ScalarTemporaryBorrowTest
     [InlineData("tuple-ref", Fills + "    let r = ptr(if c => (n, 1) else => (n, 2))\n", "")]
     [InlineData("typed-call", Fills + "    let r = kf(if c => a else => a)\n", "")]
     public void AJoinAtTheReferentKeepsItsOneBorrow(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 step 3, 3.6, 3.4.1 (PLAN G3555): a join at a declared `ref/U` or `objref/U` with an owner value among its sources, at any
+    // depth, a call's or a construction's as well, is one temporary, borrowed once: the borrow outlives the source that gives it and ends
+    // with the statement (used after it: the Loan record). A bare Non-Copy Place or a borrow of a Non-Copy value beside an owner value is
+    // an error at the source, and a call that gives only a borrow finds no Type at U; Places and borrow values alone are taken one by one.
+    [Theory]
+    [InlineData("loop", OneValues + "    let r: ref/i64 = loop => exit same(1)\n", "")]
+    [InlineData("loop-use", OneValues + "    let r: ref/i64 = loop => exit same(1)\n    let u: i32 = read(r)\n", "ComparisonLoanConflict_Kd: let r: ref/i64 = loop => exit same(1)")]
+    [InlineData("label", OneValues + "    let r: ref/Box = label q: do\n        if c => exit to q Box.init(1)\n        exit to q Box.init(2)\n", "")]
+    [InlineData("tuple", OneValues + "    let p: (i32, ref/i64) = (1, if c => five() else => five())\n", "")]
+    [InlineData("tuple-use", OneValues + "    let p: (i32, ref/i64) = (1, if c => five() else => five())\n    let u: i32 = read(p.1)\n", "ComparisonLoanConflict_Kd: let p: (i32, ref/i64) = (1, if c => five() else => five())")]
+    [InlineData("array", OneValues + "    let a: [1 of ref/Box] = [if c => Box.init(1) else => makeBox()]\n", "")]
+    [InlineData("payload", OneValues + "    let o: Option<objref/Box> = .Some(if c => Box.init(1)@obj else => Box.init(2)@obj)\n", "")]
+    [InlineData("nested", OneValues + "    let p: (i32, ref/i64) = (1, if c => (do => five()) else => (loop => exit same(2)))\n", "")]
+    [InlineData("place", OneValues + "    let r: ref/Box = if c => b else => makeBox()\n", "TransferRequired_Kd: let r: ref/Box = if c => b else => makeBox()")]
+    [InlineData("place-nested", OneValues + "    let r: ref/Box = if c => (do => makeBox()) else => b\n", "TransferRequired_Kd: let r: ref/Box = if c => (do => makeBox()) else => b")]
+    [InlineData("borrow", OneValues + "    let r: ref/Box = if c => b@ref else => makeBox()\n", "TypeMismatch_Kd: let r: ref/Box = if c => b@ref else => makeBox()")]
+    [InlineData("borrow-copy", OneValues + "    let r: ref/i64 = loop\n        if c => exit q\n        exit five()\n", "")]
+    [InlineData("borrow-call", OneValues + "    let r: ref/i64 = loop\n        if c => exit five()\n        exit view()\n", "NoApplicableOverload_Kd: exit view()")]
+    [InlineData("places-use", OneValues + "    let r: ref/Box = loop\n        if c => exit b\n        exit b@ref\n    let u: ref/Box = r\n", "")]
+    [InlineData("static", OneValues + "    let r: ref/i32 = if c => Global.count else => same(5)\n", "")]
+    public void AJoinOfCallsAtADeclaredTypeIsOneTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 10.2 row 2, 14.4, 14.9.2: a group (a label, parentheses) delivers the temporary its operand is, so the group's Type is that
