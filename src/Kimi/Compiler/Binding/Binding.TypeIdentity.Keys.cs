@@ -146,7 +146,7 @@ public sealed partial class Binding
     //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, and EvaluateProjection's normal form, both in the use's view; each form is read by its step alone. (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
-    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
+    //   same-form duplicates. (vii), SPEC 8.5.5's evidence in a path's head
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
     //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a

@@ -106,8 +106,7 @@ public sealed partial class Binding
     // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
     // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
     // Identities: each declared Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
-    // (StatedClasses), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
-    // it; never what a use in the body supplied (PLAN G3285). A contract states its own Types (`stated`: its inputs, its result, the
+    // (StatedClasses; SPEC 15.6.4 "in one step or several"). A contract states its own Types (`stated`: its inputs, its result, the
     // signatures of what it hands), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
     // storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application than the instance's
@@ -129,7 +128,7 @@ public sealed partial class Binding
         var met = new HashSet<(BoundType, BoundType)>();
         for (var scope = own; scope is not null; scope = scope.Parent)
         {
-            // A deeper one is the supply's (StatedClasses): it relates what the declaration's Types make of it, and is none of its own premises.
+            // A deeper one is the supply's: it relates what the declaration's Types make of it, and is none of its own premises.
             for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
             {
                 if (!constraints.StatedHere(constraints.IdentityFacts[i]))

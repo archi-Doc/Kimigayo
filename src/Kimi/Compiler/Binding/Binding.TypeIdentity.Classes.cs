@@ -1140,9 +1140,9 @@ public sealed partial class Binding
         // table's prohibition; O-639 (e) A1c) is joined with that binding's instance, as a premise is; once per (node, instance), so its
         // pending union starts the next round as decomposition's do, and the rounds end when one joins nothing. A binding not yet complete makes the table Provisional (W7). The bound (SPEC 8.3.3
         // Limits): the nodes a ground adds remember the binding (conforming declaration, associated Type) and the node it grounded (a node
-        // a round adds records its least derivation, Derive; R7-M248); a chain uses one binding at most PremiseClosureLimit times (each use is one round of the premises' closure, the limit
-        // G881b's request rounds count), whatever the spelling of its Types (ground-dec2 and its directly spelled twin alike). A
-        // ground past it is not taken and its class is in state Limit, recorded once at the declaration as AnalysisLimit_Kd
+        // a round adds records its least derivation, Derive; R7-M248); a chain uses one binding at most PremiseClosureLimit times, whatever
+        // the spelling of its Types (ground-dec2 and its directly spelled twin alike). A ground past it is not taken and its class is in state
+        // Limit, recorded once at the declaration as AnalysisLimit_Kd
         // (a Resource record); a growing expansion (`associate C.X is Option<G<Option<A>>.(C).X>`) and a descent deeper than the limit
         // (ground-deep) reach it alike. Finite: each binding is used a bounded number of times along any chain.
         // R7-C3 (B4; SPEC 8.2.3 Projections, 8.5.4): a family application that is a node of its own (a premise's side, `U.(L).Lent(b)`)

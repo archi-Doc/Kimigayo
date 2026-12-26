@@ -34,7 +34,7 @@
 // CallRetention.Limit, a genuine limit only, where the contract or a Type its hold walk reaches has storage past Binding's limits (nested
 // past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches; Binding.StorageOutcome.Limit) or the contract's
 // substitution does not complete (no reproducer); CallRetention.Unsupported, read as the Limit, where the computation read a Limited
-// premise table (Binding.PremiseClassesOf, past OriginsAsideBudget; DECISIONS R7-M306), A5's located Unsupported_Kd at the call; a
+// premise table (Binding.PremiseClassesOf, a supply cut at its limit; DECISIONS R7-M306), A5's located Unsupported_Kd at the call; a
 // Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside
 // them, where a walk over a contract Type leaves a finding undecided past its own bound and both a holder the rows name and the
 // finding's subject can carry a Loan or an address (Binding.Retention.cs, retentionPast; G408B-17, R4-M153's Join). Storage a Binding

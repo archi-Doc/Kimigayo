@@ -56,9 +56,9 @@ namespace Kimi.Compiler;
 //   read under the request's hold (union by the smaller index, states from the round that
 //   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
 //   order, R7-M248); one finality rule per class (final unless a meet rests on an Origin "no" while a declaration it read is not complete or the
-//   premise environment cannot be rented); a reading reads one table, R(A) over its asked closures (e2-7 R3.1), and only a Final
-//   table is kept, by SerialOf, for one publication (the base table and T(G) per view, a reading's per its key), with the first
-//   proof limit its build wrote, which each read joins (W6), a table that is not being rebuilt per read: the provisional path costs
+//   premise environment cannot be rented); a view has one table, which every reading reads (PLAN G3285), and only a Final
+//   one is kept, by SerialOf, for one publication, with the first proof limit its build wrote, which each read joins (W6), a table that is
+//   not being rebuilt per read: the provisional path costs
 //   reads times the view's premise nodes (the reads include the premise clauses' own, so it is quadratic in the premises and linear
 //   in the uses); warm 0 B (pooled tables).
 // - Prohibitions: no premise is withheld, ranked or chosen by order, and no mode parameter; no judgment inside the closure but the
@@ -311,11 +311,9 @@ public sealed partial class Binding
     // no frame open, so the refusal settles at once at the declaration as that requirement's record, which keeps its context (RefusedAt),
     // and the requirement's record writers rest their nodes by the first form where their answer reads it.
     // Invariants: one refusal a declaration and limit, recorded once and only while the pass produces; a Proven answer read beside a
-    // Limited reading stands, and past the round bound nothing is recorded for it; past SupplyLimit the former of the supply has recorded the
-    // limit, whatever its reader answers, so here a node only comes to rest on that record. Prohibited: a reader or search step
-    // refusing (FirstRows, PremiseRows, TryCallable, RequirementMember, FindAssociated), except the
-    // retention verdict's one, HandedSignatures' in-pass refusal over a Limited reading (G1406-65 11b; the contract carries the cut as a part
-    // past the bound, G1406-70), and ContractTypeCore's Member arm and ProjectionSpecification's route
+    // Limited reading stands, and nothing is recorded for it; past SupplyLimit the former of the supply has recorded the limit, whatever its
+    // reader answers, so here a node only comes to rest on that record. Prohibited: a reader or search step refusing (FirstRows,
+    // PremiseRows, TryCallable, RequirementMember, FindAssociated), except ContractTypeCore's Member arm and ProjectionSpecification's route
     // over a closed table whose own-selection read passed PremiseClosureLimit (RefuseProof at the query's or reading scope; the owner's
     // O-652 (a); the route since O-639 (e) A4-2); a choice between valid alternatives
     // refusing (its later verdict refuses); a Language record beside the refusal for the same answer. ArchitectureRulesTest's "Callers
@@ -604,10 +602,8 @@ public sealed partial class Binding
     // the located limit (an Origin attribute the judge could not decide), and a limit (Unsupported, the closure limit) stays the owner's
     // record, as before. e2-7 R3.2: the one recorder of a scope's premise error, once per pass, from its own table (ClassesOf), whose
     // kinds, worst state, sites and numbering are that one table's; its own error groups are those the parent's step reading does not
-    // hold (OwnError over the parent's table: a group the parent records is never recorded again in the child, SPEC 8.2.3). No closure
-    // records: a group any reading forms in the scope has a side the scope Declares, so its class is in the step's table (R3.2's proof,
-    // with the closures' pair rows, G1406-16 B1); a group formed only past a Limited closure's bound is the residual STATUS names, its
-    // reader refusing.
+    // hold (OwnError over the parent's table: a group the parent records is never recorded again in the child, SPEC 8.2.3). Every reading
+    // reads that table, so no group is formed elsewhere.
     private bool RecordIdentityPremiseError(BindingScope scope, BindingMode mode)
     {
         if (scope.Constraints is not { HasTypeIdentity: true } environment || this.identityRecorded.ContainsKey(scope) ||

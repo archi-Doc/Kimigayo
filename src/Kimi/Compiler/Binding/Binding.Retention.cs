@@ -95,8 +95,7 @@ public sealed partial class Binding
     // callables before it opens (TyCtxt.HandedSubjects: HandedSignatures' and TyCtxt.InstanceParts', each list beginning them empty) to
     // its rows: where a walk met a state past its bound where it asks and never entered it within the bound (Enters, the walks' Past
     // reads), the Type of the value the missing finding concerns: the argument for the input fold and Hidden, `position` for Writes,
-    // the declared Type for ViewedDeclared, each part TyCtxt.HandedCallables left unentered past HandedBound, and each Type whose premise
-    // rows HandedSignatures read cut at the round bound (SPEC 8.3.3, G1406-70).
+    // the declared Type for ViewedDeclared and each part TyCtxt.HandedCallables left unentered past HandedBound.
     // The contract is Deep (its rows, CallRetention.IsDeep) only where a holder the rows name and one of these subjects can carry a Loan or
     // an address (HolderCarries, AnyCarries, after RetentionRows): a finding about a value that carries neither retains nothing, whatever
     // the walk would have found, and elsewhere no verdict reads it (G408B-6 (3)). Cleared when the computation ends (EndRetention); the
@@ -304,29 +303,17 @@ public sealed partial class Binding
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
     // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
     // ancestor's fact's, which the premises supply too), any subject; then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type
-    // the contract reaches: each available Contract row's
-    // requirement signatures there and each available Callable row's signature (SPEC 8.3.2: a clause at every depth, in any premise
-    // order, through identities, a cycle through a projection included: the rows' contract, ContractSolver's row (5) and its least
-    // fixpoint, PLAN G881, G881b; a row of a written
-    // fact is the fact's, listed above). The contract reaches its own Types (`signature`, its declared inputs and result) and those of each signature it hands, each
-    // component at any depth (Reach): a body holds a value of a Type only from them. A Type reached only through a handed signature
-    // whose projection chain repeats an associated declaration (Recurs: `associate Next is Mk`) is not walked, a subject just below an
-    // own recursing Type included (an own `T.(Mk).Next.(Mk).Next` skips `T.(Mk).Next.(Mk).Next.(Mk).F`): its rows are those of its
-    // first occurrence, Self one link deeper, so the walk is finite (probed for raw writers; an Origin writer at such a level is
-    // unprobed). O-639 (e) S1-R (SPEC 8.2.3; DECISIONS R7-M255): a reached Type is walked only when its form in the callee's view (ClassForm in
-    // its constraint scope, its Completion discarded) is new (retentionForms, the form's one reader here and the set's key only: no form
-    // leaves the walk): a Type the view identifies with a walked one has the class's rows (FirstRows) and its signatures are the walked
-    // one's in every view that reads them. So the walk skips same-form duplicates, and with them the signatures Recurs leaves out for an
-    // identical Type: a skipped member's deeper chain is its walked mate's, Recurs-bounded, so the depth follows the first-walked member's
-    // spelling. Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). e2-7 (SPEC 8.3.3, 15.6.4;
-    // G1406-70, BU-274, R7-M125): a reading cut at the round bound (FirstRows' Limited) keeps the rows it found, identities obtained
-    // before the limit, and lacks only rows past it, so the Type it read is a part past the bound (`subjects`), Deep where a holder
-    // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
-    // which MayCarry counts as carrying, and the Type names a parameter (a Type rooted in none has no row), which it counts too, so the
-    // holders decide. The walk refuses once while the pass produces (ReadIdentityLimit at `use`, G1406-18 C2): the contract's one walk
-    // that refuses. Then the callee's declared Types (`signature`, its declared inputs and result) and the callables found are
-    // viewed (DeclaredParts) and their Function parts listed; a Closure's environment is listed as its instance shows it
-    // (TyCtxt.InstanceParts). It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
+    // the contract reaches: each available Contract row's requirement signatures there and each available Callable row's signature (SPEC 8.3.2:
+    // a clause at every depth, in any premise order, through identities; a row of a written fact is the fact's, listed above). The contract
+    // reaches its own Types (`signature`, its declared inputs and result) and those of each signature it hands, each component at any depth
+    // (Reach): a body holds a value of a Type only from them. The premises are a finite list (SPEC 8.3.2, 8.3.3; PLAN G3285), so few Types have
+    // rows and the walk ends. O-639 (e) S1-R (SPEC 8.2.3; DECISIONS R7-M255): a reached Type is walked only when its form in the callee's view
+    // (ClassForm in its constraint scope, its Completion discarded) is new (retentionForms, the form's one reader here and the set's key only:
+    // no form leaves the walk): a Type the view identifies with a walked one has the class's rows (FirstRows) and its signatures are the walked
+    // one's in every view that reads them. Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). A supply cut at
+    // its limit lacks rows, and its declaration has the record. Then the callee's declared Types (`signature`, its declared inputs and result)
+    // and the callables found are viewed (DeclaredParts) and their Function parts listed; a Closure's environment is listed as its instance shows
+    // it (TyCtxt.InstanceParts). It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
     // instantiates the Signature, HandedInstances), and the subjects of its walks in `subjects`, both begun empty, which Retains takes
     // first (retentionPast), so a walk no computation followed (its `false`, or an instance that does not substitute) leaves none to the
     // next. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in which each such subject
@@ -359,7 +346,6 @@ public sealed partial class Binding
             this.Reach(type);
         }
 
-        var own = this.retentionWalk.Count;
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Constraints is not { } constraints)
@@ -384,21 +370,16 @@ public sealed partial class Binding
         for (var i = 0; i < this.retentionWalk.Count; i++)
         {
             var type = this.retentionWalk[i];
-            if (!type.ContainsParameter || (i >= own && Recurs(type)) || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
+            if (!type.ContainsParameter || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
             {
                 // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
                 // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
-                // The form is claimed after the two skip tests, so a Type the walk skips claims none (F's OE-110).
+                // The form is claimed after the skip test, so a Type the walk skips claims none (F's OE-110).
                 continue;
             }
 
             var start = this.premiseRows.Count;
-            if (this.FirstRows(type, scope, this.premiseRows) is { Limited: true } limited)
-            {
-                subjects.Add((type, cases));
-                this.ReadIdentityLimit(use, scope, limited);
-            }
-
+            this.FirstRows(type, scope, this.premiseRows);
             var end = this.premiseRows.Count; // A nested request's range is above it and gone when the request returns.
             try
             {
@@ -520,23 +501,6 @@ public sealed partial class Binding
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).
     private static bool IsFixed(in RetentionAtom atom, Koto? binder)
         => atom.Carrier is not null || (atom.Origin is { } origin && !IsTop(origin) && (origin.Operands.Count != 0 || !NamesPerCall(origin, binder)));
-
-    // Whether a projection's chain repeats an associated declaration (HandedSignatures' bound on the Types it walks).
-    private static bool Recurs(BoundType type)
-    {
-        for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
-        {
-            for (var below = link.Components[0]; below.Kind == BoundTypeKind.AssociatedProjection; below = below.Components[0])
-            {
-                if (ReferenceEquals(below.Symbol, link.Symbol))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
 
     // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
     // the reference the Self's conformance states are one: `agreed` takes the Origins at each same place of the two, which are related both
@@ -2018,7 +1982,8 @@ public sealed partial class Binding
     // SPEC 8.2.3 (PLAN G2521): what a contract's own identities say of its instance (CalleeFormsOf). Types: the substitution of the instance;
     // Identities: each in the callee's terms, read by AddConstraintPremises; Forms: the form of each abstract Type of the instance that one
     // binds, then each answer of CalleeForm; Past: the Types whose stored parts lie past StorageBound or their storage's Limit, subjects of the computation;
-    // Cut: the forms are not decided (StatedClasses), so a retention that reads them is Unsupported (AGENTS Diagnostics), never a missing row.
+    // Cut: the forms are not decided (StatedClasses), so a retention that reads them is Unsupported (AGENTS
+    // Diagnostics), never a missing row.
     internal sealed class CalleeForms(Subst types)
     {
         internal Subst Types { get; } = types;
