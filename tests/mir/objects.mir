@@ -14,7 +14,7 @@ fn init @6
       StorageDead(_4) @9
       StorageDead(_3) @8
       _2 = const () @8
-      FakeRead(_0) @6
+      Deliver(_0) @6
       StorageDead(_2) @8
       StorageDead(_1) @7
       return @8
@@ -280,6 +280,7 @@ fn blockedTest @133
     * _3 = copy _1 @148 s1
       goto bb9 check bb10 @147 s1
   bb1:
+      Deliver(_2) @140
       StorageLive(_13) @137
       _13 = &(*_2): objref/Cell @137
       _0 = intrinsic TypeTest(move _13, const type Cell) -> bb15 @137

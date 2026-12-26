@@ -59,8 +59,7 @@ internal sealed partial class MirBuilder
 
         this.body.Terminate(this.current, MirTerminator.Unreachable(this.Info(match)));
         CollectionsMarshal.SetCount(this.selected, start);
-        this.Close(after);
-        this.CloseScope(scope);
+        this.Close(after, scope);
     }
 
     // SPEC 15.1.6, 17.3: the Subject acquired once into its Subject Place, held at the Type its construct gives: a match's or a for loop's

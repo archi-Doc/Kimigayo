@@ -1787,33 +1787,35 @@ public sealed partial class Binding
     private AssociatedBinding? AssociatedBindingOf(BoundConformancePath path, BoundRequirement associated)
         => this.KeyedBinding(path, associated) is { } own ? own.Set ?? own : null;
 
-    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2): whether a specification's associated identity names an associated Type of `path`'s Contract: one
-    // of its shape's identities, or a member of one's conformance, keyed to that identity's binding on the root path (JoinMembers). The
-    // one test of the paths a specification belongs to: its projection names the selection's representative, which a path's shape need
+    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2; PLAN G3585): the associated Type of `path`'s Contract that a specification's associated identity names:
+    // one of its shape's identities, or a member of one's conformance, keyed to that identity's binding on the root path (JoinMembers); null
+    // for none. The one test of the paths a specification belongs to: its projection names the selection's representative, which a path's shape need
     // not declare (a conditional block's specification selects under D and P, SPEC 8.8.2, among the Type's other conformances).
-    private bool IsPathAssociated(BoundConformancePath path, BoundRequirement identity)
+    private BoundRequirement? PathAssociated(BoundConformancePath path, BoundRequirement identity)
     {
         var shape = path.Contract.Contract!;
         if (shape.SeenRequirements.Contains(identity))
         {
-            return true;
+            return identity;
         }
 
         if (this.AssociatedBindingOf(path.RootPath, identity) is not { } binding)
         {
-            return false;
+            return null;
         }
 
         for (var i = 0; i < shape.AssociatedTypes.Count; i++)
         {
             if (ReferenceEquals(this.AssociatedBindingOf(path.RootPath, shape.AssociatedTypes[i]), binding))
             {
-                return true;
+                return shape.AssociatedTypes[i];
             }
         }
 
-        return false;
+        return null;
     }
+
+    private bool IsPathAssociated(BoundConformancePath path, BoundRequirement identity) => this.PathAssociated(path, identity) is not null;
 
     // The binding keyed by an associated identity on a root path, as it was made for that identity.
     private AssociatedBinding? KeyedBinding(BoundConformancePath path, BoundRequirement associated)
@@ -1898,6 +1900,9 @@ public sealed partial class Binding
 
         internal InferenceProblem Problem { get; set; }
 
+        // Whether the binding rests on the record of a reached limit, the analysis's or the implementation's (ProblemDetail).
+        internal bool AtLimit => this.Problem is InferenceProblem.Limit or InferenceProblem.Undecided;
+
         internal FunctionKoto? ProblemSource { get; set; }
 
         internal Koto? ProblemDetail { get; set; }
@@ -1907,6 +1912,16 @@ public sealed partial class Binding
         internal List<(BoundType Read, FunctionKoto Source, AssociatedBinding? Binding, byte Role)>? ProblemReads { get; set; }
 
         internal List<AssociatedEvidence> EvidenceSources { get; } = new();
+
+        // SPEC 8.5.5 Completion (PLAN G3554): the sources of a binding with no Type whose conditions no phase could judge when it was
+        // published (unreadyReads); SettleUndecided asks them again once the proofs answer, and empties the list where each is decided.
+        internal List<AssociatedEvidence> Undecided { get; } = new();
+
+        // The values that the excluded sources of a binding with no Type read (RecordProblemReads), on whose Undecided it rests.
+        internal List<AssociatedBinding> MissingReads { get; } = new();
+
+        // The path that determines the binding (its root path), once published.
+        internal BoundConformancePath? Destination { get; set; }
 
         internal byte State { get; set; }
 
@@ -1929,6 +1944,9 @@ public sealed partial class Binding
             this.ProblemDetail = null;
             this.ProblemReads?.Clear();
             this.EvidenceSources.Clear();
+            this.Undecided.Clear();
+            this.MissingReads.Clear();
+            this.Destination = null;
             this.State = 0;
             this.FormationScope?.Reset();
         }

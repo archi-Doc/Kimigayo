@@ -332,7 +332,8 @@ public class AcquisitionCorrelationTest
     // at a bare slot: a typed part, a written header or, after selection, a literal's default is evidence at its place in every candidate,
     // in any source order and through `do`; a literal beside a reference part there meets it at its read Type (4.3.1), so the expected
     // `Option<i32>` fits, and a lone reference part binds the reference Type, which it does not; parts that do not meet make no candidate
-    // apply; where nothing is typed each waiting part fails on its own; and where a part failed, no place is evidence.
+    // apply; where nothing is typed each waiting part fails on its own; and where a part failed, no place is evidence, though a mixed
+    // range beside a literal with such a part is, and no literal fits its Type (SPEC 4.6.2, 23.1.2).
     [Theory]
     [InlineData("let r = f(if c => [x] else => make(), 0)", "clean")]
     [InlineData("let r = f(if c => make() else => [x], 0)", "clean")]
@@ -348,6 +349,7 @@ public class AcquisitionCorrelationTest
     [InlineData("let r = f(if c => [x] else => (if d => [z] else => make()), 0)", "1*NoApplicableOverload_Kd")]
     [InlineData("let r = f(if c => [make()] else => make(), 0)", "2*UnboundTypeArgument_Kd")]
     [InlineData("let r = f(if c => [x] else => undefinedName, 0)", "1*UnresolvedBinding_Kd")]
+    [InlineData("let r = t((if c => (undefinedName, 1) else => x..10, 2), 0)", "1*NoApplicableOverload_Kd 1*UnresolvedBinding_Kd")]
     public void APlaceBelowAStructureIsEvidenceBesideAWaitingSource(string use, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + Make + $"func k(c: bool, d: bool, x: i32, z: i64, n: ref/i32) -> ()\n    {use}"));
 
