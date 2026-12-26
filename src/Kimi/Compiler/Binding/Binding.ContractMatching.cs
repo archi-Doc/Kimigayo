@@ -288,7 +288,7 @@ public sealed partial class Binding
 
             if (IntrinsicContract.Of(conformance.Contract.Intrinsic).Judged)
             {
-                // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
+                // SPEC 8.7.1: the capability judgment of `Self is K`; a declared Copy is validated where it opts in.
                 var capability = this.RequestCapability(self, conformance.Contract, scope, conformance.Use);
                 refuted = capability == ConstraintProof.Refuted;
                 var intrinsicProof = CombineProof(proof, capability, true);
@@ -717,12 +717,12 @@ public sealed partial class Binding
     // its own judgment in ValidateConformances (JudgeConformancePath), a Refuted or Unknown path being kept by none; one whose own check failed
     // where it was first verified (VerifyConformances, or a nested read in ValidateConformances) is not, so its ancestors' limits get no
     // judgment there (PLAN G207 (b)). A Refuted or Error answer rests on no limit (a limit its reads met beside it is no judgment's),
-    // and Proven on none. An intrinsic parent is no such judgment: `contract C: Owned` means `Self is Owned` in C's body (SPEC 8.7.1,
-    // SelfRequirement), a part of the refinement's judgment alone.
+    // and Proven on none. A judged intrinsic ancestor is no such judgment: its conformance is the capability judgment
+    // (SPEC 8.7.1; DECISIONS BU-152), whose limit joins the refinement's as every capability work's does.
     private void FailAncestorLimit(BindingSymbol ancestor, ConstraintProof answer, ICheckCause? own)
     {
         if (answer == ConstraintProof.Unknown && own is not null && this.conformancesDecided && this.OwnVerdictScope &&
-            !IntrinsicContract.Of(ancestor.Intrinsic).SelfRequirement)
+            !IntrinsicContract.Of(ancestor.Intrinsic).Judged)
         {
             this.FailOnLimit(own);
         }

@@ -28,8 +28,8 @@ public enum IntrinsicKind : byte
 }
 
 // The intrinsic Contract table (SPEC 8.7.1; DECISIONS R4-M89, package 2b-D §3.4): how Binding decides each compiler-intrinsic Contract.
-// Input: an IntrinsicKind. Output: its row, which ProveConstraint, a Contract's Self clause, a struct's or enum's Self clause (plain
-// or conditional), conformance verification and inheritance (VerifyConformance, InheritedConformances, VerifyInheritedConformance) and
+// Input: an IntrinsicKind. Output: its row, which ProveConstraint, a struct's or enum's Self clause (plain or conditional), conformance
+// verification and inheritance (VerifyConformance, FailAncestorLimit, InheritedConformances, VerifyInheritedConformance) and
 // the library walks (BindsDeclaration: IndexLibrary, BindBodies and KimiLibrary.Restore) read. A judged intrinsic's library declaration
 // is a Contract declaration Binding binds, so its ancestors and Constraints are its written header's (SPEC 8.4.3, 8.7.4).
 // Invariants: one row per IntrinsicKind, None (a declared Contract) included; a new intrinsic adds a row, never a case at a reader.
@@ -39,15 +39,12 @@ public enum IntrinsicKind : byte
 internal readonly record struct IntrinsicContract
 {
     /// <summary>Gets a value indicating whether the capability engine judges <c>T is K</c> (SPEC 8.7.2–8.7.4, 15.2.3): K is then a
-    /// refinement parent without members (SPEC 8.4.3), and a conformance to K, an ancestor's included, is that judgment, as a Contract's
-    /// <c>Self is K</c> is (SPEC 8.7.1): neither form opts the conforming Type in.</summary>
+    /// refinement parent without members (SPEC 8.4.3), the one form in which a Contract requires K of its <c>Self</c> (SPEC 8.7.1), and a
+    /// conformance to K, an ancestor's included, is that judgment: the parent never opts the conforming Type in.</summary>
     internal bool Judged { get; init; }
 
     /// <summary>Gets the failure of <c>Self is K</c> in a struct or enum declaration; None when it declares a conformance (SPEC 8.7.1).</summary>
     internal BindingRequirement Declaration { get; init; }
-
-    /// <summary>Gets a value indicating whether a Contract's <c>Self is K</c> is a requirement and a premise (SPEC 8.7.1, 8.7.3).</summary>
-    internal bool SelfRequirement { get; init; }
 
     /// <summary>Gets a value indicating whether the capability engine judges K over the components whose OwnedOrigins a Type has (SPEC
     /// 15.2.3): every Type argument and stored Type, a declaration's by its component summary, and a callable's captures, never an
@@ -61,11 +58,11 @@ internal readonly record struct IntrinsicContract
     internal static IntrinsicContract Of(IntrinsicKind kind) => kind switch
     {
         IntrinsicKind.None => default,
-        IntrinsicKind.Copy => new() { Judged = true, SelfRequirement = true }, // Derived Copy (SPEC 3.5.2).
-        IntrinsicKind.Owned => new() { Judged = true, SelfRequirement = true, Components = true, StaticOrigins = true }, // A checked assertion.
+        IntrinsicKind.Copy => new() { Judged = true }, // Derived Copy (SPEC 3.5.2).
+        IntrinsicKind.Owned => new() { Judged = true, Components = true, StaticOrigins = true }, // A checked assertion.
         IntrinsicKind.Callable => new() { Declaration = BindingRequirement.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
         IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingRequirement.InvalidConstraint },
-        IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingRequirement.InvalidSelfClause, SelfRequirement = true }, // Never granted.
+        IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingRequirement.InvalidSelfClause }, // Never granted.
         IntrinsicKind.PrimitiveInteger => new() { Judged = true, Declaration = BindingRequirement.ClosedContractConformance }, // Twelve integer Types (8.7.4).
         IntrinsicKind.Transferable => new() { Judged = true, Declaration = BindingRequirement.InvalidConstraint, Components = true }, // Owned's components, whatever their Origins (15.2.4).
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
