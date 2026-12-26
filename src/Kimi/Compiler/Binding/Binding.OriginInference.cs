@@ -622,6 +622,7 @@ public sealed partial class Binding
         inference.SlotVariableCount = 0;
         inference.StaticClauses.Clear();
         inference.Statics.Clear();
+        inference.Given.Clear();
         inference.Positions.Clear();
         return inference;
     }
@@ -1038,6 +1039,9 @@ public sealed partial class Binding
 
         internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
+        // SPEC 6.5.2: the variables that are fixed before the solve, each with its Origin (SlotSolution.Given): a construction's alone.
+        internal Dictionary<BoundOrigin, BoundOrigin> Given { get; } = new(ReferenceEqualityComparer.Instance);
+
         // The invariant variables of which two fixed equality partners are not proven equal in every case, each Marked one among them, and in a call
         // every variable that reads one: a region of the body or a case's place may make them equal, and no bound tells which is the value (Fixed). It
         // is no mark: such an equality may hold without a record, so no check and no supply is left out for it (Marked alone: OweOverMarks).
@@ -1280,9 +1284,12 @@ public sealed partial class Binding
             }
         }
 
-        // The Origin at which an equality fixes `variable`, its value whatever its other bounds are, each of which is then judged at it (SPEC
-        // 15.3.6): `static` by a clause (Statics), or its class's partner (Fixed); null for none.
-        internal BoundOrigin? FixedAt(BoundOrigin variable) => this.Statics.ContainsKey(variable) ? BoundOrigin.Static : this.Fixed.GetValueOrDefault(variable);
+        // The Origin that `variable` has whatever its bounds are, each of which is then judged at it (SPEC 15.3.6): the one it was given (Given),
+        // `static` by a clause (Statics), or its equality class's partner (Fixed); null for none.
+        internal BoundOrigin? FixedAt(BoundOrigin variable) => this.StatedAt(variable) ?? this.Fixed.GetValueOrDefault(variable);
+
+        // FixedAt, before any bound is read.
+        internal BoundOrigin? StatedAt(BoundOrigin variable) => this.Given.GetValueOrDefault(variable) ?? (this.Statics.ContainsKey(variable) ? BoundOrigin.Static : null);
 
         // Adds to `ends` the fixed partners of `variable`'s equality class (Ends) that it does not hold yet; whether the class has one.
         internal bool AddPartners(BoundOrigin variable, List<BoundOrigin> ends)
@@ -1394,9 +1401,9 @@ public sealed partial class Binding
         }
 
         // J2 (SPEC 15.3.6; PLAN G936, G441): whether `variable` is one the call may open as its region: an own variable of the
-        // binder that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
+        // binder, not given, that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
-        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
+        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder) && !this.Given.ContainsKey(variable.Origin);
 
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
         // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.

@@ -14,6 +14,8 @@ public partial class EnumLocalOriginTest
 
     private const string Pair = "contract L\n    associate View\nenum Pair {origin v, origin w}\n    origin v outlives w\n    None\n    Two(ref{v}/i32, ref{w}/i32)\n    One(ref{w}/i32)\n";
 
+    private const string Outer = "contract L\n    associate View\nstruct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public enum Under {origin w}\n        origin o outlives w\n        None\n        Two(ref{o}/i32, ref{w}/i32)\n        One(ref{w}/i32)\n    public enum Same {origin w}\n        origin w == o\n        None\n        One(ref{w}/i32)\n";
+
     // SPEC 6.5.2: a qualifier's Type keeps its Origins in a construction, the enum's own too, whether an associated Type, a Constraint or `Self` gives
     // it: the payloads and the result must fit them, and the enum's own clauses hold at them.
     [Theory]
@@ -26,6 +28,10 @@ public partial class EnumLocalOriginTest
     [InlineData("contravariant", Sink + "func f<T>(t: ref/T, x: ref/i32, h: (ref{x}/i32) -> i32) -> Sink{x}\n    T is L\n    T.View is Sink{static}\n    return T.View.On(h@move)\n()", "UnprovenOriginRelation_Kd: return T.View.On(h@move)")]
     [InlineData("invariant", Both + "func f<T>(x: ref/i32) -> Both{x}\n    T is L\n    T.View is Both{static}\n    return T.View.None\n()", "UnprovenOriginRelation_Kd: return T.View.None")]
     [InlineData("invariant-expected", Both + "func f<T>(x: ref/i32, y: ref/i32, g: (ref{x}/i32) -> ref{x}/i32) -> Both{y}\n    origin x outlives y\n    T is L\n    T.View is Both{x}\n    let e: Both = T.View.F(g@move)\n    return e@move\n()", "UnprovenOriginRelation_Kd: return e@move")]
+    [InlineData("clause-associated", Pair + "struct S\n    Self is L\n    associate L.View is Pair{v: static, w: static}\nfunc f(x: ref/i32) -> i32\n    let e = S.View.Two(x, x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = S.View.Two(x, x)")]
+    [InlineData("clause-constraint", Pair + "func f<T>(t: ref/T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n    origin p outlives q\n    T is L\n    T.View is Pair{v: p, w: q}\n    let e = T.View.Two(y, x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = T.View.Two(y, x)")]
+    [InlineData("clause-open", "alias Outer{static}\n" + Outer + "func f(x: ref/i32) -> i32\n    let e = Same.One(x)\n    return 0\n()", "UnprovenOriginRelation_Kd: let e = Same.One(x)")]
+    [InlineData("clause-own", Pair + "    public func mk(y: ref{w}/i32) -> i32\n        let e = Self.Two(y, y)\n        return 0\n()", "UnprovenOriginRelation_Kd: let e = Self.Two(y, y)")]
     public void AQualifierKeepsItsOrigins(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
@@ -45,6 +51,9 @@ public partial class EnumLocalOriginTest
     [InlineData("clause-static", Held + "enum Kept {origin a}\n    origin a outlives static\n    None\n    Some(ref{a}/i32)\nstruct S\n    Self is L\n    associate L.View is Kept{static}\nfunc f(s: ref{static}/i32) -> i32\n    let e = S.View.Some(s)\n    let g = S.View.None\n    let h = Kept.Some(s)\n    return 0\n()")]
     [InlineData("clause-constraint", Pair + "func f<T>(t: ref/T, x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32\n    origin p outlives q\n    T is L\n    T.View is Pair{v: p, w: q}\n    let e = T.View.Two(x, y)\n    return 0\n()")]
     [InlineData("clause-self", Pair + "struct S {origin h}\n    Self is L\n    associate L.View is Pair{v: static, w: h}\n    public let x: ref{h}/i32\n    public init(x: ref{h}/i32) => self.x = x\n    public func m(self: ref/Self, s: ref{static}/i32) -> i32\n        let e = Self.View.Two(s, self.x)\n        return 0\n()")]
+    [InlineData("clause-open-static", "alias Outer{static}\n" + Outer + "func f(s: ref{static}/i32) -> i32\n    let n = 1\n    let e = Under.One(n@ref)\n    let g = Under.Two(s, s)\n    let h = Same.One(s)\n    return 0\n()")]
+    [InlineData("clause-open", Outer + "func f(x: ref/i32) -> i32\n    let n = 1\n    let e = Outer.Under.Two(x, n@ref)\n    return 0\n()")]
+    [InlineData("clause-own", Pair + "    public func mk(x: ref{v}/i32, y: ref{w}/i32) -> i32\n        let e = Self.Two(x, y)\n        let g = Pair.Two(y, y)\n        return 0\n()")]
     public void AQualifiersOriginsBearWhatFits(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 }

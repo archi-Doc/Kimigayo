@@ -524,7 +524,7 @@ public sealed partial class Binding
         var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
         var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
-        var origins = this.originScratch.Rent(originCount);
+        var origins = this.originScratch.Rent(2 * originCount); // The construction's, then those fixed before any evidence (SlotSolution.Given).
         var operations = this.argumentOperationScratch.Rent(count);
         var settled = this.RentSlotSet(count);
         var adapted = this.typeScratch.Rent(count);
@@ -534,7 +534,7 @@ public sealed partial class Binding
         var kept = this.inferenceScratch.Rent(1);
         var childBase = this.childRows.Count;
         var positionBase = this.positionOperations.Count;
-        Array.Clear(origins, 0, originCount);
+        Array.Clear(origins, 0, 2 * originCount);
         for (var i = 0; i < count; i++)
         {
             mapping[i] = i;
@@ -569,6 +569,7 @@ public sealed partial class Binding
                 forms |= frame.Types[i] is not { } fixedSlot || IsOpenAtom(fixedSlot);
             }
 
+            origins.AsSpan(0, originCount).CopyTo(origins.AsSpan(originCount));
             for (var i = 0; i < originCount; i++)
             {
                 forms |= origins[i] is null;
@@ -584,6 +585,7 @@ public sealed partial class Binding
             solution.Mapping = mapping.AsSpan(0, count);
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);
+            solution.Given = origins.AsSpan(originCount, declaration.OriginNames.Count);
             if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled))
             {
                 return null;
@@ -843,11 +845,22 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
     // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
     // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
-    // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them.
+    // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
+    // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
     private void SolveConstructionOrigins(ref SlotSolution solution)
     {
         this.CollectPositionPremises(ref solution);
         solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
+        for (var i = 0; solution.OriginInference is { } inference && i < solution.Given.Length; i++)
+        {
+            if (solution.Given[i] is { } value)
+            {
+                var variable = HirTables.Symbol(solution.Binder)!.Schema!.Origins[i].Origin;
+                inference.Given.Add(variable, value);
+                AddStaticClause(inference.StaticClauses, variable, value, false, null); // One at `static` closes the clauses over it.
+            }
+        }
+
         this.SolveCallOrigins(ref solution); // The payload walk and the Type-formation check judge what it gives.
     }
 

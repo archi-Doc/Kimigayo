@@ -172,6 +172,10 @@ public sealed partial class Binding
         internal OriginInference? OriginInference;
         internal Span<OriginInference?> Kept;
 
+        // SPEC 6.5.2: a Case construction's own Origins that its path or its expected Type fixes before any evidence, by slot, null for an
+        // open one; the solve's values for them (OriginInference.Given). Empty for a call, whose own Origins nothing fixes.
+        internal ReadOnlySpan<BoundOrigin?> Given;
+
         // F1 (R4-M164): each argument's root row for this candidate's call (Contribute; Binding.ArgumentKinds.Rows.cs), a slice of the
         // call's pooled CallEvaluation.Rows (one per argument of each candidate; none for a call without arguments), which lives until
         // the call's selected candidate is judged (JudgeSelectedCall).
