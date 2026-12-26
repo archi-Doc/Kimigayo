@@ -113,7 +113,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, (at.Loan ? at : default) with { Outer = at.Loan || at.Stored ? at.Outer : null, Origin = own, Shared = true, Raw = false, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Holder = at.Holder, Sharing = at.Stored ? new(part, own) : null }, placed: true);
+                    this.Enter(held, part, (at.Loan ? at : default) with { Outer = at.Loan || at.Stored ? at.Outer : null, Origin = own, Shared = true, Raw = false, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Holder = at.Holder, Sharing = at.Stored && at.Holder is null ? new(part, own) : at.Sharing }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
@@ -138,7 +138,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Outer = at.Stored ? at.Outer : null, Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Holder = at.Holder, Sharing = at.Stored ? new(type, null) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Outer = at.Stored ? at.Outer : null, Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Holder = at.Holder, Sharing = at.Stored && at.Holder is null ? new(type, null) : at.Sharing }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -161,7 +161,7 @@ public sealed partial class Binding
 
                     if (entry.Holds == HoldContent.Owned || type.Symbol?.LibraryDeclaration == KimiDeclarationId.Weak)
                     {
-                        this.Enter(held, part, held.Handed ? at with { Loan = !at.Shared } : at with { Holder = at.Holder ?? (at.Shared ? null : at.Layer ?? default(HeldLayer)) }, placed: false); // SPEC 15.3.5: it holds its argument's dependencies and has no Place of it.
+                        this.Enter(held, part, held.Handed ? at with { Loan = !at.Shared } : at with { Holder = at.Holder ?? at.Layer ?? default(HeldLayer) }, placed: false); // SPEC 15.3.5: it holds its argument's dependencies and has no Place of it.
                     }
 
                     break;
@@ -298,9 +298,10 @@ public sealed partial class Binding
     // The path to a place. Shared: past a shared layer. Raw: behind an owning raw layer met after the last shared one. Stored: a part, at any
     // depth, of the result or of what the call may write, where SPEC 15.5 asks each layer. Givers: in what a callable there gives or takes,
     // which lends the contract nothing, the path's callables, each once: what they take may lend a layer, and what they state holds there. Cased: below a pair layer that no case splits, so
-    // in some of its cases alone. Holder: in the argument of a Loan that the contract's own value holds through no shared layer, the last
-    // exclusive layer before the Loan, of no Origin where there is none. Sharing: on an asked path, what its last shared layer shares: the
-    // referent and until when, or a handle, which a shared borrow of it copies, so with no Origin.
+    // in some of its cases alone. Holder: in the argument of a Loan that the contract's own value holds, the last exclusive layer
+    // before the Loan, of no Origin where there is none. Sharing: on an asked path, what its last shared layer shares: the
+    // referent and until when, or a handle, which a shared borrow of it copies, so with no Origin;
+    // never one in a Loan's argument, which names a borrow and is no value.
     // Layer, Outer: the last and the outermost exclusive layer of a path through no shared one; an asked path keeps its outermost past one. Origin: past one, that of the borrow that bounds it.
     // Bound: how long a borrow formed there may last (SPEC 15.6.3): `exchange` hands the last layer out (15.7), so for its own Origin, the
     // longest of the path by well-formedness. Null: a Place of the body, which lasts no Origin of the contract (15.6.5), or, past a shared layer,
