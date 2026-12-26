@@ -162,7 +162,8 @@ public sealed partial class Binding
             target = wrapper;
         }
 
-        return target.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Right, target);
+        // SPEC 13.5.1: only a bare name compares the two roles; a name with Origin braces is a Type name.
+        return target is not TypeSemanticsKoto { HasOrigin: true } && target.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Right, target);
     }
 
     // SPEC 9.2: the one table of a Type-name use's row, by its syntactic position (the position seen through parentheses and transparent
