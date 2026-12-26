@@ -88,11 +88,14 @@ public sealed partial class Binding
             held.Callables.Add(type);
         }
 
+        // What a shared layer of the Type shares (HeldAt.Sharing): a borrow its referent and until when, a handle itself, which is copied.
+        HeldLayer shares = this.BorrowReferent(type, out var own, out _) is { } referent ? new(referent, own) : new(type, null);
         foreach (var (signature, binder, types) in at.Stored && TyCtxt.StatesCallable(type) ? this.types.Callables(type) : [])
         {
             // An asked callable's result, a shared call's too, for its layers alone: a callable shows no Place; and each parameter, of which it may
-            // write storage as the declaration may of an input.
-            var asked = new AskedCallable(new(signature, signature, binder, null, types, null), type, at.Sharing, -1);
+            // write storage as the declaration may of an input. A View's callables are its Target's, past the View's own layer.
+            var (callable, around) = type.Kind == BoundTypeKind.Function ? (type, at.Sharing) : (type.Components[0], (type.Semantics.ToMask() & InvariantTargets) != 0 ? at.Sharing : shares);
+            var asked = new AskedCallable(new(signature, signature, binder, null, types, null), callable, around, -1);
             this.EnterAsked(held, this.InView(signature.Components[1], view), at.Givers ?? [], asked);
             var inputs = TyCtxt.Inputs(signature);
             for (var i = 0; i < inputs.Length; i++)
@@ -101,7 +104,6 @@ public sealed partial class Binding
             }
         }
 
-        _ = this.BorrowReferent(type, out var own, out _);
         var start = this.heldHoldings.Count;
         _ = this.Holdings(sees, null, null, this.heldHoldings);
         for (var i = start; i < this.heldHoldings.Count; i++)
@@ -113,7 +115,7 @@ public sealed partial class Binding
             switch (entry.Step)
             {
                 case HoldStep.Shared:
-                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(part, own) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = own, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? shares : null }, placed: true);
                     break;
                 case HoldStep.Exclusive when !raw: // The raw case of a pair that no case splits is an Address.
                     held.Places.Add(new(HeldPlaceKind.Layer, part, at, own));
@@ -138,7 +140,7 @@ public sealed partial class Binding
 
                     break;
                 case HoldStep.Own when (entry.Flags & HoldFlags.ReadOnly) != 0:
-                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? new(type, null) : null }, placed: true);
+                    this.Enter(held, part, default(HeldAt) with { Origin = at.Bound, Shared = true, Stored = at.Stored, Cased = at.Cased, Givers = at.Givers, Sharing = at.Stored ? shares : null }, placed: true);
                     break;
                 case HoldStep.Own:
                     this.Enter(held, part, at, placed: true);
@@ -320,8 +322,8 @@ public sealed partial class Binding
         internal HandedCallable[] Callables => [.. (this.Givers ?? []).Select(static x => x.Giver).Distinct()];
     }
 
-    // A callable of an asked path: the value that is called, what the last shared layer before it shares, and which of its parameters has the
-    // storage that holds the part (-1: its result does).
+    // A callable of an asked path: the value that is called (a View's Target), what the last shared layer before it shares, and which of its
+    // parameters has the storage that holds the part (-1: its result does).
     private readonly record struct AskedCallable(HandedCallable Giver, BoundType Callable, HeldLayer? Around, int Parameter);
 
     private readonly record struct HeldPlace(HeldPlaceKind Kind, BoundType? Type, HeldAt At, BoundOrigin? Own);

@@ -427,8 +427,8 @@ public sealed partial class Binding
     }
 
     // Whether the steps of a value show one that gives an asked part by being handed on (HeldAt.Carriers): a Place that lasts for a borrow of it,
-    // which the payload of a handle held by value does not; a handle, or the shared borrow of a View, anywhere; any other callable, which nothing
-    // copies, through no shared layer. `giver`: the callable whose result the value is, at an instance that its contract admits.
+    // which the payload of a handle held by value does not; a handle anywhere; a callable, which nothing copies, through no shared layer.
+    // `giver`: the callable whose result the value is, at an instance that its contract admits.
     private bool Shows(in LendingCase at, List<HeldStep> steps, HeldLayer[] carriers, HandedCallable? giver)
     {
         foreach (var carrier in carriers)
@@ -436,7 +436,7 @@ public sealed partial class Binding
             foreach (var step in steps)
             {
                 if (carrier is { Referent: { } shared, Own: var until } && step is { Type: { } shown, At: { Cased: false, Givers: null } path } &&
-                    (until is null ? !path.Shared || !(shared.Kind == BoundTypeKind.Function || (shared.Semantics.ToMask() & InvariantTargets) != 0) : path.Bound is not null))
+                    (until is null ? !path.Shared || shared.Kind == BoundTypeKind.Semantics : path.Bound is not null))
                 {
                     var images = giver is null ? null : new LendingImages();
                     if (this.HandsOn(at, shown, shared, images) &&
@@ -453,7 +453,7 @@ public sealed partial class Binding
 
     // Whether a value of one Type gives one of another as an argument gives its parameter (SPEC 15.6.1): the fit is the one walk that a selected
     // call's is (JudgeCallFit), and each Origin relation of it is asked of this contract's premises; a Function part is a whole contract, compared
-    // by the same walk. `images`: those of the callable's names that the shown Type states, as FitOf fills them.
+    // by the same walk. `images`: those of the callable's names that the shown Type states, for which alone FitOf is asked here.
     private bool HandsOn(in LendingCase at, BoundType shown, BoundType asked, LendingImages? images)
     {
         if (images is not null)
