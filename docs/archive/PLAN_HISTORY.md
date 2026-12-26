@@ -1410,6 +1410,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3256** (Back; carried by G2978's row) by Q-1476 (W-685, DECISIONS R7-M583): `IsRecursive`'s query is gone; `b1-pq` is a test row.
   - **G1200** (Middle; an R7 exception) by Q-1653 (W-686, DECISIONS R7-M714): A5 proves a static's initialization by the slot, so the false `ComparisonLoanConflict_Kd` for a static with several slots is gone.
   - **G300** (P42; a limit) by Q-1653 (W-686, DECISIONS R7-M714): the `EnclosingInstance` gap of a Closure in a generic container's group static is gone; every such static keeps the static-storage limit at its declaration (P42).
+  - **G1166** (Middle) by Q-1667 (S-7, W-687): valid programs take the walk of Z7's excluded query too since S-6; 64 million visits take under a second, so nothing is built, and `MirBorrowsTest.TheProofWalksOnlyWhereAProvedInitializerMayDecide` holds the count: calls x reach, without a factor of the Loans.
   - **G2931** (Back; class 1 by name, no leak in 59 programs) by Q-1641 (6044801517, 4971f23f8b, W-682, DECISIONS R7-M703): an erased value that names, in a signature alone, a region which a later line bounds by a local was accepted.
   - **G3393** (Front; class 4; the plan of G172) by Q-1611 (1401eaf6a8, W-682, DECISIONS R7-M704): an excluded associated value is named with its place; what R7-M105 listed for deletion is gone, or stays with a reason.
   - **G3391** (Back; class 4) by Q-1610 (be55044303, W-682): the four small repairs left of the work items of 2026-10-12 (C3b, C3c, C3f, C1m).
