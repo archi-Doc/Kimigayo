@@ -90,7 +90,7 @@ public sealed partial class Binding
 
     // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
     private static bool SpellsStatic(TypeSemanticsKoto annotation)
-        => (annotation.OriginExpression is { } expression ? (KotoHelper.UnwrapParentheses(expression) as IdentifierNameKoto)?.IdentifierName : annotation.OriginName) == "static";
+        => annotation.OriginExpression is { } expression && KotoHelper.UnwrapParentheses(expression) is IdentifierNameKoto { IdentifierName: "static" };
 
     // Whether the written Type `use`, through its parentheses, qualifies a longer path.
     private static bool QualifiesPath(Koto use)
@@ -168,7 +168,7 @@ public sealed partial class Binding
         // target. Its written atom is bound first, its failure being its own (SPEC 23.1.2).
         if (written && annotation!.IsSlotBinding && !HasOpenSlot(type))
         {
-            _ = this.WrittenOrigin(annotation, use, scope);
+            _ = this.WrittenOrigin(annotation, scope);
             return this.Record(use, BindingRequirement.InvalidOrigin, []);
         }
 
@@ -176,12 +176,12 @@ public sealed partial class Binding
         // a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
         if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
         {
-            if (annotation?.OriginArguments is not null)
+            if (annotation?.NamesSlots == true)
             {
                 return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
-            var origin = written ? this.WrittenOrigin(annotation!, use, scope) : type.Origin;
+            var origin = written ? this.WrittenOrigin(annotation!, scope) : type.Origin;
             if (written && type.Kind == BoundTypeKind.Parameter)
             {
                 this.AddObligation(new(BindingObligationKind.TypeFormation, use, BindingDeadline.Definition, type));
@@ -276,7 +276,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.1: braces never apply Origins. A trailing during binds the only slot of a one-slot schema (the target decided
             // above); it adds no borrow layer.
-            if (written && annotation!.OriginArguments is not null)
+            if (written && annotation!.NamesSlots)
             {
                 return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
@@ -295,7 +295,7 @@ public sealed partial class Binding
 
                     if (written)
                     {
-                        var slot = this.WrittenOrigin(annotation!, use, scope);
+                        var slot = this.WrittenOrigin(annotation!, scope);
                         if (slot is null)
                         {
                             return null;
@@ -456,9 +456,8 @@ public sealed partial class Binding
         this.localSites.RemoveRange(kept, this.localSites.Count - kept);
     }
 
-    // The one binding of a written Origin atom: its expression, or the name it was written as. Null when the atom failed (its own record).
-    private BoundOrigin? WrittenOrigin(TypeSemanticsKoto annotation, Koto use, BindingScope scope)
-        => annotation.OriginExpression is { } expression ? this.BindOrigin(expression, scope) : this.BindOriginName(annotation.OriginName!, use, scope, out _);
+    // The one binding of a written Origin atom, whose list names no slot. Null when the atom failed (its own record).
+    private BoundOrigin? WrittenOrigin(TypeSemanticsKoto annotation, BindingScope scope) => this.BindOrigin(annotation.OriginExpression!, scope);
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
     // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own

@@ -493,18 +493,13 @@ public sealed partial class Binding
             }
         }
 
-        if (syntax is TypeSemanticsKoto { HasOrigin: true } annotation)
+        if (syntax is TypeSemanticsKoto { OriginEntries.Items: var entries })
         {
-            if (annotation.OriginExpression is { } origin && this.ReadFailed(origin))
+            foreach (var entry in entries)
             {
-                return origin;
-            }
-
-            foreach (var argument in annotation.OriginArguments ?? [])
-            {
-                if (this.ReadFailed(argument.Value))
+                if (this.ReadFailed(entry.Value))
                 {
-                    return argument.Value;
+                    return entry.Value;
                 }
             }
         }

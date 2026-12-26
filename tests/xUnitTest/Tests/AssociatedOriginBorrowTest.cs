@@ -92,10 +92,8 @@ public class AssociatedOriginBorrowTest
         Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EditingApplicationRevokesAndRestoresTheOriginCertificate(bool indexed)
+    [Fact]
+    public void EditingApplicationRevokesAndRestoresTheOriginCertificate()
     {
         var c = MinimalEmissionTest.Analyze(SharedFamily + "let value = 7\nlet result = f(value@ref)");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
@@ -104,15 +102,7 @@ public class AssociatedOriginBorrowTest
         var donor = ParseTestHelper.ParseSuccess(SharedFamily.Replace("Item(source)", "Item(static)", StringComparison.Ordinal));
         var replacement = KotoTree.Walk(donor.RootKoto).OfType<OriginApplicationKoto>().Single(x => x.Type is MemberAccessKoto).ArgumentNodes.Single();
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
-        if (indexed)
-        {
-            application.ReplaceArgument(0, replacement);
-        }
-        else
-        {
-            Assert.True(KotoHelper.Replace(application, original, replacement));
-        }
-
+        Assert.True(KotoHelper.Replace(application, original, replacement));
         using var writer = new StringWriter();
         Assert.False(c.Generate(writer));
         Assert.Empty(writer.ToString());
@@ -122,5 +112,22 @@ public class AssociatedOriginBorrowTest
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         Assert.True(KotoHelper.Replace(application, replacement, original));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    [Fact]
+    public void EditingAConstraintSubjectReplacesItsOrigin()
+    {
+        const string Source = "contract C\n    associate Item(a) is ref/i32 during a\nfunc f<T>(x: T, y: ref/i32 during source) -> i32\n    T is C\n    T.(C).Item(source) is Copy\n    return 0";
+        static OriginApplicationKoto Subject(string source)
+            => KotoTree.Walk(ParseTestHelper.ParseSuccess(source).RootKoto).OfType<OriginApplicationKoto>().Single(x => x.Type is MemberAccessKoto);
+
+        var subject = Subject(Source);
+        var original = subject.ArgumentNodes.Single();
+        var replacement = Subject(Source.Replace("Item(source)", "Item(static)", StringComparison.Ordinal)).ArgumentNodes.Single();
+        ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
+        Assert.True(KotoHelper.Replace(subject, original, replacement));
+        Assert.Equal("T.(C).Item(static)", subject.ToString());
+        Assert.True(KotoHelper.Replace(subject, replacement, original));
+        Assert.Equal("T.(C).Item(source)", subject.ToString());
     }
 }

@@ -1235,7 +1235,7 @@ public sealed partial class Binding
         }
 
         var causes = TypeRoleCause.None;
-        if (application.OriginExpression is not null || application.OriginName is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
+        if (application.OriginExpression is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
         {
             // SPEC 8.1.2: an outer-Origin slot, written or recorded for a direct input, is active only for the admitted borrow
             // bindings and contributes nothing for the others.

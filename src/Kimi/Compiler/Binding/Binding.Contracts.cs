@@ -102,8 +102,8 @@ public sealed partial class Binding
     private static bool IsRefinementName(Koto syntax)
         => syntax switch
         {
-            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, OriginName: null, OriginExpression: null, OriginArguments: null } => IsRefinementName(inner),
-            IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null, OriginName: null, OriginExpression: null, OriginArguments: null } => true,
+            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, HasOrigin: false } => IsRefinementName(inner),
+            IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null, HasOrigin: false } => true,
             MemberAccessKoto member => IsRefinementName(member.Left) && IsRefinementName(member.Right),
             SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsRefinementName(root.Operands[0]),
             GenericsKoto { Identifier: var identifier } => IsRefinementName(identifier), // SPEC 8.4.3: a parent with Type arguments.
@@ -344,7 +344,7 @@ public sealed partial class Binding
             }
 
             var name = syntax;
-            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, OriginName: null, OriginExpression: null, OriginArguments: null })
+            while (name is TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner, HasOrigin: false })
             {
                 name = inner;
             }

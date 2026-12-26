@@ -777,7 +777,7 @@ public sealed partial class Binding
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
-        if (parameters.Length != (applied?.ArgumentNodes.Count ?? 0))
+        if (parameters.Length != (applied?.OriginEntries.Items.Length ?? 0))
         {
             return this.Record(clause, BindingRequirement.InvalidAssociatedType, []);
         }

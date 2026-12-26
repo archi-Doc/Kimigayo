@@ -174,14 +174,15 @@ public sealed partial class Binding
             }
 
             var scope = this.scopes[node];
-            if (!this.associatedOrigins.TryGetValue(node, out var parameters) || parameters.Length != application.ArgumentNodes.Count)
+            var entries = application.OriginEntries.Items;
+            if (!this.associatedOrigins.TryGetValue(node, out var parameters) || parameters.Length != entries.Length)
             {
-                this.associatedOrigins[node] = parameters = new BoundOrigin[application.ArgumentNodes.Count];
+                this.associatedOrigins[node] = parameters = new BoundOrigin[entries.Length];
             }
 
             for (var i = 0; i < parameters.Length; i++)
             {
-                var syntax = application.ArgumentNodes[i];
+                var syntax = entries[i].Value;
                 if (syntax is not IdentifierNameKoto { IdentifierName: not ("_" or "static") } name)
                 {
                     // The parser's recovery parameter keeps the family's count (ValidateAssociatedParameters); its unnamed atom keeps the
@@ -233,20 +234,21 @@ public sealed partial class Binding
             this.EndSite(frame);
         }
 
-        var count = application.ArgumentNodes.Count;
+        var entries = application.OriginEntries.Items;
+        var count = entries.Length;
         var arguments = this.originScratch.Rent(count);
         try
         {
             Koto? failedArgument = null;
             for (var i = 0; i < count; i++)
             {
-                if (this.BindOrigin(application.ArgumentNodes[i], scope) is { } origin)
+                if (this.BindOrigin(entries[i].Value, scope) is { } origin)
                 {
                     arguments[i] = origin;
                 }
                 else
                 {
-                    failedArgument ??= application.ArgumentNodes[i];
+                    failedArgument ??= entries[i].Value;
                 }
             }
 
