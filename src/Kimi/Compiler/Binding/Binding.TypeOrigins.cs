@@ -853,6 +853,13 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
             // (OuterPosition, never above Position); every other part's layer at `at`.
             var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
+            if (argument is { KeepsQuantification: true })
+            {
+                var kept = new KeptQuantifications(schema);
+                this.JoinNamed(type.Components[i], ref kept, query);
+                changed |= kept.Changed;
+            }
+
             this.SlotLayer(type.Components[i], schema, sign, at, outer, ref changed);
             if (this.FirstVisit(type.Components[i], query, VisitState(sign, at)))
             {
@@ -862,7 +869,8 @@ public sealed partial class Binding
 
         // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
         // only (StoragePosition.Unstored), so its one state is bit 0. A Virtual part takes Stored's bits: a virtual's walk is a query of
-        // its own (VisitSlotTypes' AccumulateSlots at Virtual) whose positions never rise above Virtual, so it shares no query with them.
+        // its own (VisitSlotTypes' AccumulateSlots at Virtual) whose positions never rise above Virtual, so it shares no query with them. The
+        // last bit is JoinNamed's.
         static byte VisitState(int sign, StoragePosition at)
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }

@@ -22,6 +22,7 @@
 //   (1)): a body around the Closure relates no region of it. A source with no Origin is never fitted.
 // - Prohibitions: no record but a fit's; no judgment of a relation outside a fit; no second resolution of local regions.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -40,12 +41,22 @@ public sealed partial class Binding
     // Whether `origin` is the fixed Origin of a literal's result that each call of the Closure solves (SolvedResultOrigins).
     private static bool SolvedAtCalls(BoundOrigin origin) => FixedByResult(origin) && ((FunctionKoto)origin.Binder!).Origins.Count != 0;
 
-    // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin, at every position, a Function
+    // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes for `inferred`, with the regions of its body resolved
+    // (ResolveLocalResultOrigins) and read with what a Closure that carries them needs (BindCarried), as is each returned value's Type for its fit
+    // (FitResultSources), read with the arguments that the inputs of `inferred` bring (ArgumentOrigin); each Origin by PublishedOrigin, at every position, a Function
     // Type part's too, whose own per-call inputs stay (no source and no region of the body). A part's result depends on the part alone, so
     // each distinct part is rewritten once per call (rewrittenParts; DECISIONS BU-19, PLAN G309).
-    private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType type)
+    private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType inferred)
     {
-        var (resolved, query) = (type, this.rewrittenParts.Begin(this.storageVersion));
+        using var carried = this.BindCarried(function, body);
+        var resolved = this.ResolveLocalResultOrigins(inferred, body, inferred);
+        this.fittedSources.Clear();
+        foreach (var source in this.resultContexts.TryGetValue(function, out var context) ? context.Sources : [])
+        {
+            this.fittedSources.Add(source is { CarriesAnyOrigin: true } ? this.FittedSource(source, body, inferred) : null);
+        }
+
+        var (type, query) = (resolved, this.rewrittenParts.Begin(this.storageVersion));
         try
         {
             type = this.PublishedParts(function, body, type, query);
@@ -279,10 +290,9 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local
     // regions as its Type names them (FittedSource), fitted to the published result in the Closure's body, as an annotated result's
     // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body. Every value's Type is
-    // formed before the first fit. The fits ask their relations and bound no region of the body, whose relations are complete (completedBody;
-    // RecordLocalRegionBound; PLAN G1971). `inferred` is the result as inferred, before publication: its inputs bring the arguments that each
-    // value's regions are read with (ArgumentOrigin).
-    private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published, BoundType inferred)
+    // formed with the published result, before the first fit (fittedSources). The fits ask their relations and bound no region of the body, whose relations
+    // are complete (completedBody; RecordLocalRegionBound; PLAN G1971).
+    private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published)
     {
         if (!this.resultContexts.TryGetValue(function, out var context))
         {
@@ -290,7 +300,6 @@ public sealed partial class Binding
         }
 
         var (saved, completed) = (this.EnterBody(body), this.completedBody);
-        var actuals = this.typeScratch.Rent(context.Sources.Count);
         this.completedBody = body;
         try
         {
@@ -323,17 +332,10 @@ public sealed partial class Binding
                     BindingObligationKind.OriginOutlives, context.SourceNodes.Find(static node => node is not null)!, BindingDeadline.BodyOrigins, null, supply.Origin, this.PublishedOrigin(function, body, value)) { Cases = new(supply.Cases.Fixed) });
             }
 
-            for (var i = 0; i < context.Sources.Count; i++)
+            Debug.Assert(this.fittedSources.Count == context.Sources.Count, "The sources are read with the result that they are fitted to (PublishedResult; InternalInvariant).");
+            for (var i = 0; i < this.fittedSources.Count; i++)
             {
-                if (context.Sources[i] is { CarriesAnyOrigin: true } source)
-                {
-                    actuals[i] = this.FittedSource(source, body, inferred);
-                }
-            }
-
-            for (var i = 0; i < context.Sources.Count; i++)
-            {
-                if (actuals[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, out var failure))
+                if (this.fittedSources[i] is { } actual && context.SourceNodes[i] is { } node && !this.FitsValueAt(actual, published, node, out var failure))
                 {
                     this.FailMismatch(node.Parent is JumpKoto jump ? jump : node, node, actual, published, failure);
                 }
@@ -341,7 +343,6 @@ public sealed partial class Binding
         }
         finally
         {
-            this.typeScratch.Return(actuals, clearArray: true);
             (this.formingBody, this.completedBody) = (saved, completed);
         }
     }
