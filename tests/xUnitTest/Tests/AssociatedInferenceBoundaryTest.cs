@@ -260,6 +260,44 @@ public class AssociatedInferenceBoundaryTest
             => program[(program.LastIndexOf('\n', offset) + 1)..program.IndexOf('\n', offset)].Split('(')[0].Split(' ')[^1];
     }
 
+    // SPEC 8.5.2, 8.2.3, 8.6.3, 23.1.2 (PLAN G3496, G1930): a projection is the Type that its path binds, whatever else of that path's
+    // conformance fails, so D, which reads A.(IO).I, has the records that it has with A whole (`own`) in every order, beside A's. A is whole,
+    // lacks `o` (I is i32), or lacks `i`: I has no Type, and the part that reads it rests on A's record. `rests` is what a value without a Type
+    // leaves beside them: an inference that has no other evidence fails (8.5.5), and `...` where a dependent record stays (PLAN G1913).
+    [Theory]
+    [InlineData("a result", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n", "")]
+    [InlineData("a written value", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct D\n    Self is C\n    associate C.X is A.(IO).I\n    public func a(self: ref/Self) -> i32 => $abort(\"x\")\n", "")]
+    [InlineData("a value of a value", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct B\n    Self is C\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> B.(C).X => $abort(\"x\")\n", "", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("an input", "contract C\n    associate X\n    func r(self: ref/Self) -> Self.X\n    func t(self: ref/Self, x: Self.X) -> i32\nstruct D\n    Self is C\n    public func r(self: ref/Self) -> i32 => $abort(\"x\")\n    public func t(self: ref/Self, x: A.(IO).I) -> i32 => $abort(\"x\")\n", "")]
+    [InlineData("a base argument", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nopen struct B<T>\n    Self is C\n    public func a(self: ref/Self) -> T => $abort(\"x\")\nstruct H: B<A.(IO).I>\nstruct D\n    Self is C\n    public func a(self: ref/Self) -> H.(C).X => $abort(\"x\")\n", "", "AssociatedTypeInferenceFailed_Kd: Self is C | ...")]
+    [InlineData("a Property", "contract C\n    associate X\n    property p: Self.X has get\nstruct D\n    Self is C\n    associate C.X is i32\n    public let p: A.(IO).I\n", "", "...")]
+    [InlineData("an override", "open struct B\n    public virtual func f(self: objref/Self) -> i32 => 0\nstruct D: B\n    override func f(self: objref/Self) -> A.(IO).I => 0\n", "", "...")]
+    [InlineData("a body", "func u(x: A.(IO).I) -> i32 => x\n", "", "...")]
+    [InlineData("a value that a Property does not give", "contract C\n    associate X\n    property p: Self.X has get\nstruct D\n    Self is C\n    public let p: A.(IO).I\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
+    [InlineData("another part of the result", "contract C\n    associate X\n    func a(self: ref/Self) -> (Self.X, i32)\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> (A.(IO).I, bool) => $abort(\"x\")\n", "IncompatibleContractImplementation_Kd: Self is C")]
+    [InlineData("another requirement", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> i32\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n    public func b(self: ref/Self) -> bool => $abort(\"x\")\n", "IncompatibleContractImplementation_Kd: Self is C")]
+    [InlineData("a missing requirement", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> i32\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n", "MissingContractImplementation_Kd: Self is C")]
+    [InlineData("a private implementation", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct D\n    Self is C\n    associate C.X is i32\n    private func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n", "IncompatibleContractImplementation_Kd: Self is C")]
+    [InlineData("a Constraint of the function", "contract C\n    associate X\n    func g<U>(self: ref/Self, u: ref/U) -> Self.X\nstruct D\n    Self is C\n    associate C.X is i32\n    public func g<U>(self: ref/Self, u: ref/U) -> A.(IO).I\n        U is Copy\n        $abort(\"x\")\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("a Constraint of another function", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n    public func b<U>(self: ref/Self, u: ref/U) -> i32\n        U is Copy\n        $abort(\"x\")\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("a Constraint of the Contract", "contract C\n    associate X\n    associate Y\n    Self.Y is Copy\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.Y\nstruct D<T>\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n    public func b(self: ref/Self) -> T => $abort(\"x\")\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("a Constraint of a specification", "contract C\n    associate X\n    associate Y\n    func a(self: ref/Self) -> Self.X\nstruct D<T>\n    Self is C\n    associate C.X is i32\n    associate C.Y is T and Copy\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("a Constraint between two refinements", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract C1: C\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract C2: C1\n    func e(self: ref/Self) -> i32\nstruct D\n    Self is C2\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n    public func b<U>(self: ref/Self, u: ref/U) -> i32\n        U is Copy\n        $abort(\"x\")\n    public func e(self: ref/Self) -> i32 => $abort(\"x\")\n", "UnprovenConstraint_Kd: Self is C2")]
+    [InlineData("an Origin clause", "contract C\n    associate X\n    func g(self: ref/Self, a: ref/i32 during k) -> (Self.X, i32)\nstruct D\n    Self is C\n    associate C.X is A.(IO).I\n    public func g(self: ref/Self, a: ref/i32 during p) -> (i32, i32)\n        origin p outlives static\n        $abort(\"x\")\n", "IncompatibleContractImplementation_Kd: Self is C")]
+    public void AValueIsItsPathsWhateverElseThatPathFails(string form, string reader, string own, string rests = "")
+    {
+        const string source = "contract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n";
+        const string i = "    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n";
+        const string o = "    public func o(self: ref/Self) -> i32 => $abort(\"x\")\n";
+        const string refused = "MissingContractImplementation_Kd: Self is IO";
+        Holds(i + o, own);
+        Holds(i, refused, own);
+        Holds(o, refused, own, rests);
+
+        void Holds(string members, params string[] records)
+            => CompilationTestHelper.AssertRecordsInEveryOrder(form, source + members + reader + "public func main() => ()\n", string.Join(" | ", records.Where(static x => x.Length != 0)));
+    }
+
     private static Compilation Bound(string source)
     {
         var c = CompilationTestHelper.ParseSuccess(source);

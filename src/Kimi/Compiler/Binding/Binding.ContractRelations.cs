@@ -597,8 +597,9 @@ public sealed partial class Binding
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the
     // members and owes the rows (RelationWalk.Compare), and its verdict is the comparison's token. SPEC 15.3.6, 8.3.3: a verdict that may
-    // rest on a held pair read since the root's `heldMark` (RestsOnHeld) is Unknown with no failure of its own (Rests): a pass, and a
-    // clause's failure (a clause reads the solution); a held part leaves no failure and is Unknown too; any other failure refutes.
+    // rest on a held pair read since the root's `heldMark` (RestsOnHeld) is Unknown with no failure of its own (Rests): a pass. A
+    // held part leaves no failure and is Unknown too; any other failure refutes, a clause's too: its own bounds are in the solve
+    // (CollectDeclaredRelations), so the bounds of a held part would never satisfy it.
     private OwedContract CompareContracts(in ComparedContract implementation, in CallableInstance comparison, Koto use, OriginPart part, int heldMark)
     {
         var walk = new RelationWalk(this, this, use, part);
@@ -608,7 +609,7 @@ public sealed partial class Binding
         }
 
         var failure = walk.Failure;
-        return failure.Kind == ComparisonFailureKind.None || (failure.Clause is not null && this.heldPairs != heldMark) ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
+        return failure.Kind == ComparisonFailureKind.None ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
     }
 
     // SPEC 15.3.6: a root comparison whose solve found no solution (Bound): Unknown with no failure where the solve read a held pair since

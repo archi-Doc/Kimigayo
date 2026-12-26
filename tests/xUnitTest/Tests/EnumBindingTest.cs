@@ -492,16 +492,11 @@ public class EnumBindingTest
         Assert.Equal(expected, errors.Select(x => (x.Code, Source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
     }
 
-    // SPEC 6.5.2, 7.7.4 (PLAN G381, G826): a payload erased in the initializer of a group's Property, which is static storage: its Closure
-    // storage limit sits at the `let` alone; a Borrow at a use is none (SPEC 15.6, PLAN G197). A Field's payload is valid: h2t in PropertyBindingTest.
+    // SPEC 6.5.2, 7.7.4, 22.4.3 (PLAN G381, G826): a payload erased in the initializer of a group's Property, which is static storage, is
+    // valid as a Field's (h2t in PropertyBindingTest), and its Borrow has Origin static (SPEC 11.8).
     [Fact]
-    public void APayloadErasedInAStaticPropertyHasTheStorageLimit()
-    {
-        const string Source = "enum E\n    A((i32) -> i32)\n    B\ngroup S5\n    public let e: E = E.A(func (x: i32) -> i32 => x)\nfunc h() -> i32\n    let r = S5.e@ref\n    return 0\npublic func main() -> () => ()\n";
-        var errors = DiagnosticCorpus.Check(Source).Diagnostics.OrderBy(static x => x.Span!.Value.Start);
-        (string Code, string Text)[] expected = [(nameof(DiagnosticCode.Unsupported_Kd), "let e: E = E.A(func (x: i32) -> i32 => x)")];
-        Assert.Equal(expected, errors.Select(x => (x.Code, Source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
-    }
+    public void APayloadErasedInAStaticPropertyIsValid()
+        => Assert.Empty(DiagnosticCorpus.Check("enum E\n    A((i32) -> i32)\n    B\ngroup S5\n    public let e: E = E.A(func (x: i32) -> i32 => x)\nfunc h() -> i32\n    let r = S5.e@ref\n    return 0\npublic func main() -> () => ()\n").Diagnostics);
 
     // SPEC 10.8, 3.8 (DECISIONS BU-2, R11): a Never element is no evidence, while a Never component of a typed part's Type is.
     [Theory]

@@ -141,8 +141,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var symbol = range.IsInclusive ? this.Library.ClosedRange : this.Library.Range;
-        return this.types.Intern(BoundTypeKind.Constructed, symbol, SemanticsKind.Owner, [start, last]);
+        return this.RangeTypeOf(range, start, last);
     }
 
     private ref partial struct SlotSolution

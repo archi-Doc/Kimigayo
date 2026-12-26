@@ -40,7 +40,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     private const string Shared = "struct Item\n    public var value: i32 = 7\n    public init() => ()\ngroup Shared\n    public let limit: i32 = 10\n" +
         "    public let node: rc/Item = Kimi.Intrinsics.makeRc(Item.init())\n";
 
-    // Immutable statics by their Type's Transferable verdict, each read by a copy of an i32 part (a Borrow of a static is P42's): an arc handle
+    // Immutable statics by their Type's Transferable verdict, each read by a copy of an i32 part: an arc handle
     // to a Sealed payload, a view of an open one, a struct that holds a Function value, a Type that grows through an arc handle, and a
     // generic Container's, whose Type its premises do not prove.
     private const string Handles = "struct Item\n    public var value: i32 = 7\n    public init() => ()\n" +
@@ -151,9 +151,9 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // one reading a Transferable static does not (fail-before: the first, no problem, the site's undecided use of the static a dependent
     // of the error). A generic Container's static is asked at the read's own occurrence under the reader's premises (PLAN Q-1616): the direct
     // read at `Cache<i32>` is valid; the read in `peek` is INVALID, since a summary is one for each declaration, under its own premises (SPEC
-    // 15.6.4). A static whose proof met a limit is undecided: the located Unsupported_Kd at the obligation (fail-before: no problem, the
-    // static's own record for it). Fail-before: view, hook, peek, the write and the exclusive borrow, no problem; nest, the conflict (a growing
-    // Type passed the old walk's bound).
+    // 15.6.4). A static whose proof met a limit is undecided: the located Unsupported_Kd at the obligation (fail-before: no problem).
+    // Fail-before: view, hook, peek, the write and the exclusive borrow, no problem; nest, the conflict (a growing Type passed the
+    // old walk's bound).
     [Theory]
     [InlineData("group G\n    public var count: i32 = 0\n", "        _ = G.count\n", Failed)]
     [InlineData("group G\n    public let count: i32 = 2 + 3\n", "        _ = G.count\n", "")]
@@ -181,6 +181,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData(Handles, "        _ = Cache<i32>.Store.slot.value\n", "")]
     [InlineData(Handles, "        _ = Cache<i32>.Store.peek()\n", Failed)]
     [InlineData(Undecided, "        _ = G.item.value\n", "Unsupported_Kd Self is Sink 18446744073709551615")]
+    [InlineData("group G\n    public let loud: Loud = Loud.init()\n", "        _ = G.loud.n\n", "")]
     [InlineData("group G\n    public let pointer: raw/i32 = null\n", "        unsafe => *G.pointer = 1\n", Failed)]
     [InlineData("group H\n    public func set(t: uniq/i32) => t@follow = 1\ngroup G\n    public let pointer: raw/i32 = null\n", "        unsafe => H.set((*G.pointer)@uniq)\n", Failed)]
     public void ConfinedExcludesEnvironmentAuthority(string declarations, string body, string expected)

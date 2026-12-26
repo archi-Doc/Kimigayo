@@ -13,8 +13,8 @@
 // (ErasedWriterRuntime.ll.in: the ErasedReserve intrinsic's routine, a module part on request), the float formatting part
 // (Utf8FloatRuntime.ll.in and Utf8FloatRyu.ll.in: the FormatFloat intrinsic's routine and Ryu, a module part on request), the 128-bit
 // integer formatting part (FormatInteger128Runtime.ll.in: the FormatInteger128 intrinsic's routine and its division by ten, a module part
-// on request), the runtime routines a module defines only where a body calls them (TryAllocate, the nullable Alloc; TransferBytes, the byte
-// copy), the checked one-scan expansion every runtime template takes (ExpandRuntime; TestRuntime's text too),
+// on request), the static shutdown part (StaticShutdown, a module part on request), the runtime routines a module defines only where a body
+// calls them (TryAllocate, the nullable Alloc; TransferBytes, the byte copy), the checked one-scan expansion every runtime template takes (ExpandRuntime; TestRuntime's text too),
 // the start's call lines (ModuleFrame.StartCalls: the layer's StartCalls through RuntimeAbi.Calls, which the start's entry writes),
 // the external declarations, the overflow and memory intrinsic declarations, the footer (the row's profile attributes with its
 // FunctionAttributes, #0; #1, #0 plus "no-builtins", for the memory part; the PIC Level module flag of a pic row, none for a static
@@ -132,6 +132,66 @@ internal static partial class LlvmModuleText
 
         """,
         [RuntimeAbi.TransferBytes],
+        []);
+
+    // SPEC 22.4.3: the shutdown of the registered static slots (FunctionCodegen.Statics' Registered), written where one is. Two chains
+    // through the slots' links { next, finish }, one per phase, `var` slots' (0), then `let` slots' (1): a slot joins the front of its
+    // phase's when it became Initialized (StaticsRegister), so a walk from the front is the reverse order. Shutdown (StaticsShutdown), which
+    // the entry calls once after the startup body, first closes the slots that have not started (StaticsOpen), then takes each link off
+    // its chain before it calls its finish function, which marks the slot Finished and destroys its value. No slot joins during
+    // shutdown, so both walks end. One thread runs until workers exist (SPEC 22.3.6), so nothing here is atomic.
+    internal static readonly string StaticShutdown = ExpandRuntime(
+        """
+        @__kimi_statics = internal global [2 x ptr] zeroinitializer, align 8
+        @__kimi_statics_ending = internal global i8 0, align 1
+        {{__kimi_statics_open}}
+        entry:
+          %state = load i8, ptr @__kimi_statics_ending, align 1
+          %ending = icmp ne i8 %state, 0
+          br i1 %ending, label %abort, label %open
+        abort:
+          call void @__kimi_abort(i32 {{reason_static_shutdown}}, ptr %location, i64 %location_length, i64 {{no_os_error}})
+          unreachable
+        open:
+          ret void
+        }
+        {{__kimi_statics_register}}
+        entry:
+          %chain = getelementptr ptr, ptr @__kimi_statics, i64 %phase
+          %next = load ptr, ptr %chain, align 8
+          store ptr %next, ptr %link, align 8
+          store ptr %link, ptr %chain, align 8
+          ret void
+        }
+        {{__kimi_statics_shutdown}}
+        entry:
+          store i8 1, ptr @__kimi_statics_ending, align 1
+          br label %phase
+        phase:
+          %index = phi i64 [ 0, %entry ], [ %following, %ended ]
+          %chain = getelementptr ptr, ptr @__kimi_statics, i64 %index
+          br label %slot
+        slot:
+          %link = load ptr, ptr %chain, align 8
+          %empty = icmp eq ptr %link, null
+          br i1 %empty, label %ended, label %finish
+        finish:
+          %next = load ptr, ptr %link, align 8
+          store ptr %next, ptr %chain, align 8
+          %function = getelementptr { ptr, ptr }, ptr %link, i64 0, i32 1
+          %destroy = load ptr, ptr %function, align 8
+          call void %destroy()
+          br label %slot
+        ended:
+          %following = add i64 %index, 1
+          %more = icmp ult i64 %following, 2
+          br i1 %more, label %phase, label %end
+        end:
+          ret void
+        }
+
+        """,
+        [RuntimeAbi.StaticsOpen, RuntimeAbi.StaticsRegister, RuntimeAbi.StaticsShutdown],
         []);
 
     // The frames of the target table's rows, each built on its first use (Frame), in TargetProfile.Rows' order.
