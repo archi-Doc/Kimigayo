@@ -288,12 +288,13 @@ public sealed partial class Binding
         return scope.ViewSerial;
     }
 
-    // What a fact is filed under by its subject: a projection's declaration and subject, a family's pattern (IsFamilyPattern) its form, which
-    // every application of it has (PatternKey), any other Type itself.
+    // What a fact is filed under by its subject: a projection's declaration and subject, a family's pattern (IsFamilyPattern) its declaration and
+    // its subject's form, which every application of it has (PatternKey), any other Type itself. So the projections of one subject through two
+    // references of one Contract share a bucket (SPEC 8.9.2 compares them), and a bucket's reader compares the reference.
     private static (BindingSymbol? Symbol, BoundType Type) SubjectKey(BoundType type, TyCtxt types)
         => type.Kind != BoundTypeKind.AssociatedProjection ? (null, type) : IsFamilyPattern(type) ? PatternKey(type, types) : (type.Symbol, type.Components[0]);
 
-    private static (BindingSymbol? Symbol, BoundType Type) PatternKey(BoundType projection, TyCtxt types) => (projection.Symbol, types.Erase(projection));
+    private static (BindingSymbol? Symbol, BoundType Type) PatternKey(BoundType projection, TyCtxt types) => (projection.Symbol, types.Erase(projection.Components[0]));
 
     // A row joins `list` from `start`: one row per Contract reference, and per proposition and stating scope for a leaf row. A row
     // derived again keeps the strongest availability with that derivation's Source, the earlier derivation's where they are equal
@@ -746,8 +747,8 @@ public sealed partial class Binding
     internal const int SupplyLimit = 1 << 16;
 
     // The one former of a scope's supply (SPEC 8.3.2: the premises of `T is C` hold wherever it does, those that they supply in turn among
-    // them): in a Contract's scope `Self is C` first (SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one
-    // declared directly does), then each Contract fact that the scope writes, then each one that a clause supplies, once, as the list grows, but for one
+    // them): in a Contract's own scope `Self is C` first (SPEC 8.7.3: inside a Contract, an inherited Self clause holds for its Self, as one
+    // declared directly does; not in a view lent at it, whose pair of the Contract's specifications is compared: CollisionScope), then each Contract fact that the scope writes, then each one that a clause supplies, once, as the list grows, but for one
     // that only refused clauses give. No Contract supplies itself again (SPEC 8.3.3), so the list ends; before the Contracts are checked
     // (CheckRecursiveContracts) a supply that comes through its own Contract ends there. Formed for a question before every clause is bound
     // (SupplyOpenScopes), it goes on from there: a supply is one row. PLAN G651 a2 (C1, BU-161; IMPL 21.3.2): it forms the premises in a site
@@ -757,7 +758,7 @@ public sealed partial class Binding
         var site = this.OpenQuerySite(scope.Owner);
         try
         {
-            if (scope.Owner is ContractKoto contract)
+            if (scope.Owner is ContractKoto contract && ReferenceEquals(this.scopes.GetValueOrDefault(contract), scope))
             {
                 this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope, null);
             }
