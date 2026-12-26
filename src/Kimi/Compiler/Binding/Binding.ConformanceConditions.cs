@@ -139,7 +139,7 @@ public sealed partial class Binding
     // `type` with its places apart (PlacesApart), each bound to `declaration`; `behind` takes what `type` has at each position of that one.
     internal BoundType Apart(BoundType type, Koto declaration, List<BoundOrigin?> behind)
     {
-        var apart = new PlacesApart(this, declaration);
+        var apart = new PlacesApart(this, declaration, signatures: false);
         var made = apart.Part(type, default);
         foreach (var place in this.Positions(made))
         {
@@ -1875,9 +1875,10 @@ public sealed partial class Binding
     // reference (StatedReference).
     private List<OriginRelation> PlacedRows(BoundConformance member, BoundConformancePath path, BoundType type, BoundType asked, in EvidenceUse at)
     {
-        var (view, apart) = (this.retentionViews.Instantiated, new PlacesApart(this, type.Symbol!.Declaration));
+        var (view, apart) = (this.retentionViews.Instantiated, new PlacesApart(this, type.Symbol!.Declaration, signatures: true));
         var form = new FormEndImage(this, view, at);
         var self = apart.Part(type, default);
+        this.retentionUnsupported |= apart.Places.Count > TyCtxt.FlowBound;
         List<(BoundOrigin Asked, BoundOrigin Stated)> places = ConformanceArguments(asked, this.StatedReference(member, self, view)!);
         List<OriginRelation> placed = [];
         BoundOrigin? first = null;
@@ -1936,9 +1937,10 @@ public sealed partial class Binding
     }
 
     // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
-    // does one that a call of a part chooses. A Type that names one part twice at each level has more places than its reading is worth: past FlowBound it is
-    // Unsupported, as a contract of more nodes is (Binding.ContractFlow).
-    private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
+    // does one that a call of a part chooses. `signatures`: whether the fixed Origins of a Function are places too: those of a reference's arguments are; of a value that
+    // is handed over they are no position (Positions), so none would be told apart there (Apart). A Type that names one part twice at each level has more places than its
+    // reading is worth: past FlowBound the rest stays, and the reader is Unsupported (PlacedRows, TyCtxt.NumberedInstance).
+    private struct PlacesApart(Binding binding, Koto declaration, bool signatures) : IPartRewrite, IOriginImage
     {
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
 
@@ -1956,9 +1958,8 @@ public sealed partial class Binding
 
         public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
         {
-            var past = this.Places.Count > TyCtxt.FlowBound;
-            binding.retentionUnsupported |= past;
-            return past || !part.CarriesOrigin ? part : binding.RebuildEachPart(part, row, ref this);
+            var kept = !part.CarriesOrigin || this.Places.Count > TyCtxt.FlowBound || (!signatures && part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem);
+            return kept ? part : binding.RebuildEachPart(part, row, ref this);
         }
 
         public readonly BoundOrigin Of(BoundOrigin atom)
