@@ -382,6 +382,7 @@ public sealed partial class Binding
 
         if (binary.Akind == KotoKind.Equals)
         {
+            this.SupplyHanded(left, binary.Right);
             return Complete(binary, BoundType.Unit);
         }
 

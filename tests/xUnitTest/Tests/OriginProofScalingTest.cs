@@ -287,12 +287,13 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.8.2, 15.6.4 (PLAN G3093): a call in a nested body supplies what its callee may store by each premise of a parameter, those that an argument's own Type
     // proves included, so each premise is recorded once more at the call (RecordContractSupply), and the walks grow linearly in the n parameters: all of them
     // proving one relation (`one`), or each its own at a region of its own (`each`); also where the callee is handed to a Callable Constraint with n inputs
-    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; SupplyCallable), which compares its contract once more. Each program is valid as b outlives o (n = 5 to 40, asserted).
+    // (`handed`), or n times to one with a region of its own each time (`hand-overs`; SupplyCallable), which compares its contract once more, or given n times by `=` to a place of its own (`stored`; PLAN G3445). Each program is valid as b outlives o (n = 5 to 40, asserted).
     [Theory]
     [InlineData("one")]
     [InlineData("each")]
     [InlineData("handed")]
     [InlineData("hand-overs")]
+    [InlineData("stored")]
     public void WhatACallSuppliesByProvenPremisesIsRecordedLinearly(string form)
     {
         int[] sizes = [5, 10, 20, 40];
@@ -313,6 +314,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                     Each(string.Empty, static i => $"            var t{i}: Option<C{{r{i}}}> = .None\n            var y{i}: ref/i32 during r{i}.s = o\n            let g{i}: Option<ref/(ref/i32 during b) during r{i}.s> = .None\n"),
                     Each(", ", static i => $"z, y{i}@uniq, g{i}"));
             var (app, call) = form is "one" or "each" ? (string.Empty, $"take({arguments})")
+                : form == "stored" ? ("func made(a: ref/i32 during p, c: ref/i32 during q) -> ((ref/i32 during p, uniq/(ref/i32 during q), Option<ref/(ref/i32 during p) during q>) -> ()) => one\nfunc one(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => ()\n",
+                    Each("\n            ", static i => $"let h{i}: (ref/i32 during b, uniq/(ref/i32 during r{i}.s), Option<ref/(ref/i32 during b) during r{i}.s>) -> ()\n            h{i} = made(z, y{i})"))
                 : form == "hand-overs" ? ("func one(x: ref/i32 during p, s: uniq/(ref/i32 during q), w: Option<ref/(ref/i32 during p) during q>) => ()\nfunc app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n",
                     $"let h = one\n            {Each("\n            ", static i => $"app(h@ref, z, y{i}@uniq, g{i})")}")
                 : ($"func app<F, A, B, W>(f: ref/F, x: A, s: B, {Each(", ", static i => $"w{i}: W")})\n    F is Callable<(A, B, {Each(", ", static _ => "W")}) -> ()>\n    f(x@move, s@move, {Each(", ", static i => $"w{i}@move")})\n", $"let h = take\n            app(h@ref, {arguments})");
