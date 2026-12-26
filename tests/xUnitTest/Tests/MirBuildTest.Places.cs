@@ -454,17 +454,9 @@ public sealed partial class MirBuildTest
     [InlineData("        get(self: ref/Self) -> i32 => storage + 1", "s.item += 1")]
     public void AParenthesizedPropertyTargetIsItsProperty(string accessors, string statement)
     {
-        Assert.Equal(Built(statement), Built(statement.Replace("s.item", "(s.item)")));
+        Assert.Equal(Update(statement), Update(statement.Replace("s.item", "(s.item)")));
 
-        string Built(string written)
-        {
-            var program = Compile($"struct S\n    public var item: i32 = 0\n{accessors}\n\nfunc f(s: uniq/S)\n    {written}\n").BuildMir();
-            Assert.Empty(program.Findings);
-            Assert.Empty(program.Records(MirRecordClass.Construction));
-            var text = new StringBuilder();
-            MirDump.Write(program, 0, text);
-            return string.Join('\n', text.ToString().Split('\n').Select(static x => x.Split(" @")[0]));
-        }
+        string Update(string written) => Built($"struct S\n    public var item: i32 = 0\n{accessors}\n\nfunc f(s: uniq/S)\n    {written}\n");
     }
 
     // SPEC 13.7.2: an in-place compound update reserves its located destination (TwoPhaseUniq) and reads and writes it through that
