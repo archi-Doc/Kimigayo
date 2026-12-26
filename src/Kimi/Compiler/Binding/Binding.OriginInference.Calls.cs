@@ -167,7 +167,7 @@ public sealed partial class Binding
 
         foreach (var (region, _) in occurrence)
         {
-            this.AddCallNode(region, inference.RowOf(region), false, false); // What a clause makes `static` (FixedAt) is the selected call's, as an `outlives` clause's bound is.
+            this.AddCallNode(region, inference.RowOf(region), false, false); // What a clause makes `static` (FixedAt) is the selected call's, as a clause's bound is.
         }
 
         this.callSolved = this.callNodes.Count;
@@ -189,9 +189,9 @@ public sealed partial class Binding
         var varying = this.VaryingBinders(Definition(inference.Use));
         foreach (var bound in inference.Bounds)
         {
-            // SPEC 10.3, 15.6.1: before selection the arguments alone bound a region of the receiver's Type: an `outlives` clause or a result premise of the callee and the Origins of the
-            // expected result bound the selected call's. An `==` clause makes its ends one variable.
-            if (!occurrence.IsEmpty && (bound.Member == ComparisonFailure.ResultStep || bound is { Clause: not null, Equality: false }))
+            // SPEC 10.3, 15.3.6: before selection the receiver and the arguments alone bound a region of the receiver's Type: a clause or a result premise of the callee and the Origins of
+            // the expected result bound the selected call's.
+            if (!occurrence.IsEmpty && (bound.Member == ComparisonFailure.ResultStep || bound.Clause is not null))
             {
                 continue;
             }

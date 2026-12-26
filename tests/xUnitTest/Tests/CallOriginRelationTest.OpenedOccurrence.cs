@@ -235,8 +235,8 @@ public partial class CallOriginRelationTest
     // overload is selected, unless an argument with a Type of its own (typed, let; part: a literal's; fnb, fnv: what the header of an anonymous function writes, fnr: never its own per-call Origin) or the
     // receiver's own borrow (self) shortens one of them: it is Unknown then, and neither overload is better.
     // Nothing else shortens one: a `var` local's region (var, van; lmo, lmt, lmj: a `let` that holds it; vre: the receiver's own), whatever a later line gives it (lmo-late), whose Type's written Origins
-    // and whose fellow operands of a meet are asked all the same (mxr, mxt, mxm), a leading-dot Case, another clause, a declared `outlives` relation, which bounds the selected call
-    // alone (`==` makes the parameter's Type name the Origin itself). fnj: each source of a join is asked. owed: the selected call owes its clause at its regions.
+    // and whose fellow operands of a meet are asked all the same (mxr, mxt, mxm), a leading-dot Case, another clause, a declared relation, `==` too, which bounds the selected call
+    // alone. fnj: each source of a join is asked. owed: the selected call owes its clause at its regions.
     [Theory]
     [InlineData("typed-v", "", "", "w: ref/i32 during a", "", "return k.nz(x, z)", "")]
     [InlineData("typed-i", "", "", "w: ref/i32 during a", "", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
@@ -260,7 +260,7 @@ public partial class CallOriginRelationTest
     [InlineData("clause-v", "", ", U", "w: U", "U is ref/i32 during a", "return k.nz(x, y)", "")]
     [InlineData("relation-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, z)", "")]
     [InlineData("relation-d-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, y)", "")]
-    [InlineData("relation-same-i", "", "", "w: ref/i32 during e", "origin e == a", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
+    [InlineData("relation-same-v", "", "", "w: ref/i32 during e", "origin e == a", "return k.nz(x, y)", "")]
     [InlineData("part-i", "", "", "w: (i32, ref/i32 during a)", "", "return k.nz(x, (1, y))", "AmbiguousBinding_Kd: return k.nz(x, (1, y))")]
     [InlineData("fnb-i", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, func () -> ref/i32 during d => $abort(\"x\"))", "AmbiguousBinding_Kd: return k.nz(x, func () -> ref/i32 during d => $abort(\"x\"))")]
     [InlineData("fnb-v", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, func () -> ref/i32 during n.a => $abort(\"x\"))", "")]
