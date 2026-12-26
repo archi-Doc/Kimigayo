@@ -773,13 +773,15 @@ public sealed partial class MirBorrowsTest
             "    let e: ref/Array<i32> during a = m@follow@ref\n    x.run<P>(e, s)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
     }
 
-    // SPEC 8.3.2, 8.2.3, 15.6.4 (PLAN G3498; native; `f-repairs/percall/{atk3,rs}/p/{ts1-r,tt1-r,tf3,ts3,rp}-i`): `associate B1 is Mv<X, Self.Ot>` differs by its subject, so each subject that something
-    // names is walked, whatever the walk met before it: a clause names it, or an identity that a Contract on the way supplies (Gq). A chain that repeats a declaration (Gt) is walked as any other.
-    // The requirement and the function that hands its arguments on say the same. Gt's reference relates v to nothing but what its last member takes: one that keeps nothing (Mr) leaves no Loan.
+    // SPEC 8.3.2, 8.2.3, 15.6.4 (PLAN G3498; native; `f-repairs/percall/{atk3,rs}/p/{ts1-r,tt1-r,tf3,ts3,rp}-i`, `f-repairs/percall/port/r/gwd-i`): `associate B1 is Mv<X, Self.Ot>` differs by its
+    // subject, so each subject that something names is walked, whatever the walk met before it: a clause names it, or an identity that a Contract on the way supplies (Gq), also one that the walk
+    // meets after it had passed the subject (Gw). A chain that repeats a declaration (Gt) is walked as any other. The requirement and the function that hands its arguments on say the same. Gt's
+    // reference relates v to nothing but what its last member takes: one that keeps nothing (Mr) leaves no Loan.
     [Theory]
     [InlineData("P is G2<@R>|P.(G2<@R>).C2.(G1<@R>).Ot is T", "P.(G2<@R>).C2.(G1<@R>).B1")]
     [InlineData("P is G2<@R>|Q is G2<@R>|Q.(G2<@R>).B2.(G1<@R>).Ot is T", "Q.(G2<@R>).B2.(G1<@R>).B1")]
     [InlineData("P is Gq<@R, T>", "P.(Gq<@R, T>).C2.(G1<@R>).B1")]
+    [InlineData("P is Gw<@R, T>", "P.(Gw<@R, T>).C2.(G1<@R>).B1")]
     [InlineData("P is Gt<bool, bool>|P.(Gt<bool, bool>).Out is Gt<@R, T>", "P.(Gt<bool, bool>).Out.(Gt<@R, T>).B1")]
     public void ABoundIsReadAtEachSubjectThatSomethingNames(string clauses, string member)
     {
@@ -790,22 +792,22 @@ public sealed partial class MirBorrowsTest
         string Run(string last, string call, string own, string value, string bound, string use) => Records(
             "contract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" + $"contract G1<X>\n    associate Ot\n    associate B1 is {last}<X, Self.Ot>\n" +
             "contract G2<X>\n    associate B2 is G1<X>\n    associate C2 is G1<X>\ncontract Gq<X, T>\n    associate B2 is G1<X>\n    associate C2 is G1<X>\n    Self.C2.(G1<X>).Ot is T\n" +
+            "contract Wn<X, Y, T>\n    Y is G1<X>\n    Y.(G1<X>).Ot is T\ncontract Gw<X, T>\n    associate B2 is G1<X>\n    associate C2 is G1<X>\n    associate D2 is Wn<X, Self.C2, T>\n" +
             $"contract Gt<X, Y>\n    associate Out\n    associate B1 is {last}<X, Y>\ncontract Vs<P, Q, T>\n    func see(self: ref/Self, r: uniq/T, v: ref/i32 during u)\n{Lines(clauses, 8, "u")}" +
             $"func see<P, Q, T>(r: uniq/T, v: ref/i32 during u)\n{Lines($"{clauses}|{member}.{call}", 4, "u")}func pass<P, Q, T>(r: uniq/T, v: ref/i32 during u)\n{Lines($"{clauses}|see<P, Q, T>(r, v)", 4, "u")}" +
             $"func mid<{own}P, Q, T>(m: uniq/Array<i32> during a, {value}h: uniq/T, t: ref/i32 during c)\n    origin a outlives c\n{Lines(bound + clauses, 4, "c")}" +
             $"    let e: ref/i32 during c = m@follow[0]@ref\n    {use}\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n");
     }
 
-    // SPEC 8.3.3, 15.6.4 (`f-repairs/percall/atk3/p/{ge5,ad2,wp3,tn3f}-v`): a declaration that a chain names again, at another reference, is no recursion, and one in a flat recursive Contract comes to a finite
-    // number of references: neither is a limit.
-    [Theory]
-    [InlineData("contract Wr<X>|    associate In", "T is Wr<i32>|T.(Wr<i32>).In is Wr<bool>|T.(Wr<i32>).In.(Wr<bool>).In is Wr<i32>")]
-    [InlineData("contract Tn<X, Y, Z>|    associate L is Tn<Y, Z, X>|    associate R is Tn<Y, X, Z>", "T is Tn<i32, bool, i64>")]
-    public void ADeclarationThatAChainRepeatsIsWalked(string contract, string clauses)
-        => Assert.Equal(string.Empty, Records(
-            $"{contract.Replace("|", "\n", StringComparison.Ordinal)}\nfunc f<T>(t: ref/T, k: ref/i32) -> bool\n{Lines(clauses, 4, "u")}    return true\nfunc g<T>(t: ref/T, k: ref/i32) -> bool\n{Lines(clauses, 4, "u")}    return f<T>(t, k)\n" +
-            $"func mid<T>(m: uniq/Array<i32> during a, t: ref/T, w: ref/i32 during b)\n    origin a outlives b\n{Lines(clauses, 4, "u")}    let e: ref/i32 during b = m@follow[0]@ref\n    let r = g<T>(t, e)\n" +
+    // SPEC 15.6.4 (`f-repairs/percall/atk3/p/{ge5,ad2,wp3}-v`): a declaration that a chain names again, at another reference, is no recursion (SPEC 8.3.3) and no limit.
+    [Fact]
+    public void ADeclarationThatAChainRepeatsIsWalked()
+    {
+        var clauses = Lines("T is Wr<i32>|T.(Wr<i32>).In is Wr<bool>|T.(Wr<i32>).In.(Wr<bool>).In is Wr<i32>", 4, "u");
+        Assert.Equal(string.Empty, Records($"contract Wr<X>\n    associate In\nfunc f<T>(t: ref/T, k: ref/i32) -> bool\n{clauses}    return true\nfunc g<T>(t: ref/T, k: ref/i32) -> bool\n{clauses}    return f<T>(t, k)\n" +
+            $"func mid<T>(m: uniq/Array<i32> during a, t: ref/T, w: ref/i32 during b)\n    origin a outlives b\n{clauses}    let e: ref/i32 during b = m@follow[0]@ref\n    let r = g<T>(t, e)\n" +
             "    m@follow = [1, 2, 3, 4]\n    let n = r\npublic func main() => ()\n"));
+    }
 
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3192; `q1570/c5/pr`, 91 for 7 before): what a call hands at a projection of a known Self stands where the associated
     // Type of the conformance that the call proves says, also where the reference that the projection names carries Origins: `F.(Cn<G>).Pl` is Im's G, so

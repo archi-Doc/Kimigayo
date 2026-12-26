@@ -93,6 +93,7 @@ public sealed partial class Binding
     // The Types that a clause or the signature names, or an identity that a walked Contract supplies, and their parts, by form (Name); and the projections that the walk went on to.
     private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<BoundType> retentionSteps = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(BoundType Subject, BindingSymbol Contract)> retentionPassed = new(); // The subjects that nothing had named when the walk met them (HandedLate).
 
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
@@ -369,6 +370,7 @@ public sealed partial class Binding
         this.retentionAssociated.Clear();
         this.retentionNamedParts.Clear();
         this.retentionSteps.Clear();
+        this.retentionPassed.Clear();
         foreach (var type in (BoundType[])[.. signature, .. named, .. this.NamedTypes(scope)])
         {
             this.Name(type, scope);
@@ -401,8 +403,21 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < this.retentionWalk.Count; i++)
+        for (var i = 0; ; i++)
         {
+            if (i == this.retentionWalk.Count)
+            {
+                if (!this.HandedLate(scope))
+                {
+                    return false;
+                }
+
+                if (i == this.retentionWalk.Count)
+                {
+                    break;
+                }
+            }
+
             var type = this.retentionWalk[i];
             if (!type.ContainsParameter || (i >= own && !this.retentionSteps.Contains(type) && Recurs(type)) || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
             {
@@ -650,15 +665,10 @@ public sealed partial class Binding
     // SPEC 8.3.2 (Contract refinement), 15.6.4: `T is C` supplies `T.(C).X is R` for every `associate X is R` of C, at any depth. A requirement without
     // `self` is called by the Type alone, so a body needs no value of `T.(C).X` to call one of R's: the walk goes on to it, also where the chain repeats a declaration.
     // A bound may differ by its subject (`associate B is Mv<X, Self.Ot>`), so each subject that something names is walked; of the others no node speaks, and one answers
-    // for all at a reference. False past FlowBound steps: what the rest hands is not known.
+    // for all at a reference. False past FlowBound steps: what the rest hands is not known. A Contract without an associated Type may name such a subject too.
     private bool HandedAssociated(BoundType subject, BindingSymbol contract, BindingScope scope)
     {
         var declared = contract.Contract!;
-        if (declared.AssociatedTypes.Count == 0)
-        {
-            return true;
-        }
-
         foreach (var supplied in new ContractSupply(this, declared, subject, scope))
         {
             if (supplied.Premise is { Kind: ConstraintKind.TypeIdentity, Subject: { } side, RequiredType: { } other })
@@ -668,7 +678,17 @@ public sealed partial class Binding
             }
         }
 
-        var one = this.retentionNamedParts.Contains(this.ClassForm(subject, scope, out _)) ? subject : null;
+        if (declared.AssociatedTypes.Count == 0)
+        {
+            return true;
+        }
+
+        var one = this.Named(subject, scope) ? subject : null;
+        if (one is null)
+        {
+            this.retentionPassed.Add((subject, contract));
+        }
+
         for (var i = 0; i < declared.AssociatedTypes.Count; i++)
         {
             var associated = declared.AssociatedTypes[i];
@@ -687,6 +707,16 @@ public sealed partial class Binding
 
         return true;
     }
+
+    // Walks each subject that the walk passed for another one, and that a Contract it met later names (`associate D is W<X, Self.C, T>` with `Y.(G<X>).Ot is T` in W). False as HandedAssociated.
+    private bool HandedLate(BindingScope scope)
+    {
+        var late = this.retentionPassed.FindAll(x => this.Named(x.Subject, scope));
+        this.retentionPassed.RemoveAll(x => this.Named(x.Subject, scope));
+        return late.TrueForAll(x => this.HandedAssociated(x.Subject, x.Contract, scope));
+    }
+
+    private bool Named(BoundType type, BindingScope scope) => this.retentionNamedParts.Contains(this.ClassForm(type, scope, out _));
 
     // Every part of a Type, the subject of each projection among them, as it is and by its form in `scope`, as one that something names (HandedAssociated).
     private void Name(BoundType type, BindingScope scope)
