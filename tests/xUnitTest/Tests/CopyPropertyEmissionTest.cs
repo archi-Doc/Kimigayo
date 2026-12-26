@@ -86,6 +86,57 @@ public class CopyPropertyEmissionTest
     public void ExclusiveReadingIsAFunctionBesideASharedGetter()
         => ScalarEmissionTest.EmitFixture("CopyPropertyNextReading", "struct S\n    var hits: i32 = 0\n    public computed hitCount: i32\n        get() -> i32 => self.hits\n    public func nextReading(self: uniq/Self) -> i32\n        self.hits += 1\n        return self.hits\nvar s = S.init()\nrequire s.nextReading() == 1 and s.nextReading() == 2 and s.hitCount == 2 else => $abort(\"hits\")\nlet fixed = S.init()\nrequire fixed.hitCount == 0 else => $abort(\"fixed\")", string.Empty);
 
+    // SPEC 9.5, 9.7.1, 11.3, 18.2.2: a static accessor that a bare name calls runs in the container's instance that the name selects, as one
+    // called through its qualifier does: from the group's own functions, a nested group's and Type's, a Closure and another accessor, and
+    // through an opening alias, whose reference keeps its argument bindings (`last` and `none` have the alias's `i32`, not `T`).
+    [Fact]
+    public void AStaticAccessorsBareNameSelectsItsContainersInstance()
+    {
+        const string Source =
+        """
+        alias Box<i32>.Opened
+        struct Box<T>
+            public group G
+                public computed n: i32
+                    get() -> i32 => 11
+                    set(value: i32) -> () => Console.writeLine("set \(value)")
+                public computed next: i32
+                    get() -> i32 => n + 1
+                public computed none: Option<T>
+                    get() -> Option<T> => Option<T>.None
+                public func read() -> i32 => n + G.n
+                public func write() => n = 2
+                public func update() => n += 1
+                public func inner<U>(value: U) -> i32
+                    let f = func () -> i32 => n
+                    return f()
+                public func isEmpty() -> bool => Fn.empty(none@ref)
+                public group H
+                    public func up() -> i32 => n
+                public struct S<U>
+                    public init() => ()
+                    public func up(self) -> i32 => n
+            public group Opened
+                public computed last: Option<T>
+                    get() -> Option<T> => Option<T>.None
+                    set(value: Option<T>) -> () => Console.writeLine("last")
+        group Fn
+            public func empty<T>(x: ref/Option<T>) -> bool
+                match x
+                    .Some(_) => return false
+                    .None => return true
+        public func main()
+            let sum = Box<i32>.G.read() + Box<string>.G.next + Box<i32>.G.inner(true) + Box<i32>.G.H.up() + Box<i32>.G.S<bool>.init().up()
+            Box<i32>.G.write()
+            Box<i32>.G.update()
+            last = Option<i32>.Some(3)
+            let own: Option<i32> = last
+            let empty = Box<string>.G.isEmpty() and Fn.empty(own@ref)
+            Console.writeLine("\(sum) \(empty)")
+        """;
+        ScalarEmissionTest.EmitFixture("CopyPropertyBareStatic", Source, "set 2\nset 12\nlast\n67 true\n");
+    }
+
     [Fact]
     public void SharedBorrowMaterializesGetterResultForTheCall()
         => ScalarEmissionTest.EmitFixture("CopyPropertyTemporaryBorrow", Meter + "func inspect(value: ref/i32)\n    require value == 3 else => $abort(\"value\")\nlet m = Meter.init()\ninspect(m.level@ref)", "get\n");

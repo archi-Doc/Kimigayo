@@ -821,7 +821,7 @@ D1〜D6 で決まっていないものだけを挙げる。各項目に推奨と
 
 - **PLAN。** 採用に合わせて R0 で現在位置と実装順を改めた。凍結中は誤コンパイルの修正だけを続ける（§16-14）。
 - **STATUS。** 本計画は支持境界を広げない。D2 による後退は、それを生じた段階（R1 か R6）の単位で記録する。
-- **Kimi Debug Adapter 計画。** [2026-10-09 Kimi Debug Adapter Plan](<../../proposals/2026-10-09 Kimi Debug Adapter Plan.md>)（方針決定済み）が求めるデバッグ情報（文の開始、変数の置き場所とデバッグ名、スコープ、生成補助関数の artificial 印）は、MIR の `SourceInfo`（文の開始の印）と `LocalDecl`（ソース名）、`FunctionCodegen` の出力として R5 で設計に入れる。KD1 以降の実装は本計画の終了後に新しいバックエンドの上で行い、旧 Emission には加えない（D5、§18 P8）。
+- **Kimi Debug Adapter 計画。** [2026-10-09 Kimi Debug Adapter Plan](<../Pending/2026-10-09 Kimi Debug Adapter Plan.md>)（方針決定済み）が求めるデバッグ情報（文の開始、変数の置き場所とデバッグ名、スコープ、生成補助関数の artificial 印）は、MIR の `SourceInfo`（文の開始の印）と `LocalDecl`（ソース名）、`FunctionCodegen` の出力として R5 で設計に入れる。KD1 以降の実装は本計画の終了後に新しいバックエンドの上で行い、旧 Emission には加えない（D5、§18 P8）。
 
 ---
 

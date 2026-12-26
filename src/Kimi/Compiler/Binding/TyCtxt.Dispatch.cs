@@ -38,7 +38,7 @@
 // prefix (Layout.Of, X1).
 // Must not: forward an abstract Self (SPEC 8.15), create a bridge or a CallPlan, or write a diagnostic, HIR or pass state. The instance
 // collector asks it with a settled substitution (TyCtxt.Settled), so a closed Self's conformance is found and its conditions are read at
-// the key (Binding.KeyScope), never by the Origins of the call's.
+// the key (Binding.KeyScope), never by the declared Origins of the call's.
 
 using Kimi.Compiler.Parsing;
 
@@ -164,6 +164,7 @@ internal sealed partial class TyCtxt
         this.comparisons.Clear();
         this.settledTypes.Clear();
         this.settledSubsts.Clear();
+        this.binders.Clear();
     }
 
     private RequirementTarget Resolve(BindingSymbol requirement, BindingSymbol? contract, Subst subst, BindingScope premises)
