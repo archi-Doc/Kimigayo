@@ -57,6 +57,11 @@ public sealed partial class Binding
         => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
             syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
 
+    // SPEC 8.2.3, 8.3.2: whether the head of `type` is a declaration, which alone states conformances. SPEC 22.1: the standard collections declare theirs
+    // in Kimigayo behind their compiler-managed kinds.
+    private static bool HasDeclaredHead(BoundType type)
+        => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice;
+
     // SPEC 23.1.2: an Error over an Invalid conformance (a duplicate or colliding clause, a disagreement) rests on the record that made it
     // so, at its first failed path's use, or at that path's clause where the use inherits it.
     private ConstraintProof ErrorFrom(BoundConformance conformance)
@@ -165,11 +170,6 @@ public sealed partial class Binding
             }
         }
     }
-
-    // SPEC 8.2.3, 8.3.2: whether the head of `type` is a declaration, which alone states conformances. SPEC 22.1: the standard collections declare theirs
-    // in Kimigayo behind their compiler-managed kinds.
-    private static bool HasDeclaredHead(BoundType type)
-        => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice;
 
     // SPEC 8.3.2, 8.3.3, 8.6.1 (PLAN G2658): what all the ways of a Type to a bound Contract reference say, and a path that gives a Proven one. A way
     // is a path of a declared conformance whose reference is not known to differ from the asked one; the answer is their disjunction, in which no
