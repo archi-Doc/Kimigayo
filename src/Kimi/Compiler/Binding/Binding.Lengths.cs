@@ -536,7 +536,14 @@ public sealed partial class Binding
             }
             else
             {
-                this.CompleteUntyped(syntax, failed);
+                // Each node from the name up to the length rests on it: a reader steps through a group to its operand (RestInput).
+                var node = failed;
+                do
+                {
+                    node = ReferenceEquals(node, syntax) ? node : node.Parent!;
+                    this.CompleteUntyped(node, failed);
+                }
+                while (!ReferenceEquals(node, syntax));
             }
 
             return null;

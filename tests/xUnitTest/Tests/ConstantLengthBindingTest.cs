@@ -149,6 +149,8 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a = [(nosuch + 4 / 0) of 0]\n", "InvalidTypeFormation_Kd 2:14 (nosuch + 4 / 0) | UnresolvedBinding_Kd 2:15 nosuch")]
     [InlineData("func f(p: isize) -> ()\n    let a = [(p + nosuch) of 0]\n", "InvalidTypeFormation_Kd 2:14 (p + nosuch) | UnresolvedBinding_Kd 2:19 nosuch")]
     [InlineData("func f() -> ()\n    let a: [(1 - (-nosuch)) of i32] = [1]\n", "UnresolvedBinding_Kd 2:20 nosuch")]
+    [InlineData("func f() -> ()\n    let a = take([(nosuch + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\n", "UnresolvedBinding_Kd 2:20 nosuch")]
+    [InlineData("func f() -> ()\n    let a = take([(PP.P + 1) of 0])\nfunc take(a: [2 of i32]) -> i32 => 0\ngroup PP\n    private let P: isize = 2\n", "InaccessibleBinding_Kd 2:20 PP.P, inaccessible declaration 'P'")]
     [InlineData("func f() -> ()\n    let a = [Outer.Helpers.N of 0]\n", "InvalidOriginBinding_Kd 2:14 Outer.Helpers")]
     [InlineData("func f() -> ()\n    let a = [(Outer.Helpers.N + 1) of 0]\n", "InvalidOriginBinding_Kd 2:15 Outer.Helpers")]
     [InlineData("func f() -> ()\n    let a: [Outer.Helpers.N of i32] = [1]\n", "InvalidOriginBinding_Kd 2:13 Outer.Helpers")]
