@@ -90,7 +90,6 @@ public static partial class TokenHelper
         Set(TokenKind.Protected, "protected");
         Set(TokenKind.Private, "private");
         Set(TokenKind.Internal, "internal");
-        Set(TokenKind.Open, "open");
 
         // Reserved words of expressions and statements
         Set(TokenKind.If, "if");

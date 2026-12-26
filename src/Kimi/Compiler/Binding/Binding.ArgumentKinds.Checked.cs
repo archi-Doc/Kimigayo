@@ -102,7 +102,7 @@ public sealed partial class Binding
         this.candidateTrials++;
         try
         {
-            verdict = IsNumericOperation(node) ? this.FitOperationAt(node, type, scope)
+            verdict = IsOperation(node) ? this.FitOperationAt(node, type, scope)
                 : kind == PartKind.Call && node is InvocationKoto call && HirTables.Symbol(CheckedCallee(call, out _))?.EnumCase is null
                 ? this.SelectCallAt(call, type, scope) : this.FitConstructionAt(node, type, scope);
         }
@@ -124,10 +124,9 @@ public sealed partial class Binding
         return verdict;
     }
 
-    // SPEC 12.3.1, 13.3.1, 10.5.1: whether a built-in operation none of whose operands has a Type of its own checks at an expected Type,
-    // as a query that writes nothing: at a bare atom it holds and binds nothing; at a built-in numeric Type where its operator is defined,
-    // each operand that takes it (BindOperands: not a shift's count) checks there; at any other Type no operand is reached. Its result is
-    // an owner value.
+    // SPEC 12.3.1, 13.3.1, 4.6.2, 10.5.1: whether a waiting operation (IsOperation) checks at an expected Type, as a query that writes
+    // nothing: at a bare atom it holds and binds nothing; at a Type it has a value of, each operand checks at the Type that gives it
+    // (OperandTypesAt). Its result is an owner value.
     private CheckedVerdict FitOperationAt(Koto operation, BoundType expected, BindingScope scope)
     {
         var type = this.ExpectedTypeOf(expected);
@@ -137,8 +136,7 @@ public sealed partial class Binding
             return verdict;
         }
 
-        var kind = OperatorKind(operation);
-        if (!this.BuiltinNumeric(type, scope, operation) || this.LeftOperatorApplicability(type, kind, scope, operation).Failure != BindingRequirement.None)
+        if (!this.OperandTypesAt(operation, type, scope, out var left, out var right))
         {
             return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: ComponentPath.AtShape);
         }
@@ -146,9 +144,8 @@ public sealed partial class Binding
         var query = this.BeginSelectionQuery(); // As a Case's payloads (FitConstructionAt): an operand's fit may query its own parts.
         try
         {
-            var binary = operation as BinaryKoto;
-            return !Fits(binary?.Left ?? ((UnaryKoto)operation).Operand) ||
-                (binary is not null && kind is not (KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan) && !Fits(binary.Right))
+            var (first, second) = OperandsOf(operation);
+            return !Fits(first, left) || !Fits(second, right)
                 ? new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: this.argumentMisfit)
                 : verdict with { Selection = this.UnprovenWaiting() is null ? CallSelection.Selected : CallSelection.Unproven };
         }
@@ -157,7 +154,7 @@ public sealed partial class Binding
             this.EndSelectionQuery(query);
         }
 
-        bool Fits(Koto operand) => this.FitsOperand(operand, type, scope);
+        bool Fits(Koto? operand, BoundType? at) => at is null || this.FitsOperand(operand!, at, scope);
     }
 
     // SPEC 10.6 (ArgFlow ruling 188): an outermost resolution begins where no evaluation is open, its count afresh: a named call's

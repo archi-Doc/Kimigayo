@@ -2,28 +2,36 @@
 
 // Statics (R5 plan C7b, package C 3.3 and 3.7; SPEC 22.4.3, 22.4.4, 22.5.1, 22.5.2; DECISIONS R5-M106), FunctionCodegen's static slots.
 // Responsibility: a static's slot and its accesses. One slot per StaticInit item, the static's storage key (the collector's item identity,
-// which DECISIONS R4-M103 makes P42's static slot key): @__kimi_static<item> in the Layout of the StaticInit's result Type and its state
+// which DECISIONS R4-M103 makes the static slot key, an instance of a generic container's group included): @__kimi_static<item> in the Layout
+// of the StaticInit's result Type and its state
 // @__kimi_static<item>_state, an i8 of SPEC 22.4.3's four states (StaticState), written after the StaticInit's function with the slot's
 // ensure function @__kimi_static<item>_ensure (ModuleCodegen.Ensure). A StaticInit of a Scalar whose block 0 holds only storage markers and
 // one _0 = Use(Const), then Return (ConstantOf, package C 3.7's fold), is that constant instead: its slot starts with it, spelled as an
 // operand's constant (Constant), an internal global when the static can be set, whose reads load it, and else an internal constant, never
 // unnamed_addr, as each static is one Place whose address a Borrow shows (SPEC 22.4.4), with no state, ensure function or function
-// (package C 3.3). A staticEnsure (the StaticEnsure row's Ensure writer) of a slot that is not a constant reads the state inline and,
-// unless Initialized, calls the ensure function with the access's location (SPEC 22.5.1: the Place expression's start, or a
-// caller-location body's received location, DECISIONS R5-M93). A static Place's root is the slot its body's staticEnsures of that static
-// target (StaticSlots, StaticAddress).
+// (package C 3.3). A slot shutdown concerns (Registered; SPEC 22.4.3) has two more: its link @__kimi_static<item>_link and its finish
+// function @__kimi_static<item>_finish (WriteFinish), which the module's static shutdown part (LlvmModuleText.StaticShutdown) chains and
+// calls. A staticEnsure (the StaticEnsure row's Ensure writer) of a slot that is not a constant reads the state inline and, unless
+// Initialized, calls the ensure function with the access's location (SPEC 22.5.1: the Place expression's start, or a caller-location body's
+// received location, DECISIONS R5-M93). A static Place's root is the slot its body's staticEnsures of that static target (StaticSlots,
+// StaticAddress).
 // Inputs: the item, its body and the collector's targets (a staticEnsure's StaticInit item, InstanceCollector.Static); the Layout; the
 // StaticInit's signature (ModuleCodegen.Signature) and its slot's ensure function's.
-// Outputs: the slot's, state's and ensure function's definitions, or the constant slot; an access's state test and call.
-// Invariants: the ensure function Aborts with KIMI_E_STATIC_CYCLE at the location it received when the slot has started (state != Not
-// started: Initializing in R5, where Finished is never stored, so a Finished slot would Abort rather than initialize again, fail-closed
-// until P42 gives Finished KIMI_E_STATIC_SHUTDOWN), else marks it Initializing, calls the StaticInit into the slot and marks it Initialized
-// (SPEC 22.4.3), in a test build the call in the initialization phase (FunctionCodegen.Phases; DECISIONS R5-M137); a slot's value is read
-// and written only through the place writer and these stores; a warm write allocates nothing.
-// Must not decide which statics are generated: the StaticStorage capability row (DECISIONS R5-M82) refuses at check a static whose Type may
-// need a drop or that belongs to a generic container's group, so no slot that reaches here is destroyed. A staticEnsure without a
-// StaticInit target and two slots for one static (P42's keys) are broken contracts: InternalInvariant_Kd; the validator checks that a
-// static Place's body ensures it (MirBuilder.Places' contract, G191).
+// Outputs: the slot's, state's and ensure function's definitions, a registered slot's link and finish function, or the constant slot; an
+// access's state test and call; the entry's call of shutdown (WriteShutdown).
+// Invariants: the ensure function runs when the access found another state than Initialized. A registered slot's first Aborts with
+// KIMI_E_STATIC_SHUTDOWN once shutdown began (RuntimeAbi.StaticsOpen): the slot is Finished then, or has not started and its value would
+// never be destroyed; no registered slot is Initializing there, since the startup body ended. Then it Aborts with KIMI_E_STATIC_CYCLE when
+// the slot has started (state != Not started: Initializing), both at the location it received, else marks it Initializing, calls the
+// StaticInit into the slot and marks it Initialized (SPEC 22.4.3), in a test build the call in the initialization phase
+// (FunctionCodegen.Phases; DECISIONS R5-M137), and registers it then, so the chains hold the slots in the order they became Initialized.
+// Only the finish function stores Finished, before the destruction, so an Initialized slot's accesses never read whether shutdown began. No
+// address of a state is stored in memory: LLVM then knows that no store through a pointer changes a state, and moves its test out of a loop.
+// A slot's value is read, written and destroyed only through the place writer, these stores and its Type's glue; a warm write allocates
+// nothing.
+// Must not decide which statics are generated: the collector's items are. A
+// staticEnsure without a StaticInit target and two items for one entry of a body's statics are broken contracts: InternalInvariant_Kd; the
+// validator checks that a static Place's body ensures it (MirBuilder.Places' contract, G191).
 
 using Kimi.Compiler.Mir;
 using Kimi.Testing;
@@ -44,11 +52,21 @@ internal sealed partial class FunctionCodegen
         NotStarted,
         Initializing,
         Initialized,
-        Finished, // P42's shutdown (DECISIONS R5-M13 (b)), never stored in R5.
+        Finished, // A registered slot's alone, from the moment shutdown destroys it.
+    }
+
+    /// <summary>Writes the call of shutdown (SPEC 22.4.3) after a root's call in the function the frame began (BeginFrameFunction), in a
+    /// test build in the shutdown phase (FunctionCodegen.Phases).</summary>
+    internal void WriteShutdown()
+    {
+        this.Open(TestRuntime.Phase.Shutdown);
+        _ = this.WriteCall(RuntimeAbi.StaticsShutdown, []);
+        this.Close();
     }
 
     // The constant of a Scalar's StaticInit body whose block 0 holds only storage markers and one _0 = Use(Const), then Return (the fold), its
-    // index; -1 for any other body, a constant of another Type (Unit, a raw pointer's null) included, whose slot keeps its state (SPEC 22.4.3).
+    // index; -1 for any other body, a constant of another Type (Unit, a string, a raw pointer's null) included: its slot keeps its state,
+    // since shutdown may finish it (SPEC 22.4.3: the Type decides).
     private int ConstantOf(MirBody body)
     {
         if (body.Locals[0].Type is not { } type || !this.typeContext.Settled(type).IsScalar)
@@ -117,19 +135,36 @@ internal sealed partial class FunctionCodegen
         output.Write('\n');
     }
 
+    // SPEC 22.4.3: whether shutdown concerns the item's slot (the slot is registered), the one place that asks, by the slot's Type
+    // (MirTypes.PassesOver); and the glue that destroys its value, the StaticInit's first target, before every site (InstanceCollector.Replay),
+    // -1 where the destruction has no work (a stored borrow, a raw pointer, `[0 of string]`): the slot is Finished all the same.
+    private bool Registered(out int glue)
+    {
+        glue = this.collector.Set.Targets(this.item) is [{ At.Index: < 0 } target, ..] ? target.Item : -1;
+        this.seen.Clear();
+        return !MirTypes.PassesOver(this.typeContext, this.types[0], this.seen);
+    }
+
     // A StaticInit item's slot, zero until initialized, its state, Not started, and its ensure function (SPEC 22.4.3; the Invariants above):
-    // the state test and the cycle's Abort at the location received, through LlvmScalarText's failure block, then the StaticInit's call
-    // into the slot (its result slot, or its value stored) between the Initializing and Initialized stores.
+    // a registered slot's test of shutdown, the state test and the cycle's Abort at the location received, through LlvmScalarText's failure
+    // block, then the StaticInit's call into the slot (its result slot, or its value stored) between the Initializing and Initialized
+    // stores, and a registered slot's registration in its phase, `var` slots' (one that can be set, SPEC 11.1) or `let` slots'.
     private void WriteStorage(FunctionAbi initializer)
     {
         var output = this.output;
         var item = this.item;
         var lowering = this.slots[0].Value;
+        var registered = this.Registered(out var glue);
         this.WriteGlobal(new('v', item), lowering.Layout, "zeroinitializer");
         this.WriteGlobal(new('w', item), StateLayout, "0");
         (this.abi, this.next, this.window) = (this.module.Ensure(item), 0, -1);
         output.Write(this.abi.GetDefinition(exported: false));
         output.Write("entry:\n");
+        if (registered)
+        {
+            _ = this.WriteCall(RuntimeAbi.StaticsOpen, [Accessed.Text, Accessed.Length]);
+        }
+
         var state = this.LoadAt(new('w', item), StateLayout);
         var id = this.next++;
         Name(output, "  %started", id);
@@ -148,6 +183,41 @@ internal sealed partial class FunctionCodegen
 
         this.Close();
         this.StoreAt(new('w', item), StateLayout, new('\0', (int)StaticState.Initialized));
+        if (registered)
+        {
+            _ = this.WriteCall(RuntimeAbi.StaticsRegister, [new('k', item), new('\0', this.body.Key.Decl!.Property!.Setter.IsPresent ? 0 : 1)]);
+        }
+
+        output.Write("  ret void\n}\n");
+        if (registered)
+        {
+            this.WriteFinish(glue);
+        }
+    }
+
+    // SPEC 22.4.3: a registered slot's link, the next of its chain and the function that finishes it, and that function: the slot marked
+    // Finished, then its value destroyed in place by its Type's glue, where it has one, whose failures report the static's `let` or `var` (SPEC 22.5.1).
+    private void WriteFinish(int glue)
+    {
+        if (!this.Location(default, out var declaration))
+        {
+            return; // Recorded.
+        }
+
+        this.module.Request(ModuleCodegen.Needs.Statics);
+        var output = this.output;
+        this.WriteValue(new('k', this.item));
+        output.Write(" = internal global { ptr, ptr } { ptr null, ptr ");
+        this.WriteValue(new('z', this.item));
+        output.Write(" }, align 8\ndefine internal void ");
+        this.WriteValue(new('z', this.item));
+        output.Write("() #0 {\nentry:\n");
+        this.StoreAt(new('w', this.item), StateLayout, new('\0', (int)StaticState.Finished));
+        if (glue >= 0)
+        {
+            this.Destroy(this.module.Glue(glue), new('v', this.item), declaration);
+        }
+
         output.Write("  ret void\n}\n");
     }
 

@@ -439,10 +439,10 @@ public sealed partial class Binding
     }
 
     // A part's own first proof limit inside the proof in progress: a kept formation's (W6; ContractSolver's Not replayed: the kept
-    // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf) and an ancestor's verification inside its refinement's
-    // (CheckConformance, R7-M258). The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after
-    // it (TakeOwnLimit, which returns the part's own), so the proof ends with the limit the part's own writes would leave; the table
-    // keeps the formation's, and each read of it joins it (ScopeReads.Limit ??= it); an ancestor's judgment fails on its own.
+    // rows' walk, EnumerateClosed, and an identity table's build, ClassesOf); a conjunction's independent part takes its own by JoinPart.
+    // The proof's earlier limit is set aside for the part (SetAsideLimit, which returns it) and joined after it (TakeOwnLimit, which
+    // returns the part's own), so the proof ends with the limit the part's own writes would leave; the table keeps the formation's, and
+    // each read of it joins it (ScopeReads.Limit ??= it).
     private ICheckCause? SetAsideLimit()
     {
         var outer = this.ScopeReads.Limit;
@@ -457,8 +457,31 @@ public sealed partial class Binding
         return own;
     }
 
-    // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read by
-    // SetAsideLimit/TakeOwnLimit inside its refinement's scope, where that scope is a judgment's own verdict scope: FailAncestorLimit,
+    // SPEC 8.6.3, 8.3.3 Limits, 23.1.2: a part of a conjunction whose parts are independent requirements (a conformance's, an ancestor's
+    // verification included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. The slot is
+    // clear before each part, so the limit after it is its own, and `rests` keeps what the whole's Unknown rests on: the first Unknown part's
+    // of the highest rank (RestRank), whatever the order of the parts. The conjunction's end makes it its proof's limit again.
+    private ConstraintProof JoinPart(ConstraintProof verdict, ConstraintProof part, ref (int Rank, ICheckCause? Limit) rests)
+    {
+        var limit = this.SetAsideLimit();
+        if (part == ConstraintProof.Unknown && this.RestRank(limit) is var rank && rank > rests.Rank)
+        {
+            rests = (rank, limit);
+        }
+
+        return CombineProof(verdict, part, true);
+    }
+
+    // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1, so a part that fails by itself, 2,
+    // keeps its record beside it, as a refutation does; a reached limit, 3 (U < L, DECISIONS BU-22; PLAN G1930), since an Unknown with no limit can be a
+    // limit's too (PLAN G1636) and a valid program gets no Language record. A limit is every other cause: a refusal, a site or an
+    // OCC-X path, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
+    // one at another node (a condition on a name that binds nothing).
+    private int RestRank(ICheckCause? limit)
+        => limit is null ? 2 : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
+
+    // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read
+    // inside its refinement's scope (JoinPart), where that scope is a judgment's own verdict scope: FailAncestorLimit,
     // OwnVerdictScope): its refusal is settled, as JoinOrSettle settles one where an answer is no longer combined (nothing combines the
     // refinement's answer and no selection holds it, and the ancestor's judgment is combined into no answer but its readers'), and its
     // site is needed, as TakeFailedCause rests the cause it hands a check; no node rests on it, so the enclosing judgment's own records

@@ -1348,10 +1348,10 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 Projections (revised (4)), 8.3.2, 8.9.1, 23.1.2 (O-639 (e) A4-2; DECISIONS R7-M233, R7-C3 C3-1b): the route's outcome
-    // from the gate's rows from `start` of bindingScratch and its record `selection`. One rule over every row: the first row whose binding
-    // Binding rejected (Failed) or whose path is a failed input (FailedPath; not a limited eligibility, LimitedEligibility) makes the
-    // outcome Failed with that row's path and identity,
-    // resting on the binding's record place (RejectedRest), whatever row precedes it, a failed input joining Error resting on it; else the
+    // from the gate's rows from `start` of bindingScratch and its record `selection`. The evidence of a path never decides which Type its
+    // binding names (SPEC 8.5.2), so a row whose path is a failed input (FailedPath; not a limited eligibility, LimitedEligibility) joins Error
+    // resting on it and keeps its instance; the first row that has no instance for good, its binding rejected (Failed) or its path a failed
+    // input, makes the outcome Failed with that row's path and identity, resting on the binding's record place (RejectedRest); else the
     // first row with an instance (FirstInstanceRow) names the Type: its binding, the receiver its Subject, its path and identity (a built-in
     // row's complete Type, no Subject); else, where the selection rested (its Error: SPEC 8.3.3 Limits, 23.1.2; O-639 (e) A4-2, DECISIONS
     // R7-M275), Failed resting on that record, joined as a failed input is; else no Type. An outcome with no Type is Undecided when the
@@ -1369,7 +1369,7 @@ public sealed partial class Binding
                 _ = this.JoinOrSettle(ConstraintProof.Error, invalid, null); // the failed input the outcome rests on (PathEvidence's join)
             }
 
-            if (invalid is not null || row.Failed)
+            if (row.Instance is null && (invalid is not null || row.Failed))
             {
                 return new(null, null, pending, row.Path, row.Identity, Completion.Provisional) { Failed = true, Rest = this.RejectedRest(row.Path!, row.Identity), Undecided = undecided };
             }
@@ -1426,7 +1426,7 @@ public sealed partial class Binding
         (actualImage, expectedImage, held) = (null, null, false);
         if (comparison.Scope is not { } scope)
         {
-            held = this.HeldSide(actual, false) || this.HeldSide(expected, false);
+            held = this.HeldSide(actual, false, null) || this.HeldSide(expected, false, null);
             return;
         }
 
@@ -1436,27 +1436,28 @@ public sealed partial class Binding
         }
 
         (actualImage, expectedImage) = (this.EvidenceProjection(actual, scope, site, out var actualUndecided), this.EvidenceProjection(expected, scope, site, out var expectedUndecided));
-        held = (actualImage is null && this.HeldSide(actual, actualUndecided)) || (expectedImage is null && this.HeldSide(expected, expectedUndecided));
+        held = (actualImage is null && this.HeldSide(actual, actualUndecided, scope)) || (expectedImage is null && this.HeldSide(expected, expectedUndecided, scope));
     }
 
     // SPEC 8.2.3 Refuted, 8.3.2, 8.3.3 Limits and Finality, 23.1.2 (O-639 (e) A4-2; the owner's O-690 (a); DECISIONS R7-M275):
     // R9, the one reading of a comparison side no evidence decides, read by the relation walk and the Origin inference
     // (HeldPair) and identification (SignatureRelation): a side is held, Unknown and binding nothing, never Refuted, where it is a
     // projection whose specification is Undecided (`undecided`: an evidence image still forming, or a value held pending in the run) or
-    // is itself a rested projection (its record a reached limit's), whose record joins the open proof's limit, so an answer the valid
-    // facts leave open rests on it (8.3.2: an independent Refuted or Error still decides). Read per part: a side holding a rested
-    // projection below its root is related part by part. The held sink's one writer (heldPairs): a rested side is counted, so a
+    // is a projection that has no Type for good: a rested one (its record a reached limit's) or, in a comparison's scope, one whose rest is a
+    // Language record (ContractRestRead). That record joins the open proof's limit, so an answer the valid facts leave open rests on it
+    // (8.3.2: an independent Refuted or Error still decides). Read per part: a side holding a rested
+    // projection below its root is related part by part. The held sink's one writer (heldPairs): a side with such a record is counted, so a
     // comparison that read one is Unknown, never Proven (RestsOnHeld), and settles on the joined record; an Undecided side is not (as on
     // dev, whose sink never counts an Undecided binding): the run that decides it (8.3.3 Finality) reads the comparison again.
-    // A Language rest is no form (ContractTypeCore's rest point): its side is related as its projection, which has no image (PLAN G1913).
-    private bool HeldSide(BoundType type, bool undecided)
+    // Only a projection whose path was selected has such a record: the other dependents of a failed input are PLAN G1913's.
+    private bool HeldSide(BoundType type, bool undecided, BindingScope? scope)
     {
-        if (type.Kind != BoundTypeKind.RestedProjection)
+        if (type.Kind is not (BoundTypeKind.RestedProjection or BoundTypeKind.AssociatedProjection) || this.ContractRestRead(scope, type, null) is not { } rest)
         {
             return undecided;
         }
 
-        this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
+        this.ScopeReads.Limit ??= rest;
         this.heldPairs++;
         return true;
     }

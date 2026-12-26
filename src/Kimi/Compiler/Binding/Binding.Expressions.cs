@@ -212,6 +212,11 @@ public sealed partial class Binding
 
     private bool FitsInputLiteral(Koto node, BoundType type, BindingScope scope)
     {
+        if (IsOpenAtom(type))
+        {
+            return true; // SPEC 10.5.1, 10.8 (Binding.OpenSlots' place rule): it holds at a bare atom, a range's S or E too, and binds nothing.
+        }
+
         node = KotoHelper.UnwrapParentheses(node);
         if ((IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node)) && HirTables.TypeOf(node) is null)
         {

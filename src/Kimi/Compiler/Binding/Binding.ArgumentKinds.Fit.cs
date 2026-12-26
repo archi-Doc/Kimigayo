@@ -201,14 +201,13 @@ public sealed partial class Binding
         {
             // SPEC 4.6.2: the candidate's range of this shape supplies each literal-only boundary's S or E; a typed boundary
             // must supply exactly its Type argument, through a value read.
-            if (!this.ShapeFits(expected is { Kind: BoundTypeKind.Constructed, Semantics: SemanticsKind.Owner, Components.Count: 2 } &&
-                ReferenceEquals(expected.Symbol, range.IsInclusive ? this.Library.ClosedRange : this.Library.Range)))
+            if (!this.ShapeFits(this.IsRangeShape(range, expected)))
             {
                 return CandidateApplicability.Inapplicable;
             }
 
-            var start = this.ProbeRangeBoundary(range.Start, ExpectedChild(range, 0, expected)!, this.StartType, scope);
-            return start != CandidateApplicability.Applicable ? start : this.ProbeRangeBoundary(range.End, ExpectedChild(range, 1, expected)!, this.EndType, scope);
+            var start = this.ProbeRangeBoundary(range.Start!, ExpectedChild(range, 0, expected)!, scope);
+            return start != CandidateApplicability.Applicable ? start : this.ProbeRangeBoundary(range.End!, ExpectedChild(range, 1, expected)!, scope);
         }
 
         throw new InvalidOperationException("A composite argument is a Tuple, array or Dictionary literal, a join or a mixed range (InternalInvariant).");
@@ -229,26 +228,15 @@ public sealed partial class Binding
         return fit == CandidateApplicability.Waiting ? CandidateApplicability.Applicable : fit;
     }
 
-    private CandidateApplicability ProbeRangeBoundary(Koto? boundary, BoundType expected, BoundType omitted, BindingScope scope)
+    // A boundary of a mixed range, both of which are written.
+    private CandidateApplicability ProbeRangeBoundary(Koto boundary, BoundType expected, BindingScope scope)
     {
-        if (boundary is null)
-        {
-            return ReferenceEquals(expected, omitted) ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
-        }
-
         if (IsUnfittedLiteral(boundary))
         {
             return this.FitsInputLiteral(boundary, expected, scope) ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
         }
 
-        // SPEC 4.6.2, 10.5.1 (PLAN G924 rule A): a boundary that awaits its call is checked against S or E as an argument part.
         var syntax = KotoHelper.UnwrapParentheses(boundary);
-        if (this.AwaitsCall(syntax))
-        {
-            return this.FitArgumentPart(boundary, expected, scope, boundary, out _) == CandidateApplicability.Inapplicable
-                ? CandidateApplicability.Inapplicable : CandidateApplicability.Applicable;
-        }
-
         return HirTables.TypeOf(syntax) is not { } actual ? CandidateApplicability.Pending :
             ReferenceEquals(this.ReadTypeReferent(actual, syntax) ?? actual, expected) ? CandidateApplicability.Applicable
             : CandidateApplicability.Inapplicable;
@@ -396,7 +384,7 @@ public sealed partial class Binding
             if (!fits)
             {
                 // ComponentPath (G812 rulings 112, 114): the failing child leaves the position at its component, a Tuple's element,
-                // an array's element or a Dictionary's key or value (ChildPattern), as a literal's part does (ProbeAggregateArgument),
+                // an array's element or a Dictionary's key or value (ExpectedChild), as a literal's part does (ProbeAggregateArgument),
                 // so the path is the argument's.
                 this.argumentMisfit = this.argumentMisfit.Within(component);
                 return false;

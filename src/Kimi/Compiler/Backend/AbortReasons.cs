@@ -36,6 +36,7 @@ internal static class AbortReasons
     internal const int ReferenceCount = 15;
     internal const int StaticCycle = 16;
     internal const int Clock = 17;
+    internal const int StaticShutdown = 18;
 
     // Indices are module-local ABI values. The template's table, lengths and call sites
     // are expanded once from these records; the warm writer only copies the resulting text.
@@ -61,6 +62,7 @@ internal static class AbortReasons
         new(ReferenceCount, "ref_count", "KIMI_E_REF_COUNT: Reference count limit exceeded"),
         new(StaticCycle, "static_cycle", "KIMI_E_STATIC_CYCLE: Static initialization cycle"),
         new(Clock, "clock", "KIMI_E_CLOCK: Elapsed-time counter failed"),
+        new(StaticShutdown, "static_shutdown", "KIMI_E_STATIC_SHUTDOWN: Static storage unavailable during shutdown"),
     ];
 
     // Appends the text of a runtime template's abort marker: the reason table and the message constants (`abort_reasons`), the
