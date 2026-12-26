@@ -8,7 +8,7 @@
 // Output: Flow, one row per stage-1 graph, by reference; Close, the closure of a graph's bit rows. The rows and what nested bodies form hold until an
 // edit, as stage 1 does (TyCtxt.Edits): a version without one has the same bodies and judgments, so it composes and allocates nothing.
 // Invariants: a handed callable is one more call: what is given to it at one place may come back at each place that its own row leads to; the
-// rows that ask each other are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
+// rows that ask each other, or themselves, are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
 // enters each slot of that Type (Enter), which no other edge is closed over.
 // Must not: judge a relation, read a body's relations or its Loans, write into TyCtxt or the program, or decide what a callable does whose
 // contract it does not know: that is a group, which each call decides (ContractRow.Unseen).
@@ -346,7 +346,7 @@ internal sealed class MirContracts(TyCtxt types)
             return row;
         }
 
-        for (var changed = asked || stack.Count > index + 1; changed;)
+        for (var changed = asked || stack.Count > index + 1 || row.LeavesToItself; changed;)
         {
             changed = false;
             for (var i = stack.Count - 1; i >= index; i--)
@@ -484,6 +484,9 @@ internal sealed class ContractRow
 
     /// <summary>Gets or sets a value indicating whether <see cref="Calls"/> has them.</summary>
     internal bool Read { get; set; }
+
+    /// <summary>Gets a value indicating whether what one of the calls leaves is told by the row itself (<see cref="HandedPlace.Node"/>), so by what every other call adds to it, in whichever order.</summary>
+    internal bool LeavesToItself => this.Calls.Exists(static x => Array.Exists(x.Places, static at => at.Node < 0));
 
     /// <summary>Gets what the row is worth: the least of what its own premises and the rows it composes are.</summary>
     internal FlowState State { get; private set; }

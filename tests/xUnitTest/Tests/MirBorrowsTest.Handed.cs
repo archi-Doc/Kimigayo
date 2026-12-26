@@ -837,7 +837,8 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
 
     // SPEC 15.6.4 (PLAN G3518; `f-repairs/g3517/p`: bn, bn3, c1h, bfh): what a requirement leaves at an Origin that each call of it chooses goes on, where a generic function hands the
-    // requirement on, to each Origin of the function that what leads there may lead to, one that no clause of the function names (`W.(Src).Item`) to any; and to no other.
+    // requirement on, to each Origin of the function that what leads there may lead to, one that no clause of the function names (`W.(Src).Item`) to any; and to no other. So whichever clause says it
+    // stands first (`f-repairs/percall/atk5/p`: or1, or2).
     [Theory]
     [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cv<D, @R>", "W is Cv<@R, @R>", "@R", "return x.pick(e, k)", true)]
     [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cx<D, @R>", "W is Cx<@R, @R>", "@R", "return x.pick(e, k)", true)]
@@ -845,12 +846,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("func pick(self: ref/Self, e: E, q: @R, f: (D) -> @R) -> @R", "", "@R", "return x.pick(e, k, f@move)", true)]
     [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cv<D, @R>", "W is Cv<@R, @R>", "ref/i32 during c", "let n = x.pick(e, k)|return o", false)]
     [InlineData("func pick(self: ref/Self, e: E, q: @R, f: (D) -> @R) -> i32", "", "@R", "let n = x.pick(e, k, f@move)|return k", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cc<D, @R>", "X is Give<ref/Array<i32> during a, T, W>|W is Cc<T, @R>", "@R", "return x.pick(e, k)", true)] // In either order.
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cc<D, @R>", "W is Cc<T, @R>|X is Give<ref/Array<i32> during a, T, W>", "@R", "return x.pick(e, k)", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cc<i32, @R>", "X is Give<ref/Array<i32> during a, T, W>|W is Cc<i32, @R>", "@R", "return x.pick(e, k)", false)]
     public void ARequirementThatIsHandedOnLeavesAtWhatTheFunctionChooses(string requirement, string clauses, string result, string body, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
             requirement,
-            Lines($"func feed<X, W>(x: ref/X, e: ref/Array<i32> during a, k: @R, o: ref/i32 during c, f: (@R) -> @R) -> {result}", 0, "b") + Asked(clauses) + Lines(body, 4, "b"),
+            Lines($"func feed<X, W, T>(x: ref/X, e: ref/Array<i32> during a, k: @R, o: ref/i32 during c, f: (@R) -> @R) -> {result}", 0, "b") + Asked(clauses) + Lines(body, 4, "b"),
             clauses,
-            "let r = feed<X, W>(x@ref, e, k, o, f@move)",
+            "let r = feed<X, W, T>(x@ref, e, k, o, f@move)",
             "let n = r@follow")));
 
     // SPEC 15.6.4 (`f-repairs/percall/atk3/p/{ge5,ad2,wp3}-v`): a declaration that a chain names again, at another reference, is no recursion (SPEC 8.3.3) and no limit.
@@ -1479,11 +1483,13 @@ public sealed partial class MirBorrowsTest
     // A call by `use` of a requirement of Give<E, D, W> at a Loan of m, a write to m and then `read`; `feed`: a function that may hand it on.
     private static string AsksARequirement(string requirement, string feed, string clauses, string use, string read)
         => "contract Src\n    associate Item\ncontract Num\n    func num(self: ref/Self) -> i32\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Ci<X>: Src\n    func ci(x: Self.(Src).Item) -> X\n" +
-            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
+            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
             Lines("func mid<X, W, S, T>(x: X, m: uniq/Array<i32> during a, k: @R, o: ref/i32 during c, s: S, t: T, w: Option<W>, f: (@R) -> @R, h: (i32) -> @R)", 0, "b") +
             $"{Asked(clauses)}    let e: ref/Array<i32> during a = m@follow@ref\n{Lines(use, 4, "b")}    m@follow = [1, 2, 3, 4]\n    {read}\npublic func main() => ()\n";
 
-    private static string Asked(string clauses) => (clauses.Length == 0 ? string.Empty : Lines(clauses, 4, "b")) + "    X is Give<ref/Array<i32> during a, ref/i32 during b, W>\n";
+    // The caller's clauses, X's among them or last.
+    private static string Asked(string clauses)
+        => (clauses.Length == 0 ? string.Empty : Lines(clauses, 4, "b")) + (clauses.Contains("X is", StringComparison.Ordinal) ? string.Empty : "    X is Give<ref/Array<i32> during a, ref/i32 during b, W>\n");
 
     // Contracts that give an associated Type of `last` two steps on, by B and by C.
     private static string Associates(string last)
