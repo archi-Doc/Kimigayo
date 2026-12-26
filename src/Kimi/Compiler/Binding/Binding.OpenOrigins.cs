@@ -110,6 +110,9 @@ public sealed partial class Binding
     // G1128: whether an Origin is a call's slot variable, the `index`-th distinct (bindings' sub-Types, polarity) query.
     private static bool IsSlotVariable(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= SlotVariableKey and > SlotVariableKey - MaxSlotVariables;
 
+    // Whether `origin` is a region of its call for an Origin of the declaring Type (DeclaringSlotRegion).
+    private static bool IsDeclaringSlot(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= DeclaringSlotKey and > PartRegionKey;
+
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
 
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
@@ -229,7 +232,7 @@ public sealed partial class Binding
             }
         }
 
-        return IsCallRegion(origin) && ReferenceEquals(origin.Binder, call) && origin.Slot is <= DeclaringSlotKey and > PartRegionKey && !occurrence.OriginArguments.Contains(origin);
+        return IsDeclaringSlot(origin) && ReferenceEquals(origin.Binder, call) && !occurrence.OriginArguments.Contains(origin);
     }
 
     // Whether `type` names an open region that `source` supplied.
