@@ -14,6 +14,13 @@ public sealed partial class Binding
     // CompleteImplementationOrigins binds again (an input's Type, the result, an override's clause, a specialization's Type argument), or in a
     // Constraint, which neither kind of header may write (SPEC 6.4.1), so that the header has its own record.
     private static bool InInheritedContract(Koto use, FunctionKoto header)
+        => HeaderPart(use, header) is var part && (part is OriginRelationKoto || InHeaderType(part, header) || header.TypeConstraints.Contains(part));
+
+    // Whether a direct part of such a header is one of its Types: an input's, the result or a specialization's Type argument.
+    private static bool InHeaderType(Koto part, FunctionKoto header) => InSignature(part, header) || IsSpecializationArgument(header, part);
+
+    // The direct part of such a header that a use stands in.
+    private static Koto HeaderPart(Koto use, FunctionKoto header)
     {
         var part = use;
         while (part.Parent is { } parent && !ReferenceEquals(parent, header))
@@ -21,7 +28,7 @@ public sealed partial class Binding
             part = parent;
         }
 
-        return part is OriginRelationKoto || InSignature(part, header) || IsSpecializationArgument(header, part) || header.TypeConstraints.Contains(part);
+        return part;
     }
 
     // SPEC 8.13.2: whether a scope is the header's of a specialization or an override whose inherited names have not entered it (InheritedContract). An
@@ -308,6 +315,7 @@ public sealed partial class Binding
             var scope = this.scopes[function];
             var symbol = HirTables.Symbol(function)!;
             scope.Origins?.Clear(); // A name that the original lacks is unbound from here on.
+            scope.ConstraintNames?.Clear();
             for (var i = 0; i < definitionOrigins.Count; i++)
             {
                 // Omission affects spelling only. The original names remain visible to body annotations and clauses.
@@ -436,15 +444,17 @@ public sealed partial class Binding
                 valid &= this.RestatesContract(function.ReturnType ?? function, function, definition, scope, result, actualResult, -1, ref incompatible);
             }
 
-            // SPEC 15.3.4: an Origin that only a Constraint of the original's declares is in scope in its clauses and its body, but is no name of its
-            // header. So it enters behind the header's Types, as what the original's relations fixed, in the header's terms, or as the quantified one.
+            // SPEC 15.3.4: an Origin that only a Constraint of the original's declares is in scope in the clauses and the body, but is no name of the
+            // header: ConstraintNames tells the lookup (OriginTargetOf). It enters in the header's terms as what the original's relations fixed, or as
+            // the quantified one.
             if (originalDeclaration is not null)
             {
-                foreach (var name in originalDeclaration.DeclaredNames(this))
+                foreach (var (name, declared) in originalDeclaration.DeclaredNames)
                 {
-                    if (this.ConstraintOrigin(name, this.scopes[definition]) is { } origin)
+                    if (this.RefusalOf(declared) is null && this.ConstraintOrigin(declared, this.scopes[definition]) is { } origin)
                     {
-                        (scope.Origins ??= new(StringComparer.Ordinal))[name.IdentifierName] = BindContractOrigin(origin);
+                        (scope.Origins ??= new(StringComparer.Ordinal))[name] = BindContractOrigin(origin);
+                        _ = (scope.ConstraintNames ??= new(StringComparer.Ordinal)).Add(name);
                     }
                 }
             }

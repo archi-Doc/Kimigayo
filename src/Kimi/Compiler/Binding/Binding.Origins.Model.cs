@@ -924,8 +924,8 @@ public sealed partial class Binding
         // completion's outcome; its parent is the Type it stands in.
         internal IdentifierNameKoto? DeclaredAt(string name) => this.declared.GetValueOrDefault(name);
 
-        // The good ones among these Names (RefusalOf), each of which declares its Origin: what a function's inherited contract takes from its original's.
-        internal DeclaredNameList DeclaredNames(Binding binding) => new(this.declared.GetEnumerator(), binding);
+        // These Names, each under its name: what a function's inherited contract takes from its original's.
+        internal DeclaredNameList DeclaredNames => new(this.declared);
 
         // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
         // CloseEqualities), which FixDeclaredRegions records as written ones.
@@ -1020,27 +1020,10 @@ public sealed partial class Binding
             public Dictionary<BoundOrigin, BoundOrigin>.Enumerator GetEnumerator() => pairs.GetEnumerator();
         }
 
-        // The good Names for `foreach` (DeclaredNames), as SubstitutionList.
-        internal struct DeclaredNameList(Dictionary<string, IdentifierNameKoto>.Enumerator names, Binding binding)
+        // The declared Names for `foreach`, as SubstitutionList.
+        internal readonly struct DeclaredNameList(Dictionary<string, IdentifierNameKoto> names)
         {
-            private Dictionary<string, IdentifierNameKoto>.Enumerator names = names;
-
-            public readonly IdentifierNameKoto Current => this.names.Current.Value;
-
-            public readonly DeclaredNameList GetEnumerator() => this;
-
-            public bool MoveNext()
-            {
-                while (this.names.MoveNext())
-                {
-                    if (binding.RefusalOf(this.Current) is null)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
+            public Dictionary<string, IdentifierNameKoto>.Enumerator GetEnumerator() => names.GetEnumerator();
         }
     }
 

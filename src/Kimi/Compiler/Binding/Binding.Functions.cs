@@ -164,25 +164,18 @@ public sealed partial class Binding
     // (FormEnvironment: an omitted parameter Type, SPEC 7.7.1, or a pending entry source such as a `for` binding). The function's statement
     // (BindFunction) and each demand of its clauses (StateInOrder), which for a body's function are not stated while a Type is missing, ask
     // it. It goes when the demand can form both: the Pattern or `for` head bound on demand, and the literal's expected input formed on demand.
-    // A header that inherits its contract is never bound again for a part that failed under it (CompleteImplementationOrigins): its verdict rests on
-    // that part, and its scope holds the names of the original's Constraints from then on, which are no names of the header (SPEC 15.3.4).
     private bool HeaderTyped(FunctionKoto function, BindingSymbol symbol)
     {
         var scope = this.scopes[function];
-        var inherited = function.InheritsContract && !this.AwaitsNames(scope);
         var typed = true;
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             var input = this.ParameterSymbol(function, i);
-            if (!inherited || input.Type is not null)
-            {
-                input.Type = this.BindType(function.Parameters[i].Type, scope);
-            }
-
+            input.Type = this.BindType(function.Parameters[i].Type, scope);
             typed &= input.Type is not null;
         }
 
-        if (function.ReturnType is { } result && !inherited)
+        if (function.ReturnType is { } result)
         {
             symbol.Type ??= this.BindType(result, scope);
         }
