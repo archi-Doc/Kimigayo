@@ -2147,6 +2147,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
     }
 
+    // SPEC 15.6.5 (Binding.LedBelow; PLAN G3429): a region of an outer body that is still being bound is ordered by the bounds recorded there. `writes`: n Closures over one captured `var`
+    // with n writes, of which b outlives the last alone, so each Closure asks each write, once: four times the work at a doubling, as the two grow together. `chain`: n locals, each of the
+    // one before, all captured by one Closure whose input leads to each: the longest is compared with every other, over the locals between them, each read once.
+    [Theory]
+    [InlineData("writes")]
+    [InlineData("chain")]
+    public void AnOpenOuterRegionIsOrderedByEachBoundOnce(string form)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n => Measured(OpenOuterRegions(form, n))).ToArray();
+        output.WriteLine($"open outer regions, {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.2, static x => x.CandidateSteps, static x => x.Requests);
+    }
+
     // A chain of n calls through locals, `var l_i = z_i`, `var t_i = g(.Some(t_(i-1)), l_i)`, from the parameter p. By form: `let`, each t_i a
     // `let` local; `one`, the arguments' one Semantics case; `two`, two arguments per call; `held`, each t_i also held at a fixed Origin w_i;
     // and invalid, `unheld`, `held` without the last `p outlives w_n`, and `short`, from a borrow of a local and t_n held at a fixed Origin w1.
@@ -2828,6 +2842,22 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return body.Append($"        return func (y: ref/i32 during r{n}.s) => ()\n    let g = f@move()\n    return o\npublic func main() => ()\n").ToString();
+    }
+
+    private static string OpenOuterRegions(string form, int n)
+    {
+        var (index, writes) = (Enumerable.Range(0, n).ToArray(), form == "writes");
+        string Each(Func<int, string> one) => string.Concat(index.Select(one));
+        var above = "let e: Option<ref/(ref/i32 during h.s) during b> = .None";
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            $"func k(b: ref/i32, o: ref/i32{Each(static i => $", w{i}: ref/i32")}) -> ref/i32 during o\n    origin b outlives {(writes ? $"w{n - 1}" : "o")}\n    let f = func [b, o{Each(static i => $", w{i}")}] ()\n        var q0 = o\n" +
+            (writes
+                ? Each(static i => $"        q0 = w{i}\n") +
+                    Each(i => $"        let g{i} = func [q0, b] ()\n            var hh: Option<C{{h}}> = .None\n            {above}\n            let e0: Option<ref/(ref/i32 during h.s) during q0> = .None\n" +
+                        "            return func [e, e0] (z: ref/i32 during h.s) -> i32 => z@follow\n")
+                : $"{Each(static i => $"        var q{i + 1} = q{i}\n")}        let g = func [b{Each(static i => $", q{i}")}] ()\n            var hh: Option<C{{h}}> = .None\n            {above}\n" +
+                    Each(static i => $"            let e{i}: Option<ref/(ref/i32 during h.s) during q{i}> = .None\n") + $"            return func [e{Each(static i => $", e{i}")}] (z: ref/i32 during h.s) -> i32 => z@follow\n") +
+            "    return o\npublic func main() => ()\n";
     }
 
     private static string NestedSupplies(string form, int n)
