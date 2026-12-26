@@ -173,6 +173,15 @@ public class KeyedIndexingTest
         Assert.Contains(c.Problems, x => x.Code == code);
     }
 
+    // SPEC 3.5.3, 4.6.1, 8.7.1: a generic position is a read Type, so it is read from its borrow more than once, and it is Copy and Owned by its
+    // Contract's parents. Another Contract gives neither.
+    [Theory]
+    [InlineData("position", "Position", "")]
+    [InlineData("range", "PositionRange", "")]
+    [InlineData("other", "Equatable", "NoApplicableOverload_Kd: let n = need<P>(p) | TypeMismatch_Kd: return (p, p)")]
+    public void APositionIsReadFromItsBorrow(string name, string contract, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, $"func need<T>(x: T) -> i32\n    T is Copy and Owned\n    return 0\nfunc twice<P>(p: ref/P) -> (P, P)\n    P is {contract}\n    let n = need<P>(p)\n    return (p, p)\n()", records);
+
     // SPEC 15.1.3: an explicit Move without a static Move Path is one Language error, and the rejected Move takes nothing, so
     // later uses of the array report no Move. The eligible counterpart moves.
     [Fact]

@@ -72,7 +72,7 @@ public sealed partial class MirEffectsTest
     public void AVirtualWitnessOfAClosedSelfUsesItsSlotsBound(string bound, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems("contract Speaker\n    Self is ObjectPayload\n    func speak(self: objref/Self) -> i32\nopen struct Base\n    Self is Speaker\n" +
+            Problems("contract Speaker: ObjectPayload\n    func speak(self: objref/Self) -> i32\nopen struct Base\n    Self is Speaker\n" +
                 $"    public init() => ()\n    public virtual func speak(self: objref/Self) -> i32\n{bound}        return 1\nstruct Derived : Base\n" +
                 "    public init() : base() => ()\n    override func speak(self: objref/Self) -> i32 => 2\ncontract Runner\n" +
                 "    func run(self: ref/Self) -> i32\n        effect confined\ngroup Helpers\n" +
