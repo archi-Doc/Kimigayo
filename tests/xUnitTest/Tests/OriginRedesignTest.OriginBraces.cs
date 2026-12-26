@@ -15,7 +15,10 @@ public partial class OriginRedesignTest
     private const string TwoSlots = "struct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\n";
     private const string Inherited = "struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Bare\n        public let q: ref{o}/i32\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\n        OWN\n    public struct Two {origin i, origin j}\n        public let n: ref{i}/i32\n        public let l: ref{j}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, l: ref{j}/i32, m: ref{o}/i32)\n            self.n = n\n            self.l = l\n            self.m = m\n        TWO\n    OUTER\n";
     private const string Projected = "contract Src\n    associate Item\nstruct Box<T>\n    public let v: T\n";
+    private const string ItemOfSlots = "contract Src\n    associate Item\nstruct Cu {origin c}\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\nstruct M {origin w}\n    Self is Src\n    associate Item is Cu{w}\n    public let u: ref{w}/i32\n";
     private const string Box = "struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n";
+    private const string Constrained = "contract Src\n    associate Item\ncontract Marker\ncontract Shown\ncontract K<X>\nstruct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Pair {origin a, origin b}\n    public let left: ref{a}/i32\n    public let right: ref{b}/i32\n    public init(left: ref{a}/i32, right: ref{b}/i32)\n        self.left = left\n        self.right = right\nstruct Box<X>\n    public let n: i32\n    public init(n: i32) => self.n = n\n";
+    private const string Segments = "struct Outer {o}\n    public contract K\n        func take(self: ref/Self) -> i32\nstruct Slot {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func one() -> i32 => 1\nstruct Cursor<T> {at}\n    public let v: ref{at}/T\n    public init(v: ref{at}/T) => self.v = v\n";
     private const string OneSlot = "struct S {s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n";
 
     // One reference in braces is the Origin that `during` writes: the same Types.
@@ -140,6 +143,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(a: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> i32 => 0\n    return inner(a)", "2:30 a", "1:8 a")]
     [InlineData("func f(x: ref/i32) -> i32\n    let g = func [x] () -> i32\n        func inner(y: ref{origin x}/i32) -> i32 => y@follow\n        return inner(x)\n    return g()", "3:34 x", "1:8 x")]
     [InlineData("func f(o: Option<ref{origin s}/i32>) -> i32\n    match o\n        .Some(let p)\n            func inner(x: ref{origin p}/i32) -> i32 => 0\n            return inner(p)\n        .None => return 0", "4:38 p", "3:15 let p")]
+    [InlineData("struct H<T> {origin h}\n    T is ref{origin j}/i32\n    public let w: ref{h}/i32\n    public func m(self: ref/Self, x: ref{origin j}/i32) -> i32 => 0", "4:49 j", "2:21 j")]
+    [InlineData("struct S\n    public var r: i32\n        set(self: uniq{origin storage}/Self, value: i32) -> () => storage = value\n    public init(r: i32) => self.r = r", "3:31 storage", "2:12 var r: i32")]
     public void ADeclarationHidesNothing(string source, string at, string hidden)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + "\npublic func main() => ()\n").Diagnostics);
@@ -152,7 +157,7 @@ public partial class OriginRedesignTest
     }
 
     // SPEC 9.3, 15.3.4: what no lookup at the signature finds is not hidden: another signature's Origin, a Field, a Type parameter, a later local, a local
-    // whose initializer holds the signature, and the receiver outside its own function.
+    // whose initializer holds the signature, and a contextual binding outside its own callable.
     [Theory]
     [InlineData("func f(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc g(x: ref{origin a}/i32) -> ref{a}/i32 => f(x)", "func f(x: ref/i32 during a) -> ref/i32 during a => x\nfunc g(x: ref/i32 during a) -> ref/i32 during a => f(x)")]
     [InlineData("struct Box\n    public let a: i32\n    public init(a: i32) => self.a = a\n    public func f(self: ref/Self, x: ref{origin a}/i32) -> ref{a}/i32 => x", "struct Box\n    public let a: i32\n    public init(a: i32) => self.a = a\n    public func f(self: ref/Self, x: ref/i32 during a) -> ref/i32 during a => x")]
@@ -162,6 +167,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(r: ref/i32) -> i32\n    let a: i32 = label w: do\n        func inner(x: ref{origin a}/i32) -> i32 => x@follow\n        exit to w inner(r)\n    return a", "func f(r: ref/i32) -> i32\n    let a: i32 = label w: do\n        func inner(x: ref/i32 during a) -> i32 => x@follow\n        exit to w inner(r)\n    return a")]
     [InlineData("func f(r: ref/i32) -> i32\n    let g = func [] (q: ref/i32) -> i32\n        func inner(x: ref{origin g}/i32) -> i32 => x@follow\n        return inner(q)\n    return g(r)", "func f(r: ref/i32) -> i32\n    let g = func [] (q: ref/i32) -> i32\n        func inner(x: ref/i32 during g) -> i32 => x@follow\n        return inner(q)\n    return g(r)")]
     [InlineData("struct S\n    public func f(self: ref/Self, r: ref/i32) -> i32\n        func inner(x: ref{origin self}/i32) -> ref{self}/i32 => x\n        return inner(r)@follow", "struct S\n    public func f(self: ref/Self, r: ref/i32) -> i32\n        func inner(x: ref/i32 during self) -> ref/i32 during self => x\n        return inner(r)@follow")]
+    [InlineData("struct S\n    public var r: i32\n        set(self: uniq/Self, value: i32) -> ()\n            func inner(x: ref{origin storage}/i32) -> ref{storage}/i32 => x\n            storage = inner(value@ref)@follow\n    public init(r: i32) => self.r = r", "struct S\n    public var r: i32\n        set(self: uniq/Self, value: i32) -> ()\n            func inner(x: ref/i32 during storage) -> ref/i32 during storage => x\n            storage = inner(value@ref)@follow\n    public init(r: i32) => self.r = r")]
+    [InlineData("struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref{origin storage}/Self) -> i32 => self.r", "struct S\n    public var r: i32\n    public init(r: i32) => self.r = r\n    public computed n: i32\n        get(self: ref/Self during storage) -> i32 => self.r")]
     public void WhatIsNotVisibleIsNotHidden(string braces, string during)
     {
         Assert.Equal(Formed(during), Formed(braces));
@@ -173,13 +180,129 @@ public partial class OriginRedesignTest
     [InlineData("struct Box\n    let v: i32\n    public init(v: i32) => self.v = v\n    public computed n: i32\n        get() -> i32 => Box.size<ref{origin b}/i32>()\n    public func size<T>() -> i32 => 0", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func size<T>() -> i32 => 0\nfunc f() -> i32 => size<ref{origin b}/i32>()", "Unsupported_Kd ref{origin b}/i32")]
     [InlineData("func f(p: raw{origin a}/i32, y: ref{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd raw{origin a}/i32")]
-    [InlineData("contract Source\n    associate Item\nfunc f<T>(x: ref{origin k}/i32) -> i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    return 0", "Unsupported_Kd ref{origin k}/i32")]
-    [InlineData("contract Source\n    associate Item\nfunc f<T>(x: ref{k}/i32) -> ref{k}/i32\n    T is Source\n    T.(Source).Item is ref{origin k}/i32\n    return x", "Unsupported_Kd ref{origin k}/i32")]
+    [InlineData("contract Source\n    associate Item\nstruct Z\n    Self is Source\n    associate Item is ref{origin k}/i32", "Unsupported_Kd ref{origin k}/i32")]
+    [InlineData("func f(p: raw{origin a}/u8, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
+    [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> i32\n    let h = func [] (c: Cursor{origin k}) -> i32 => 0\n    return h(Cursor.init(r))", "Unsupported_Kd Cursor{origin k}")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc g(r: ref/i32) -> ref{r}/i32\n    let c: Cursor{origin k} = Cursor.init(r)\n    let z: ref{k}/i32 = c.item\n    return z", "Unsupported_Kd Cursor{origin k}")]
     [InlineData("func pick<T>(a: ref{origin x}/T) -> ref{x}/T => a\nspecialize func pick<i32>(a: ref{origin x}/i32) -> ref{x}/i32 => a", "InvalidOriginBinding_Kd x")]
     [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{origin z} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k", "Unsupported_Kd Cursor{origin z}")]
     public void ADeclarationOutsideASignatureIsOneRecord(string source, string records) => Assert.Equal(records, Unplaced(source));
+
+    // SPEC 15.3.4: a Constraint of a function, a struct or an enum declares one Origin, visible in the declaration's clauses and body, in every fragment
+    // and nested Type, in any order. A relation fixes it; without one it is quantified, and no finite Origin flows into it. It is declared once and hides nothing.
+    [Theory]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    origin k == y\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    origin k == y\n    let z: ref{k}/i32 = y\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is ref{origin k}/i32\n    origin k == y\n    let z: ref{k}/i32 = y\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    origin k outlives y\n    let z: ref{k}/i32 = y\n    return 0", "UnprovenOriginRelation_Kd 5:25")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    let z: ref{k}/i32 = y\n    return 0", "UnprovenOriginRelation_Kd 4:25")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return f(v)", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return 0\nfunc g<U>(u: ref/U, y: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is Cur{y}\n    return f(u, y)", "UnprovenConstraint_Kd 8:12")]
+    [InlineData("func f<T, U>(v: ref/T, u: ref/U, y: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is ref{k}/i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    origin k == y\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: origin j, b: origin k}\n    origin j == k\n    origin k == y\n    let z: ref{j}/i32 = y\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: origin j, b: origin k}\n    origin y outlives j\n    origin y outlives k\n    let z: ref{j and k}/i32 = y\n    return 0", "")]
+    [InlineData("func f<T, U>(v: ref/T, u: ref/U, y: ref/i32) -> i32\n    T is Src\n    U is Src\n    T.(Src).Item is Cur{origin k}\n    U.(Src).Item is Cur{origin k}\n    return 0", "InvalidConstraint_Kd 1:6 | DuplicateBinding_Kd 5:32")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: origin k, b: origin k}\n    return 0", "InvalidConstraint_Kd 1:6 | DuplicateBinding_Kd 3:49")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin y}\n    return 0", "InvalidConstraint_Kd 1:6 | DuplicateBinding_Kd 3:32")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32, z: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin y}\n    origin y outlives z\n    return 0", "InvalidConstraint_Kd 1:6 | DuplicateBinding_Kd 3:32")]
+    [InlineData("struct W {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n    public func m<T>(self: ref/Self, v: ref/T) -> i32\n        T is Src\n        T.(Src).Item is Cur{origin h}\n        return 0", "InvalidConstraint_Kd 4:17 | DuplicateBinding_Kd 6:36")]
+    [InlineData("struct H<T> {origin h}\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}\n    public let w: ref{h}/i32\n    public func m<U>(self: ref/Self, u: U) -> i32\n        U is ref{s}/i32\n        return 0\n    public func go(self: ref/Self, y: ref/i32) -> i32 => self.m(self.w)", "")]
+    [InlineData("struct H<T> {origin h}\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}\n    public let w: ref{h}/i32\n    public func m<U>(self: ref/Self, u: U) -> i32\n        U is ref{s}/i32\n        return 0\n    public func go(self: ref/Self, y: ref/i32) -> i32 => self.m(y)", "UnprovenConstraint_Kd 9:58")]
+    [InlineData("struct H<T> {origin h}\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}\n    public let w: ref{h}/i32\nstruct H<T> {origin h}\n    public func item(self: ref/Self) -> ref{s}/i32 => self.w", "")]
+    [InlineData("struct H<T> {origin h}\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}\n    public let w: ref{h}/i32\n    public struct In\n        public let v: ref{s}/i32", "")]
+    [InlineData("struct G<T>\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m(self: ref/Self, x: ref{j}/i32) -> ref{j}/i32 => x", "")]
+    [InlineData("struct G<T>\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m(self: ref/Self, x: ref{j}/i32) -> ref{j}/i32 => x\nfunc u<V>(g: ref/G<V>, x: ref/i32) -> i32\n    V is Src\n    V.(Src).Item is Cur{x}\n    let z = g.m(x)\n    return 0", "UnprovenConstraint_Kd 7:18 | UnprovenConstraint_Kd 10:13 | UnprovenOriginRelation_Kd 10:17")]
+    [InlineData("struct G<T>\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m(self: ref/Self, x: ref/i32) -> ref{j}/i32 => x", "UnprovenOriginRelation_Kd 6:64")]
+    [InlineData("struct G<T>\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let n: i32\n    public func m(self: ref/Self, x: ref{j}/i32) -> ref{static}/i32 => x", "UnprovenOriginRelation_Kd 5:72")]
+    [InlineData("struct H<T> {origin h}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: ref{h}/i32\n    public struct In {origin j}\n        public let r: ref{j}/i32", "DuplicateBinding_Kd 5:12")]
+    [InlineData("struct H<T> {origin j}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: ref{j}/i32", "InvalidConstraint_Kd 1:1 | DuplicateBinding_Kd 3:32")]
+    [InlineData("struct H<T> {origin j, origin h}\n    origin j outlives h\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: ref{j}/i32\n    public let u: ref{h}/i32", "InvalidConstraint_Kd 1:1 | DuplicateBinding_Kd 4:32")]
+    [InlineData("func f<T, U>(v: ref/T, u: ref/U, y: ref/i32) -> i32\n    T is ref{k}/i32\n    U is Src\n    U.(Src).Item is Cur{origin k}\n    origin k == y\n    let z: T = y\n    return 0", "")]
+    [InlineData("func outer(a: ref/i32) -> i32\n    let q = a\n    func inner<T>(v: ref/T, x: ref{q}/i32, y: ref/i32) -> i32\n        origin k == y\n        T is Src\n        T.(Src).Item is Cur{origin k}\n        let z: ref{k}/i32 = y\n        return 0\n    return 0", "")]
+    [InlineData("func outer(a: ref/i32) -> i32\n    let q = a\n    func inner<T>(v: ref/T, x: ref{q}/i32, y: ref/i32) -> i32\n        origin k == y\n        T is Src\n        T.(Src).Item is Cur{origin k}\n        let z: ref{k}/i32 = x\n        return 0\n    return 0", "UnprovenOriginRelation_Kd 7:29")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32, x: T.(Src).Item) -> i32\n    origin k == y\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    let z: ref{y}/i32 = x.item\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32, x: T.(Src).Item) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    let z: ref{y}/i32 = x.item\n    return 0", "UnprovenOriginRelation_Kd 4:25")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    origin k == y\n    func in(x: ref{k}/i32) -> ref{k}/i32 => x\n    let z = in(y)\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    func in(x: ref{k}/i32) -> ref{k}/i32 => x\n    let z = in(y)\n    return 0", "UnprovenOriginRelation_Kd 5:16")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    origin k outlives y\n    func in(x: ref{k}/i32) -> ref{k}/i32 => x\n    let z = in(y)\n    return 0", "UnprovenOriginRelation_Kd 6:16")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    origin k == y\n    let c = func (x: ref{k}/i32) -> ref{k}/i32 => x\n    let z = c(y)\n    return 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    let c = func (x: ref{k}/i32) -> ref{k}/i32 => x\n    let z = c(y)\n    return 0", "UnprovenOriginRelation_Kd 5:15")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    func in<U>(u: ref/U) -> i32\n        U is Src\n        U.(Src).Item is Cur{origin k}\n        return 0\n    return in(v)", "InvalidConstraint_Kd 4:10 | DuplicateBinding_Kd 6:36")]
+    [InlineData("contract Picks\n    func pick<T>(self: ref/Self, v: ref/T, y: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{origin k}\nstruct P\n    Self is Picks\n    public func pick<T>(self: ref/Self, v: ref/T, y: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{y}\n        return 0", "UnprovenConstraint_Kd 6:5")]
+    [InlineData("contract Picks\n    func pick<T>(self: ref/Self, v: ref/T, y: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{y}\nstruct P\n    Self is Picks\n    public func pick<T>(self: ref/Self, v: ref/T, y: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{origin k}\n        return 0", "UnprovenConstraint_Kd 6:5")]
+    public void AConstraintDeclaresOneOrigin(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.3.4: a Name that a function's Constraint declares and its own input or result names is an Origin of the signature, which each call supplies.
+    [Theory]
+    [InlineData("func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return 0\nfunc g<U>(u: ref/U, y: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is Cur{y}\n    return f(u, y)", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref{k}/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return 0\nfunc g<U>(u: ref/U, y: ref/i32, z: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is Cur{y}\n    return f(u, z)", "UnprovenConstraint_Kd 8:12")]
+    [InlineData("func f<T>(v: ref/T) -> Option<ref{k}/i32>\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return .None", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref{origin k}/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return 0", "InvalidConstraint_Kd 1:6 | DuplicateBinding_Kd 3:32")]
+    [InlineData("contract Picks\n    func pick<T>(self: ref/Self, v: ref/T, y: ref{k}/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{origin k}\nstruct P\n    Self is Picks\n    public func pick<T>(self: ref/Self, v: ref/T, y: ref{j}/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{origin j}\n        return 0", "")]
+    [InlineData("contract Picks\n    func pick<T>(self: ref/Self, v: ref/T, y: ref{k}/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{origin k}\nstruct P\n    Self is Picks\n    public func pick<T>(self: ref/Self, v: ref/T, y: ref/i32) -> i32\n        T is Src\n        T.(Src).Item is Cur{static}\n        return 0", "UnprovenConstraint_Kd 6:5")]
+    [InlineData("struct G<T>\n    public let n: i32\n    public init(v: ref/T, y: ref{k}/i32)\n        T is Src\n        T.(Src).Item is Cur{origin k}\n        self.n = 0", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32, z: ref{y}/i32) -> i32\n    T is Src\n    T.(Src).Item is Cur{origin y}\n    return 0", "InvalidConstraint_Kd 1:6 | DuplicateBinding_Kd 3:32")]
+    [InlineData("struct One {origin o}\n    Self is Src\n    associate Item is Cur{o}\n    public let v: ref{o}/i32\n    public init(v: ref{o}/i32) => self.v = v\nfunc f<T>(v: ref/T, y: ref{k}/i32) -> ref{k}/i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return y\nfunc run(a: ref/i32) -> i32\n    let o = One.init(a)\n    return f(o@ref, a)@follow", "")]
+    [InlineData("struct One {origin o}\n    Self is Src\n    associate Item is Cur{o}\n    public let v: ref{o}/i32\n    public init(v: ref{o}/i32) => self.v = v\nfunc f<T>(v: ref/T, y: ref{k}/i32) -> ref{k}/i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return y\nfunc run(a: ref/i32) -> ref{a}/i32\n    let b = 5\n    let o = One.init(a)\n    return f(o@ref, b@ref)", "UnprovenConstraint_Kd 13:12 | UnsatisfiedOriginRelation_Kd 13:12")]
+    [InlineData("struct One {origin o}\n    Self is Src\n    associate Item is Cur{o}\n    public let v: ref{o}/i32\n    public init(v: ref{o}/i32) => self.v = v\nfunc f<T>(v: ref/T, y: ref{k}/i32) -> ref{k}/i32\n    T is Src\n    T.(Src).Item is Cur{origin k}\n    return y\nfunc run(a: ref/i32) -> ref{static}/i32\n    let o = One.init(a)\n    return f(o@ref, a)", "UnprovenOriginRelation_Kd 12:12")]
+    public void ANameOfTheSignatureIsItsOrigin(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.3.4, 8.5.3: a `when` list and its conformance's Contract reference declare for the conformance: its other conditions and the members and
+    // specifications of its block see the Origin, no other member does. It is quantified, so a use proves such a condition for every choice.
+    [Theory]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n    Self is Shown when U is Cur{origin m}", "")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is ref{m}/i32", "MissingOriginBinding_Kd 3:34")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}, U is ref{m}/i32", "")]
+    [InlineData("func need<X>(x: ref/X) -> i32\n    X is Marker\n    return 0\nstruct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\nfunc g(q: ref/Q<Cur{origin x}, i32>) -> i32 => need(q)", "UnprovenConstraint_Kd 7:48")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        public func g(self: ref/Self, y: ref{m}/i32) -> ref{m}/i32 => y", "")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n    public func g(self: ref/Self, y: ref{m}/i32) -> i32 => 0", "MissingOriginBinding_Kd 4:42")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Src when T is Cur{origin m}\n        associate Item is ref{m}/i32", "")]
+    [InlineData("contract Pass\n    associate Item\n    func take(self: ref/Self, y: Self.Item) -> Self.Item\nstruct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Pass when T is Cur{origin m}\n        associate Item is ref{m}/i32\n        public func take(self: ref/Self, y: ref/i32) -> ref{m}/i32 => y", "UnprovenOriginRelation_Kd 8:71")]
+    [InlineData("contract Pass\n    associate Item\n    func take(self: ref/Self, y: Self.Item) -> Self.Item\nstruct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Pass when T is Cur{origin m}\n        associate Item is ref{m}/i32\n        public func take(self: ref/Self, y: ref{m}/i32) -> ref{m}/i32 => y\nfunc use<T>(q: ref/Q<T>, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is i32\n    let z = q.take(y)\n    return 0", "UnprovenConstraint_Kd 12:13 | UnprovenOriginRelation_Kd 12:20")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        public func g(self: ref/Self, y: ref/i32) -> i32\n            origin m == y\n            let z: ref{m}/i32 = y\n            return 0", "")]
+    [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        public func g(self: ref/Self, y: ref/i32) -> ref{m}/i32\n            origin y outlives m\n            return y", "")]
+    [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin m}\n        public func g(self: ref/Self, y: ref/i32) -> ref{m}/i32\n            origin m outlives y\n            return y", "UnprovenOriginRelation_Kd 6:20")]
+    [InlineData("struct Q<T, U> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Cur{origin h}", "InvalidConstraint_Kd 3:5 | DuplicateBinding_Kd 3:41")]
+    [InlineData("struct H<T, U> {origin h}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: ref{h}/i32\n    Self is Marker when U is Cur{origin j}", "InvalidConstraint_Kd 5:5 | DuplicateBinding_Kd 5:41")]
+    [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin m}> when T is Marker", "")]
+    [InlineData("struct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is K<Cur{origin h}> when T is Marker", "InvalidConstraint_Kd 3:5 | InvalidConstraint_Kd 3:5 | DuplicateBinding_Kd 3:26")]
+    [InlineData("contract Pass\n    associate Item\n    func take(self: ref/Self, y: Self.Item) -> Self.Item\nstruct Q<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Pass when T is Cur{origin m}\n        associate Item is ref{m}/i32\n        public func take(self: ref/Self, y: ref{origin p}/i32) -> ref{p}/i32 => y", "")]
+    public void AWhenListsOriginIsItsOwn(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.3.4: a Contract-wide clause and an associated-Type requirement declare for themselves.
+    [Theory]
+    [InlineData("contract Lens\n    associate Item\n    Self.Item is Cur{origin n}", "")]
+    [InlineData("contract Lens\n    associate Item\n    Self.Item is Cur{origin n}\n    func read(self: ref/Self) -> ref{n}/i32", "MissingOriginBinding_Kd 4:38")]
+    [InlineData("contract Lens\n    associate Item\n    associate Other\n    Self.Item is Cur{origin n}\n    Self.Other is Cur{origin n}", "")]
+    [InlineData("contract L\n    associate Item is Cur{origin k}", "")]
+    [InlineData("contract L\n    associate Item is Cur{origin k}\n    func m(self: ref/Self) -> ref{k}/i32", "MissingOriginBinding_Kd 3:35")]
+    [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    public let v: ref{w}/i32", "")]
+    public void AContractsClauseDeclaresItsOwn(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.3.2, 15.3.4: storage names an Origin that a Constraint declares only where a relation makes it public; a hidden one is an Error at its entry.
+    [Theory]
+    [InlineData("struct H<T> {origin h}\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}\n    public let w: ref{s}/i32\n    public func get(self: ref/Self) -> ref{s}/i32 => self.w", "")]
+    [InlineData("struct H<T> {origin h}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: ref{j}/i32", "InvalidOriginBinding_Kd 4:23")]
+    [InlineData("struct H<T> {origin h}\n    origin j outlives h\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: Cur{j}", "InvalidOriginBinding_Kd 5:23")]
+    [InlineData("struct H<T> {origin h}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: Cur{j}", "InvalidOriginBinding_Kd 4:23")]
+    [InlineData("struct H<T> {origin h}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: Cur{j and h}\n    public let g: (ref{j}/i32) -> i32", "InvalidOriginBinding_Kd 4:23 | InvalidOriginBinding_Kd 5:24")]
+    [InlineData("enum E<T> {origin h}\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}\n    One(ref{s}/i32)\n    Two", "")]
+    [InlineData("enum E<T> {origin h}\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    One(Option<Cur{j}>)\n    Two", "InvalidOriginBinding_Kd 4:20")]
+    [InlineData("open struct Base<X>\n    public let n: i32\nstruct D<T> {origin h} : Base<ref{s}/i32>\n    origin s == h\n    T is Src\n    T.(Src).Item is Cur{origin s}", "")]
+    [InlineData("open struct Base<X>\n    public let n: i32\nstruct D<T> {origin h} : Base<Cur{j}>\n    T is Src\n    T.(Src).Item is Cur{origin j}", "InvalidOriginBinding_Kd 3:35")]
+    [InlineData("struct H<T>\n    origin j == static\n    T is Src\n    T.(Src).Item is Cur{origin j}\n    public let w: ref{j}/i32", "")]
+    [InlineData("struct W {origin w}\n    Self is K<Cur{origin p}>\n    origin p == w\n    public let v: ref{p}/i32", "")]
+    public void StorageHidesAConstraintsOrigin(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // SPEC 15.3.1, 15.3.4: a refused name that declares nothing covers no later one of its name that is declared: a local's, a path segment's,
+    // a member's under a base clause's.
+    [Theory]
+    [InlineData("func f(n: raw/u8, r: ref/i32) -> i32\n    let p: raw{origin a}/u8 = n\n    let q: ref{origin a}/i32 = r\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8 | Unsupported_Kd ref{origin a}/i32 | DuplicateBinding_Kd a, first declaration")]
+    [InlineData("struct Outer {o}\n    public struct In\nfunc f(p: raw{origin a}/u8, q: Outer{origin a}.In, r: ref/i32) -> i32\n    func inner(x: ref{origin a}/i32) -> ref{a}/i32 => x\n    return inner(r)@follow", "InvalidOriginBinding_Kd raw{origin a}/u8 | Unsupported_Kd Outer{origin a} | DuplicateBinding_Kd a, first declaration")]
+    [InlineData("open struct B {b}\n    public init(v: ref{b}/i32) => ()\nstruct D: B{origin k}\n    public init(v: ref{static}/i32): base(v) => ()\n    public func g(self: ref/Self, x: ref{origin k}/i32) -> ref{k}/i32 => x", "InvalidOriginBinding_Kd k")]
+    public void ANameThatDeclaresNothingCoversNone(string source, string records) => Assert.Equal(records, Unplaced(source));
 
     // Until OB-N16 a signature may mix both notations: one name is one Origin, however it is introduced.
     [Theory]
@@ -190,6 +313,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin a}/i32, z: ref/i32 during a) -> ref{a}/i32 => z", "f a", "DuplicateBinding_Kd")]
     [InlineData("func f(x: raw{origin a}/i32, y: ref/i32 during a) -> i32 => 0", "f", "InvalidOriginBinding_Kd")]
     [InlineData("func f(cb: (ref/i32 during a) -> i32, y: ref{origin a}/i32) -> i32 => cb(y)", "f a", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32 during k) -> i32\n    T is ref{origin k}/i32\n    return 0", "f k", "")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is ref{origin k}/i32\n    return 0", "f", "")]
     public void OldAndNewNamesAreOne(string source, string names, string codes)
     {
         Assert.Equal(codes, Codes(source));
@@ -262,6 +387,32 @@ public partial class OriginRedesignTest
     [InlineData("struct S {own}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     public void ACheckOfTheSlotsRestsOnARefusedHeader(string source, string codes) => Assert.Equal(codes, Codes(source));
 
+    // SPEC 6.1.2, 23.1.2: a slot that a refused header does not write is known from another fragment's header, in either order, and a third header
+    // agrees with that one.
+    [Theory]
+    [InlineData("{origin a, 1}", "{origin a, origin b}")]
+    [InlineData("{a, 1}", "{a, b}")]
+    [InlineData("{origin}", "{origin a, origin b}")]
+    public void ARefusedHeaderTakesTheNamesOfAnother(string refused, string whole)
+    {
+        const string fields = "\n    public let {0}: ref{b}/i32\n    public let {0}2: ref{a}/i32\n";
+        var (first, second) = (fields.Replace("{0}", "v", StringComparison.Ordinal), fields.Replace("{0}", "w", StringComparison.Ordinal));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}"));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {whole}{first}struct S {refused}{second}"));
+        Assert.Equal("ExpectedSyntax_Kd MissingOriginBinding_Kd", Codes($"struct S {refused}{first}struct S {whole}\n    public let w: ref{{c}}/i32\n"));
+        Assert.Equal("ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}struct S {whole}\n"));
+        Assert.Equal("DuplicateBinding_Kd ExpectedSyntax_Kd", Codes($"struct S {refused}{first}struct S {whole}{second}struct S {whole.Replace('b', 'c')}\n"));
+    }
+
+    // SPEC 6.1.2, 23.1.2: a name that a refused header does write and another fragment lacks is a disagreement of its own.
+    [Theory]
+    [InlineData("struct S {origin a, 1}\nstruct S")]
+    [InlineData("struct S {a, 1}\nstruct S")]
+    [InlineData("struct S\nstruct S {origin a, 1}")]
+    [InlineData("struct S {origin a, 1}\nstruct S {origin b}")]
+    [InlineData("struct S {origin a, 1}\nstruct S\nstruct S {origin a}")]
+    public void ARefusedHeaderIsComparedByTheNamesItWrites(string source) => Assert.Equal("DuplicateBinding_Kd ExpectedSyntax_Kd", Codes(source));
+
     // SPEC 9.1, 15.3.1: a struct's `Self` takes braces as the Type's own name does.
     [Fact]
     public void SelfInBracesIsTheTypeOfItsName()
@@ -315,6 +466,8 @@ public partial class OriginRedesignTest
     [InlineData("func f(p: Pair{b: origin k, a: origin l}) -> ref{k}/i32 => p.left", "UnprovenOriginRelation_Kd")]
     [InlineData("func f(p: Pair{a: origin k, b: origin k}) -> i32 => 0", "DuplicateBinding_Kd")]
     [InlineData("func f(p: Pair{c: origin k}, q: ref{k}/i32) -> ref{k}/i32 => q", "InvalidOriginBinding_Kd")]
+    [InlineData(ItemOfSlots + "    public func g(self: ref/Self, x: ref/i32) -> Self.Item{x} => Cu.init(x)", "InvalidOriginBinding_Kd")]
+    [InlineData(ItemOfSlots + "    public func g(self: ref/Self) -> Self.Item => Cu.init(self.u)", "")]
     public void EntriesFillTheSlotsTheyName(string source, string codes)
     {
         Assert.Equal(codes, Codes(TwoSlots + source));
@@ -424,11 +577,13 @@ public partial class OriginRedesignTest
     [InlineData("struct H\n    public let p: Pair{a: origin k, b: nosuch}", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
     [InlineData("struct H\n    public var c: Option<S{origin k}>\n        get\n        set", "InvalidOriginBinding_Kd k")]
     [InlineData("struct H\n    public var c: Pair{a: origin k, b: nosuch}\n        get\n        set", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd nosuch, the Type, which writes no Origin header")]
+    [InlineData("struct H\n    public let v: ref{origin k}/i32\n    public init(v: ref{k}/i32) => self.v = v", "InvalidOriginBinding_Kd k | MissingOriginBinding_Kd k")]
+    [InlineData("open struct Cu {origin c}\n    public init(v: ref{c}/i32) => ()\nstruct Dk {origin a}: Cu{origin k}\n    public init(v: ref{a}/i32): base(v) => ()\n    public func g(self: ref/Self, z: ref{k}/i32) -> i32 => 0", "InvalidOriginBinding_Kd k")]
     public void StorageDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Unplaced(OneSlot + TwoSlots + source));
 
-    // SPEC 15.3.4, 15.4.2: in a nested signature's input and in a Constraint, a Contract's requirement included, a slot that braces leave unwritten is
-    // completed by a rule that Binding does not have yet (temporary: OB-N8); in a Constraint that is an own slot of the name alone, and a Type
-    // without braces needs complete information.
+    // SPEC 15.3.4, 15.4.2: in a nested signature's input, in a body's expression and in a Constraint, a Contract's requirement included, a slot that
+    // braces leave unwritten is completed by a rule that Binding does not have yet (temporary: OB-N8, an expression OB-N10); in a
+    // Constraint that is an own slot of the name alone, and a Type without braces needs complete information.
     [Theory]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x}) -> i32) -> i32 => 0", "Unsupported_Kd Pair{a: x}")]
     [InlineData("func f(x: ref/i32, cb: (owner/(Pair{a: x})) -> i32) -> i32 => 0", "Unsupported_Kd owner/(Pair{a: x})")]
@@ -440,6 +595,7 @@ public partial class OriginRedesignTest
     [InlineData("func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{a: y, b: static}>\n    return 0", "")]
     [InlineData("contract L\n    associate Item is Pair{a: static}", "Unsupported_Kd Pair{a: static}")]
     [InlineData("contract L\n    associate Item is Pair{a: static, b: static}", "")]
+    [InlineData("func f(x: ref/i32) -> Option<Pair{a: x, b: x}>\n    return Option<Pair{a: x}>.None", "Unsupported_Kd Pair{a: x}")]
     public void WhatBracesLeaveIsUnsupportedOnce(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + Inner("\n", string.Empty) + Projected + source));
 
     // SPEC 15.3.1: a Contract, a group and a length have no slots: no list on their names passes in silence.
@@ -463,6 +619,71 @@ public partial class OriginRedesignTest
     [InlineData("contract L\n    associate Item(s, t)\n    func next(self: uniq/Self during a, x: ref/i32) -> Self.Item{a, x}", "Self.Item")]
     public void UnreadBracesAreUnsupportedOnce(string source, string at)
         => Assert.Equal(string.Join(" | ", at.Split(" | ").Select(static x => "Unsupported_Kd " + x)), Unplaced(Containers + source));
+
+    // SPEC 15.3.1, 9.7.1: a path's segment is read by its own unit (OB-N10): one record at the segment, whatever its list holds, and the path,
+    // its last list and what uses it rest on that.
+    [Theory]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.In) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.Own{r}) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32, x: ref/Option<::Outer{r}.In>?) => ()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32) -> Option<Outer{r}.In> => .None", "Outer{r}")]
+    [InlineData("func f(x: Outer{nosuch}.In) => ()", "Outer{nosuch}")]
+    [InlineData("func f(x: Outer{origin k}.In, y: ref{k}/i32) => ()", "Outer{origin k}")]
+    [InlineData("func f(r: ref/i32, x: Outer{r, r}.In) => ()", "Outer{r, r}")]
+    [InlineData("func f(r: ref/i32, x: Outer{o: r}.In) => ()", "Outer{o: r}")]
+    [InlineData("func f(r: ref/i32, x: Outer.In) => x@Outer{r}.In", "Outer{r}")]
+    [InlineData("struct S\n    Self is Outer{static}.K", "Outer{static}")]
+    [InlineData("contract P: Outer{static}.K", "Outer{static}")]
+    [InlineData("func f<T>(t: ref/T, r: ref/i32)\n    T is Outer{r}.K\n    return", "Outer{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Outer{r}.In.init()", "Outer{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(r)", "Slot{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{nosuch}.init(r)", "Slot{nosuch}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{origin k}.init(r)", "Slot{origin k}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.init(r)", "Cursor<i32>{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.init(r)", "Cursor{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor<i32>{r}.nosuch(r)", "Cursor<i32>{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = r{r}.item", "r{r}")]
+    [InlineData("func f(r: ref/i32) -> i32\n    if Slot{r}.one() == 1\n        return 1\n    return 0", "Slot{r}")]
+    [InlineData("func f(r: ref/i32)\n    let z = \"\\(Slot{r}.one())\"", "Slot{r}")]
+    public void ASegmentWithBracesIsUnsupportedOnce(string source, string at)
+        => Assert.Equal("Unsupported_Kd " + at, Unplaced(Containers + Segments + source));
+
+    [Theory]
+    [InlineData("alias A => Outer{static}.G", "Unsupported_Kd Outer{static}")]
+    [InlineData("alias Outer{static}.In", "Unsupported_Kd Outer{static}")]
+    [InlineData("alias A => Outer{static}.In", "InvalidTypeFormation_Kd alias | Unsupported_Kd Outer{static}")] // SPEC 18.2.1: a named target is a group.
+    public void AnAliasOverASegmentWithBracesIsUnsupportedOnce(string alias, string records)
+        => Assert.Equal(records, Unplaced(alias + "\n" + Containers + "struct Outer {o}\n    public group G\n        public func n() -> i32 => 0\n"));
+
+    // SPEC 23.1.2: what stands beside the segment keeps its record; a missing member of the path is no question of its Origins.
+    [Theory]
+    [InlineData("func f(r: ref/i32, x: Outer{r}.In, y: Nosuch) => ()", "Unsupported_Kd Outer{r} | UnresolvedBinding_Kd Nosuch")]
+    [InlineData("func f(r: ref/i32)\n    let z = Slot{r}.init(nosuch)", "Unsupported_Kd Slot{r} | UnresolvedBinding_Kd nosuch")]
+    [InlineData("contract P: Outer.K{static}", "InvalidConstraint_Kd Outer.K{static}")]
+    [InlineData("func f(r: ref/i32)\n    let z = Cursor{r}.nosuch(r)", "InvalidTypeFormation_Kd Cursor,  | Unsupported_Kd Cursor{r}")] // No Type argument.
+    public void AProblemBesideASegmentKeepsItsRecord(string source, string records)
+        => Assert.Equal(records, Unplaced(Containers + Segments + source));
+
+    // SPEC 8.12.1, F.6.2, 15.3.1: the segments before an effect item's Contract take Origins, one record each, wherever the selector writes them
+    // and whether or not the Container has a slot; the item rests on it. The item's own fault keeps its record.
+    [Theory]
+    [InlineData("Outer{static}.K", "Outer{static}.K", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{nosuch}.K", "Unsupported_Kd Outer{nosuch}")]
+    [InlineData("Outer{static}.K", "(Outer{static}.K)", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "(::Outer{static}.K)", "Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{r s}.K", "ExpectedSyntax_Kd s")]
+    [InlineData("Outer{static}.K", "(::Outer{r s}.K)", "ExpectedSyntax_Kd s")]
+    [InlineData("Outer{static}.K", "Outer{static}.K{static}", "InvalidEffectBound_Kd effect Outer{static}.K{static}.take confined, the Contract K | Unsupported_Kd Outer{static}")]
+    [InlineData("Outer{static}.K", "Outer{static}.K<i32>", "InvalidEffectBound_Kd effect Outer{static}.K<i32>.take confined, the Contract K | Unsupported_Kd Outer{static}")]
+    [InlineData("Plain.K", "Plain{static}.K", "Unsupported_Kd Plain{static}")]
+    [InlineData("Plain.K", "(::Plain{static}.K)", "Unsupported_Kd Plain{static}")]
+    [InlineData("Plain.K", "(::Plain{nosuch}.K)", "Unsupported_Kd Plain{nosuch}")]
+    public void AnEffectSelectorsSegmentIsUnsupportedOnce(string parent, string selector, string records)
+    {
+        const string plain = "struct Plain\n    public contract K\n        func take(self: ref/Self) -> i32\n";
+        var source = Containers + Segments + plain + $"contract P: {parent}\n    effect {selector}.take confined";
+        Assert.Equal((parent.StartsWith("Outer", StringComparison.Ordinal) ? "Unsupported_Kd Outer{static} | " : string.Empty) + records, Unplaced(source));
+    }
 
     // SPEC 23.1.2: the names of a malformed list are known too, and a problem beside a refused list keeps its record.
     [Theory]
@@ -496,6 +717,10 @@ public partial class OriginRedesignTest
             .Replace("        TWO\n", string.Empty, StringComparison.Ordinal).Replace("    OUTER\n", string.Empty, StringComparison.Ordinal);
 
     private static string Records(string source) => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n"));
+
+    // The records of declarations over the Contracts and Types of Constrained, by code, line and column.
+    private static string Placed(string source)
+        => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + "\n" + Constrained + "public func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ').Take(2))));
 
     private static string Codes(string source)
         => string.Join(' ', DiagnosticCorpus.LocatedRecords(source + "\npublic func main() => ()\n").Select(static x => x.Split(' ')[0]).Order(StringComparer.Ordinal));

@@ -169,19 +169,6 @@ public static partial class Parser
         return ParseOptionalSuffix(ref reader, annotated, parseBorrowOrigin: !target);
     }
 
-    // SPEC F.5 SemanticsType := Semantics OriginBraces? "/" SemanticsType: whether the Name just read is a Semantics prefix: "/" follows it, or
-    // follows its braces. A second list is an error of the prefix's (ParseOriginBraces).
-    private static bool EndsSemanticsPrefix(ref TokenReader reader)
-    {
-        var i = 0;
-        while (i >= 0 && reader.PeekKind(i) == TokenKind.OpenBrace)
-        {
-            i = SkipBalanced(ref reader, i, TokenKind.OpenBrace, TokenKind.CloseBrace);
-        }
-
-        return i >= 0 && reader.PeekKind(i) == TokenKind.Slash;
-    }
-
     // A Type's head (SPEC F.5): a root-qualified path, a fixed array, a Name, a primitive Type or Self, or a Semantics prefix and its
     // operand; a group is ParseAnnotatedType's. A Target's head reads the Target's inner rows.
     private static Koto ParseTypeHead(ref TokenReader reader, bool target)
@@ -238,7 +225,7 @@ public static partial class Parser
 
         reader.Advance();
 
-        if (token.Kind.IsIdentifierOrContextualKeyword() && EndsSemanticsPrefix(ref reader))
+        if (token.Kind.IsIdentifierOrContextualKeyword() && KindAfterOrigins(ref reader, 0) == TokenKind.Slash)
         {// Attachment is chosen by the enclosing AnnotatedType, not this recursion.
             var semantics = reader.GetSpan(token);
             string? semanticsParameter = default;
@@ -259,7 +246,7 @@ public static partial class Parser
             DiagnosticKey? malformed = null;
             if (reader.CurrentTokenKind == TokenKind.OpenBrace)
             {
-                origins = ParseOriginBraces(ref reader, out malformed);
+                origins = ParseTypeBraces(ref reader, out malformed);
                 malformed = CheckLayerOrigin(ref reader, origins, semanticsKind, malformed);
             }
 

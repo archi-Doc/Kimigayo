@@ -108,7 +108,7 @@ public sealed partial class Binding
             case OriginKind.ConstraintSet when FixedByResult(origin):
                 return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
             case OriginKind.ConstraintSet:
-                return new("expression", SetSlotName(origin)); // SPEC 15.3.4: the set's slot as written, `m.at`.
+                return new("expression", origin.Name); // SPEC 15.3.4: the name that a Constraint declares.
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
@@ -141,12 +141,6 @@ public sealed partial class Binding
                 throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
         }
     }
-
-    // SPEC 15.3.4: an unrelated Constraint set's atom by its set and slot names (`m.at`), or by the set occurrence's text while its Type
-    // has no schema.
-    private static string SetSlotName(BoundOrigin origin)
-        => origin.Binder is TypeSemanticsKoto { DeclaredOrigin: { } set } binder && HirTables.TypeOf(binder) is { Symbol.Schema.Origins: { } slots } && (uint)origin.Slot < (uint)slots.Count
-            ? set + "." + slots[origin.Slot].Name : origin.Binder!.ToString();
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
     private static bool OriginIncludes(BoundOrigin whole, BoundOrigin atom)

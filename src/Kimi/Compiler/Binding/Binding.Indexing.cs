@@ -263,13 +263,19 @@ public sealed partial class Binding
         }
 
         // An effect item's syntax (SPEC 8.11.1) is reset and not indexed, except that a Type argument of a written argument list is a
-        // Type position whatever its head (SPEC 9.7, 23.1.2) and is indexed.
+        // Type position whatever its head (SPEC 9.7, 23.1.2) and is indexed, and that a segment's braces are the gate's
+        // (PrepareOriginDeclarations; temporary: OB-N10).
         if (context == IndexEntryKind.Selector)
         {
             if (IsSelectorArgument(node))
             {
                 this.IndexNode(node, scope, IndexEntryKind.Index);
                 return;
+            }
+
+            if (IsBracedSegment(node))
+            {
+                this.nodes.Add(node);
             }
 
             stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.Selector);

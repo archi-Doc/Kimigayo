@@ -267,10 +267,10 @@ public sealed partial class Binding
             pendingInputs |= Withheld(function.Parameters[i].Type, this.ParameterSymbol(function, i).Type);
         }
 
-        // A pending input leaves the Origin declaration open; a pending result alone completes it once its clauses are ready, and the
+        // A pending input leaves the Origin declaration open; a pending result alone completes it, and the
         // parameter symbols then take the completed Types, as on the header's completion (DECISIONS R7-M132).
         var pendingResult = !pendingInputs && Withheld(function.ReturnType, symbol.Type);
-        if (pendingInputs || (pendingResult && !this.PartialOriginContractReady(function)))
+        if (pendingInputs)
         {
             return false;
         }

@@ -100,6 +100,8 @@ public partial class BorrowOriginSuffixTest
 
     [Theory]
     [InlineData("View<T>{v}")]
+    [InlineData("Outer.View{v}")]
+    [InlineData("Outer{v}.View")]
     public void CompletedBracesLeaveTheSlashAsDivision(string target)
     {
         var tree = ParseTestHelper.ParseSuccess($"let result = x@{target} / y");

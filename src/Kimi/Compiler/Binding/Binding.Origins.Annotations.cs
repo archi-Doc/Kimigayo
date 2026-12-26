@@ -535,6 +535,28 @@ public sealed partial class Binding
 
         var current = target.Scope!;
         var nameNode = use is MemberAccessKoto member ? member.Left : use;
+        if (target.Declared is { } declared)
+        {
+            // What declares the name forms first, which also refuses a name that hides another (BeginOriginDeclaration).
+            if (this.RefusalOf(declared) is null)
+            {
+                if (target.Symbol is { } local)
+                {
+                    this.QueryValueType(local);
+                }
+                else
+                {
+                    this.FormDeclarationOf(OriginOwner(declared)!, current);
+                }
+            }
+
+            refused = this.RefusalOf(declared);
+            if (refused is not null)
+            {
+                return true; // The name has its record.
+            }
+        }
+
         if (target.Kind == OriginTargetKind.Duplicate)
         {
             this.Record(use, BindingRequirement.Duplicate, []);
@@ -543,18 +565,7 @@ public sealed partial class Binding
 
         if (target.Kind == OriginTargetKind.Declared)
         {
-            refused = this.RefusalOf(target.Declared!);
-            if (refused is not null)
-            {
-                return true; // The name has its record; its Type, bound here, would be bound from inside itself.
-            }
-
-            if (target.Symbol is { } setLocal)
-            {
-                this.QueryValueType(setLocal);
-            }
-
-            carrier = this.BindOriginSetType((TypeSemanticsKoto)target.Declared!.Parent!, current);
+            scalar = this.ConstraintOrigin(target.Declared!, current);
             return true;
         }
 
@@ -671,7 +682,7 @@ public sealed partial class Binding
             // value of the scope it would clash with.
             if (visibleValue && (origin is not null || (declared is not null && this.RefusalOf(declared) is null)))
             {
-                return new(OriginTargetKind.Duplicate, current) { Forms = forms };
+                return new(OriginTargetKind.Duplicate, current, declared) { Forms = forms };
             }
 
             if (origin is not null)
@@ -882,12 +893,10 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (aggregateSlot >= 0 && context.Position is TypePosition.Explicit or TypePosition.Expression && this.ConstraintSet(use) && use is TypeSemanticsKoto { DeclaredOrigin: { } set })
+        if (use is IdentifierNameKoto name && this.Declares(name) && ConstraintOf(name) is not null)
         {
-            // SPEC 15.3.4 (DECISIONS BU-100): a set named in a Constraint that no relation equates quantifies every choice of its
-            // Origins, so its slot's omission is a fixed Origin no caller substitutes and nothing solves: the occurrence's own atom.
-            // ConstraintSet also holds for a set named in a body expression under a runtime `is` test (Expression), as before PLAN G2771.
-            return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, set);
+            // SPEC 15.3.4: an Origin that a Constraint declares and no relation fixes is quantified: a fixed Origin that no caller substitutes.
+            return this.OriginAtom(name, OriginKind.ConstraintSet, aggregateSlot, name.IdentifierName);
         }
 
         if (context.Position == TypePosition.AdaptationTarget)

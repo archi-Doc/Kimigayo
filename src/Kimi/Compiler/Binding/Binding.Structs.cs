@@ -384,6 +384,11 @@ public sealed partial class Binding
             return this.EnumQualifierType(syntax, symbol, scope, null);
         }
 
+        if (FailedQualifierPart(syntax) is { } failed)
+        {
+            return this.CompleteDependent(syntax, failed); // SPEC 23.1.2: no Type is inferred over a refused segment.
+        }
+
         var type = this.ConstructionTargetType(syntax, symbol, scope, null);
         HirTables.WriteSymbol(syntax, symbol);
         return this.PublishType(syntax, type);

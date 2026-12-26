@@ -331,15 +331,7 @@ public sealed partial class Binding
         var declaration = this.OriginDeclarationFor(owner);
         if (!declaration.Completed)
         {
-            var frame = this.EnterBody(default);
-            try
-            {
-                this.CompleteOriginDeclaration(this.BeginOriginDeclaration(owner, this.scopes[owner]));
-            }
-            finally
-            {
-                this.formingBody = frame;
-            }
+            this.FormOriginDeclaration(owner, this.scopes[owner]);
         }
 
         return declaration;
