@@ -48,8 +48,8 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // SPEC 8.9.2, 15.6.4 step 1 (Binding.NeedsAgreement): what a call proves of its receiver's Type is read once for each part, over N conformances of which each holds by the next: none compares two Types
-    // (Mark), so the whole chain is read and the Type opens; or the last does (Eats<T>). Counted are the conditions that the call reads (EvidencePathWork) beside those of the same function without it.
+    // SPEC 8.9.2, 15.6.4 step 1 (Binding.AgreeingRegions): what a call proves of its receiver's Type is read once for each part, over N conformances of which each holds by the next, also where the last
+    // compares two Types (Eats<T>), whose Origins the receiver keeps. Counted are the conditions that the call reads (EvidencePathWork) beside those of the same function without it.
     [Theory]
     [InlineData("F is Mark")]
     [InlineData("F is Eats<T>")]

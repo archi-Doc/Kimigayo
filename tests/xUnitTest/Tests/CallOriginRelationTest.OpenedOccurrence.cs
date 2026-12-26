@@ -252,7 +252,7 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, Types + "func f" + body + Main, records);
     }
 
-    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition that needs two Types to agree of which one relates an Origin (Binding.NeedsAgreement): an identity, also through a refined
+    // SPEC 8.2.3, 8.3.2, 8.6.1 (the owner's O-851 (B)): the same of every proposition that needs two Types to agree of which one relates an Origin (Binding.AgreeingRegions): an identity, also through a refined
     // Contract, and the arguments of a Contract, wherever the call proves it: a clause of the receiver's Type, of the method, or a premise of the block or of the operator's conformance. The argument is a `var`
     // whose region the body relates: valid where it holds `x` alone, at the receiver's Origin, and refused where it also holds `w`, at an unrelated one.
     [Theory]
@@ -341,8 +341,8 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 8.2.3, 8.3.2, 8.9.2, 8.6.1, 15.6.1 (PLAN G3250, G710): the question is asked of what is proven, not of the clause that states it. relates: `K is Gives` holds by a path whose premise, or whose
-    // evidence's premise, compares two Types of which one relates an Origin: the receiver keeps its Origins, so a `var` that holds `x` alone proves it. free: no Origin is related, so the call opens the
-    // receiver, whose own is unrelated to the argument's. Each has an invalid twin: the `var` also holds `w`; the result is asked at the receiver's Origin.
+    // evidence's premise, compares two Types of which one relates an Origin: K keeps its Origins, so a `var` of K's Type at the receiver's Origins alone proves it. free: no Origin is related, so the call opens
+    // the receiver, whose own is unrelated to the argument's. Each has an invalid twin: the `var` also holds a value at another Origin; the result is asked at the receiver's.
     [Theory]
     [InlineData("a premise with an argument", "relates", "K is Gives", "Wh<It during a, ~>")]
     [InlineData("a premise that is an identity", "relates", "K is Gives", "Wi<It during a, ~>")]
@@ -370,16 +370,69 @@ public partial class CallOriginRelationTest
             "struct Rn<T>\n    Self is Keyed\n    associate Key is Cy<Rn<T>, T>\n    public let t: Option<T>\n    public init() => self.t = .None\n" +
             pair("Cy", $"    F is Keyed\n    Self is Ga when F.(Keyed).Key is Gives\n{Out}    Self is Gb when T is Copy\n{Out}") +
             $"struct V<K, X>\n{(clause.StartsWith("K.(HasItem)", StringComparison.Ordinal) ? "    K is HasItem\n" : string.Empty)}    {clause}\n    X is Copy\n    public let k: K\n    public let x: X\n    public init(k: K, x: X)\n        self.k = k@move\n        self.x = x\n" +
-            "    public func m(self: ref/Self, x: X) -> X => x\n";
-        var receiver = $"V<{type.Replace("~", A, StringComparison.Ordinal)}, {A}>";
+            "    public func m(self: ref/Self, x: X) -> X => x\n    public func mk(self: ref/Self, k: K) -> K => k@move\n";
+        var k = type.Replace("~", A, StringComparison.Ordinal);
+        var receiver = $"V<{k}, {A}>";
         foreach (var valid in new[] { true, false })
         {
             var (use, line) = expected == "relates"
-                ? ($"func f(v: ref/({receiver}), x: {A}, w: ref/i32 during b) -> {A}\n    var y = x\n    y = {(valid ? "x" : "w")}\n    return v.m(y)\n", "return v.m(y)")
+                ? ($"func f(v: ref/({receiver}), k0: {k}, w0: {k.Replace("during a", "during b", StringComparison.Ordinal)}) -> {k}\n    var k = k0@move\n{(valid ? string.Empty : "    k = w0@move\n")}    return v.mk(k@move)\n", "return v.mk(k@move)")
                 : ($"func f(v: ref/({receiver}), x: ref/i32 during c) -> ref/i32 during {(valid ? "(a and c)" : "a")}\n    return v.m(x)\n", "return v.m(x)");
             CompilationTestHelper.AssertRecordsAtLines($"{form}, {(valid ? "valid" : "invalid")}", types + use + Main, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {line}");
         }
     }
+
+    // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3250, G710): a comparison keeps the receiver's Origins at the positions that the compared Types name, and no other: X, in no compared Type, takes the argument's, by a method
+    // and by an operator. evidence: the comparison is a premise of the path that proves the clause; element: the Iterator is a parameter, so its premise compares.
+    [Theory]
+    [InlineData("argument", "I is Eats<E>", "It during a")]
+    [InlineData("identity", "I is HasItem\n    I.(HasItem).Item is E", "It during a")]
+    [InlineData("evidence", "I is HasOther", "Wh<It during a, ref/i32 during a>")]
+    [InlineData("element", "I is Iterator\n    I.(Iterator).Item is E", "I")]
+    public void AComparisonKeepsTheOriginsOfItsOwnTypesAlone(string form, string clauses, string type)
+    {
+        const string A = "ref/i32 during a";
+        var types = Compared + $"struct V<I, E, X>\n    {clauses}\n    X is Copy\n    Self is Addable<(X, i32)>\n    associate Output is X\n    public let i: I\n    public let e: Option<E>\n    public let x: X\n" +
+            "    public init(i: I, x: X)\n        self.i = i@move\n        self.e = .None\n        self.x = x\n" +
+            "    public func added(self: ref/Self, right: ref/(X, i32)) -> X => right.0\n    public func m(self: ref/Self, x: X) -> X => x\n";
+        var (parameter, premises) = type == "I" ? ("<I>", $"    I is Iterator\n    I.(Iterator).Item is {A}\n") : (string.Empty, string.Empty);
+        foreach (var call in new[] { "v.m(x)", "v + (x, 2)" })
+        {
+            foreach (var valid in new[] { true, false })
+            {
+                var use = $"func f{parameter}(v: ref/(V<{type}, {A}, {A}>), x: ref/i32 during c) -> ref/i32 during {(valid ? "(a and c)" : "a")}\n{premises}    return {call}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}, {(valid ? "valid" : "invalid")}", types + use + Main, valid ? string.Empty : $"UnprovenOriginRelation_Kd: return {call}");
+            }
+        }
+    }
+
+    // SPEC 15.3.5, 15.3.6, 15.6.4: a relation between a position that a comparison keeps (w, by `I is Eats<ref/i32 during w>`) and one that the call opens (o) is judged at the receiver's Origin of the one and the
+    // argument's of the other, whatever states it: a clause of the Type, or a Field's Type that must form. The receiver is at (p, q): the argument may shorten o to q; at c, which q does not bound, it may not, and w stays at q.
+    [Theory]
+    [InlineData("clause", "    origin o outlives w\n", "")]
+    [InlineData("borrow", "", "    public let h: ref/(ref/i32 during o) during w\n")]
+    [InlineData("field", "", "    public let h: Hold<ref/i32 during o> during w\n")]
+    public void ARelationHoldsBetweenAKeptOriginAndAnOpenOne(string form, string clause, string field)
+    {
+        var types = Compared + "struct Hold<T> {w}\n    public let y: ref/T during w\n    public init(y: ref/T during w) => self.y = y\n" +
+            $"struct S<I> {{o, w}}\n{clause}    I is Eats<ref/i32 during w>\n    Self is Addable<(ref/i32 during o, i32)>\n    associate Output is ref/i32 during w\n    public let i: I\n    public let y: ref/i32 during o\n    public let z: ref/i32 during w\n{field}" +
+            "    public func added(self: ref/Self, right: ref/(ref/i32 during o, i32)) -> ref/i32 during w => right.0\n    public func m(self: ref/Self, x: ref/i32 during o) -> ref/i32 during w => x\n";
+        foreach (var call in new[] { "v.m(x)", "v + (x, 2)" })
+        {
+            foreach (var (argument, result) in new[] { ("q", "q"), ("c", "q"), ("q", "p") })
+            {
+                var use = $"func f(v: ref/(S<It during q>{{k}}), u: ref/i32 during p, x: ref/i32 during {argument}) -> ref/i32 during {result}\n    origin p outlives q\n    origin k.o == p\n    origin k.w == q\n    return {call}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}, {argument}, {result}", types + use + Main, (argument, result) == ("q", "q") ? string.Empty : $"UnprovenOriginRelation_Kd: return {call}");
+            }
+        }
+    }
+
+    // It compares its own Origin where a clause names Eats or HasItem, Wh where its evidence does.
+    private const string Compared =
+        "contract HasOther\ncontract HasItem\n    associate Item\ncontract Eats<E>\n    func eat(self: ref/Self, e: E) -> i32\n" +
+        "struct It {s}\n    Self is Copy\n    Self is Eats<ref/i32 during s>\n    Self is HasItem\n    associate Item is ref/i32 during s\n    public let y: ref/i32 during s\n    public init(y: ref/i32 during s) => self.y = y\n" +
+        "    public func eat(self: ref/Self, e: ref/i32 during s) -> i32 => 1\n" +
+        "struct Wh<F, T>\n    Self is HasOther when F is Eats<T>\n    public let f: F\n    public let t: T\n    public init(f: F, t: T)\n        self.f = f@move\n        self.t = t@move\n";
 
     private const string LayerTypes =
         "contract Wk<W>\nstruct Pg<X>\n    Self is Wk<X>\n    public let x: X\n    public init(x: X) => self.x = x@move\n" +
