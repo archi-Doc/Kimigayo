@@ -4274,6 +4274,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   D {x: X<u8>}`), accepted infinite layouts (`Node {next: Option<Option<Node>>}`, `R {r: C<i32>}; C<T> {t: (C<i32>, u8)}`) and missed
   declarations reaching themselves through another's growth. Dropping its cut at a repeated non-own declaration makes it infinite under
   growth, and the only sound cut is the declaration-level fact itself.
+  - Superseded in part by R7-M583 (Q-1476): the bullet "Bound (SPEC 8.3.3)"; its former text: 7a064f6231.
   - Owner: `Binding.InlineLayouts.cs`, its contract at the file's head.
   - Nodes: one per struct or enum declaration, walked and proven in the declaration's scope; one per associated binding,
     ProjectionSpecification's Type in its subject declaration's terms, keyed by the conformance path it comes from and walked and
@@ -4289,14 +4290,9 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     are edges; a cyclic component is re-walked until no summary grows; a re-walk reaching below its root merges into the enclosing
     component. The result is the least-fixpoint graph's cycles in any declaration order. Only declarations are reported; a cycle of
     binding nodes alone is its conformance's error (SPEC 8.3.3).
-  - Bound (SPEC 8.3.3): a pending projection is a summary part only when each step's subject is a parameter, a pair target or a
-    projection of one, proven in the node's scope to conform to the step's Contract, a non-recursive one. A recursive Contract's
-    projection never completes for a concrete argument (none conforms), so it adds no edge; an unproven step, or a pending step over a
-    constructed subject, is a dependent of the node's own requirement error. A formable path longer than a node's premises reach repeats
-    a Contract that supplies a conformance of a projection of Self to itself, which makes it recursive, so the summaries are finite and
-    the re-walks end. Recursion is judged by Binding.IsRecursive under the premise supply the proofs read, once per run
-    (RecursiveInStorage), never through TyCtxt.RecursiveContracts' post-Bind memo, which a judgment inside Bind would fix before the
-    source states are final; that memo's contract names this one reader.
+  - Bound (SPEC 8.3.3): a pending projection is a summary part only when each step's subject is a parameter, a pair target or a projection
+    of one, proven in the node's scope to conform to the step's Contract. No Contract is recursive (R7-M583), so a premise's projections are
+    finitely many and the re-walks end.
   - Cost (BU-19): each node walk is one query of `layoutParts`, a TypeMemo of the composite parts it met; exact, because a part adds
     edges and summary parts from the part and the summaries it reads alone, and a component's last round reads fixed summaries. The
     nodes are pooled across runs: a warm pass allocates nothing.
@@ -19255,104 +19251,7 @@ Closure row of `MirCases.Branch`).
     cs1bad's `Self.X.N is F<Self.X>` Proven from `G<Self.X.N, Self.X>`'s `Z is F<W>`; exp1's `Self.Y is E`), so cs1bad, exp1,
     exp2 and exp2bad would lose their records (SPEC 8.3.3 Finality). Removed with R4-M166's availability gap.
   - Amended by R7-M469: the declaration's symbol has its own reference as its `Type`, so both read that, and `ContractReferenceType` and `ProjectionContract` go.
-- **R7-M112 SPEC 8.3.3's expanding recursion is Binding.Contracts' check over a per-call pass graph** (Front, 2026-11-25; PLAN
-  G563-C, landing with R7-C2c2 c2-5a (CC-16: the Middle's RP17 B1 on c2-5a, C-562); Major, an acceptance mover; plan
-  `artifacts/units/g563c/plan.md` §3, labels `labels.md`; F's rulings G563C-1 (Q0 (a), Q1 (a), Q2 (a), Q3 (a), Q4 (a)), G563C-3,
-  G563C-5, G563C-6 (the independent implementation review's B2, C1-C7), G563C-8 and G563C-9 (every Contract reference in a
-  supplied premise, a projection's qualifier in any of its Types included), G563C-11 and G563C-12 (the Phase B review: h6 class 1;
-  an ancestor conformance's reference walked as a premise's)) SPEC 6.1.4, 8.2.3, 8.3.2, 8.3.3, 8.4.3, 23.1.2.
-  - **The rule.** Each Contract reference in what `Self is K` supplies to Self or a projection of Self ("an ancestor conformance or
-    a Constraint": an ancestor; a Contract premise among the operands of K's own or inherited clauses, each clause supplied whole
-    by 8.3.2's Contract-refinement row, whatever its connective: `and`, `or` and `not` alike, G563C-6; and each projection's qualifier
-    in an ancestor reference's arguments, G563C-12: `contract MQ<A>: Mark<A.(R2).W.(HasY<A.(R2).V>).Y>` refers to HasY, and in the
-    Types of such an operand about Self or a projection of Self, its subject, its required Type and its Contract reference's
-    arguments, G563C-8 and G563C-9: `Self.(MQ<A>).X is Self.(Tree).Child.(R).W.(HasY<Wrap<A>>).Y` and
-    `Self.(Tree).Child is Mark<Self.(Tree).Child.(R).W.(HasY<Wrap<A>>).Y>` refer to HasY) passes each parameter of K to
-    each parameter of the referenced Contract whose argument contains it (the walk enters every component, a projection's subject and
-    Contract arguments included): flat where the argument is the parameter, expanding otherwise. Each supplied reference, an
-    ancestor's or a Contract premise's, passes through one member: its own arguments and the qualifiers in its Type, with the forming
-    premise where one forms it (an ancestor has none). A premise naming no Self is a
-    reference input condition (SPEC 6.1.4), not a supply, and passes nothing. Every strongly connected set of passes with an
-    expanding pass makes each Contract with a parameter in it erroneous: one `InvalidConstraint_Kd` at the Contract (R4-M115's code;
-    SPEC 8.3.3 "at each Contract on it", G563C-6 C7), decided from the declarations alone.
-  - **Owner and representation.** Binding.Contracts (`Binding.Contracts.Expansion.cs`, beside BuildContract's refinement cycle),
-    `CheckExpandingRecursion`, called once in `BindConstraints` after `Advance(AssociatedBindings)`, where its arguments'
-    normalization exists (SPEC 8.3.3: normalized under K's premises); its uses read the failure through the failed-context read, and
-    the states through `ValidateConformances`' publication. This replaces the plan's placement "after `ExpandContractPremises` and
-    before `PublishSourceStates`" (G563C-5): a completed projection's binding is admitted only from admission point 3 (`KeyedBinding`),
-    so before it `Src<A>.(HasItem).Item` stays as written. R7-M46's reason holds by two paths: every use and refiner reads the failed
-    Contract through `AvailableContractPremise`'s failed-context read (`InvalidDeclarationContext`, SPEC 23.1.2) at every read, before
-    any published state, and `ValidateConformances` publishes the states again after the check. The window: `PrepareAssociatedBindings`
-    forms its bindings before an expanding Contract fails; a binding formed through such a Contract's premise occurs only in a program
-    that carries the Contract's own record, so no acceptance moves, and the failed-context read rests every later read (dependent
-    records only; window twins g5-window, g5-window-v keep b5fc3d442's records). Its pass graph (a node per Contract parameter; a pass with its expanding flag and
-    forming premise) is call scratch in pooled fields, built and emptied in one call: never published, no IR form, no vocabulary entry.
-    Input: the pass's Contract shapes (a Contract never refers to a later layer's) and `ContractSupply` (its third reader; no second
-    enumeration). Linear in the supplied elements and their Types' parts (each once per element: a premise's subject, required Type
-    and reference Type, an ancestor's reference Type) and in the passes (an iterative Tarjan walk), and linear per argument in its
-    parts; a qualifier nested in a qualifier's argument walks the inner parts once per enclosing qualifier (bounded by the source;
-    G563C-11 N2).
-  - **Normalization (Q1 (a), G563C-3).** The Contract's parameters and each supplied reference are read in the Contract's view as a
-    proposition's Types are: `NormalizedForm`, J1's one reading (`NormalizeProofType`, a completed projection interpreted, SPEC 8.2.3,
-    then `ClassForm`), extracted from `NormalizeProofConstraint` by a behaviour-preserving commit and read by both; ClassForm's closed
-    reader list names the row (iv) through it (an intake of this judgment; not an exception). A second reading of a Contract argument
-    beside the proposition's would call `MA<Src<A>.(HasItem).Item>` expanding (the Middle's C-562 re-read B4): rejected.
-  - **Moves (Q13, against dev 62e531705, landing with c2-5a; the forms re-run against dev bc7428e3b are stated against it at the
-    bullet's end).** Newly
-    rejected, invalid, dev accepts: spec-nested, g563-assoc, n.parent and the Middle's it.assoc-alias-grow, it.second-assoc,
-    it.second-proj, it.ancestor and it.use-spec (one `InvalidConstraint_Kd` at each Contract of the set); and the Nested form of two
-    RecursiveContractTest programs (`AProjectionHasARecursiveBase`'s Seq row and `AWarmRebindAndItsQueriesAllocateNothing`: `contract
-    Seq<E>` with `associate Next is Seq<Option<E>>`), newly invalid, whose programs now read `associate Next is Seq<i32>` with their
-    assertions unchanged (b5fc3d442; the owner's answer 「G563-C a」, 10:40; C6). Dev rejects with other records, c2-5a accepts and
-    G563-C rejects at the Contract: x.mg-decl and m.r-expand-q (the RP17 B1 forms) and nine forms of B1's family, it.alias-grow,
-    it.and-premise, it.deep-proj, it.array, n.two, n.swap-grow, n.proj-arg, n.refiner and n.scc, so c2-5a and G563-C land in one
-    window; and G563-C's own twins r2-base, r2-clause-use, r2-refiner-gen, r2-refiner-rest, r2-requirement, r2b-and, g5-window and,
-    by G563C-6, r2b-or (dev `UnprovenConstraint_Kd` at the `or` clause; the previous head 30d523b4c and c2-5a accepted it). **Counted
-    by code (C1; dev 62e531705's records against G563-C's)** over these 19 programs: `UnprovenConstraint_Kd` 21 removed (the forming
-    clause's formation judgment, which c2-5a's skip removes, and the uses' unproven calls: rule W, each reads the failed Contract),
-    `InvalidConstraint_Kd` 12 removed (the uses' and refiners' records: `T is MG<i32>`, `contract Sub: MG<i32>`, n.two's and n.scc's
-    clause, r2-clause-use's `B is MG<i32>`, the refiners' bases, g5-window's five; rule W), `InvalidConstraint_Kd` 21 added (one at
-    each Contract of a growing set, independent). The 11 forms count the Middle's `check.tsv` (one record per code and line), the 8
-    twins the CLI's records (`p1/out/twins-dev.txt`, `twins-head.txt`; r2b-or's head record is confirmed by Phase 2's run). Valid,
-    newly accepted (class 3; dev rejects with one `UnprovenConstraint_Kd`, B1): v.norm-const (SPEC 8.2.3, 8.3.3: under KN's identity
-    premise the argument is i32, no pass), r2-base-v (MG's pass is flat, Base and its use clean) and r2-clause-use-v (UseMG's clause
-    names a valid recursive Contract), besides c2-5a's own. With c2-5a: vt.mutual-const, av.nested-alias-v and vt.alias-flat-second
-    (valid, newly accepted) and ai.rc2-gen-n, ai.rc2-recv-n and ai.gs2-self-n (invalid, dev accepts, now rejected). vt.alias-flat and
-    vt.alias-flat-assoc stay accepted. **Record site (C7):** the record sits at the Contract (SPEC 8.3.3 "at each Contract on it");
-    ContractSelfTest's h6 (the g563-assoc form) expects `InvalidConstraint_Kd: contract D<U> | ...` instead of the associate line,
-    a guard; it is class 1 (dev accepts it; G563C-11 C1). **The Middle's consent-2 twins** (against dev 90f6878e0, as the
-    Middle read them; Phase 2 counts them by code): vt2.alias-const, vt2.premise-in and vt3.or-alias valid, newly accepted (class 3;
-    dev a false `UnprovenConstraint_Kd`); the it2 rows and gr.r2b-or, gr.rv.not-grow, gr.rv.or-two, it3.or-in-and, it3.not-or and
-    it3.or-alias invalid, dev's `UnprovenConstraint_Kd` at the clause becoming `InvalidConstraint_Kd` at each Contract on the cycle
-    (30d523b4c accepted the six `or` / `not` forms: the Middle's B5, taken by G563C-6); vt3.not-or and vt3.or-in-and accepted on both.
-    **Against dev bc7428e3b** (the Phase B review's twins and B1's, G563C-11 C5, G563C-12): class 1, invalid newly rejected: h6,
-    p8.assoc-qual, p8.sq-inh3 (one `InvalidConstraint_Kd` at each Contract of the set) and p8.anc-qual (the MQ form above, with
-    HasY's `associate Y is MQ<B>`: one at MQ and one at HasY; MQ's projections `A.(R2)` and the use `MQ<B>` read MQ's premise `A is R2`,
-    which fails by reading MQ's own record: dependent records, rule W); class 3, valid newly accepted: rv.a-const and p8.sq-normq-flat
-    besides those named above and in R7-M111; with c2-5a, record moves on 57 invalid programs both sides reject, by code: `InvalidConstraint_Kd` +32,
-    `UnprovenConstraint_Kd` -62. No class 2. TypeIdentityTest's oi2 is accepted on both sides, a guard, no move (G563C-12 C7).
-  - **Related locations (Q2 (a)).** Each premise forming a pass inside a growing set fails in the view of the Contract whose supply holds
-    it (`FailPremise`), so the adapter's InvalidConstraint row relates the Contract's own forming clauses through the existing "premise"
-    role (`FailedPremiseClauses`). A forming ancestor reference is a base and is not related, nor is the clause of a forming
-    reference under an `or` or a `not` (its forming premise is an operand, no fact of the environment): PLAN G1419.
-  - **Which Contracts (Q3 (a)).** Each Contract with a parameter in such a set (SPEC's "Among Contracts that refer to one another").
-  - **Rejected:** a second walk of an ancestor reference's qualifiers beside the premise's, or a clause for the ancestor form
-    (G563C-12: one member for every supplied reference); the plan's reading that an `or`, a `not` or an identity premise supplies no conformance and passes nothing
-    (G563C-6, B2: SPEC 8.3.3 counts each reference in a supplied Constraint, and the Disjunction and Negation rows decide proof
-    results, not what is supplied; the reading would narrow the rule); leaving a projection's qualifier in a supplied premise's Type
-    unwalked (G563C-6's "Out of this ruling", superseded by G563C-8: the qualifier is a reference to its Contract, and dev bea55492d
-    rejects g6-ident-qual, so accepting it would be a Q13 regression); a second interpretation of a Contract argument (ClassForm alone, G563C-3); moving the publication after point 3
-    with the check before it (G563C-4's order, withdrawn by G563C-5: `PrepareAssociatedBindings` reads the published source states,
-    through `JoinMembers`/`SpecifiesContract` -> `ProveConstraint` and `ResolveAssociated` -> `IdentityProven` ->
-    `AvailableContractPremise` -> `ReadSourceState`, and keeps its results for the pass); a row of R7-M45's class graph (one view's identity classes; the growth runs through ever new subjects, so no view holds
-    the cycle, and a conformance is no edge there); placing it in RecursiveContracts (its contract keeps it out of Bind but the inline
-    layout); only the Contracts on a simple cycle through an expanding pass (NP-complete in general, directed two disjoint paths); the
-    arguments as written with `Unsupported_Kd` under an identity premise (Q1 (b)); a limit (8.3.3: never a limit); a new "reference"
-    related role now (Q2 (b), a catalog change: PLAN G1419); SPEC's `Stream` in this unit (Q4 (b): Unbounded Types along a projection
-    path, a second structure; PLAN G563); the record at the forming clause, as SPEC's example marks it (C7: the text puts it "at each
-    Contract on it"; the clause is a related location).
-  - Extended by R7-M228 (G563): the associated node kind, identity passes with weights, the decided bit and the supplier's record.
-  - The call's place stays; its reason is now that a program path's binding exists only after `PrepareAssociatedBindings` (R7-M640).
+- **R7-M112 SPEC 8.3.3's expanding recursion is Binding.Contracts' check over a per-call pass graph**: superseded by R7-M583 (Q-1476); full text: 7a064f6231.
 - **R7-M113 A place's common Type meets its parts' Origins; each element's adapted Type fits the place once (PLAN G1379)** (Back,
   2026-11-25; Q-796, D-1299; Major: design `back\notes\g1379\design.md` Revisions 1, 3 and 4, B's rulings 1, 7 and 10; the Front's
   design review C-567, ACCEPT WITH CONDITIONS C1-C7, its consent to Revision 3 and, as BU-223's owner, to Revision 4 (C1-C4); the
@@ -23057,54 +22956,7 @@ Closure row of `MirCases.Branch`).
     structural probe (an environment never judged); a copy of Result's input route for the try; for the slot's problem, a mark that
     makes Condition skip beside problems (a mode), Condition taking a free check condition (a shared rule changed for every program),
     or the beside rows under a requirement of their own (a vocabulary entry).
-- **R7-M228 SPEC 8.3.3's Unbounded Types along a projection path join R7-M112's pass graph** (Front, 2026-12-03; PLAN G563;
-  Major, an acceptance mover (Q17 class 1, five of its invalid forms at `Unsupported_Kd` without their Language record (class 4),
-  and three valid forms to `Unsupported_Kd` (class 3), STATUS); R7 plan revision 69 class 1; designs
-  `artifacts\units\g563\design-d0.md` to `design-d3.md`, check `check-d3.md`, review `review-impl.md`, F's rulings G563-1 to
-  G563-21, d4's review `review-d4.md`; commits e54a72228a, 13c44cec90, 797b434022, 1c17948413, a7d6746fa4, 1ff1069481, 3cf09a40ea,
-  db6d4334e8; a new vocabulary row `AnalysisBound.PassPairs`, the owner's 「O-638 b」, its value the owner's 「(B)」, O-640) SPEC 8.2.3,
-  8.3.2, 8.3.3, 23.1.2.
-  - **Rule.** The pass graph gains a second node kind, the associated position (C, X): X of a subject conforming to C. A
-    Contract's direct ground identity fact `Self.λ.X is T` (conjunction only), and each Decomposition pair of its T(G)
-    (`IdentityClasses.Decomposition`: the last round's agreeing constructor meets' parts), passes from (C, X), each Contract C of
-    Self.λ by Enumerate's rows (the Contract itself where λ is empty), to (C'', Y), each Contract of Self.σ in its view, for each
-    Self-rooted Self.σ.Y that 8.3.3's expansion step reaches in T (`IdentityClasses.ExpansionCount` and `ExpansionPart`, the class
-    graph's own step: never a subject): weight |σ| − |λ|, expanding unless Self.σ.Y is T; a ground with such projections on both
-    sides passes both ways. A parameter pass weighs 1 when expanding. A strongly connected set **grows** when it holds an
-    expanding pass and a positive cycle (a lengthening pass where it holds no shortening one, else one longest-path relaxation); it
-    is **decided** when every pair of a pass into a node and a pass out of it, both inside, follows (q's λ empty, or p's σ ends in
-    q's λ by declaration and the rest refines q's Contract: PremiseRefines).
-  - **Records.** A decided growing set: one `InvalidConstraint_Kd` at each current-pass Contract supplying a pass inside it, each
-    forming clause failed in that Contract's view (related); a Decomposition pair forms no clause. An undecided growing set: one
-    located `Unsupported_Kd` at each such Contract, no premise failed, no limit (the graph cannot decide 8.3.3 there; PLAN G563's
-    pushdown-summary item removes it). The supplier records, not a node's owner (G563-4 item 3: ps-at's clause is D's, its node E's).
-    A Decomposition through a Contract premise on a projection whose Contract states the clauses is such a set (d3-dec-next, V:
-    T(G)'s pairs of Base's clauses supplied at K2's Self.Next; its I counterpart rv-trans-next loses KG's Language record the
-    same way); PLAN G563's next step (b), after c3-3, takes the supplier's Decomposition over its own supply (G563-11). A
-    growing clause restated through an associate (rv-at-restate, I) is undecided too. A decision whose pair loop passes `PassPairLimit`
-    (8,192 units: each pair it enumerates and each Follows it runs) is Limited: one `AnalysisLimit_Kd` (bound `PassPairs`) at the least
-    current-pass supplier of a growing set by full name (module name on a tie; `FullName`, shared with DecideAtLimit), no premise failed, no
-    `InvalidConstraint_Kd` or `Unsupported_Kd` (SPEC 8.3.3 Limits, Finality). The value is the smallest power of two at least 4 times the
-    largest decided measured decision (the hub at N = 32, 2,048). A mixed set (parameter and identity passes) past the bound loses its
-    parameter-pass `InvalidConstraint_Kd` too (PLAN G1759).
-  - **Registry.** Parameter nodes `(K, null)` first; an associated node where a pass first names it, for any Contract; a library
-    Contract with a node is an earlier supplier, its own identity passes read once (its fact can close a cycle: ps-lib-mix-grow),
-    and it gets no record (SPEC 23.1.2). A judged intrinsic Contract (`IntrinsicContract.Judged`: a refinement parent without
-    members, SPEC 8.4.3) has no expansion; every other supplier's scope is read with the throwing indexer (G563-9 item 3).
-  - **Input G.** The direct facts among `ConstraintEnvironment.DeclaredIdentityFacts`: on this tree that list also holds the
-    declaration's own supply instances (a clause supplied at Self.Next), which repeat a fact along longer paths; read, they made a
-    decided set undecided (ps-mixed-grow) and gave a Contract that only names the erroneous one a record (Link, Base2). So a
-    refiner reads no copy of an ancestor's clause, and an ancestor's clause that closes a growing cycle only in its refiner's view
-    stays accepted (r-inh-grow, r-inh-own-grow: PLAN G1763, class 1; G563's d4 designs the rule, keeping every cell of this entry).
-  - **Cost.** Linear as R7-M112, except the pair loop over a growing set (Σ in·out·|λ|, bounded by `PassPairLimit` per decision; RP8's hub row, G563-7 item 3) and the
-    relaxation (one Bellman-Ford over every set holding an expanding and a shortening pass: O(max|S|·|E|) on accepted programs,
-    O(Σ|S|·|E|) when one set grows; RP8's global-rounds row, G563-9 item 5). Call scratch only, warm 0 B.
-  - **Rejected:** the exact decision by pushdown summaries now (a second structure; the removal item); the premise closure's
-    resource failure for an undecided set (8.3.3 Limits ties it to the analysis that reached the limit; d1 showed no closure
-    expands such a set); a common-suffix form of the pair loop unmeasured (G563-7 item 3); recording at each node owner (F3); a
-    supplier without a scope skipped as "no facts" (a silent default; G563-9 item 3); the owner's O-638 (A), landing the measured cost
-    unbounded (the fan-out hub at N = 8 and 16 takes seconds and grows with the product), and (C), a grouped decision first (a second
-    structure before the bound).
+- **R7-M228 SPEC 8.3.3's Unbounded Types along a projection path join R7-M112's pass graph**: superseded by R7-M583 (Q-1476); full text: 7a064f6231.
 - **R7-M229 An `==` Origin position fits both directions and is classified by the failed ones** (Back, 2026-12-04; R7-T3 a/b M2;
   Major, a mover; design `artifacts/units/r7t3/design-ab.md` Revision 1 R1.1; review `review-impl-m2.md`; B's rulings on the delta review
   and on the implementation review) SPEC 3.8, 15.3.5, 15.6.5, 10.7.
@@ -32178,6 +32030,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   merge c7927b7fc) SPEC 15.6.4 ("only where the premises make it one"; "an unproven absence of retention never permits access"; decided per
   argument, never per Origin), 8.2.3 (closed under replacement; every projection a query needs "however deep, whatever its spelling"), 8.3.2,
   8.3.3. Amends R7-M301 (Limits kept) and R7-M329 (HiddenKind's run).
+  - Superseded in part by R7-M583 (Q-1476): the join of a holder that stands on its own chain (`EarlierOnChain`, in "Recursion and limits") is gone, since no chain repeats without end.
   - **Question.** Can some body of the view make these two Types one, whatever their Origins? A yes keeps the Loan. Retention's no is a claim
     about every body, so it may depend on nothing but the declaration: no reading chosen by the two asked Types, since a body reaches the
     same Types through any spelling of its scope.
@@ -42566,6 +42419,37 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** a finite atom valued `static` at the solve (a second class for a fixed Origin, and Binding's own checks, such as Owned, read the atom before it); a test on the last name of the path (`G.p.x` is anchored in `p`); `unnamed_addr` kept where no address is seen (a second owner of that question; LLVM derives the attribute itself).
 - **R7-M705 A document's root functions stand in its execution scope, `public main` among them; a declaration's question asked beside a function's body is read in the declaration** (Q-1656, W-685; 2026-12-26; Back; Binding; PLAN G3491 class 1, G3482 class 2) SPEC 6.1.1, 9.1, 9.5, 22.4.2, 15.2.3, 8.5. `DeclareFunction` declared `public main` in the module's scope, a rule of the text before the owner's SPEC revision of 2026-10-15 (72fb4b7913); it goes. Startup selection never read that scope: it walks the declarations (`Binding.Startup`, `IsRootMain`). `StaticOrigin` held every question without a function, asked while a function's body is bound, for a broken contract; a declaration's one (`forming.Definition` is no function: a Field's Type, asked by `Owned` over its struct) takes the arm of top-level statements.
   - **Rejected:** `public main` in both scopes with a second check for the duplicate (two owners of one fact).
+- **R7-M583 SPEC 8.3.3's recursive Contract is an error at its declaration, found by one walk over the pass's Contracts** (Q-1476, W-683; Back and Front,
+  2026-12-26; PLAN G2978; the owner's O-1106 (8); an acceptance mover; supersedes R7-M112, R7-M228, R4-M87, BU-65's Bound and the join of R7-M306) SPEC 6.1.4, 8.2.3, 8.3.1,
+  8.3.2, 8.3.3, 15.6.4, 23.1.2.
+  - **Rule.** An edge K -> D says that `T is K` supplies a conformance of some Type to D: D is an ancestor of K, or a Contract that the
+    supplied part of a clause of K requires (the operands of `and`; nothing under `or` or `not`; `not not C` is C). The subject and the
+    Type arguments are not read. A Contract on a cycle of edges is recursive: one `CyclicBinding_Kd` at its declaration, related to the
+    Constraints that form its cycle, its own first. No Contract declaration names an identity's Type, a function requirement's Constraint
+    or an enclosing declaration's as an edge.
+  - **Owner and representation.** `Binding.Contracts.Recursion.cs`: `CheckRecursiveContracts`, asked once per BindConstraints when every
+    Contract clause is bound and before a declaration's premises are supplied (`ExpandContractPremises`; a `when` scope has one step
+    of supply before it). The graph is made of the published `contractShapes` (Ancestors, bound
+    Constraints) in pooled scratch and walked by an iterative Tarjan: linear, no depth, no limit, no proof.
+  - **A refused Constraint supplies nothing.** `FailRecursive` keeps each Constraint that forms a cycle with its Contract's record
+    (`recursiveClauses`, by source); `FailedClauseRead` asks it first, so what misses it rests on that record, also where another premise
+    error keeps the Contract's context (`KeepsPremiseErrorContext`). Rejected: `FailPremise` for the clause (the Contract then keeps its
+    context for each use, and `grow-self` does not end); no context for a cycle (a Contract's own clauses gain dependent records). Three
+    readers take one step of a clause without asking its state and walk no further (a link's walk `SupplyOf`, `SuppliesIdentity`,
+    `AddClauseParts`): refused programs only (PLAN G3285).
+  - **What follows.** A recursive Contract is refused like one with a failed parent, so none of its facts is supplied, a premise's supply
+    names finitely many Contracts, and a projection's Contracts end. Removed: the pass graph of expanding recursion
+    (`Binding.Contracts.Expansion.cs`, `AnalysisBound.PassPairs`, `PassPairLimit`), the recursive-base view (`TyCtxt.RecursiveContracts`,
+    `Binding.RecursiveContracts`, `TyCtxt.RecursiveBase`), the widening of effects in MirEffects (SPEC 15.6.4's sentence) and the
+    non-recursive clause of BU-65's inline summaries.
+  - **Kept.** `PremiseClosureLimit`: a question that follows a finite chain through 34 Contracts still reaches it, and so does a finite supply of
+    more than 2,048 premises at one Type (nine levels of two associates). Unbounded Types in a function's premises
+    (R7-M228's identity rule there) are unchanged.
+  - **Rejected.** A record at each reference (one failure of the declaration is one record); a separate code (`CyclicBinding_Kd` is the
+    code of a cycle of parents, the same fact with one more kind of edge); reading `Self is C`'s subject (the owner's K1: any Type).
+  - **Tests.** `RecursiveContractTest.ARecursiveContractIsItsDeclarationsError` and `ARecursiveContractIsFoundWhateverItsArguments`;
+    `TypeDagScalingTest.TheRecursiveContractsAreFoundInOneLinearWalk`. A test about depth or a limit states a finite chain
+    (`ContractChain`, `contract R[n]`).
 - **R9-M42 R9's exit: the gate (plan §10.3) item by item at dev db0c78af3, and the owner's review** (Coordinator, 2026-12-26; the owner's message of 2026-12-25, 23:48,
   verbatim 「R9の構文解析のパフォーマンス悪化は許容します。完了の作業を進めてください。」, and O-1235 (A), 23:53 and 23:54, verbatim 「→変更してください」,
   「「符号付きの数を、構文木の1つの節にする」は行わずに閉じる」 and 「上記方針でお願いします。」; pages `artifacts/units/r9-exit/x1.md`, `artifacts/units/r9-exit/exit/`)
