@@ -177,6 +177,26 @@ public partial class CallOriginRelationTest
         ScalarEmissionTest.EmitFixture("CallOriginRelationLiteralOperand", program, string.Empty);
     }
 
+    // SPEC 10.1 step 5, 10.5, 15.3.6: a clause of the callee that names a slot of the receiver's Type at its required side is asked of the slot's region, which has no value while an
+    // argument waits: it is no Unknown then, and the selected call's obligation judges it. bound: the slot inside a Contract's argument. callable: inside a Function Type.
+    [Theory]
+    [InlineData("bound-v", "T is Wk<W>", "Pg<ref/i32 during c>", "c", "")]
+    [InlineData("bound-i", "T is Wk<W>", "Pg<ref/i32 during c>", "q", "UnprovenConstraint_Kd: return CALL")]
+    [InlineData("callable-v", "T is Callable<(W) -> i32>", "((ref/i32 during c) -> i32)", "c", "")]
+    [InlineData("callable-i", "T is Callable<(W) -> i32>", "((ref/i32 during c) -> i32)", "q", "UnprovenConstraint_Kd: return CALL")]
+    public void AClauseOverASlotWaitsForTheCallThatGivesItsValue(string form, string clause, string supplied, string slot, string records)
+    {
+        foreach (var call in new[] { "b.runw(p, .None)", "runF(b, p, .None)" })
+        {
+            var program =
+                "contract Wk<W>\nstruct Pg<X>\n    Self is Wk<X>\n    public let x: X\n    public init(x: X) => self.x = x@move\n" +
+                $"struct Bw<W>\n    public let o: W\n    public init(o: W) => self.o = o@move\n    public func runw<T>(self: ref/Self, x: ref/T, w: Option<W>) -> i32\n        {clause}\n        return 7\n" +
+                $"func runF<W, T>(b: ref/Bw<W>, x: ref/T, w: Option<W>) -> i32\n    {clause}\n    return 7\n" +
+                $"func g(p: ref/{supplied}, b: ref/Bw<ref/i32 during {slot}>, r: ref/i32 during c) -> i32\n    return {call}\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {call}", program, records.Replace("CALL", call, StringComparison.Ordinal));
+        }
+    }
+
     // A call that no parameter, clause or relation of its method ties to the receiver's Type opens none of its Origins (Binding.NamesOccurrence): it asks what a call of a
     // method of a Type without Origins asks, also where the evidence of its signature has a declaration that holds no relation (held: T is Keeper).
     [Theory]
