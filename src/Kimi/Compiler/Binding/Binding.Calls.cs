@@ -20,6 +20,11 @@ public sealed partial class Binding
 
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
+        if (HirTables.CallStorage(call) is { } earlier)
+        {
+            earlier.FormsNoResult = false; // Bound again (a Case's payload, SPEC 10.5.1): what this selection finds, also none, decides what the call owes.
+        }
+
         var enclosingAcquisition = this.acquisitionFailure;
         try
         {

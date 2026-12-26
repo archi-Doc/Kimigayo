@@ -186,7 +186,7 @@ public sealed class CallPlan
 
     // SPEC 10.1, 23.1.2: a part of the call failed after the selection (Binding.OweClauses), so the plan holds the selection alone: its result
     // stands for none (Never), and a slot that only the failed part would fill has no value. The call is not Resolved, so no reader of a call's
-    // plan (Binding.CallOf, Of) meets it; Final asks its clauses (Binding.SelectionOf).
+    // plan (Binding.CallOf, Of) meets it; Final asks its clauses (Binding.SelectionOf). It holds until the call is bound again (Binding.BindCall).
     internal bool FormsNoResult { get; set; }
 
     // The Contract reference whose requirement the call selected: a bound reference (Indexable<Name>) when the Contract

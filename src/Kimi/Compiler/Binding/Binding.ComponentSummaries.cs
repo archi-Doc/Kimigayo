@@ -107,6 +107,11 @@ public sealed partial class Binding
 
         var own = this.SelfType(instance.Symbol);
         var components = own.Components.ToArray();
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = instance.Components[i] is { CarriesAnyOrigin: false } closed ? closed : components[i]; // The Contract reference may name it (`T.(K<U>).Next`).
+        }
+
         components[slot] = this.SelfType(symbol);
         var scope = this.ConstraintScope(declaration);
         return this.StoredType(stored, this.types.Rebuild(own, components, own.Origin, own.OriginArguments.ToArray())) is { } projected &&
