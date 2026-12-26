@@ -106,15 +106,36 @@ public sealed partial class Binding
                 completed &= this.EraseArgument(argument.Node!, erased);
                 operations[i] = operations[i] with { SourceType = erased };
             }
-            else if (operations[i].ValueAtParameter && !ReferenceEquals(own, BoundType.Never) && this.WritesOwnerLayer(call, scope))
+            else if (operations[i].ValueAtParameter && !ReferenceEquals(own, BoundType.Never) && (this.TakesPremise(call, scope) || this.WritesOwnerLayer(call, scope)))
             {
-                // SPEC 15.6.1: a composite literal that its operation bound before its call is judged by its own Type (JudgeCallFit). TEMPORARY condition (PLAN G2467, G3250):
-                // without a layer the relation is asked nowhere yet, as before; Q-1589 opens the receiver's Origins and asks it of every such literal, so the condition goes with it.
+                // SPEC 15.6.1: a composite literal that its operation bound before its call is judged by its own Type (JudgeCallFit). A premise's parameter names the scope's own Origins.
+                // TEMPORARY condition (PLAN G2467, G3250): a declared conformance's names the receiver's, which nothing opens yet, so the relation is asked only where a layer is written;
+                // Q-1589 opens them and asks it of every such literal, so the whole condition goes with it.
                 operations[i] = operations[i] with { AdaptedType = operations[i].Kind == ArgumentOperationKind.Borrow ? this.TemporaryBorrow(argument.Node!, own) : own };
             }
         }
 
         return completed;
+    }
+
+    // Whether a premise of `scope` supplies the requirement that the operator call `call` is pinned to (SPEC 13.3.4), and no declared conformance.
+    private bool TakesPremise(InvocationKoto call, BindingScope scope)
+    {
+        if (HirTables.CallStorage(call)?.Pin?.Requirements is not { } group)
+        {
+            return false;
+        }
+
+        var start = this.premiseRows.Count;
+        this.PremiseRows(group.Self, scope, this.premiseRows);
+        var found = false;
+        for (var i = start; !found && i < this.premiseRows.Count; i++)
+        {
+            found = this.premiseRows[i] is { Alias: false, Available: true, Symbol: { } contract } && ReferenceEquals(contract, group.Contracts[0]);
+        }
+
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+        return found;
     }
 
     // Whether an operand of `call`, or a part of its literal, has a Type written with a layer that `scope` reads as its target (ReadLayers); a literal's own Type keeps none.
