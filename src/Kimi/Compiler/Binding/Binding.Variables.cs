@@ -109,8 +109,7 @@ public sealed partial class Binding
             this.CheckCaseBound(variable);
         }
 
-        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) and its
-        // initializer's written set Types' (BindOriginSetTypes; SPEC 15.4.4) among them. Its initializer's close (ResolveInitializerOrigins) and
+        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) among them. Its initializer's close (ResolveInitializerOrigins) and
         // its block (RecordReplacedRows) read them.
         var begin = this.obligations.Count;
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
@@ -122,7 +121,6 @@ public sealed partial class Binding
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.WrittenLocalType(type, scope) : null;
         if (originDeclaration is not null)
         {
-            this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
             declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its clauses'.
         }

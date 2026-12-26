@@ -580,18 +580,6 @@ public sealed partial class Binding
         return this.PairSlotCondition(layer, ref use, default) is { } condition ? this.InBody(RequiredCondition(condition), root, body) : null;
     }
 
-    // SPEC 15.3.4: whether a use is a binding set named in a Constraint (not an associated specification) that its declaration holds.
-    private bool ConstraintSet(Koto use)
-    {
-        if (use is not TypeSemanticsKoto { DeclaredOrigin: { } label } || OriginOwner(use) is not { } owner ||
-            this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(label) is not { } declared || !ReferenceEquals(declared.Parent, use))
-        {
-            return false;
-        }
-
-        return ClauseAround(use) is { IsAssociatedConstraint: false };
-    }
-
     private OriginDeclaration OriginDeclarationFor(Koto owner)
     {
         if (!this.originDeclarations.TryGetValue(owner, out var declaration))
@@ -601,35 +589,6 @@ public sealed partial class Binding
         }
 
         return declaration;
-    }
-
-    private bool PartialOriginContractReady(FunctionKoto function)
-    {
-        if (!this.originDeclarations.TryGetValue(function, out var declaration))
-        {
-            return true;
-        }
-
-        var clauses = OriginClauses.Get(function);
-        for (var i = 0; i < clauses.Count; i++)
-        {
-            var clause = clauses[i];
-            if (Pending(clause.Left) || Pending(clause.Right))
-            {
-                return false;
-            }
-        }
-
-        return true;
-
-        bool Pending(Koto syntax) => syntax switch
-        {
-            IdentifierNameKoto name => declaration.DeclaredAt(name.IdentifierName) is { } declared && HirTables.TypeOf(declared.Parent!) is null && this.RefusalOf(declared) is null,
-            ParenthesizedKoto parentheses => Pending(parentheses.Operand),
-            MemberAccessKoto member => Pending(member.Left),
-            BinaryKoto binary => Pending(binary.Left) || Pending(binary.Right),
-            _ => false,
-        };
     }
 
     private void PrepareOriginDeclarations()
@@ -913,29 +872,6 @@ public sealed partial class Binding
         if (this.RecordedFailure(use) == BindingRequirement.None)
         {
             this.RecordPending(use, BindingRequirement.MissingName, this.FailedInput(refusal) is { } input ? [input] : []);
-        }
-    }
-
-    private BoundType? BindOriginSetType(TypeSemanticsKoto syntax, BindingScope scope)
-    {
-        if (HirTables.TypeOf(syntax) is { } known)
-        {
-            return known;
-        }
-
-        // SPEC 9.2, 9.7.2: `(Outer<T>.G{o}).f` puts the set's Type at a qualifier position; elsewhere it is a Type occurrence (15.3.1).
-        var path = this.NamePath(syntax, scope);
-        return path.Symbol?.Declaration is GroupKoto
-            ? this.BindContainerQualifier(syntax, path.Symbol, scope, this.TypeContext(syntax, scope))
-            : this.BindType(syntax, scope);
-    }
-
-    // A local's binding sets bind their Types before its declaration completes (BindVariableCore).
-    private void BindOriginSetTypes(OriginDeclaration declaration, BindingScope scope)
-    {
-        foreach (var declared in declaration.Forming.Declared.Values)
-        {
-            this.BindOriginSetType((TypeSemanticsKoto)declared.Parent!, scope);
         }
     }
 
@@ -1308,8 +1244,8 @@ public sealed partial class Binding
         }
     }
 
-    // The pending slots no equality substituted and no failed clause rests (RestsOnFailedClause) complete: a result slot a nontrivial
-    // outlives clause names as an aggregate input, any other by the position rule (OmittedOrigin).
+    // The pending slots no equality substituted and no failed clause rests (RestsOnFailedClause) complete by the position rule
+    // (OmittedOrigin).
     private void CompletePendingOrigins(OriginDeclaration declaration)
     {
         declaration.Forming.State = 2; // Further omission performs the established position rule.
@@ -1322,54 +1258,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            // Only a nontrivial explicit outlives clause universally quantifies a result
-            // slot. Intrinsic well-formedness obligations do not change result elision.
-            var quantified = false;
-            if (pending.Context.Position == TypePosition.Result && ReferenceEquals(pending.Context.Owner, declaration.Owner) && pending.Slot >= 0)
-            {
-                foreach (var relation in declaration.Forming.Relations)
-                {
-                    var a = this.ResolveOrigin(relation.Longer, declaration);
-                    var b = this.ResolveOrigin(relation.Shorter, declaration);
-                    if (!relation.Equality && !OriginOutlives(a, b) && (ContainsOrigin(a, origin) || ContainsOrigin(b, origin)))
-                    {
-                        quantified = true;
-                        break;
-                    }
-                }
-            }
-
-            BoundOrigin? completed;
-            if (quantified && HirTables.Symbol(declaration.Owner) is { } symbol)
-            {
-                var slots = symbol.AggregateInputOrigins ??= new();
-                completed = null;
-                for (var i = 0; i < slots.Count; i++)
-                {
-                    if (ReferenceEquals(slots[i].Occurrence, pending.Use) && slots[i].TargetSlot == pending.Slot)
-                    {
-                        completed = slots[i];
-                        break;
-                    }
-                }
-
-                if (completed is null)
-                {
-                    completed = new(OriginKind.Input, declaration.Owner, InputCount(declaration.Owner) + slots.Count)
-                    {
-                        InputIndex = -1,
-                        Occurrence = pending.Use,
-                        TargetSlot = pending.Slot,
-                    };
-                    slots.Add(completed);
-                }
-            }
-            else
-            {
-                // SPEC 15.4.1: the slot completes as it would have without the clauses, including its Semantics condition.
-                completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Exclusive, pending.Slot, pending.BorrowCondition);
-            }
-
+            // SPEC 15.4.1: the slot completes as it would have without the clauses, including its Semantics condition.
+            var completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Exclusive, pending.Slot, pending.BorrowCondition);
             if (completed is not null && !ReferenceEquals(completed, origin))
             {
                 declaration.Forming.Replacements[origin] = completed;

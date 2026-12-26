@@ -627,7 +627,7 @@ public sealed partial class Binding
         => OriginParts(expression, out var first, out var second, out _) is { } read ? this.OriginNameEnters(read, expression, scope)
             : (first is not null && this.OriginAtomsEnter(first, scope)) || (second is not null && this.OriginAtomsEnter(second, scope));
 
-    // FindOriginCandidate's demand for the name's answer: the environment's formation, the local a local set's name demands, a set's or an
+    // FindOriginCandidate's demand for the name's answer: the environment's formation, the local a local's name demands, an
     // input's Type bound now (each written Type's names in turn), a value's declaration (QueryValueType): a local's, and a parameter's
     // header while its Type is unbound, as an input's. A capture is no demand: it exists once its environment formed, which fixed its
     // Type (SPEC 7.7.2, C-1).
@@ -637,7 +637,7 @@ public sealed partial class Binding
         return target.Forms is not null || target.Kind switch
         {
             OriginTargetKind.Environment => true,
-            OriginTargetKind.Declared => this.RefusalOf(target.Declared!) is null && (target.Symbol is not null || (HirTables.TypeOf(target.Declared!.Parent!) is null && this.NamesEnterBody(target.Declared!.Parent!, target.Scope!))),
+            OriginTargetKind.Declared => this.RefusalOf(target.Declared!) is null && target.Symbol is not null,
             OriginTargetKind.Input => this.InputEnters(target.Scope!, target.Input),
             OriginTargetKind.Value => target.Symbol is { } value && (value.Kind == BindingSymbolKind.Local
                 ? !ReferenceEquals(value.Declaration, OriginOwner(use))
