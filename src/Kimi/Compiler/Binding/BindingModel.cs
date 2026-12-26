@@ -788,7 +788,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
-        var perCall = this.Origin is { IsPerCall: true } || (originArguments is not null && Array.Exists(originArguments, static x => x.IsPerCall)) ||
+        var perCall = this.Origin is { IsPerCall: true } || (originArguments is not null && Array.Exists(originArguments, static x => x is { IsPerCall: true })) ||
             instanceContext?.Any(static x => x.HoldsPerCall) == true;
         var varies = (kind == BoundTypeKind.Function && components is [{ carriesOrigin: true }, ..]) || instanceContext?.Any(static x => x.IdentityVaries) == true;
         var nesting = 0;
