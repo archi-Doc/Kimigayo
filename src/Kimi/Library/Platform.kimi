@@ -3,9 +3,7 @@
 /// order is the order the startup check publishes and the runtime's adapters read. `mapPages`, `releasePages` and
 /// `write` return the platform's raw results, which the runtime's adapters forward and its layer's routines check.
 #Lang("Platform")
-public contract Platform
-    Self is Copy
-
+public contract Platform: Copy
     /// Called once by the runtime before the startup body, with what the loader described.
     func start(boot: Boot) -> Self
     /// A page-aligned run of at least `bytes`, or null.
