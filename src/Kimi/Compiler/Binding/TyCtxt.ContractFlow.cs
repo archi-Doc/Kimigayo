@@ -484,7 +484,15 @@ internal sealed partial class TyCtxt
                     }
 
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
-                    own?.FindAll(x => !ReferenceEquals(x.Member, types)).ForEach(this.AddBound); // It is handed itself below.
+                    foreach (var clause in own ?? [])
+                    {
+                        // It is handed itself below. No lambda: one that captures `types` allocates in every call of this method, a warm one's too.
+                        if (!ReferenceEquals(clause.Member, types))
+                        {
+                            this.AddBound(clause);
+                        }
+                    }
+
                     var handed = this.HandedBy(inputs, result, types?.Declaring, erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null, view);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
                 }
