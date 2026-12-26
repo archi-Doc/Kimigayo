@@ -1289,6 +1289,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("Z is Option<Q>", "S", false, "S, (D, S), Option<(D, S)>")]
     [InlineData("Z is Src\n        S is Z.(Src).Item", "S", false)]
     [InlineData("Z is Src\n        Z is W\n        S is Z.(Src).Item", "S", true)]
+    [InlineData("Z is Kv<D, Q>\n        S is Z.(Src).Item", "S", false)]
+    [InlineData("Z is Kv<D, Q>\n        S is Z.(Src).Item", "Q", false)]
     [InlineData("S is (F.(Grp).Place(u), Q)", "Q", false)]
     [InlineData("S is F.(Grp).Place(u)", "S", true)]
     [InlineData("S is F.(Grp).Place(u)", "S", false, "ref/i32 during b, Q, Z", "Fm")]
@@ -1306,6 +1308,10 @@ public sealed partial class MirBorrowsTest
                 struct Fm
                     Self is Grp
                     associate Place(o) is ref/i32 during o
+                struct Kv<A, B>
+                    Self is Src
+                    associate Src.Item is B
+                    public init() => ()
                 contract Give<E, W, D, F>
                     func mk<S, Q, Z>(self: ref/Self, e: E, k: ref/i32 during u) -> {{result}}
                         W is Src
@@ -1325,6 +1331,54 @@ public sealed partial class MirBorrowsTest
                 public func main() => ()
 
                 """));
+        }
+    }
+
+    // SPEC 15.6.4 (PLAN G3604): the body of a requirement may give what it has to the callables that the requirement's own Constraints state, for an argument of its
+    // Contract, or its Self, may be the Type of what it has; what such a callable gives for it is lent as long. Another parameter, which none of them names, is the call's.
+    [Theory]
+    [InlineData("Z is Kk<D>\n        S is Z.(Kk<D>).It", "S", true)]
+    [InlineData("Z is Mk\n        Z.(Mk).It is D\n        S is Z.(Mk).Ot", "S", true)]
+    [InlineData("Z is Mk\n        Z.(Mk).It is D", "Z", true)]
+    [InlineData("Z is Kq<S>\n        Z.(Kq<S>).It is D", "S", true)]
+    [InlineData("W is Kq<S>\n        W.(Kq<S>).It is D", "S", true)]
+    [InlineData("D is Get<S>", "S", true)]
+    [InlineData("Z is Kk<Self>\n        S is Z.(Kk<Self>).It", "S", true)]
+    [InlineData("Z is Kk<D>", "S", false)]
+    public void TheCallablesOfARequirementsConstraintsTakeWhatItsBodyHas(string clause, string result, bool tied)
+    {
+        foreach (var given in new[] { string.Empty, ", d: Option<ref/D during u>" })
+        {
+            foreach (var (first, last) in new[] { ("m@follow = []", "see(r@move)"), ("see(r@move)", "m@follow = []") })
+            {
+                Assert.Equal(tied && first[0] == 'm' ? "ComparisonLoanConflict_Kd m@follow = []" : string.Empty, Records($$"""
+                    contract Get<T>
+                        func get(self: ref/Self) -> T
+                    contract Kk<T>
+                        associate It
+                        func conv(t: T) -> Self.It
+                    contract Kq<T>
+                        associate It
+                        func conv(i: Self.It) -> T
+                    contract Mk
+                        associate It
+                        associate Ot
+                        func conv(i: Self.It) -> Self.Ot
+                        func back(i: Self.It) -> Self
+                    contract Give<E, W, D>
+                        func mk<S, Z>(self: ref/Self, e: E{{given}}) -> {{result}}
+                            {{clause.Replace("\n", "\n    ")}}
+                    func see<X>(x: X) -> () => ()
+                    func mid<X, W, D, S, Z>(x: X, m: uniq/Array<i32> during a) -> ()
+                        X is Give<ref/Array<i32> during a, W, D>
+                        {{clause.Replace("Self", "X")}}
+                        let r = x.mk<S, Z>(m@follow@ref{{(given.Length == 0 ? string.Empty : ", .None")}})
+                        {{first}}
+                        {{last}}
+                    public func main() => ()
+
+                    """));
+            }
         }
     }
 

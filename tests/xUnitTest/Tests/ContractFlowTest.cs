@@ -929,6 +929,26 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.Equal(2, c.Binding.OriginProofMetrics.FamilyReadings); // M.G at f's Origin and at the family's own; the identities are asked of the signature's form alone.
     }
 
+    // SPEC 15.6.4: n identities that lead from the result, in the order written, to the part of another declaration.
+    [Theory]
+    [InlineData(32, "")]
+    [InlineData(64, "")]
+    [InlineData(128, "")]
+    [InlineData(32, ".(Src).Item")]
+    [InlineData(64, ".(Src).Item")]
+    [InlineData(128, ".(Src).Item")]
+    public void AChainOfIdentitiesReadsEachTieAFewTimes(int count, string projection)
+    {
+        var names = string.Join(", ", Enumerable.Range(0, count).Select(static i => $"Q{i}"));
+        var clauses = $"{string.Concat(Enumerable.Range(1, count - 1).Select(i => $"    Q{i} is Src\n    Q{i - 1} is Q{i}{projection}\n"))}    Q{count - 1} is W.(Src).Item\n";
+        var (c, body) = Built($"contract Src\n    associate Item\ncontract Give<E, W>\n    func g<{names}>(self: ref/Self, e: E) -> Q0\n        W is Src\n{clauses.Replace("    ", "        ")}" +
+            $"func f<X, W, {names}>(x: ref/X, y: ref/i32 during b)\n    X is Give<ref/i32 during b, W>\n    W is Src\n{clauses}    let r = x.g<{names}>(y)\n");
+        c.Binding.OriginProofMetrics = new();
+        _ = Called(c, body);
+        output.WriteLine($"{count}{projection}: {c.Binding.OriginProofMetrics.TieReadings} ties read");
+        Assert.InRange(c.Binding.OriginProofMetrics.TieReadings, count, 12 * count);
+    }
+
     // Two projections of a Type that has a part at 2^n places are compared by its distinct parts.
     [Theory]
     [InlineData(4)]

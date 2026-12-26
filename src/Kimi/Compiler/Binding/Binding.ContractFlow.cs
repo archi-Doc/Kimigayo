@@ -315,9 +315,9 @@ public sealed partial class Binding
     // The Origins of a member's signature that stand there for the member's own Type parameters alone: in a Type that a call gives for one of them, or in the
     // parameter where no call has chosen (TyCtxt.Stated), not in its Self or its Contract's arguments, nor in what an identity of the member's Constraints makes
     // one with a part that another declaration has, directly or through a further one. Two identical Types have identical parts (SPEC 8.2.3), so an identity ties
-    // its two sides part by part, and what stands beside a part that is another's is the call's still (`S is (Self.H, Q)`). A projection below a parameter is the
-    // call's as the parameter is. The signature may name `static` itself. None where an identity has no image: any may be tied. `view`: the one that the signature
-    // is read in.
+    // its two sides part by part, and what stands beside a part that is another's is the call's still (`S is (Self.H, Q)`). A projection is another's where the
+    // parameter that it is below is; what brings a Loan from it to the parameter is a callable that names both (CallableNodes). The signature may name `static`
+    // itself. None where an identity has no image: any may be tied. `view`: the one that the signature is read in.
     internal HashSet<BoundOrigin> Quantified(Subst? member, RetentionView view)
     {
         if (member is not { Types.IsEmpty: false } || this.Identities(this.ConstraintScope(member.Target.Declaration), member) is not { } identities)
@@ -335,7 +335,8 @@ public sealed partial class Binding
             var (stated, root) = (part.IsAbstract ? Stated(this.Instantiated(part, member)!) : [], part.AtomRoot);
             if (root is not null && ReferenceEquals((this.OwnedOrigin(root) ?? this.OuterOrigin(root))?.Declaration, member.Target.Declaration))
             {
-                ties.AddRange(part.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection ? [(stated, Stated(this.Instantiated(root, member)!))] : []);
+                var whole = this.Instantiated(root, member)!; // One of a known form here has in its own parts what its projection is.
+                ties.AddRange(!ReferenceEquals(part, root) && this.InView(whole, view).IsAbstract ? [(stated, Stated(whole))] : []);
             }
             else if (!stated.TrueForAll(Array.ConvertAll(this.NamedOrigins(part).ToArray(), x => x.IsOwned ? null : this.InstanceOrigin(x, member)).Contains))
             {
@@ -346,6 +347,7 @@ public sealed partial class Binding
         for (var count = -1; count != given.Count;)
         {
             count = given.Count;
+            this.OriginProofMetrics?.TiesRead(ties.Count);
             ties.FindAll(x => x.With.Exists(given.Contains)).ForEach(x => given.UnionWith(x.Here));
         }
 
@@ -870,12 +872,13 @@ public sealed partial class Binding
                     : node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, function.Binder), true);
         }
 
-        foreach (ref readonly var place in this.Positions(callable.Member is { Types.Length: > 0, Declaring: { } contract } ? contract : null))
+        if (callable.Member is { Types.Length: > 0, Declaring: { } contract } member)
         {
-            if (this.PlaceOrigin(place) is { } origin && node(origin, true) is var at && !nodes.Contains(at))
-            {
-                nodes.Add(at); // What a Constraint of a parameter of its own brings to an argument of its Contract goes on to its Self.
-            }
+            // What a Constraint of its own brings to an argument of its Contract goes on to its Self. The other way, what the body has goes to the callables that
+            // such a Constraint states, which may take it as an argument of the Contract or as the Self.
+            var arguments = this.PlaceOrigins(contract).ConvertAll(x => node(x, true));
+            nodes.AddRange(arguments.Except(nodes).ToArray());
+            takers.AddRange(this.PlaceOrigins(member.Self).ConvertAll(x => node(x, true)).Union(arguments).Select(static x => (new[] { x }, new[] { x })));
         }
 
         takers.AddRange(past ? [([], [.. nodes])] : []);

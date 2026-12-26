@@ -137,6 +137,9 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the readings of what families state (<c>Binding.StatedReferences</c>).</summary>
     internal long FamilyReadings { get; private set; }
 
+    /// <summary>Gets the ties of identical parts that the growth of what no call chooses has read (<c>Binding.Quantified</c>).</summary>
+    internal long TieReadings { get; private set; }
+
     /// <summary>Gets the worklist insertions of all closures.</summary>
     internal long Insertions { get; private set; }
 
@@ -198,6 +201,7 @@ internal sealed class OriginProofMetrics
         this.ComparedParts = 0;
         this.FamilyReadings = 0;
         this.FormedPlaces = 0;
+        this.TieReadings = 0;
         Array.Clear(this.edges);
     }
 
@@ -216,6 +220,8 @@ internal sealed class OriginProofMetrics
     internal void FamilyReading() => this.FamilyReadings++;
 
     internal void FormedPlace() => this.FormedPlaces++;
+
+    internal void TiesRead(int count) => this.TieReadings += count;
 
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 
