@@ -172,6 +172,16 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
             : this.types.Rebuild(type, (BoundType[])type.Components, origin, arguments);
 
+    // SPEC 3.3.2, 15.3.1, 8.5.1: the Type that a name denotes, with the slot that the Origin written on the name binds (SlotRefusal). A Slice's
+    // slot is its own Origin. The written atom is bound first, its failure being its own (SPEC 23.1.2).
+    private BoundType? FillSlots(BoundType type, TypeSemanticsKoto annotation, Koto use, BindingScope scope)
+    {
+        var origin = this.WrittenOrigin(annotation, scope);
+        return SlotRefusal(annotation, type) is not BindingRequirement.None and var refusal ? this.Record(use, refusal, [])
+            : origin is null ? null
+            : type.Kind == BoundTypeKind.Slice ? this.WithOrigins(type, origin, []) : this.WithOrigins(type, type.Origin, [origin]);
+    }
+
     private BoundType? CompleteOrigins(BoundType type, TypeSemanticsKoto? annotation, Koto use, BindingScope scope, TypeBindingContext context)
     {
         if (annotation is { OriginEntries.IsSingle: false })
@@ -179,17 +189,21 @@ public sealed partial class Binding
             return null; // The record of a list that Binding cannot read yet stands (PrepareOriginDeclarations).
         }
 
-        // SPEC 3.3.2, 15.3.1, 8.5.1: a slot binding, an Origin on a Type name, needs a slot of the Type its name denotes (SlotRefusal). Its written
-        // atom is bound first, its failure being its own (SPEC 23.1.2).
-        var written = annotation is { HasOrigin: true };
-        if (written && (annotation!.Type is null || annotation.IsTransparentWrapper) && SlotRefusal(annotation, type) is not BindingRequirement.None and var refusal)
+        // SPEC 15.3.1: the Origins on a Type name fill slots of the Type it denotes, first; those on a layer (`written`) are the layer's own.
+        var named = annotation is { HasOrigin: true } && (annotation.Type is null || annotation.IsTransparentWrapper);
+        if (named)
         {
-            _ = this.WrittenOrigin(annotation, scope);
-            return this.Record(use, refusal, []);
+            if (this.FillSlots(type, annotation!, use, scope) is not { } filled)
+            {
+                return null;
+            }
+
+            type = filled;
         }
 
         // SPEC 15.3.1: a layer that takes an outer Origin: a borrow, a Slice or an application `s/U`, and a written Type parameter, which here is
-        // a pair binder's layer or carries Origin arguments: a slot binding's target is decided above.
+        // a pair binder's layer or carries Origin arguments.
+        var written = !named && annotation is { HasOrigin: true };
         if (IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication || (type.Kind == BoundTypeKind.Parameter && written))
         {
             var origin = written ? this.WrittenOrigin(annotation!, scope) : type.Origin;
@@ -231,10 +245,11 @@ public sealed partial class Binding
                 return this.Record(use, BindingRequirement.InvalidOrigin, []);
             }
 
-            var supplied = !ReferenceEquals(origin, type.Origin);
-            if (supplied)
+            var supplied = named; // A Slice's, which FillSlots supplied.
+            if (!ReferenceEquals(origin, type.Origin))
             {
                 type = this.WithOrigins(type, origin, (BoundOrigin[])type.OriginArguments);
+                supplied = true;
             }
 
             // A conditional pair slot exists only in admitted borrow cases. Its payload keeps its own Origins
@@ -285,9 +300,10 @@ public sealed partial class Binding
             var schema = target.Symbol?.Schema;
             var count = schema?.Origins.Count ?? 0;
 
-            // SPEC 15.3.1: an Origin on the name binds the only slot of a one-slot schema (the target decided above); it adds no borrow layer.
-            var completes = count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!))));
-            if (completes)
+            // The node that fills the last slot, written or omitted, forms the Type: a name whose slots a wrapper completes (SuppressOuter) does not.
+            var open = count != 0 && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!));
+            var completes = open ? !context.SuppressOuter : named;
+            if (open && completes)
             {
                 var arguments = this.originScratch.Rent(count);
                 Array.Clear(arguments, 0, count);
@@ -296,17 +312,6 @@ public sealed partial class Binding
                     for (var i = 0; i < target.OriginArguments.Count; i++)
                     {
                         arguments[i] = target.OriginArguments[i];
-                    }
-
-                    if (written)
-                    {
-                        var slot = this.WrittenOrigin(annotation!, scope);
-                        if (slot is null)
-                        {
-                            return null;
-                        }
-
-                        arguments[0] = slot;
                     }
 
                     for (var i = 0; i < count; i++)
