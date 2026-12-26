@@ -1,6 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text;
+using System.Text.RegularExpressions;
+using Kimi;
+using Kimi.Compiler;
 
 namespace Verification;
 
@@ -10,6 +13,58 @@ internal static class AssociatedInferenceWorkloads
     private const string HeirBase = "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Kind\n    associate Tag\n" +
         "    func tag(self: ref/Self) -> Option<Self.Tag>\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n" +
         "    public func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"get\")\n";
+
+    // A program as written, reversed and shuffled: neither its result nor its records depend on the order (SPEC 8.3.3 Finality).
+    internal static string[] InThreeOrders(string program) => [program, Reversed(program), Shuffled(program)];
+
+    internal static string Reversed(string program) => Arranged(program, static count => [.. Enumerable.Range(0, count).Reverse()]);
+
+    // By a fixed seed, so each run reads the same program.
+    internal static string Shuffled(string program)
+    {
+        var random = new Random(172);
+        return Arranged(program, count =>
+        {
+            int[] order = [.. Enumerable.Range(0, count)];
+            random.Shuffle(order);
+            return order;
+        });
+    }
+
+    // The program with each group of several definitions, and of several functions of one declaration (a Contract's requirements, a
+    // definition's members), in the order that `order` gives for its count; the groups are asked in one sequence whatever it answers.
+    internal static string Arranged(string text, Func<int, int[]> order)
+    {
+        // An item is a line at the text's own indentation with the deeper lines after it.
+        var indent = text.Length - text.TrimStart(' ').Length;
+        string[] items = [.. Regex.Matches(text, $@"^ {{{indent}}}(?! ).*\n?(?:^ {{{indent + 1},}}.*\n?)*", RegexOptions.Multiline).Select(static x => x.Value)];
+        if (string.Concat(items) != text)
+        {
+            throw new ArgumentException("A line stands outside its declaration's indentation.", nameof(text));
+        }
+
+        int[][] groups = [.. new[] { "struct ", "func " }.Select(kind => Enumerable.Range(0, items.Length).Where(i => Regex.IsMatch(items[i], $"^ *(public |open )*{kind}")).ToArray())];
+        for (var i = 0; i < items.Length; i++)
+        {
+            var body = items[i].IndexOf('\n') + 1;
+            if (body != 0 && body != items[i].Length)
+            {
+                items[i] = items[i][..body] + Arranged(items[i][body..], order);
+            }
+        }
+
+        var written = items.ToArray();
+        foreach (var places in groups.Where(static x => x.Length > 1))
+        {
+            var ordered = order(places.Length);
+            for (var i = 0; i < places.Length; i++)
+            {
+                items[places[i]] = written[places[ordered[i]]];
+            }
+        }
+
+        return string.Concat(items);
+    }
 
     // R7-C4 (PLAN G172): a one-value chain of n definitions (valid by SPEC 8.5.5: every X is i32), n requests in sequence.
     internal static string OneValueChain(int n)
@@ -143,27 +198,50 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(0, 9).Select(i => RingMember($"R{i}", $"R{(i + 1) % 9}", string.Empty) +
                 $"    public func e(self: ref/Self) -> i32 => 0\n    public func f(self: ref/Self) -> {(i == 0 ? r0 : "i32")} => 0\n")) + "()";
 
-    // A ring of 9 whose R5.X has two more constant sources, e: i32 and f: i64 (a conflict reading nothing in the component), e first or not.
-    internal static string RingWithConflict(bool eFirst)
+    // A ring of 9 whose R5.X has two more constant sources, e: i32 and f: i64 (a conflict reading nothing in the component).
+    internal static string RingWithConflict()
         => "contract RC\n    associate X\n    associate Y\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +
             "    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n    func e(self: ref/Self) -> Self.X\n    func f(self: ref/Self) -> Self.X\n" +
-            string.Concat(Enumerable.Range(0, 9).Select(i => RingMember($"R{i}", $"R{(i + 1) % 9}", string.Empty) + (eFirst
-                ? $"    public func e(self: ref/Self) -> i32 => 0\n    public func f(self: ref/Self) -> {(i == 5 ? "i64" : "i32")} => 0\n"
-                : $"    public func f(self: ref/Self) -> {(i == 5 ? "i64" : "i32")} => 0\n    public func e(self: ref/Self) -> i32 => 0\n"))) + "()";
+            string.Concat(Enumerable.Range(0, 9).Select(i => RingMember($"R{i}", $"R{(i + 1) % 9}", string.Empty) +
+                $"    public func e(self: ref/Self) -> i32 => 0\n    public func f(self: ref/Self) -> {(i == 5 ? "i64" : "i32")} => 0\n")) + "()";
 
-    // A ring of 9 whose two least simple names tie: GA.R0 -> GB.R0 -> R2 -> ... -> R8 -> GA.R0, GA or GB declared first.
-    internal static string NestedRing(bool gaFirst)
+    // A ring of 9 whose two least simple names tie: GA.R0 -> GB.R0 -> R2 -> ... -> R8 -> GA.R0.
+    internal static string NestedRing()
     {
         var ga = "struct GA\n" + RingMember("R0", "GB.R0", "    ").Replace("    struct R0", "    public struct R0", StringComparison.Ordinal);
         var gb = "struct GB\n" + RingMember("R0", "R2", "    ").Replace("    struct R0", "    public struct R0", StringComparison.Ordinal);
         return "contract RC\n    associate X\n    associate Y\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +
-            "    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n" + (gaFirst ? ga + gb : gb + ga) +
+            "    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n" + ga + gb +
             string.Concat(Enumerable.Range(2, 7).Select(static i => RingMember($"R{i}", i == 8 ? "GA.R0" : $"R{i + 1}", string.Empty))) + "()";
+    }
+
+    // Binds a Create program and tells whether its outcome is the axis's: `refused` without its bindings has one record for each of its `size`
+    // definitions (SPEC 8.5.5: each value reads itself around the ring, so none has evidence), and every other program is accepted.
+    internal static bool Holds(Compilation c, string axis, int size, bool explicitBinding)
+    {
+        var records = axis == "refused" && !explicitBinding ? size : 0;
+        var holds = c.Bind().IsComplete == (records == 0) && c.Binding.Issues.Count == records;
+        for (var i = 0; holds && i < records; i++)
+        {
+            holds = c.Binding.Issues[i].Code == DiagnosticCode.AssociatedTypeInferenceFailed_Kd;
+        }
+
+        return holds;
     }
 
     internal static string Create(string axis, int size, bool explicitBinding)
     {
         var text = new StringBuilder();
+        if (axis == "views")
+        {
+            // One Contract at `size` bound references, each with a value of its own (valid by SPEC 8.6.1, 8.5.5: C<Tag_i>'s Item is Tag_i).
+            var tags = Enumerable.Range(0, size);
+            return "contract C<T>\n    associate Item\n    func read(value: T) -> Self.Item\n" + string.Concat(tags.Select(static i => $"struct Tag{i}\n")) + "struct S\n" +
+                string.Concat(tags.Select(static i => $"    Self is C<Tag{i}>\n")) +
+                (explicitBinding ? string.Concat(tags.Select(static i => $"    associate C<Tag{i}>.Item is Tag{i}\n")) : string.Empty) +
+                string.Concat(tags.Select(static i => $"    public func read(value: Tag{i}) -> Tag{i} => $abort(\"unused\")\n"));
+        }
+
         if (axis == "refinement")
         {
             text.Append("contract P\n    associate Item\n");
@@ -233,7 +311,7 @@ internal static class AssociatedInferenceWorkloads
             text.Append($"    func read{i}() -> Self.Item\n");
         }
 
-        var count = axis is "declarations" or "external" or "unrelated" ? size : 1;
+        var count = axis is "declarations" or "external" or "refused" or "unrelated" ? size : 1;
         for (var n = count - 1; n >= 0; n--)
         {
             text.Append($"struct S{n}\n    Self is C\n");
@@ -242,10 +320,15 @@ internal static class AssociatedInferenceWorkloads
                 text.Append("    associate C.Item is i32\n");
             }
 
-            var result = axis == "external" && n != 0 ? $"S{n - 1}.(C).Item" : "i32";
+            var (result, body) = axis switch
+            {
+                "external" when n != 0 => ($"S{n - 1}.(C).Item", "42"),
+                "refused" => ($"S{(n + size - 1) % size}.(C).Item", "$abort(\"unused\")"), // external's chain, closed
+                _ => ("i32", "42"),
+            };
             for (var i = 0; i < requirements; i++)
             {
-                text.Append($"    public func read{i}() -> {result} => 42\n");
+                text.Append($"    public func read{i}() -> {result} => {body}\n");
             }
         }
 
