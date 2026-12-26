@@ -23,6 +23,7 @@ public sealed class ConditionalCaptureTest
     private const string NodeHead = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc f<s/T>(m: s/T, o: obj/Node) -> i32\n";
     private const string ObjectView = NodeHead + "    s is objref or objuniq\n    var p = o@move\n    let y = p@s\n"; // `s/Node` (G759).
     private const string UniqFamily = NodeHead + "    s is uniq or objuniq\n    var p = o@move\n    let y = p@s\n"; // A family.
+    private const string OwnerUniqLayer = "func f<s/T>(m: s/T, x: s/(uniq/i32 during b) during a) -> i32\n    s is owner or uniq\n"; // PLAN G1355's limit.
 
     // SPEC 7.7.2, 8.14, 3.5.2 (DECISIONS BU-184): an entry of a pair target or a projection acquires as its initialization would in each
     // case: Copy where Copy is proven, otherwise the entry's TransferRequired_Kd; `@move` transfers it, and a later Move is MovedPlace_Kd.
@@ -71,12 +72,25 @@ public sealed class ConditionalCaptureTest
         => Assert.Equal(codes, Codes(function));
 
     // Interim (DECISIONS BU-184 amended by G254b): until the bare Reborrow rule names an adaptation family (PLAN G254's family limit) and
-    // carries its limit (PLAN G254c), a family `p@s` whose bare acquisition Reborrows in some admitted case, or a layer whose owner case
+    // carries its limit (PLAN G1355), a family `p@s` whose bare acquisition Reborrows in some admitted case, or a layer whose owner case
     // Reborrows its target beside an invariant case, is not captured: a located Unsupported_Kd at a written entry, since a body's bare use
     // of it would Reborrow uncontained in the call receiver.
     [Fact]
     public void AReborrowingFamilyIsUnsupportedUntilTheFamilyRow()
         => Assert.Equal("Unsupported_Kd", Codes(UniqFamily + "    let g = func [y] () -> i32 => 1\n    return g()\n"));
+
+    // SPEC 7.7.2, 23.1.2 (DECISIONS BU-184 as amended): an omitted list needs Copy, asked of a layer of the interim row above as of any other
+    // binding: one TransferRequired_Kd at the literal for each that it captures and nothing proves Copy; a premise that states it (8.3.2)
+    // proves it. A written entry of a Closure inside it keeps its own limit.
+    [Theory]
+    [InlineData("func keep<U>(u: U) -> i32 => 0\nfunc f<s/T, W>(m: s/T, t: W, w: ref/i32 during b, x: ref/i32 during a) -> i32\n    s is owner or raw\n    W is s/(uniq/i32 during b) during a\n    W is Copy\n    let g = func () -> i32 => keep(t@ref)\n    return g()\n", "")]
+    [InlineData(UniqFamily + "    let g = func () -> ()\n        let k = y@ref\n        _ = k\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData(UniqFamily + "    let g = func () -> ()\n        let h = func [y@move] () => ()\n        h()\n    g()\n    return 0\n", "TransferRequired_Kd Unsupported_Kd")]
+    [InlineData(OwnerUniqLayer + "    let g = func () -> ()\n        let k = x@ref\n        _ = k\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData(OwnerUniqLayer + "    let g = func () -> ()\n        let h = func () -> ()\n            let k = x@ref\n            _ = k\n        h()\n    g()\n    return 0\n", "TransferRequired_Kd TransferRequired_Kd")]
+    [InlineData(OwnerUniqLayer + "    let g = func () -> i32 => 0\n    let h = func [x@move] () => ()\n    return g()\n", "Unsupported_Kd")]
+    public void AnOmittedListAsksALayerThatNoEntryHoldsForCopy(string function, string codes)
+        => Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(MinimalEmissionTest.Check(function + "()")).Select(static x => x.Code).Order(StringComparer.Ordinal)));
 
     // SPEC 7.7.2, 8.2.3 (PLAN G3389; DECISIONS BU-184 as amended): an entry initializes its binding as `let v = v` would, and identical Types are
     // one Type, so a captured v of the Type X, written as X, as a Type parameter, as a projection, as a projection through another parameter and
@@ -100,6 +114,7 @@ public sealed class ConditionalCaptureTest
     [InlineData("s/i32 during a", "    var c = func [v] () -> i32 => v + 0\n    return c() + c()\n", "")]
     [InlineData("s/i32 during a", "    let c = func () -> i32 => v + 0\n    return c()\n", "TransferRequired_Kd")]
     [InlineData("s/(uniq/i32 during b) during a", "    let c = func [v] () -> i32 => 1\n    return c()\n", "Unsupported_Kd")]
+    [InlineData("s/(uniq/i32 during b) during a", "    let c = func () -> i32\n        let y = v@ref\n        _ = y\n        return 1\n    return c()\n", "TransferRequired_Kd")]
     public void ACapturedTypeIsTheOneThatPremisesGiveIt(string type, string body, string codes)
     {
         const string Declarations = "contract K\n    associate A\nstruct Res\n    public var n: i32\n    public init(n: i32) => self.n = n\n";

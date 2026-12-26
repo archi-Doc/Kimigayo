@@ -44,7 +44,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
 
     // SPEC 11.8, 15.6.5, 13.4, 8.11.2 (PLAN G1765): a static that stores a Borrow is judged as every other static, in its initializer's body (a
     // local's Borrow, given or through a call that elides it), at a write of the storage a Pattern's Borrow holds, and at a `confined` read of a
-    // Type that is not Transferable, beside its declaration's static-storage limit (DECISIONS R5-M82, until PLAN P42).
+    // Type that is not Transferable.
     [Theory]
     [InlineData("body-v", KeptBody + "        exit to w .None\n", "")]
     [InlineData("body-i", KeptBody + "        exit to w .Some(n@ref)\n", "UnsatisfiedOriginRelation_Kd: exit to w .Some(n@ref)")]
@@ -54,10 +54,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData("confined-v", KeptNest + "group G\n    public let kept: Nest<i32> = Nest<i32>.init()\n", "")]
     [InlineData("confined-i", KeptNest + "group G\n    public let kept: Nest<raw/i32> = Nest<raw/i32>.init()\n", "IncompatibleContractImplementation_Kd: Self is Sink")]
     public void AStaticThatStoresABorrowIsJudgedInItsBodiesAndUses(string form, string program, string records)
-    {
-        var limit = "Unsupported_Kd: " + program.Split('\n').Single(static x => x.Contains("kept: ", StringComparison.Ordinal)).Trim();
-        CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records.Length == 0 ? limit : $"{limit} | {records}");
-    }
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     // SPEC 15.4.2, 15.2.3: an omitted exclusive layer has no default in static storage; a slot's is `static` whatever its Type stores behind
     // it. The missing initializer is a record of its own (SPEC 11.8, 23.1.2).
@@ -167,8 +164,8 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData(true)]
     public void PublicDiagnosticsDistinguishTheLanguageRuleFromTheImplementationLimit(bool exclusive)
     {
-        var field = exclusive ? "public var view: uniq/i32 during static" : "public let view: ref/i32 = make()\n    func make() -> ref/i32 => $abort(\"unused\")";
-        var source = "group Values\n    " + field + "\nlet wrong: i32 = true";
+        var source = (exclusive ? "group Values\n    public var view: uniq/i32 during static"
+            : "struct C<T>\n    public group Values\n        public let view: ref/i32 = make()\n        func make() -> ref/i32 => $abort(\"unused\")") + "\nlet wrong: i32 = true"; // The limit: a generic container's static.
         var path = Path.GetFullPath("static-origin-elision.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         c.Binding.ReportDiagnostics();

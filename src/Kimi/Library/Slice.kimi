@@ -1,11 +1,19 @@
 #Lang("Slice")
 public struct Slice<T> {source}
+    Self is Indexable<isize>
+    associate Element is T
     Self is Iterable
     associate Iterable.IteratorType(handle) is SliceIterator<T> during source
     Self is UniqIterable
     associate UniqIterable.IteratorType(handle) is SliceIterator<T> during source
     Self is IntoIterable
     associate IntoIterable.IteratorType is SliceIterator<T> during source
+
+    /// Lends the element at `key`, retaining `source` and not the borrow of the handle; a key outside the elements Aborts at the
+    /// caller's access.
+    #CallerLocation
+    public func index(self: ref/Self, key: ref/isize) -> ref/T during source
+        return self[key]@ref
 
     /// Returns this shared handle, preserving its original source.
     public func slice(self: Self) -> Slice<T> during source

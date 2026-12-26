@@ -71,11 +71,10 @@ internal sealed partial class MirBorrows
         Array.Clear(this.apart, 0, locals);
         Array.Fill(this.giverFirst, -1, 0, locals);
         MirDataflow.Grow(ref this.fields, this.body.Statics.Length);
-        MirDataflow.Grow(ref this.passBit, this.body.Statics.Length);
         MirDataflow.Grow(ref this.passStarts, this.body.Blocks.Length + 1);
         for (var i = 0; i < this.body.Statics.Length; i++)
         {
-            (this.fields[i], this.passBit[i]) = (effects.Field(this.body.Statics[i].Symbol), -1);
+            this.fields[i] = effects.Field(this.body.Statics[i].Symbol);
         }
 
         this.producing = false;
@@ -88,7 +87,7 @@ internal sealed partial class MirBorrows
         }
 
         (this.loanCount, this.loanStepCount, this.referCount, this.dropsStatic) = (0, 0, 0, false);
-        (this.passCount, this.passBitCount) = (0, 0);
+        this.ClearPasses();
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
             ref readonly var data = ref this.body.Blocks[block];
