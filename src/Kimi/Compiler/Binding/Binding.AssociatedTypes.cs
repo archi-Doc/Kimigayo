@@ -1058,7 +1058,7 @@ public sealed partial class Binding
     // SPEC 8.5.1, 8.3.3 Finality (O-639 (e) A1b): whether `held`'s grouping names an associated Type of `conformance` (GroupNames): a held
     // clause is the specification, and the obligation, of the bindings its grouping names, never of its bind-time projection's identity
     // alone. `waiting` where it names none and a read it needs waits (GroupNames: held and Unknown; never a "not named"). Reader:
-    // CheckConformance's specification test (ContractMatching), which is Unknown while it waits.
+    // Specified (ContractMatching), for which CheckConformance is Unknown while it waits.
     private bool HeldNames(HeldClause held, BoundConformancePath conformance, out bool waiting)
     {
         waiting = false;
