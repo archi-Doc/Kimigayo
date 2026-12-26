@@ -25,12 +25,6 @@ public partial class AssociatedInferenceTest
     // invalid: 8.5.5: C.U is inferred from A.Item, B.Value from C.U, so with them pending A.Other's evidence determines nothing.
     private const string C4C3Abc = "contract HA\n    associate Item\n    associate Other\n    func item(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Self.Other\ncontract HB\n    associate Value\n    func value(self: ref/Self) -> Self.Value\ncontract HC\n    associate U\n    func u(self: ref/Self) -> Self.U\nstruct A\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => 0\nstruct B\n    Self is HB\n    public func value(self: ref/Self) -> C.(HC).U => 0\nstruct C\n    Self is HC\n    public func u(self: ref/Self) -> A.(HA).Item => 0\n()\n";
 
-    // invalid: the same, rotated.
-    private const string C4C3Bca = "contract HA\n    associate Item\n    associate Other\n    func item(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Self.Other\ncontract HB\n    associate Value\n    func value(self: ref/Self) -> Self.Value\ncontract HC\n    associate U\n    func u(self: ref/Self) -> Self.U\nstruct B\n    Self is HB\n    public func value(self: ref/Self) -> C.(HC).U => 0\nstruct C\n    Self is HC\n    public func u(self: ref/Self) -> A.(HA).Item => 0\nstruct A\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => 0\n()\n";
-
-    // invalid: the same, rotated.
-    private const string C4C3Cab = "contract HA\n    associate Item\n    associate Other\n    func item(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Self.Other\ncontract HB\n    associate Value\n    func value(self: ref/Self) -> Self.Value\ncontract HC\n    associate U\n    func u(self: ref/Self) -> Self.U\nstruct C\n    Self is HC\n    public func u(self: ref/Self) -> A.(HA).Item => 0\nstruct A\n    Self is HA\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => 0\nstruct B\n    Self is HB\n    public func value(self: ref/Self) -> C.(HC).U => 0\n()\n";
-
     // valid: A.Item explicit: C.U = B.Value = A.Other = i32.
     private const string C4C3X = "contract HA\n    associate Item\n    associate Other\n    func item(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Self.Other\ncontract HB\n    associate Value\n    func value(self: ref/Self) -> Self.Value\ncontract HC\n    associate U\n    func u(self: ref/Self) -> Self.U\nstruct A\n    Self is HA\n    associate HA.Item is i32\n    public func item(self: ref/Self) -> i32 => 0\n    public func other(self: ref/Self) -> B.(HB).Value => 0\nstruct B\n    Self is HB\n    public func value(self: ref/Self) -> C.(HC).U => 0\nstruct C\n    Self is HC\n    public func u(self: ref/Self) -> A.(HA).Item => 0\n()\n";
 
@@ -39,9 +33,6 @@ public partial class AssociatedInferenceTest
 
     // invalid: twin: E.W = Option<i32>, so take's re-identification finds no implementation of take(x: i32): missing (8.6.3).
     private const string C4K2S = "contract C\n    associate Item\n    func read(self: ref/Self) -> Self.Item\n    func take(self: ref/Self, x: Self.Item) -> ()\ncontract EC\n    associate W\n    func w(self: ref/Self) -> Self.W\nstruct S\n    Self is C\n    public func read(self: ref/Self) -> i32 => 0\n    public func take(self: ref/Self, x: E.(EC).W) -> () => ()\nstruct E\n    Self is EC\n    public func w(self: ref/Self) -> Option<S.(C).Item> => $abort(\"w\")\n()\n";
-
-    // invalid: the same, swapped.
-    private const string C4K2E = "contract C\n    associate Item\n    func read(self: ref/Self) -> Self.Item\n    func take(self: ref/Self, x: Self.Item) -> ()\ncontract EC\n    associate W\n    func w(self: ref/Self) -> Self.W\nstruct E\n    Self is EC\n    public func w(self: ref/Self) -> Option<S.(C).Item> => $abort(\"w\")\nstruct S\n    Self is C\n    public func read(self: ref/Self) -> i32 => 0\n    public func take(self: ref/Self, x: E.(EC).W) -> () => ()\n()\n";
 
     // invalid: SPEC 8.5.5 Identification + 8.3.3 depends (reviewer): take's key i32 vs E.W, E.W inferred from S.Item: pending, so take has no
     // identified implementation (8.6.3), so S.Other has no evidence: missing at S's `Self is C` (CC-84).
@@ -262,6 +253,15 @@ public partial class AssociatedInferenceTest
 
     private const string ReachAgrS = " => $abort(\"unused\")\ncontract K\n    associate Y\ncontract D1: K\ncontract D2: K\nstruct S<A>\n    A is C\n    A is L\n    Self is D1 when A is Marker\n        associate K.Y is A.(C).X\n    Self is D2 when A is Describe\n        associate K.Y is i32\npublic func main() => ()\n";
 
+    // m-nope-own's parts (PLAN G3496): A's `associate IO.I is Nope` binds nothing, and D reads it beside a Constraint that C does not state.
+    private const string NopeHead = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b<U>(self: ref/Self, u: ref/U) -> i32\ncontract IO\n    associate O is C\n    associate I\n    func i(self: ref/Self) -> Self.I\n";
+
+    private const string NopeA = "struct A\n    Self is IO\n    associate IO.O is D\n    associate IO.I is Nope\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n";
+
+    private const string NopeD = "struct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\n    public func b<U>(self: ref/Self, u: ref/U) -> i32\n        U is Copy\n        $abort(\"x\")\npublic func main() => ()\n";
+
+    private const string NopeRecords = "UnprovenConstraint_Kd: Self is C | UnresolvedBinding_Kd: associate IO.I is Nope";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -337,20 +337,43 @@ public partial class AssociatedInferenceTest
     // (8.5.5), and Pick's head has no identity atom (V is Marker2 is an obligation), so its conditional path grounds It<M2>: Apart from
     // It<i32>, and E's Tag is S.(It<i32>).X's Option<M2> (accepted; rejected before A2).
     [InlineData("A2", "a2s2-inf", "contract HasItem\n    associate Item\n    func item(self: ref/Self) -> Self.Item\n    func peer(self: ref/Self) -> Self.Item\ncontract Marker2\ncontract It<T>\n    associate X\ncontract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\nstruct M2\n    Self is Marker2\nstruct Pick<V>\n    Self is HasItem when V is Marker2\n        public func item(self: ref/Self) -> M2 => $abort(\"unused\")\n        public func peer(self: ref/Self) -> E.(Kind).Tag => $abort(\"unused\")\nstruct S\n    Self is It<i32>\n    associate It<i32>.X is Option<M2>\n    Self is It<Pick<E.(Kind).Tag>.(HasItem).Item>\n    associate It<Pick<E.(Kind).Tag>.(HasItem).Item>.X is Option<string>\nstruct E\n    Self is Kind\n    public func tag(self: ref/Self) -> S.(It<i32>).X => $abort(\"unused\")\npublic func main() => ()\n", "")]
+    // PLAN G3496 (SPEC 8.5.2, 8.2.3, 23.1.2): a value is what its path binds, whatever else of that path fails, so a definition that reads a
+    // value of a refused one adds nothing in any order: c3, k2, ad0-n1 and mx-w3, whose readers ask while the source is judged. un-w: A's
+    // written I does not fit A's own `i`, and D's written X does not fit it. ga-id: a premise over the refused A (`...`: PLAN G1913) and its
+    // valid twin; when-ok: A whole behind a condition. oc-lows: the bounds of the held `h` may lengthen u.c, so nothing of D's fails by itself.
+    // m-nope-own: A's check judges D (`O is C`) before A is refused, and A.(IO).I has no Type for good by then, as it has where A also infers
+    // a Type (r-nope-own): D's unproven Constraint is its own in either order.
+    [InlineData("guard", "c3", C4C3Abc, "AssociatedTypeInferenceFailed_Kd: Self is HA")]
+    [InlineData("guard", "k2", C4K2S, "MissingContractImplementation_Kd: Self is C")]
+    [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C")]
+    [InlineData("G3496", "un-w", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    associate IO.I is bool\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> A.(IO).I => $abort(\"x\")\npublic func main() => ()\n", "IncompatibleContractImplementation_Kd: Self is IO | IncompatibleContractImplementation_Kd: Self is C")]
+    [InlineData("G3496", "mx-w3", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract T3\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\n    func p(self: ref/Self) -> Self.O\nstruct A\n    Self is T3\n    public func i(self: ref/Self) -> i64 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\n    public func p(self: ref/Self) -> E.(C).X => $abort(\"x\")\nstruct B\n    Self is C\n    public func a(self: ref/Self) -> A.(T3).I => $abort(\"x\")\nstruct E\n    Self is C\n    public func a(self: ref/Self) -> B.(C).X => $abort(\"x\")\nstruct D\n    Self is C\n    associate C.X is i64\n    public func a(self: ref/Self) -> E.(C).X => $abort(\"x\")\npublic func main() => ()\n", "IncompatibleContractImplementation_Kd: Self is T3")]
+    [InlineData("G3496", "ga-id", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct G<T>\n    T is IO\n    T.(IO).I is i32\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> T.(IO).I => $abort(\"x\")\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> G<A>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "MissingContractImplementation_Kd: Self is IO | ...")]
+    [InlineData("G3496", "ga-id-v", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct G<T>\n    T is IO\n    T.(IO).I is i32\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> T.(IO).I => $abort(\"x\")\nstruct D\n    Self is C\n    associate C.X is i32\n    public func a(self: ref/Self) -> G<A>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3496", "when-ok", "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct G<T>\n    T is IO\n    Self is C when T.(IO).I is Copy\n        public func a(self: ref/Self) -> i32 => $abort(\"x\")\nstruct U\n    Self is C\n    public func a(self: ref/Self) -> G<A>.(C).X => $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3496", "oc-lows", "struct C {c}\n    public let f: (ref/i32 during c) -> i32\ncontract CQ\n    associate X\n    func g(self: ref/Self, f: C{u}, h: Self.X) -> i32\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is CQ\n    associate CQ.X is A.(IO).I\n    public func g(self: ref/Self, f: C{u}, h: (ref/i32 during u.c) -> i32) -> i32\n        origin u.c outlives static\n        $abort(\"x\")\npublic func main() => ()\n", "MissingContractImplementation_Kd: Self is IO")]
+    [InlineData("G3496", "oc-lows-v", "struct C {c}\n    public let f: (ref/i32 during c) -> i32\ncontract CQ\n    associate X\n    func g(self: ref/Self, f: C{u}, h: Self.X) -> i32\ncontract IO\n    associate I\n    associate O\n    func i(self: ref/Self) -> Self.I\n    func o(self: ref/Self) -> Self.O\nstruct A\n    Self is IO\n    public func i(self: ref/Self) -> (ref/i32 during static) -> i32 => $abort(\"x\")\n    public func o(self: ref/Self) -> i32 => $abort(\"x\")\nstruct D\n    Self is CQ\n    associate CQ.X is A.(IO).I\n    public func g(self: ref/Self, f: C{u}, h: (ref/i32 during u.c) -> i32) -> i32\n        origin u.c outlives static\n        $abort(\"x\")\npublic func main() => ()\n", "")]
+    [InlineData("G3496", "m-nope-own", NopeHead + NopeA + NopeD, NopeRecords)]
+    [InlineData("G3496", "r-nope-own", NopeHead + "    associate R\n    func r(self: ref/Self) -> Self.R\n" + NopeA + "    public func r(self: ref/Self) -> i32 => $abort(\"x\")\n" + NopeD, NopeRecords)]
     public void EveryValueFollowsItsEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program, records);
 
-    // The value rows that stay in the orders written. c3, k2 and ad0-n1 keep their listed records in every order, but by the order a definition
-    // that reads a value of the refused one has an IncompatibleContractImplementation_Kd or none (PLAN G3496, whose unit moves them into the
-    // theory above). ad-lim takes 0.8 s in each order; O-639 (e) A4-2 (O-652 (a), M's consent): the route's own limit records at T2 and its
-    // `y` beside Qi's and Two's (AL x4).
+    // m-nope-own in two documents (SPEC 8.3.3 Finality): the document read first decides nothing.
     [Theory]
-    [InlineData("guard", "c3-abc", C4C3Abc, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
-    [InlineData("guard", "c3-bca", C4C3Bca, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
-    [InlineData("guard", "c3-cab", C4C3Cab, "AssociatedTypeInferenceFailed_Kd: Self is HA | ...")]
-    [InlineData("guard", "k2-s", C4K2S, "MissingContractImplementation_Kd: Self is C | ...")]
-    [InlineData("guard", "k2-e", C4K2E, "MissingContractImplementation_Kd: Self is C | ...")]
-    [InlineData("G1792", "ad0-n1", G1792N1, "IncompatibleContractImplementation_Kd: Self is C | ...")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AValueOfAnotherDocumentFollowsItsEvidence(bool reverse)
+    {
+        var c = CompilationTestHelper.ParseSuccess(reverse ? NopeD : NopeHead + NopeA, "a.kimi");
+        c.Kotonoha.AddSource(new("z.kimi", reverse ? NopeHead + NopeA : NopeD));
+        c.Bind();
+        c.Analyze();
+        Assert.Equal("UnprovenConstraint_Kd: Self is C | UnresolvedBinding_Kd: Nope", string.Join(" | ", CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code}: {x.Text}").Order(StringComparer.Ordinal)));
+    }
+
+    // The value rows that stay in the orders written: ad-lim takes 0.8 s in each order. O-639 (e) A4-2 (O-652 (a), M's consent): the route's
+    // own limit records at T2 and its `y` beside Qi's and Two's (AL x4).
+    [Theory]
     [InlineData("AD", "ad-lim", AdLimHead + AdLimQi + AdLimT2 + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two | AnalysisLimit_Kd: struct T2<G> | AnalysisLimit_Kd: public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")")]
     [InlineData("AD", "ad-lim-ord", AdLimHead + AdLimT2 + AdLimQi + "public func main() => ()\n", "AnalysisLimit_Kd: struct Qi<P> | AnalysisLimit_Kd: Self is Two | AnalysisLimit_Kd: struct T2<G> | AnalysisLimit_Kd: public func y(self: ref/Self) -> Qi<G>.(Two).Z => $abort(\"unused\")")]
     public void AValueFollowsItsEvidenceInTheOrdersWritten(string unit, string form, string program, string records)

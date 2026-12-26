@@ -24,11 +24,17 @@ internal sealed partial class ModuleCodegen
     internal const string FunctionPrefix = "__kimi_f";
 
     /// <summary>The name of a StaticInit item's slot before its index (SPEC 22.4.3); its state adds <see cref="StateSuffix"/>, its ensure
-    /// function <c>_ensure</c>.</summary>
+    /// function <c>_ensure</c>, a registered slot's link <see cref="LinkSuffix"/> and finish function <see cref="FinishSuffix"/>.</summary>
     internal const string StaticPrefix = "__kimi_static";
 
     /// <summary>The name of a static slot's state after its slot's.</summary>
     internal const string StateSuffix = "_state";
+
+    /// <summary>The name of a registered static slot's link after its slot's (FunctionCodegen.Statics).</summary>
+    internal const string LinkSuffix = "_link";
+
+    /// <summary>The name of a registered static slot's finish function after its slot's (FunctionCodegen.Statics).</summary>
+    internal const string FinishSuffix = "_finish";
 
     /// <summary>The name of a Builtin item's function before its index (<see cref="Shim"/>).</summary>
     internal const string BuiltinPrefix = "__kimi_builtin";
