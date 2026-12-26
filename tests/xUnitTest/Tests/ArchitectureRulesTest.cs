@@ -51,7 +51,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=2;" +
+        "Binding.AssociatedTypes.cs=1;" +
         "Binding.Capabilities.cs=3;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
@@ -59,7 +59,6 @@ public class ArchitectureRulesTest
         "Binding.ConformanceConditions.cs=3;" +
         "Binding.ConstraintValidation.cs=2;" +
         "Binding.Constraints.Requirements.cs=1;" +
-        "Binding.ContractCalls.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
         "Binding.Contracts.cs=2;" +
         "Binding.EffectDeclarations.cs=1;" +
@@ -78,7 +77,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticContracts.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=2;" +
+        "Binding.AssociatedTypes.cs=1;" +
         "Binding.Capabilities.Facts.cs=1;" +
         "Binding.Capabilities.cs=6;" +
         "Binding.Check.cs=1;" +
@@ -89,7 +88,6 @@ public class ArchitectureRulesTest
         "Binding.Constraints.Substitution.cs=2;" +
         "Binding.Constraints.cs=8;" +
         "Binding.ContractAgreement.cs=1;" +
-        "Binding.ContractCalls.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
         "Binding.Contracts.cs=4;" +
         "Binding.Indexers.cs=1;" +
@@ -976,8 +974,8 @@ public class ArchitectureRulesTest
     // - Uses that owe nothing yet (PLAN G2242's second commit): a Type's formation (ConstraintValidation), another conformance's
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
-    //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
-    //   AssociatedTypes' SupplyUse), a failed loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
+    //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, Operators, ReadTypes, VirtualOverrides), a failed
+    //   loop's record (Sequences' FailIterationSubject), a dropped candidate's record (Obligations'
     //   JudgeRefutation), a value call's Callable premise, which no conformance states (Check's RequireValueCall), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Dispatch proves nothing again (RequirementWitness' WitnessPath).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveUse|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
@@ -1265,7 +1263,7 @@ public class ArchitectureRulesTest
         string[] allowed =
         [
             "Add", "AddRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey",
-            "CongruentKey", "Constraint", "Contains", "ContractConstraint", "FactAt", "FailedClauseRead", "FirstRow", "FreshFamilies", "GetValueOrDefault",
+            "CongruentKey", "Constraint", "Contains", "ContractConstraint", "FactAt", "FailedClauseRead", "FirstRow", "FreshFamilies", "FunctionOf", "GetValueOrDefault",
             "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "KeyOf", "Meet", "NextRow", "ProjectionMembers",
             "ProjectionOf", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedClause", "RefusedSupply", "RemoveRange", "RentTypes", "Representative", "Return", "RolePart", "RowAtom",
             "SameClass", "SetAsideLimit", "SetKey", "StandingFact", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",

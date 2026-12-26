@@ -66,6 +66,8 @@ public sealed partial class Binding
         private readonly Dictionary<BoundType, int> deep = new(ReferenceEqualityComparer.Instance); // the deep patterns (IsDeep) by the form of each prefix (FileDeep): its first of deepLinks
         private readonly List<(int Pattern, BoundType Prefix, int Next)> deepLinks = new();
         private readonly List<BoundType> familyWay = new(); // FamilyEnd's ways, a stack of ranges (a step reads its subject's own)
+        private readonly Dictionary<BoundType, int> functions = new(ReferenceEqualityComparer.Instance); // the Function Types met (FunctionOf) by erased form: the first of functionLinks
+        private readonly List<(BoundType Type, int Next)> functionLinks = new();
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -230,6 +232,8 @@ public sealed partial class Binding
             this.reach.Clear();
             this.deep.Clear();
             this.deepLinks.Clear();
+            this.functions.Clear();
+            this.functionLinks.Clear();
         }
 
         internal void Premise(BoundType a, BoundType b, Completion availability)
@@ -620,6 +624,7 @@ public sealed partial class Binding
         internal int ClassOf(BoundType type)
         {
             type = this.Applied(this.Target(type));
+            type = this.closed ? this.FunctionOf(type) : type;
             if (this.node.TryGetValue(type, out var n))
             {
                 return this.Find(n);
@@ -646,6 +651,30 @@ public sealed partial class Binding
 
             this.congruent[type] = found;
             return found;
+        }
+
+        // SPEC 8.2.3 (the Function row), 15.6.1: Function Types that differ only in the Origins that each quantifies are one complete Type
+        // (SameCompleteType) in two spellings, whose binders no congruence compares: the first one that the table met stands for them all.
+        internal BoundType FunctionOf(BoundType type)
+        {
+            if (type.Kind != BoundTypeKind.Function)
+            {
+                return type;
+            }
+
+            var erased = binding.types.Erase(type);
+            var first = this.functions.TryGetValue(erased, out var known) ? known : -1;
+            for (var at = first; at >= 0; at = this.functionLinks[at].Next)
+            {
+                if (binding.SameCompleteType(this.functionLinks[at].Type, type))
+                {
+                    return this.functionLinks[at].Type;
+                }
+            }
+
+            this.functions[erased] = this.functionLinks.Count;
+            this.functionLinks.Add((type, first));
+            return type;
         }
 
         // O-639 (e) A1c: the constructed members (Constructs) of `root`'s class in member order, the first for `after` -1, else the next
@@ -2091,6 +2120,11 @@ public sealed partial class Binding
             if (!ReferenceEquals(target, type))
             {
                 this.pending.Add((n, this.node[Component(type, 0)]));
+            }
+
+            if (this.FunctionOf(type) is var function && !ReferenceEquals(function, type))
+            {
+                this.pending.Add((n, this.node[function]));
             }
 
             this.Work++;

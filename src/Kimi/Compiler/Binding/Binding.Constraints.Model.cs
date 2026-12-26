@@ -157,8 +157,8 @@ internal readonly struct ConstraintKey(ConstraintKind kind, BoundType? subject =
 
 // A scope's premises. Its state (the three fact sets, the two flags they set, Failed and the head Types) is written only by its own
 // members (Add, AddHeadType, Fail, Reset; ArchitectureRulesTest), each counting a change in Version, which the view's serial reads (ContractSolver.ViewOf); a head
-// scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the end of
-// the declaration's own supply (Declared) only by MarkDeclared and Reset; the recorded Statements only by AddStatement and Reset, with
+// scope's premise error (HeadError) only by FailHead and Reset, with no Version change; the
+// supply's cut (Cut) only by MarkCut and Reset; the recorded Statements only by AddStatement and Reset, with
 // no Version change, AddStatement's callers being the two writers that hold another declaration's premise under a substitution
 // (ArchitectureRulesTest): InheritVirtualConstraints (an override's inherited premises) and CompatibleRequirement (a requirement's
 // premises at Self). The other copying writers need none: a Contract's supply and inherited conformance premises copy no bounded clause
@@ -182,7 +182,7 @@ internal sealed class PremiseFailure(Koto owner) : ICheckCause
 
 // One supply of a fact (SPEC 8.3.2): the premise From, `S is C`, gives Fact through the Contract reference Source, as the instance of the
 // declaration's clause Origin (R7-C3, F's C2 ruling 282: it is that premise, Failed where the origin is; Binding.DerivedFailure), null where
-// it instantiates no clause (an ancestor, an arithmetic premise). From is null for a Contract's own `Self is C`; a use's is what it proved.
+// it instantiates no clause (an ancestor, an arithmetic premise). From is null for a Contract's own `Self is C`.
 internal readonly record struct DerivedFact(BoundConstraint Fact, BindingSymbol Source, IsKoto? Origin, BoundConstraint? From);
 
 internal sealed class ConstraintEnvironment
@@ -217,7 +217,7 @@ internal sealed class ConstraintEnvironment
     internal HashSet<BoundConstraint> DirectFacts { get; } = new(ReferenceEqualityComparer.Instance);
 
     // SPEC 8.3.2: the supplies of the scope's Contract premises, at any depth, one row for each (Fact, Source, Origin, From), in the order of
-    // their one former (Binding.ExpandScopeContractPremises), without what the readers derive (Unlisted); the rows past Declared are the uses' (Binding.SupplyUse).
+    // their one former (Binding.ExpandScopeContractPremises), without what the readers derive (Unlisted).
     internal List<DerivedFact> DerivedFacts { get; } = new();
 
     // e2-7 (G1406-11 C-e): the environment's Type-identity facts with both sides, in Facts' order: the identity tables' one walk of
@@ -230,9 +230,6 @@ internal sealed class ConstraintEnvironment
 
     // The facts that are no identity and file no row of a subject (Binding.RowAtom), in Facts' order: what Binding.Supply reads fact by fact.
     internal List<BoundConstraint> UnfiledFacts { get; } = new();
-
-    // The number of DerivedFacts' rows that are the declaration's own supply (Declares).
-    internal int Declared { get; private set; }
 
     // Whether that supply ended at its limit (Binding.SupplyLimit): what misses a premise here rests on the limit's record.
     internal bool Cut { get; private set; }
@@ -346,13 +343,9 @@ internal sealed class ConstraintEnvironment
     // A failed premise of this head scope's chain (HeadError): the first is kept.
     internal void FailHead(IsKoto clause) => this.HeadError ??= clause;
 
-    // The declaration's own supply ends here (ExpandScopeContractPremises' end), whole or `cut` at its limit. No Version change: a cut
-    // environment is read as one that may hold an identity (HasTypeIdentity), and each of its tables is Limited (Binding.ClassesOf).
-    internal void MarkDeclared(bool cut)
-    {
-        (this.Declared, this.Cut) = (this.DerivedFacts.Count, cut);
-        this.HasTypeIdentity |= cut;
-    }
+    // The supply ended at its limit (ExpandScopeContractPremises). No Version change: a cut environment is read as one that may hold an
+    // identity (HasTypeIdentity), and each of its tables is Limited (Binding.ClassesOf).
+    internal void MarkCut() => (this.Cut, this.HasTypeIdentity) = (true, true);
 
     internal void MarkUnlisted()
     {
@@ -370,20 +363,12 @@ internal sealed class ConstraintEnvironment
 
     internal int NextRow(int row) => this.nextRows[row];
 
-    // Whether the declaration itself gives `fact`: it writes it, or its written Contract premises supply it at any depth; never a use's supply
-    // alone. An override's implementation premises are expanded again after its signature is bound (PrepareVirtualOverridePremises), so there
-    // the mark also covers that signature's uses.
-    internal bool Declares(BoundConstraint fact) => this.DirectFacts.Contains(fact) || (uint)this.FirstRow(fact) < (uint)this.Declared;
-
-    // Whether the declaration's whole list holds the premise `fact` with all that it supplies but what the readers derive from it (Unlisted).
-    internal bool Lists(BoundConstraint fact) => this.Declared != 0 && !this.Cut && this.Declares(fact);
-
     // Whether the declaration states `fact`: it writes it, or a premise that it writes (a Contract's `Self is C` among them) supplies it in
     // one step.
     internal bool StatedHere(BoundConstraint fact)
     {
         var stated = this.DirectFacts.Contains(fact);
-        for (var row = this.FirstRow(fact); !stated && (uint)row < (uint)this.Declared; row = this.NextRow(row))
+        for (var row = this.FirstRow(fact); !stated && row >= 0; row = this.NextRow(row))
         {
             stated = this.DerivedFacts[row].From is not { } from || this.DirectFacts.Contains(from);
         }
@@ -394,7 +379,7 @@ internal sealed class ConstraintEnvironment
     internal void MarkSupplied() => this.Supplied = true;
 
     /// <summary>Records a Statement of a direct fact (SPEC 6.4.2 step 3): `owner` writes the premise this environment holds as `fact`.
-    /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one, as with MarkDeclared.</summary>
+    /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one.</summary>
     /// <param name="fact">The fact as this environment holds it.</param>
     /// <param name="owner">The declaration stating the premise.</param>
     /// <param name="written">The premise as that declaration writes it.</param>
@@ -442,8 +427,7 @@ internal sealed class ConstraintEnvironment
 
     /// <summary>Names an unproven projection input of the declaration (F's C2 ruling 255): its own requirement, whose record is the
     /// declaration's; no premise fails, the declaration keeps its context, and a proof that reads the input rests on that record. No
-    /// Version change: no view-keyed table reads the names (the judge's intake reads them, Binding.UnprovenInputRead), as with
-    /// MarkDeclared.</summary>
+    /// Version change: no view-keyed table reads the names (the judge's intake reads them, Binding.UnprovenInputRead).</summary>
     /// <param name="subject">The input's subject.</param>
     /// <param name="contract">The input's Contract.</param>
     /// <param name="owner">The declaration whose record it is.</param>
@@ -508,7 +492,7 @@ internal sealed class ConstraintEnvironment
         this.HeadTypes?.Clear();
         this.HeadError = null;
         this.statements?.Clear();
-        (this.Declared, this.Cut, this.SuppliedAt) = (0, false, (-1, 0));
+        (this.Cut, this.SuppliedAt) = (false, (-1, 0));
         this.Supplied = false;
         this.FailedPremises?.Clear();
         this.UnprovenInputs?.Clear();

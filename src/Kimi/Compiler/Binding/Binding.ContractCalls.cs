@@ -118,18 +118,6 @@ public sealed partial class Binding
             Add(positional);
         }
 
-        // Expand the proved contracts of this referenced receiver only, as for an explicit associated
-        // projection. Inherited signatures can depend on their refining contract's associated identities.
-        for (var i = 0; i < group.Contracts.Count + group.PropertyContracts.Count; i++)
-        {
-            var supplied = i < group.Contracts.Count ? group.Contracts[i] : group.PropertyContracts[i - group.Contracts.Count];
-            var premise = this.InternConstraint(new(ConstraintKind.Contract, type, contract: supplied));
-            if (this.ProveConstraint(premise, scope, use) == ConstraintProof.Proven)
-            {
-                this.AddContractPremises(supplied.Contract!, type, scope, premise);
-            }
-        }
-
         return classes;
 
         // The members of the name a Contract holds: the one reading of its member table, before any judgment adds them.

@@ -365,7 +365,7 @@ public sealed partial class Binding
                 continue; // The premise's own judgment ran once; its state is Failed (here, or at its origin: ruling 282).
             }
 
-            if ((facts.Declares(fact) && !facts.StatedHere(fact)) ||
+            if (!facts.StatedHere(fact) ||
                 (erroneous is not null && fact.Kind == ConstraintKind.TypeIdentity && (erroneous.Holds(fact.Subject) || erroneous.Holds(fact.RequiredType))))
             {
                 continue; // An identity contradicts in its class, recorded once (RecordIdentityPremiseError): one supplied in several steps, or of an erroneous class.

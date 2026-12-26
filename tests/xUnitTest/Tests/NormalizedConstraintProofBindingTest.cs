@@ -219,9 +219,12 @@ public class NormalizedConstraintProofBindingTest
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 7 + 2 + 2 -> 0 + 4 + 2, 4 + 1 + 1 -> 0 + 2 + 1,
     // 6 + 2 + 4 -> 0 + 4 + 4: 11, 6, 12 -> 6, 3, 8 (re-traced with the document-local cut: unchanged).
+    // PLAN G3285 (SPEC 8.3.2: a use supplies nothing): the header's `T.(K).E` asked for its premise and formed the entry that the agreement's
+    // read and the premises' judgment then found; it asks nothing now, so the read forms its own and the judgment the kept one: one formation
+    // more where the projection's identity is read (traced by formation).
     [Theory]
-    [InlineData("U", true, 6)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
-    [InlineData("T", true, 2)] // PLAN G3285: no entry of grounds: 3 -> 2, 8 -> 6
+    [InlineData("U", true, 7)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
+    [InlineData("T", true, 3)] // PLAN G3285: no entry of grounds: 3 -> 2, 8 -> 6; then 6 -> 7, 2 -> 3
     [InlineData("U", false, 6)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {

@@ -12,10 +12,10 @@
 // and the availability of a fact (AvailableConstraintFact).
 // - The declaration's supply is a finite list (SPEC 8.3.2, 8.3.3; O-1106 no. 8: no Contract supplies itself again): its former writes what
 //   a scope's Contract premises supply, at any depth, into the scope's environment (ConstraintEnvironment.DerivedFacts), before any
-//   use is judged, but the conformances that their readers derive from it (Binding.ContractSolver.Derived.cs). A supplied fact stands where one of its supplies stands: the clause has not failed, the
-//   Contract is a valid source and the premise that it comes from stands (StandingFact). A scope past SupplyLimit supplies is cut there, and
+//   use is judged, but the conformances that their readers derive from it (Binding.ContractSolver.Derived.cs). A supplied fact stands
+//   where one of its supplies stands: the clause has not failed, the Contract is a valid source and the premise that it comes from stands (StandingFact). A scope past SupplyLimit supplies is cut there, and
 //   its declaration has the limit's one record: a judgment that misses a premise there rests on it (ReadIdentityLimit over a Limited
-//   table). What a use's own proved premise supplies is added in one step (SupplyUse).
+//   table).
 // - Inputs: the view's scope chain (ConstraintEnvironments), derived facts' source Contracts, published source states (BU-59).
 // - Outputs: Evidence (Positive, Negative; Invalid, temporary until the phase of repairs: the chain's Invalid environment, the cause it names);
 //   FirstRows' rows, the Contracts R with `subject is R` in the view: a Contract's own Self; and each Contract fact of the chain that states
@@ -69,17 +69,14 @@
 //   reader receives it as a Type (on a class match a row reads the fact as it stands). Not yet supplied: a
 //   subject only a binding completes beyond Reading's one level (ProjectionSpecification; c2-4), and a leaf row's fact (a Callable
 //   fact, a negation) whose subject only its reading, not its class, makes the subject (IndexNormalized reads Contract facts; c2-4).
-// - What a judgment proves reads the use supply bound before it, so it can depend on spelling and the order of
-//   checks: a known limit against SPEC 8.3.3 (STATUS, R7-M44) until the phase of repairs removes the syntax-triggered supply (O-1167).
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which
 //   only Reading calls (J1's canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom, which only the reader
 //   normalizes (ExactAssumption: as the proposition's intake reads it, NormalizeProofConstraint);
 //   the rows' walk and what it calls never
 //   reach ProveConformance, ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm or RequestCapability
 //   (ArchitectureRulesTest); no mode or bool parameter; no answer kept across requests but a Complete reading and the kept rows,
-//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets. From the phase
-//   of repairs (O-1167; C1 §5), broken until then by the uses' supply: no Binding writes, syntax-triggered supply or
-//   fallback scan.
+//   each in the kept region alone, and the view's index when Complete (all below); no second scheduler; no read sets; no Binding
+//   writes, syntax-triggered supply or fallback scan.
 //
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
 // Version, a scope's LinkVersion or the parent's serial does (each counted at its writer). Reading is the one caller of the request
@@ -769,7 +766,7 @@ public sealed partial class Binding
         {
             if (scope.Owner is ContractKoto contract && ReferenceEquals(this.scopes.GetValueOrDefault(contract), scope))
             {
-                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope, null);
+                this.AddContractPremises(HirTables.Symbol(contract)!.Contract!, this.ContractSelfType(HirTables.Symbol(contract)!), scope, null, whole: true);
             }
 
             if (scope.Constraints is not { } environment)
@@ -833,18 +830,14 @@ public sealed partial class Binding
         }
     }
 
-    // The whole list of a scope whose clauses are all bound (SupplyScope), and its end: what follows is a use's supply (ConstraintEnvironment.Declares).
+    // The whole list of a scope whose clauses are all bound (SupplyScope).
     private void ExpandScopeContractPremises(BindingScope scope)
     {
         this.SupplyScope(scope);
-        if (scope.Constraints is not { Facts.Count: > 0 } environment)
+        if (scope.Constraints is { DerivedFacts.Count: > SupplyLimit } environment)
         {
-            return;
-        }
+            environment.MarkCut();
 
-        environment.MarkDeclared(cut: environment.DerivedFacts.Count > SupplyLimit);
-        if (environment.Cut)
-        {
             // SPEC 8.3.3 Limits ("reported once ... at the declaration that reaches it"): it is the declaration's, whatever its uses read.
             this.RefuseProof(scope, BindingRequirement.AnalysisLimit);
             if (this.producing)
@@ -854,9 +847,9 @@ public sealed partial class Binding
         }
     }
 
-    // One step of a scope's supply: what `self is shape` gives, a fact of it or what a use proved (`from`), null for a Contract's own `Self is C`.
-    // Past the first step (`whole`: false) a conformance that leads to conformances alone is not listed (Derives): its reader finds it from `self is shape`.
-    private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope, BoundConstraint? from, bool whole = true)
+    // One step of a scope's supply: what `self is shape`, a fact of it (`from`), gives; null for a Contract's own `Self is C`. Past the first step
+    // (`whole`: false) a conformance that leads to conformances alone is not listed (Derives): its reader finds it from `self is shape`.
+    private void AddContractPremises(BoundContract shape, BoundType self, BindingScope scope, BoundConstraint? from, bool whole)
     {
         var environment = scope.Constraints ??= new();
         foreach (var (ancestor, declaration, premise, clause) in new ContractSupply(this, shape, self, scope))

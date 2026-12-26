@@ -36,8 +36,8 @@ public class BindingTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => compilation.Bind()));
     }
 
-    // R7-N1 c-b (F's N1c ruling 28: K2): a member access's left read through a proved projection supplies its premises to its use scope's
-    // kept layer (BindingScope.EvaluatedPremises), so a warm Bind of a Case through a concrete receiver's projection (rb47v) and through a
+    // R7-N1 c-b (F's N1c ruling 28: K2): a member access's left read through a proved projection reads the premises of its use scope, which
+    // it adds nothing to (SPEC 8.3.2; PLAN G3285), so a warm Bind of a Case through a concrete receiver's projection (rb47v) and through a
     // nested projection a Contract clause normalizes (dq7v) allocates nothing. R7-C2e2 e2-5b 6 (T): neither does a struct-region clause
     // whose projection's route a premise proves (third-sv), read through ContractType's answer.
     [Trait("Purpose", "Allocation")]
