@@ -1477,7 +1477,7 @@ public sealed partial class Binding
     }
 
     // A conjunction has both operands' rows, a disjunction what its alternatives leave (AlternativeRows); an identity has none, a Callable one supplies where the use does, and a
-    // negation has none here: that of a conjunction of negations is an `or` whose rows nobody owes yet (PLAN G<n>, `g3471/ow/rv2/p/ng-{dm,type}-i`).
+    // negation has none here: that of a conjunction of negations is an `or` whose rows nobody owes yet (PLAN G3637).
     private List<OriginRelation> EvidenceRows(BoundConstraint constraint, in EvidenceUse at)
     {
         if (at.Supplies && constraint.Kind == ConstraintKind.Callable)
