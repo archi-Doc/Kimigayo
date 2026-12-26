@@ -939,8 +939,8 @@ public class ConformanceConditionTest
 
     // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations. Each is the least fixed point", 8.3.3: a formation that
     // its own occurrence holds at other Origins, at the same Type or at a taller one, needs the conditions of both (`g2242/c2/p/perm`, `tall`); one that grows through it
-    // (`S<(T, T)>`, `S<T.(N).Next>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-ev-v`);
-    // through a recursive Contract it ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
+    // (`S<(T, T)>`, `S<Option<T>>`) ends, its declaration and its use valid (`grow-tt-v`, `grow-opt-use-v`). One that grows through a projection
+    // (`S<T.(N).Next>`) needs a recursive Contract and ends with that Contract's record alone (SPEC 8.3.3, `grow-ev-use`).
     [Theory]
     [InlineData("Nt<i32>", "T")]
     [InlineData("Nt<i32>", "Option<i32>")]
@@ -955,6 +955,7 @@ public class ConformanceConditionTest
 
     [Theory]
     [InlineData("grow-tt-v", "struct Gt<T> {a, b}\n    Self is M\n    associate M.Item is Option<ref/(ref/i32 during a) during b>\n    public let z: Option<T>\n    public let w: Option<Wk<Gt<(T, T)>{c}>>\n        origin c.a == a\n        origin c.b == b\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let w: Option<Gt<i32>{t}> = .None\n        origin t.a == p\n        origin t.b == q\n    return 0\n", "")]
+    [InlineData("grow-opt-use-v", "struct Gs<T> {a}\n    Self is M\n    associate M.Item is Option<ref/T during a>\n    public let r: ref/T during a\n    public let w: Option<Wk<Gs<Option<T>>{c}>>\n        origin c.a == a\nfunc use<T>(x: ref/T during q) -> i32\n    let w: Option<Gs<T>{t}> = .None\n        origin t.a == q\n    return 0\n", "")]
     [InlineData("grow-ev-use", "contract N\n    associate Next is N\nstruct Gs<T> {a}\n    T is N\n    Self is M\n    associate M.Item is Option<ref/T during a>\n    public let r: ref/T during a\n    public let w: Option<Wk<Gs<T.(N).Next>{c}>>\n        origin c.a == a\nfunc use<T>(x: ref/T during q) -> i32\n    T is N\n    let w: Option<Gs<T>{t}> = .None\n        origin t.a == q\n    return 0\n", "CyclicBinding_Kd contract")]
     public void AFormationThatGrowsThroughItsEvidenceEnds(string form, string source, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, "contract M\n    associate Item\nstruct Wk<X>\n    X is M\n    public let n: i32\n" + source, records, null);
