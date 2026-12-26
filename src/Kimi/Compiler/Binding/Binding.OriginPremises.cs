@@ -285,6 +285,7 @@ public sealed partial class Binding
         // SPEC 8.6.1, 8.9.2 (PLAN G3585): an associated specification holds for each path that it specifies, by what that path alone gives.
         if (!body.IsBody && comparison.Requirement.Conformance is null && this.SpecifiedPaths(use) is { } paths)
         {
+            Debug.Assert(comparison.Requirement.Evidence is null, "A comparison made with evidence is a conformance's (InternalInvariant; ProvenWith).");
             var least = OriginEntailment.Proven;
             for (var i = 0; i < paths.Count && least != OriginEntailment.Unproven; i++)
             {
@@ -1422,7 +1423,7 @@ public sealed partial class Binding
     // SPEC 8.6.1, 8.5.4 (O-820 (B'); DECISIONS R7-M460): a conformance's verification assumes its conditions once published
     // (PublishConformanceConditions), where its clause or one of its associated specifications `node` is judged: a specification's proof of
     // 8.5.4's conditions and an application of a family that either writes (ValidateAssociatedApplications). What is judged for one path has that path's
-    // column alone: a specification, for each that it specifies (EntailsOrigin), and what the clause proves for one (ProvesPlaced). What the clause itself
+    // column alone: a specification, for each that it specifies (EntailsOrigin), and what one path placed at it or at a clause (ProvesPlaced). What the clause itself
     // writes has the columns of its paths, its Contract's parents' too, which each use of the conformance owes. A conformance's comparison, which is made
     // at that clause, has its own path's too (AddConformingPremises): a use of `S is Parent` owes no condition of the child's bindings (SPEC 8.6.1, O-820).
     private void AddConformancePremises(OriginPremiseEnvironment environment, Koto node)
@@ -1443,8 +1444,9 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.1, 8.8.1, 8.9.2 (PLAN G3585): the paths that the associated specification around `use` specifies, once their conditions are published: those whose Contract
-    // declares the identity, a parent Contract's under its own conformance alone, and in a conditional conformance's block that conformance's only. A failed path
-    // that published nothing is none: its record stands. Null at any other place.
+    // declares the identity, by whichever reference of the conformance (PathAssociated), a parent Contract's under its own conformance alone, and in a conditional
+    // conformance's block that conformance's only. A duplicate, colliding or disagreeing path (FailedPath) that published nothing is none: its record stands.
+    // Null at any other place.
     private List<BoundConformancePath>? SpecifiedPaths(Koto use)
     {
         var node = this.publishesConditions == true ? use : null;
@@ -1463,7 +1465,8 @@ public sealed partial class Binding
         foreach (var path in this.impls.InPass.Paths)
         {
             if (path.InheritedFrom is null && ReferenceEquals(path.Type.Declaration, conforming) && (block is null || ReferenceEquals(path.Declaration.Parent, block)) &&
-                path.Contract.Contract!.Declares(identity) && path.AssociatedStorage.ContainsKey(identity) && (path.OriginConditions.Count != 0 || FailedPath(path) is null))
+                this.PathAssociated(path, identity) is { } own && path.Contract.Contract!.Declares(own) && path.AssociatedStorage.ContainsKey(own) &&
+                (path.OriginConditions.Count != 0 || FailedPath(path) is null))
             {
                 paths.Add(path);
             }
