@@ -94,6 +94,12 @@ public sealed partial class Binding
     private static bool Asked(in HeldPlace place)
         => place is { Kind: HeldPlaceKind.Layer, At.Stored: true, Own: not null, Type: { } referent } && (referent.CarriesAnyOrigin || referent.HasAbstractPart);
 
+    // Whether no binding makes an abstract part a known one: in the case `owner`, a pair's Target is the whole argument, whose outer Semantics is
+    // owner, so no borrow, handle or raw pointer (SPEC 8.1.2, 15.5: in each admitted Semantics case).
+    private static bool OwnerTarget(in LendingCase at, BoundType open, BoundType known)
+        => known.Kind == BoundTypeKind.Semantics && open is { IsAbstract: true, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } &&
+            PairCase.Of(at.View.Cases, target) is { Semantics: SemanticsKind.Owner };
+
     // The contract as its callers read it, with no Subst: a function's (an accessor's with a body is its executing function's), a Closure
     // literal's over its Value signature, its call receiver (`R/Env during`, ClosureReceiver; Env by value where R is Owner) at input 0, and
     // an accessor requirement's, its receiver and its input. Null where a signature did not form, whose record stands, and where no Type of
@@ -386,10 +392,10 @@ public sealed partial class Binding
     // lasts it, a part that decides nothing. In a callable's result, or in what it writes, its parameters lend as the inputs do, and one that is a
     // callable which takes nothing that lends lends what it gives. The layer may be one that a callable takes, with names of its own (Given).
     // Nothing is written through a shared layer, so the body may hand on what it was given (Shows): what an input, such a parameter or the result
-    // of a callable that the contract hands it (LendingRowPast) shows needs no lender. The input whose storage holds the layer, and each parameter
-    // of a callable on the path that does (`held`), hands on nothing and lends no exclusive borrow of its own whole, nor is a callable that it alone
-    // holds a source (HandedCallable.Holder; SPEC 15.5): the body may replace what it holds. This is read once the inputs are walked past their
-    // shared layers (LendingRowOf).
+    // of a callable that the contract hands it (LendingRowPast) shows needs no lender. For a layer in its own target storage, an input, or a
+    // parameter of a callable on the path (`held`), hands on nothing, and lends only through no shared layer and for no longer than each borrow on
+    // the path lasts, the outermost by well-formedness; nor does a callable count there that only it holds (HandedCallable.Holder; SPEC 15.5). This
+    // is read once the inputs are walked past their shared layers (LendingRowOf).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
         var (own, carriers, inputs, takes, held) = (asked.Own!, asked.At.Carriers, at.Contract.Inputs.Length, new List<BoundType>(), new List<int> { output });
@@ -573,7 +579,7 @@ public sealed partial class Binding
 
         if ((held.IsAbstract || asked.IsAbstract) && !ReferenceEquals(this.types.Erase(held), this.types.Erase(asked)))
         {
-            return LendingFit.May;
+            return OwnerTarget(at, held, asked) || OwnerTarget(at, asked, held) ? LendingFit.No : LendingFit.May;
         }
 
         if (!IdentityClasses.SameHead(this.types, held, asked))
