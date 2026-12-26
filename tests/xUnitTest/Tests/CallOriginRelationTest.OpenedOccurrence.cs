@@ -233,13 +233,19 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.1 step 5, 10.5.1, 15.2.2, 15.3.6: before selection a clause reads the receiver's Type at the receiver's own Origins, so `T is not W` is refuted where T is W there and the second
     // overload is selected, unless an argument with a Type of its own (typed, let; part: a literal's) or the receiver's own borrow (self) shortens one of them: it is Unknown then, and neither overload is better.
-    // Nothing else shortens one: a `var` local's region, a leading-dot Case, another clause, a declared relation. owed: the selected call owes its clause at its regions.
+    // Nothing else shortens one: a `var` local's region (var, van), whose Type's written Origins and whose fellow operands of a meet are asked all the same (mxr, mxt, mxm), a leading-dot Case, another
+    // clause, a declared `outlives` relation (`==` makes the parameter's Type name the Origin itself). owed: the selected call owes its clause at its regions.
     [Theory]
     [InlineData("typed-v", "", "", "w: ref/i32 during a", "", "return k.nz(x, z)", "")]
     [InlineData("typed-i", "", "", "w: ref/i32 during a", "", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
     [InlineData("let-i", "", "", "w: ref/i32 during a", "", "let l = y\n    return k.nz(x, l)", "AmbiguousBinding_Kd: return k.nz(x, l)")]
     [InlineData("self-i", " during a", "", "w: ref/i32 during e", "", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
     [InlineData("var-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    return k.nz(x, l)", "")]
+    [InlineData("van-v", "", "", "w: ref/(ref/i32 during a) during e", "", "var l = x\n    l = x\n    return k.nz(x, l)", "")]
+    [InlineData("mxr-i", "", "", "w: ref/(ref/i32 during a) during e", "", "var l: ref/(ref/i32 during d) = y@ref\n    l = y@ref\n    return k.nz(x, l)", "AmbiguousBinding_Kd: return k.nz(x, l)")]
+    [InlineData("mxt-i", "", "", "w: (ref/i32 during e, ref/i32 during a)", "", "var l: (ref/i32, ref/i32 during d) = (z, y)\n    l = (z, y)\n    return k.nz(x, l)", "AmbiguousBinding_Kd: return k.nz(x, l)")]
+    [InlineData("mxm-i", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    return k.nz(x, two(l, y))", "AmbiguousBinding_Kd: return k.nz(x, two(l, y))")]
+    [InlineData("mxm-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    return k.nz(x, two(l, z))", "")]
     [InlineData("case-v", "", "", "w: Option<ref/i32 during a>", "", "return k.nz(x, .Some(y))", "")]
     [InlineData("clause-v", "", ", U", "w: U", "U is ref/i32 during a", "return k.nz(x, y)", "")]
     [InlineData("relation-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, z)", "")]
@@ -252,6 +258,7 @@ public partial class CallOriginRelationTest
             $"    public func nz<T{slots}>(self: ref/Self{self}, x: ref/T, {parameter}) -> i32\n        T is not ref/i32 during a\n        {clause}\n        return 7\n" +
             $"    public func nz<Y{slots}>(self: ref/Self, x: ref/(ref/Y during v), {parameter}) -> i32 => 8\n" +
             "    public func eq<T>(self: ref/Self, x: ref/T, w: Option<ref/i32 during a>) -> i32\n        T is ref/i32 during a\n        return 7\n" +
+            "func two(v: ref/i32 during e, u: ref/i32 during e) -> ref/i32 during e => v\n" +
             "func h(k: ref/Nz{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d, z: ref/i32 during n.a) -> i32\n    origin n.a outlives d\n" + $"    {body}\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }

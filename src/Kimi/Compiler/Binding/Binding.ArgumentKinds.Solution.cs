@@ -629,7 +629,7 @@ public sealed partial class Binding
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
             var bindings = new CandidateBindings(
-                function, HirTables.Symbol(function)!, this.Substitution(arguments) with { Declaring = this.JudgedOccurrence() }, this.DeclaringType, closedOwner, unbound, constructor)
+                function, HirTables.Symbol(function)!, this.Substitution(arguments) with { Declaring = this.TrialOccurrence() }, this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
                 Opened = kept,
@@ -653,8 +653,9 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.2.2, 10.1 step 5: the declaring Type whose Origins the callee's Constraints read before selection. A region that the call opened in it (OpenOccurrence) has no value
         // yet, so a clause that names one would be Unknown. The receiver bounds each by its own Origin there, which is its value unless a position shortens it (Shortens): the opened Type
-        // stays then. The selected call owes its clauses at its own regions all the same.
-        private readonly BoundType? JudgedOccurrence()
+        // stays then, whole, though a clause may read only its other regions. A relation `==` makes the parameter's Type name the region itself, so its argument is asked; what an `outlives` relation
+        // gives through another Origin of the signature is not asked. The selected call owes its clauses and relations at its own regions all the same.
+        private readonly BoundType? TrialOccurrence()
         {
             var (binding, symbol) = (this.Binding, HirTables.Symbol(this.Function)!);
             if (this.Receiver is null || this.DeclaringType is not { } opened || this.Function.TypeConstraints.Count == 0 || !binding.HasOpenOriginOf(opened, this.Call))
@@ -677,8 +678,8 @@ public sealed partial class Binding
             return shortened ? opened : given.DeclaringType;
         }
 
-        // Whether the position `row` gives a region of the opened declaring Type a bound below the receiver's Origin: its part has a Type of its own (10.5.1), each region in it has a value (a
-        // `var` local's has none before its body is complete), and it does not fit the position's Type at the receiver's Origins (`given`).
+        // Whether the position `row` gives a region of the opened declaring Type a bound below the receiver's Origin: its part has a Type of its own (10.5.1) that does not fit the
+        // position's Type at the receiver's Origins (`given`). A region in it that has no answer yet gives nothing (RelationWalk.Answered); a callable at a Function Type is asked by its contract, all of it.
         private readonly bool Shortens(in SlotSolution given, in PositionRow row, bool receiver = false)
         {
             if (row is not { Contribution: Contribution.Evidence, Pattern: { } pattern, Part: var part } || BoundTypeOf(Core(part)) is not { } actual ||
@@ -688,16 +689,8 @@ public sealed partial class Binding
                 return false;
             }
 
-            foreach (var origin in this.Binding.SummaryOf(own).Nodes)
-            {
-                if (this.Binding.NoAnswerIn(origin))
-                {
-                    return false;
-                }
-            }
-
             return IsErasure(own, type) ? this.Binding.ErasureFits(own, type, this.Call, null).Proof != ConstraintProof.Proven
-                : !new RelationWalk(this.Binding, this.Binding, this.Call, OriginPart.Judged).Fits(own, type);
+                : !new RelationWalk(this.Binding, this.Binding, this.Call, OriginPart.Judged) { Answered = type }.Fits(own, type);
         }
 
         // SPEC 7.7.4, 10.7, 10.8, 15.3.6: whether `argument` is decided by its per-call stand-in (FitPerCall), a fact of the solve: an
