@@ -31,12 +31,12 @@ This table is the only list of required Kimi declarations (names relative to `Ki
 | `Wrapping<T>` | fieldless struct, `T is PrimitiveInteger`, no members; represented as `T` with wrapping arithmetic, the conversions of [§13.5.4](13-operators-and-assignment.md#1354-numeric-wrapping-and-bit-conversions), the conformances of `T` and of [§13.3.3](13-operators-and-assignment.md#1333-arithmetic-contracts); neither `PrimitiveInteger` nor `Position` ([§3.1.1](03-types-and-values.md#311-wrapping-integer-types)) |
 | `Array<T>` | Non-Copy owning sequence; `capacity` and the metadata of [§4.7.3](04-arrays-indexing-and-slices.md#473-length-metadata); `UniqIndexable<isize>`; the operations of [§4.8.2](04-arrays-indexing-and-slices.md#482-slice-operations), [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice), [§4.8.5](04-arrays-indexing-and-slices.md#485-disjoint-exclusive-element-pairs), [§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections); the iteration entries |
 | `Dictionary<K, V>` | Non-Copy owning collection, `K is Equatable`; `length`, `capacity`; `UniqIndexable<K>` for existing keys; the operations of [§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections); the iteration entries |
-| `Slice<T> {source}` | Copy shared view over `ref/T during source`; the metadata of [§4.7.3](04-arrays-indexing-and-slices.md#473-length-metadata); the operations of [§4.8.2](04-arrays-indexing-and-slices.md#482-slice-operations); `Indexable<isize>`; the iteration entries |
-| `UniqSlice<T> {source}` | Non-Copy exclusive view; `length`, `isEmpty`, `indices`; `UniqIndexable<isize>`; the views of [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice) |
+| `Slice<T> {origin source}` | Copy shared view over `ref{source}/T`; the metadata of [§4.7.3](04-arrays-indexing-and-slices.md#473-length-metadata); the operations of [§4.8.2](04-arrays-indexing-and-slices.md#482-slice-operations); `Indexable<isize>`; the iteration entries |
+| `UniqSlice<T> {origin source}` | Non-Copy exclusive view; `length`, `isEmpty`, `indices`; `UniqIndexable<isize>`; the views of [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice) |
 | `Loan<T>` | zero-sized struct over a borrow Type `T` with outer Semantics `ref`, `uniq`, `objref` or `objuniq`; `init(value: T)`; Copy exactly when `T` is ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) |
 | `Weak<s/T>` | Non-Copy struct, `s is rc or arc` ([§13.6.3](13-operators-and-assignment.md#1363-weak-references)) |
 | `LendingIterator`, `Iterator`; `Iterable`, `UniqIterable`, `IntoIterable` | [§22.2.1](#2221-iterator-contracts) |
-| `Indexable<Key>`, `UniqIndexable<Key>: Indexable<Key>` | `associate Element`; `index(self: ref/Self, key: ref/Key) -> ref/Element during self`; `indexUniq(self: uniq/Self, key: ref/Key) -> uniq/Element during self`; `receiver[key]` designates the referent of the returned reference ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) |
+| `Indexable<Key>`, `UniqIndexable<Key>: Indexable<Key>` | `associate Element`; `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`; `indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element`; `receiver[key]` designates the referent of the returned reference ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) |
 | Standard iterators | `ArrayIterator<T>`, `ArrayUniqIterator<T>`, `ArrayOwningIterator<T>`, `FixedArrayOwningIterator<T, A>`, `SliceIterator<T>`, `DictionaryIterator<K, V>`, `DictionaryUniqIterator<K, V>`, `DictionaryOwningIterator<K, V>`, `RangeIterator<T>`, `ClosedRangeIterator<T>` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
 | `Iteration` group | `OwningIterator<I>`, `BorrowingIterator<I>`, `owning`, `borrowing` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
 | `Intrinsics` group | non-generic; `makeObj`, `makeRc`, `makeArc`, `makeRcCyclic`, `makeArcCyclic`, `clone`, `downgrade`, `upgrade` ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle), [§13.6.3](13-operators-and-assignment.md#1363-weak-references)); `replace`, `exchange`, `swap` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)) |
@@ -73,32 +73,32 @@ let old = Intrinsics.exchange(slot@uniq, with: 2)
 
 ```kimi
 contract LendingIterator
-    associate LentItem(step) for uniq/Self during step
-    func next(self: uniq/Self during step) -> Option<Self.LentItem(step)>
+    associate LentItem{origin step} for uniq{step}/Self
+    func next(self: uniq/Self) -> Option<Self.LentItem{self}>
 
 contract Iterator: LendingIterator
     associate Item
-    associate LendingIterator.LentItem(step) is Item
+    associate LendingIterator.LentItem{_} is Item
 
 contract Iterable
-    associate IteratorType(source) is LendingIterator for ref/Self during source
-    func iterate(self: ref/Self during source) -> Self.IteratorType(source)
+    associate IteratorType{origin source} is LendingIterator for ref{source}/Self
+    func iterate(self: ref/Self) -> Self.IteratorType{self}
 
 contract UniqIterable
-    associate IteratorType(source) is LendingIterator for uniq/Self during source
-    func iterateUniq(self: uniq/Self during source) -> Self.IteratorType(source)
+    associate IteratorType{origin source} is LendingIterator for uniq{source}/Self
+    func iterateUniq(self: uniq/Self) -> Self.IteratorType{self}
 
 contract IntoIterable
     associate IteratorType is LendingIterator
     func intoIterator(self: Self) -> Self.IteratorType
 ```
 
-Every enumeration calls `LendingIterator.next`, which returns the next item as a value; each call binds `step` to that call's receiver borrow. `None` carries no Loan. A LendingIterator may return `Some` after `None`; `for` stops at the first `None`.
+Every enumeration calls `LendingIterator.next`, which returns the next item as a value; each call applies `LentItem` to that call's receiver borrow. `None` carries no Loan. A LendingIterator may return `Some` after `None`; `for` stops at the first `None`.
 
 - An **Iterator** has one complete `Item` Type that names no Origin of `next`; a conforming Type writes `associate Iterator.Item is T` and `func next(self: uniq/Self) -> Option<T>`.
-- A LendingIterator that is not an Iterator may lend items that borrow it: an item such as `ref/E during step` conflicts with the next `next` while retained. An item without `step` follows the ordinary Loan rules ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
+- A LendingIterator that is not an Iterator may lend items that borrow it: an item such as `ref{step}/E` conflicts with the next `next` while retained. An item that uses no Origin parameter follows the ordinary Loan rules ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
 
-The three entries are independent; `for` requires the entry that its Subject mode selects, and its item is the `LentItem(step)` of the selected `IteratorType` ([§14.6.2](14-control-flow.md#1462-iteration-protocol)). The borrowing entries keep the per-call `source`; the owning entry keeps the dependencies inside `Self`. A Type may conform to `Iterator` and to entries at once. There is no conformance by member name, no automatic conformance of references or Iterators and no default body. No standard conformance advances an Iterator through a shared borrow.
+The three entries are independent; `for` requires the entry that its Subject mode selects, and its item is the `LentItem` of the selected `IteratorType`, applied to the entry's borrow ([§14.6.2](14-control-flow.md#1462-iteration-protocol)). The borrowing entries keep the per-call `source`; the owning entry keeps the dependencies inside `Self`. A Type may conform to `Iterator` and to entries at once. There is no conformance by member name, no automatic conformance of references or Iterators and no default body. No standard conformance advances an Iterator through a shared borrow.
 
 ```kimi
 struct Countdown
@@ -119,8 +119,8 @@ for number in Kimi.Iteration.owning(Countdown.init()) => use(number)   // 2, 1, 
 
 `Kimi.Iteration` declares two adapters over a LendingIterator `I`. Each result conforms to `LendingIterator`, to `IntoIterable` (itself) and to `UniqIterable` (`BorrowingIterator<Self>`), and to `Iterator` exactly when `I` does, with the same `Item` and dependencies. Adapters keep their input's exhaustion guarantee, allocate nothing and take no item in advance.
 
-- `owning(iterator) -> OwningIterator<I>` takes `I` by value (a Non-Copy Place is written `@move`) and forwards its `LentItem(step)` and dependencies.
-- `borrowing(iterator) -> BorrowingIterator<I>` takes `uniq/I` and advances it without moving it; its `source` is the outer Origin of the input; its items keep the contract of `I`, and the `step` of each item is the actual Reborrow of `next`.
+- `owning(iterator) -> OwningIterator<I>` takes `I` by value (a Non-Copy Place is written `@move`) and forwards its `LentItem` and dependencies.
+- `borrowing(iterator) -> BorrowingIterator<I>` takes `uniq/I` and advances it without moving it; its `source` is the outer Origin of the input; its items keep the contract of `I`, and each call applies `LentItem` to the actual Reborrow of `next`.
 
 **Standard iterators.** The `IteratorType` of each standard entry is one of the ten standard iterator Types of [§22.1](#221-required-kimi-declarations). Each is a Non-Copy Iterator whose `Item` is the item of [§14.6.2](14-control-flow.md#1462-iteration-protocol); `RangeIterator<T>` and `ClosedRangeIterator<T>` require `T is PrimitiveInteger` and are Owned; `DictionaryOwningIterator<K, V>` requires `K is Equatable`, as `Dictionary<K, V>` does. None has a public constructor or an entry conformance; enumerate an iterator value through `Iteration.owning` or `Iteration.borrowing`. A standard iterator keeps returning `None` after the first `None`; yields each element exactly once, in the order of [§14.6.2](14-control-flow.md#1462-iteration-protocol); never returns overlapping live exclusive items; calls no user code in `next`; when owning, owns the unreturned elements and destroys them in the order of [§4.9.7](04-arrays-indexing-and-slices.md#497-failure-and-destruction-order), and when borrowing, destroys nothing; and meets the bounds of [§4.8.6](04-arrays-indexing-and-slices.md#486-costs) at each step.
 
@@ -380,7 +380,7 @@ struct Cache<T>
     public group Statistics
         public var count: i32 = 0
 // Cache<i32>.Statistics.count and Cache<string>.Statistics.count are separate slots.
-// Cache<ref/i32 during a> and Cache<ref/i32 during b> share one slot.
+// Cache<ref{a}/i32> and Cache<ref{b}/i32> share one slot.
 ```
 
 ### 22.4.5. Platform
@@ -484,7 +484,7 @@ Every Abort cause of [§17.4.1](17-failure-handling.md#1741-causes) and of the K
 
 `#LibraryImport("library", "symbol")` on a bodyless `func`, safe or unsafe, declares a C function. Both arguments are nonempty, non-interpolated string literals without NUL: a case-sensitive logical native library name of the defining Kotonoha, resolved when the program is built ([§20.4](../impl/20-compilation-configuration.md#204-native-libraries)), and the exact external symbol.
 
-An import is declared directly in a group or rootgroup, or as a receiverless struct type function, and has no task slot, receiver, parameter default, varargs, specialization or body. An import must not be generic: neither the import nor any enclosing Container may declare a generic parameter of any kind (Type, Semantics, length or Origin, [§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), even an unused one; Origins introduced by borrow annotations in its own signature are allowed. Every argument is required; imports are only called directly, never used as function values. This restricts the import itself: a requirement's Function Item ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)) is a function value whatever implementation an instance's conformance supplies for it, an import included, and calling that value calls the import.
+An import is declared directly in a group or rootgroup, or as a receiverless struct type function, and has no task slot, receiver, parameter default, varargs, specialization or body. An import must not be generic: neither the import nor any enclosing Container may declare a generic parameter of any kind (Type, Semantics, length or Origin, [§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), even an unused one; Origins that its own signature declares with `origin` are allowed. Every argument is required; imports are only called directly, never used as function values. This restricts the import itself: a requirement's Function Item ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)) is a function value whatever implementation an instance's conformance supplies for it, an import included, and calling that value calls the import.
 
 The declaration promises that, for every call meeting its signature and `- safety:` conditions, the foreign function keeps its contract as an unsafe body does ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)): it accesses only what its arguments permit, through `raw/T` what those conditions allow, and only during the call; stores and returns only valid values; constructs or overwrites only values whose Type has no user `drop`, recursively (a relocation, [§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places), moves values and does neither); retains no borrow beyond its result's Origins; and lets no unwinding, non-local jump, callback or reentry cross Kimigayo frames. An import is `unsafe` only when callers have obligations its Types cannot express ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). A call's effects are the accesses its signature permits plus an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). Arguments are evaluated once, left to right, and passed without marshalling, retention or ownership transfer; the floating-point boundary contract of [§21.2](../impl/21-layout-runtime-and-code-generation.md#212-foreign-function-abi) applies.
 
@@ -502,7 +502,7 @@ A C-exchangeable Type is a fixed-width integer, `f32` or `f64`, `raw/T`, `ref/T`
 #Layout("C")
 struct Node
     var value: i32
-    var next: Option<ref/Node during static>   // C: struct Node { int32_t value; const struct Node *next; };
+    var next: Option<ref{static}/Node>   // C: struct Node { int32_t value; const struct Node *next; };
 
 group Native
     #LibraryImport("observer", "observe_record")
@@ -599,8 +599,8 @@ contract Utf8Format
 Both are ordinary, user-implementable static Contracts; `Utf8Format` is the only formatting Contract, and formatting has no options, locales or runtime format strings. The result Origin of `reserve` elides to `self`. The outer borrow of a `Utf8Writer` and its `target` are independent input Origins; the target must outlive the outer borrow.
 
 - `BufferFull` (in `Kimi`) and `Text.InvalidUtf8` are stateless Copy structs with a public `init()`.
-- `WriteWindow {source}` and `Utf8Writer {target}` (in `Kimi`) and `Text.FixedBuffer {source}` are Non-Copy structs with a `Loan<uniq/u8 during source>` (or `target`) Field ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) and are not ObjectPayloads.
-- `Text.HeapBuffer` is a Non-Copy struct owning a growable allocation; `Text.Utf8Slice {source}` is a Copy view of valid UTF-8 with required Loan `ref`.
+- `WriteWindow {origin source}` and `Utf8Writer {origin target}` (in `Kimi`) and `Text.FixedBuffer {origin source}` are Non-Copy structs with a `Loan<uniq{source}/u8>` (or `target`) Field ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) and are not ObjectPayloads.
+- `Text.HeapBuffer` is a Non-Copy struct owning a growable allocation; `Text.Utf8Slice {origin source}` is a Copy view of valid UTF-8 with required Loan `ref`.
 
 `WriteWindow`, `Utf8Writer`, `FixedBuffer`, `HeapBuffer` and `Utf8Slice` have no public constructor; they are obtained only through the operations of [§22.9.2](#2292-text-operations) and [§22.9.4](#2294-reservation-and-windows).
 
@@ -617,11 +617,11 @@ group Text
     public func writer<W>(destination: uniq/W) -> Utf8Writer
         W is BufferWriter
     public func utf8(text: ref/string) -> Utf8Slice
-    public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice during bytes.source, InvalidUtf8>
+    public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>
     public func toString<T>(value: ref/T) -> string
         T is Utf8Format
     public func tryFormat<T, length N>(value: ref/T, destination: uniq/[N of u8])
-        -> Result<Utf8Slice during destination, BufferFull>
+        -> Result<Utf8Slice{destination}, BufferFull>
         T is Utf8Format
 ```
 
@@ -649,12 +649,12 @@ match result@move
 | `text()` | `ref/Self` | `Result<Utf8Slice, InvalidUtf8>`; validates the unvalidated suffix, records nothing |
 | `validate()` | `uniq/Self` | `Result<(), InvalidUtf8>`; records validation only on complete success |
 | `clear()` | `uniq/Self` | Sets both lengths to zero and keeps capacity |
-| `intoText()` (FixedBuffer) | `owner/Self` | `Result<Utf8Slice during self.source, InvalidUtf8>`; validates the suffix |
+| `intoText()` (FixedBuffer) | `owner/Self` | `Result<Utf8Slice{self.source}, InvalidUtf8>`; validates the suffix |
 | `intoString()` (HeapBuffer) | `owner/Self` | `Result<string, InvalidUtf8>`; validates the suffix and transfers the allocation without copying |
 
 `intoText` keeps the exclusive Loan of the original array, so it may return a view of the caller's array but never lets a local array escape. A raw `commit` leaves the validated length unchanged; an adapter commit advances it only when `validated == length` at reservation, so writing only through adapters needs no later scan.
 
-Validation accepts exactly the UTF-8 encodings of Unicode scalar values and rejects truncated sequences, overlong encodings, surrogates and out-of-range values, with no replacement or normalization; NUL is data. A `Utf8Slice` has `length` and `bytes() -> Slice<u8> during self.source`. `FixedBuffer`, `WriteWindow` and `Utf8Writer` have no `drop`; `HeapBuffer` frees its allocation once.
+Validation accepts exactly the UTF-8 encodings of Unicode scalar values and rejects truncated sequences, overlong encodings, surrogates and out-of-range values, with no replacement or normalization; NUL is data. A `Utf8Slice` has `length` and `bytes() -> Slice<u8>{self.source}`. `FixedBuffer`, `WriteWindow` and `Utf8Writer` have no `drop`; `HeapBuffer` frees its allocation once.
 
 ### 22.9.4. Reservation and windows
 
