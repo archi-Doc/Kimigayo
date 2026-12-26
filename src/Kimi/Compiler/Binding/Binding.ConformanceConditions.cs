@@ -225,7 +225,8 @@ public sealed partial class Binding
         return named;
     }
 
-    // The conditions, as written, that `path` rests on by itself: its own, the clauses of its Type and of its Contract, and those of the Containers around either; until the next reading.
+    // The conditions, as written, that `path` rests on by itself: its own, the clauses of its Type and of its Contract, those of the Containers around either, and
+    // its Type's conformance to each ancestor of its Contract, whose reference may name the callable (SPEC 8.8.3); until the next reading.
     private List<BoundConstraint> WrittenConditions(BoundConformancePath path)
     {
         this.writtenConditions.Clear();
@@ -239,6 +240,11 @@ public sealed partial class Binding
         foreach (var clause in path.Contract.Contract!.ClauseStorage)
         {
             AddWritten(this.writtenConditions, clause);
+        }
+
+        foreach (var ancestor in path.Contract.Contract!.AncestorStorage)
+        {
+            this.writtenConditions.Add(this.Proposition(this.SelfType(path.Type), ancestor));
         }
 
         return this.writtenConditions;
@@ -260,10 +266,9 @@ public sealed partial class Binding
         _ => false,
     };
 
-    // The same of what `path` rests on: a condition of its own (WrittenConditions), its Type's conformance to an ancestor of its Contract, or that of the base that it is inherited from.
+    // The same of what `path` rests on: a condition of its own (WrittenConditions), or the conformance of the base that it is inherited from.
     private bool Leads(BoundConformancePath path)
-        => this.WrittenConditions(path).Exists(this.Leads) || path.Contract.Contract!.AncestorStorage.Exists(x => this.leading.Contains(LeadingKey(path.Type, x))) ||
-            (path.InheritedFrom is { } source && this.leading.Contains(LeadingKey(source.Type, source.Contract)));
+        => this.WrittenConditions(path).Exists(this.Leads) || (path.InheritedFrom is { } source && this.leading.Contains(LeadingKey(source.Type, source.Contract)));
 
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
     // use of a definition whose own choice of the paths is not known yet, which owes each path's. Comparison: the Callable comparison that it is read in,
