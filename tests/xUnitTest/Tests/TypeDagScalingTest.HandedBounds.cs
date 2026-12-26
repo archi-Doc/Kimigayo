@@ -37,6 +37,17 @@ public partial class TypeDagScalingTest
             "    let e: ref/i32 during c = m@follow[0]@ref\n    see<E>(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
             records);
 
+    // A clause that forms a cycle of Contracts has its record at the declaration (SPEC 8.3.3) and supplies nothing to the walk, which follows `T.Next.Next...` no further: it ends at once, by no
+    // bound, and the call adds no record (`f-repairs/percall/port/p/mk1*`: more than two minutes, or a located limit beside the error).
+    [Theory]
+    [InlineData("contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n", "CyclicBinding_Kd contract")]
+    [InlineData("contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n    associate G\n    Self.(Mk).G is Callable<(raw/u8) -> Self.(Mk).Up>\n", "CyclicBinding_Kd contract")]
+    [InlineData("contract Mk\n    associate Next is Ml\n    associate Up\n    Self.(Mk).Next.(Ml).Up is Self\ncontract Ml\n    associate Next is Mk\n    associate Up\n    Self.(Ml).Next.(Mk).Up is Self\n", "CyclicBinding_Kd contract; CyclicBinding_Kd contract")]
+    public Task ARefusedClauseGivesTheWalkNothing(string contracts, string records)
+        => Ends(
+            contracts + "func see<T>(r: ref/i32)\n    T is Mk\n    return\nfunc use<T>(s: ref/T)\n    T is Mk\n    var y: i32 = 1\n    see<T>(y@ref)\n    y = 2\npublic func main() => ()\n",
+            records);
+
     private static async Task Ends(string source, string records)
     {
         var cancel = TestContext.Current.CancellationToken;

@@ -666,11 +666,18 @@ public sealed partial class Binding
     // `self` is called by the Type alone, so a body needs no value of `T.(C).X` to call one of R's: the walk goes on to it, also where the chain repeats a declaration.
     // A bound may differ by its subject (`associate B is Mv<X, Self.Ot>`), so each subject that something names is walked; of the others no node speaks, and one answers
     // for all at a reference. False past FlowBound steps: what the rest hands is not known. A Contract without an associated Type may name such a subject too.
+    // A clause that the Contract's declaration refuses (one that forms a cycle, SPEC 8.3.3) supplies nothing here as in Supplied: the declaration has the record.
     private bool HandedAssociated(BoundType subject, BindingSymbol contract, BindingScope scope)
     {
         var declared = contract.Contract!;
         foreach (var supplied in new ContractSupply(this, declared, subject, scope))
         {
+            if (supplied is { Clause: { } clause, Premise: { } premise } && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null)
+            {
+                this.PassRefused(premise);
+                continue;
+            }
+
             if (supplied.Premise is { Kind: ConstraintKind.TypeIdentity, Subject: { } side, RequiredType: { } other })
             {
                 this.Name(side, scope);
@@ -714,6 +721,20 @@ public sealed partial class Binding
         var late = this.retentionPassed.FindAll(x => this.Named(x.Subject, scope));
         this.retentionPassed.RemoveAll(x => this.Named(x.Subject, scope));
         return late.TrueForAll(x => this.HandedAssociated(x.Subject, x.Contract, scope));
+    }
+
+    // The Contracts that a refused clause states count as walked (HandedContract), so a cycle of Contracts ends at each clause that forms it.
+    private void PassRefused(BoundConstraint clause)
+    {
+        List<BoundConstraint> refused = [];
+        AddConjuncts(refused, clause);
+        foreach (var atom in refused)
+        {
+            if (atom is { Subject: { } subject, Contract: { } contract })
+            {
+                this.retentionContracts.Add((subject, contract));
+            }
+        }
     }
 
     private bool Named(BoundType type, BindingScope scope) => this.retentionNamedParts.Contains(this.ClassForm(type, scope, out _));
