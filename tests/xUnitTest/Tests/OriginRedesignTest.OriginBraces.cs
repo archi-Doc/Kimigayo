@@ -481,6 +481,8 @@ public partial class OriginRedesignTest
     [InlineData("struct S<T> {own}\nfunc f(x: ref/i32, y: S<i32>{x}) => ()", "ExpectedSyntax_Kd")]
     [InlineData("struct S {origin a}\n    public let v: ref{a}/i32\nstruct S {own}", "ExpectedSyntax_Kd")]
     [InlineData("struct S {own}\nstruct U\nfunc f(x: ref/i32, y: U{x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
+    [InlineData("struct S {origin a, 1}\nstruct S {origin a, origin b}\nfunc f(x: ref/i32, y: S{x, x}, z: S{a: x, b: x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
+    [InlineData("struct S {origin a, origin b}\nstruct S {origin a, 1}\nfunc f(x: ref/i32, y: S{x, x}, z: S{a: x, b: x}) => ()", "ExpectedSyntax_Kd InvalidOriginBinding_Kd")]
     public void ACheckOfTheSlotsRestsOnARefusedHeader(string source, string codes) => Assert.Equal(codes, Codes(source));
 
     // SPEC 6.1.2, 23.1.2: a slot that a refused header does not write is known from another fragment's header, in either order, and a third header
