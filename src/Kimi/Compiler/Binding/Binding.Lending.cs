@@ -317,7 +317,11 @@ public sealed partial class Binding
         this.LendingPast(at);
         if (asked.At.Givers is not { } givers)
         {
-            this.LendingRowPast(at, output, asked);
+            if (asked.At.Sharing is null || !this.LentThrough(at, output, asked))
+            {
+                this.LendingRowPast(at, output, asked);
+            }
+
             return;
         }
 
@@ -376,6 +380,9 @@ public sealed partial class Binding
     // lasts it, a part that decides nothing. The input that holds the layer lends it no exclusive borrow of its own whole (SPEC 15.5), nor does
     // a callable's parameter that holds it, which its outermost layer names. In a callable's result, or what it writes, its parameters lend as the inputs do, and one that is a callable which takes nothing that lends lends what it gives. The
     // layer may be one that a callable takes, with names of its own (Given).
+    // Nothing is written through a shared layer, so what an input, or such a parameter, already shows behind the same shared value for as long
+    // needs no lender: the body may hand on what it was given. The value that holds the layer is no such one: the body may replace it. This is
+    // read once the inputs are walked past their shared layers (LendingRowOf).
     private bool LentThrough(in LendingCase at, int output, in HeldPlace asked)
     {
         var (own, inputs, takes) = (asked.Own!, at.Contract.Inputs.Length, new List<BoundType>((asked.At.Givers ?? []).SelectMany(static x => x.Inputs)));
@@ -388,10 +395,21 @@ public sealed partial class Binding
                 takes.AddRange(from type in taken.Callables from x in this.types.Callables(type) where !Array.Exists(TyCtxt.Inputs(x.Signature), this.Leads) select x.Signature.Components[1]);
             }
 
-            foreach (var place in this.heldWalks[Math.Min(input, inputs) + 1].Places)
+            var walk = this.heldWalks[Math.Min(input, inputs) + 1];
+            var holds = input == output || (input >= inputs && asked.At.Outer is { } outer && walk.Steps.Exists(x => x.At.Outer == outer));
+            for (var i = 0; !holds && asked.At.Sharing is { Referent: { } shared } sharing && i < walk.Next; i++)
+            {
+                if (walk.Steps[i] is { Type: { } shown, At: { Cased: false, Givers: null, Holder: null } path } && (sharing.Own is null || this.PathLasts(at, path, sharing.Own)) &&
+                    this.FitOf(at, shown, shared, null) == LendingFit.Is)
+                {
+                    return true;
+                }
+            }
+
+            foreach (var place in walk.Places)
             {
                 if (place.At is { Shared: false, Cased: false, Givers: null } && !this.LoanAlone(at, place, asked) && (place.Kind == HeldPlaceKind.Undecided || this.Lends(at, place, asked.Type!, LendingSide.Excuses, this.lendingFree) == LendingAnswer.Yes) &&
-                    this.PathLasts(at, input == output || (input >= inputs && place.At.Outer == asked.At.Outer) ? place.At with { Layer = place.At.Outer } : place.At, own))
+                    this.PathLasts(at, holds ? place.At with { Layer = place.At.Outer } : place.At, own))
                 {
                     return true;
                 }
