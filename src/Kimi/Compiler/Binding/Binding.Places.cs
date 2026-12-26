@@ -263,7 +263,8 @@ public sealed partial class Binding
 
             if (hole)
             {
-                return known;
+                // SPEC 23.1.2: a mixed range beside an aggregate with a hole gives the place its Type, which no aggregate fits: their record.
+                return known ?? (late ? this.MixedRangesType(start, end, scope, site, ref conflict) : null);
             }
 
             // SPEC 4.3.1: a Type known here fixes the skeleton, a list literal's fixed-array kind included (R1).
