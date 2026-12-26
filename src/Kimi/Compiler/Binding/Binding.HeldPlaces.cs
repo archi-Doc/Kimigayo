@@ -138,7 +138,8 @@ public sealed partial class Binding
                         held.Pointees.Add(part);
                         this.Enter(held, part, at with { Raw = true }, placed: true);
 
-                        // SPEC 15.5: its storage has Places of bytes too, whose Types are Owned but for a Slice<u8>: with no Origin, one at any (FitOf).
+                        // SPEC 15.5: its storage has Places of bytes too, whose Types are Owned but for a Slice<u8>: with no Origin, one at any (FitOf),
+                        // and Owned where only a binding makes an abstract part one (MayLend).
                         held.Places.Add(new(HeldPlaceKind.Shown, this.types.Intern(BoundTypeKind.Slice, null, SemanticsKind.Owner, [BoundType.U8]), at with { Raw = true }, null));
                     }
 
@@ -236,9 +237,9 @@ public sealed partial class Binding
     }
 
     // Whether what a Type shows past a shared layer can count (SPEC 15.5): it states an Origin or an abstract part, or a declaration that it
-    // names stores, at any depth, a library Loan, an associated Type, a callable or an owning raw layer (its bytes, PlacesAt). What any other
-    // Type shows is built from written Types with no Origin but `static`: each such Place's Type is Owned, and no asked layer's. It walks
-    // declarations, not instances, so it ends, and each part of a Type once: one that doubles at each level holds few.
+    // names stores, at any depth, a library Loan, an associated Type or a callable. What any other Type shows is built from written Types with
+    // no Origin but `static`: each such Place's Type is Owned, and no asked layer's. It walks declarations, not instances, so it ends, and each
+    // part of a Type once: one that doubles at each level holds few.
     private bool Leads(BoundType type)
     {
         this.heldLeadsMet.Clear();
@@ -282,7 +283,7 @@ public sealed partial class Binding
         for (var i = start; !known && i < end; i++)
         {
             var entry = this.heldHoldings[i];
-            known = (entry.Step == HoldStep.Own && (entry.Flags & HoldFlags.Raw) != 0) || (entry.Written is { } written && this.NamesLeading(written)) || (entry.Part is { } part && this.NamesLeading(part)); // An associated Type is one as written.
+            known = (entry.Written is { } written && this.NamesLeading(written)) || (entry.Part is { } part && this.NamesLeading(part)); // An associated Type is one as written.
         }
 
         this.heldHoldings.RemoveRange(start, end - start);
