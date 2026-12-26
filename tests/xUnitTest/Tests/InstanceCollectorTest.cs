@@ -261,24 +261,24 @@ public sealed partial class InstanceCollectorTest
     // count<T> and the values its calls borrow.
     private const string Count = "func count<T>(x: ref/T) -> i32 => 1\nlet v: i32 = 5\nlet w: i64 = 6\n";
 
-    // The F3 reproducers' shapes (X40): the declarations, the nested function, its items now and the refused call (null: none).
-    public static TheoryData<string, string, int, string?> NestedCases => new()
+    // The F3 reproducers' shapes (X40): the declarations, the nested function and its items.
+    public static TheoryData<string, string, int> NestedCases => new()
     {
-        { OneLevel, "middle", 2, null },
-        { OneLevelSpecialized, "inner", 2, null },
-        { TwoLevels, "inner", 2, null },
-        { ItemTwoLevels, "inner", 2, null },
-        { InBlock, "inner", 2, null },
-        { InMethod, "inner", 2, null },
-        { InSpecialization, "inner", 2, null },
-        { ItemInSpecialization, "inner", 2, null },
-        { ItemInClosureInSpecialization, "inner", 2, null },
-        { ItemInMethodSpecialization, "inner", 2, null },
-        { InGetter, "inner", 2, null },
-        { InSetter, "inner", 2, null },
-        { InGroup, "a", 2, null },
-        { InClosed, "pick", 1, null },
-        { InClosedGetter, "pick", 1, null },
+        { OneLevel, "middle", 2 },
+        { OneLevelSpecialized, "inner", 2 },
+        { TwoLevels, "inner", 2 },
+        { ItemTwoLevels, "inner", 2 },
+        { InBlock, "inner", 2 },
+        { InMethod, "inner", 2 },
+        { InSpecialization, "inner", 2 },
+        { ItemInSpecialization, "inner", 2 },
+        { ItemInClosureInSpecialization, "inner", 2 },
+        { ItemInMethodSpecialization, "inner", 2 },
+        { InGetter, "inner", 2 },
+        { InSetter, "inner", 2 },
+        { InGroup, "a", 2 },
+        { InClosed, "pick", 1 },
+        { InClosedGetter, "pick", 1 },
     };
 
     // DECISIONS BU-38 (PLAN G242; designs A and B, the review's combination C): programs whose instance (a local, a Type argument, a
@@ -1275,14 +1275,14 @@ public sealed partial class InstanceCollectorTest
     // to carry.
     [Theory]
     [MemberData(nameof(NestedCases))]
-    public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items, string? refused)
+    public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items)
     {
         var c = MirBuildTest.Compile(declarations + "require outer(3) == outer(3) and outer(true) == outer(true) else => $abort(\"nested\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(items, set.Items.ToArray().Count(x => Label(program, x).StartsWith("Fn " + nested + " [", StringComparison.Ordinal)));
-        Assert.Equal(refused is null ? [] : [(DiagnosticCode.Unsupported_Kd, refused)], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        Assert.Empty(program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
         Assert.All(set.Items.ToArray(), x => Assert.True(Closed(c, program, x), Label(program, x)));
     }
 

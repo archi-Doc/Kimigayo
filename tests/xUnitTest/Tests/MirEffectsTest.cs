@@ -40,7 +40,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     private const string Shared = "struct Item\n    public var value: i32 = 7\n    public init() => ()\ngroup Shared\n    public let limit: i32 = 10\n" +
         "    public let node: rc/Item = Kimi.Intrinsics.makeRc(Item.init())\n";
 
-    // Immutable statics by their Type's Transferable verdict, each read by a copy of an i32 part (a Borrow of a static is P42's): an arc handle
+    // Immutable statics by their Type's Transferable verdict, each read by a copy of an i32 part: an arc handle
     // to a Sealed payload, a view of an open one, a struct that holds a Function value, a Type that grows through an arc handle, and a
     // generic Container's, whose Type its premises do not prove.
     private const string Handles = "struct Item\n    public var value: i32 = 7\n    public init() => ()\n" +

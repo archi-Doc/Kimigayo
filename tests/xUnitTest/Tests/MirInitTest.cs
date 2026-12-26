@@ -1124,9 +1124,8 @@ public sealed class MirInitTest
     // entry (its construction's own Unplaced bit) reaches the write through the assignment's temp, also as a Tuple's part or on an
     // assumed path only (acd, gd2-gd6). Through a PairLayer (SPEC 13.5.5) the owner view writes a Move Path (the record at the whole
     // use) and a reference view a referent (the record at the write, and the location's facts do not reach the binder: none at the
-    // use), also below a Field and through nested layers (plp, nC). The static rows keep the static initializer's Unsupported_Kd. Rows
-    // by name in the trailing comments. Fail-before: the redesign's unit 2 (step 2) accepted every invalid row of a destination
-    // without a Move Path.
+    // use), also below a Field and through nested layers (plp, nC). Rows by name in the trailing comments. Fail-before: the redesign's
+    // unit 2 (step 2) accepted every invalid row of a destination without a Move Path.
     [Theory]
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = (y, fail())\n    takeAT(s@move)", "UninitializedPlace_Kd s[0] = (y, fail()) 1")] // act
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = (y, fail())", "UninitializedPlace_Kd s[0] = (y, fail()) 1")] // actu
