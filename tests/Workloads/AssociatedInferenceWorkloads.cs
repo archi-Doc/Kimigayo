@@ -2,6 +2,8 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using Kimi;
+using Kimi.Compiler;
 
 namespace Verification;
 
@@ -213,9 +215,33 @@ internal static class AssociatedInferenceWorkloads
             string.Concat(Enumerable.Range(2, 7).Select(static i => RingMember($"R{i}", i == 8 ? "GA.R0" : $"R{i + 1}", string.Empty))) + "()";
     }
 
+    // Binds a Create program and tells whether its outcome is the axis's: `refused` without its bindings has one record for each of its `size`
+    // definitions (SPEC 8.5.5: each value reads itself around the ring, so none has evidence), and every other program is accepted.
+    internal static bool Holds(Compilation c, string axis, int size, bool explicitBinding)
+    {
+        var records = axis == "refused" && !explicitBinding ? size : 0;
+        var holds = c.Bind().IsComplete == (records == 0) && c.Binding.Issues.Count == records;
+        for (var i = 0; holds && i < records; i++)
+        {
+            holds = c.Binding.Issues[i].Code == DiagnosticCode.AssociatedTypeInferenceFailed_Kd;
+        }
+
+        return holds;
+    }
+
     internal static string Create(string axis, int size, bool explicitBinding)
     {
         var text = new StringBuilder();
+        if (axis == "views")
+        {
+            // One Contract at `size` bound references, each with a value of its own (valid by SPEC 8.6.1, 8.5.5: C<Tag_i>'s Item is Tag_i).
+            var tags = Enumerable.Range(0, size);
+            return "contract C<T>\n    associate Item\n    func read(value: T) -> Self.Item\n" + string.Concat(tags.Select(static i => $"struct Tag{i}\n")) + "struct S\n" +
+                string.Concat(tags.Select(static i => $"    Self is C<Tag{i}>\n")) +
+                (explicitBinding ? string.Concat(tags.Select(static i => $"    associate C<Tag{i}>.Item is Tag{i}\n")) : string.Empty) +
+                string.Concat(tags.Select(static i => $"    public func read(value: Tag{i}) -> Tag{i} => $abort(\"unused\")\n"));
+        }
+
         if (axis == "refinement")
         {
             text.Append("contract P\n    associate Item\n");
@@ -285,7 +311,7 @@ internal static class AssociatedInferenceWorkloads
             text.Append($"    func read{i}() -> Self.Item\n");
         }
 
-        var count = axis is "declarations" or "external" or "unrelated" ? size : 1;
+        var count = axis is "declarations" or "external" or "refused" or "unrelated" ? size : 1;
         for (var n = count - 1; n >= 0; n--)
         {
             text.Append($"struct S{n}\n    Self is C\n");
@@ -294,10 +320,15 @@ internal static class AssociatedInferenceWorkloads
                 text.Append("    associate C.Item is i32\n");
             }
 
-            var result = axis == "external" && n != 0 ? $"S{n - 1}.(C).Item" : "i32";
+            var (result, body) = axis switch
+            {
+                "external" when n != 0 => ($"S{n - 1}.(C).Item", "42"),
+                "refused" => ($"S{(n + size - 1) % size}.(C).Item", "$abort(\"unused\")"), // external's chain, closed
+                _ => ("i32", "42"),
+            };
             for (var i = 0; i < requirements; i++)
             {
-                text.Append($"    public func read{i}() -> {result} => 42\n");
+                text.Append($"    public func read{i}() -> {result} => {body}\n");
             }
         }
 
