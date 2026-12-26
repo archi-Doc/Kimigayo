@@ -1326,20 +1326,24 @@ public class ContractBindingTest
 
     // SPEC 8.4-8.6, 22.4.5: Binding verifies the conformance of the Kernel's Board (Hello.kimi's body beside Board.kimi) to the
     // library's Platform, hosted or freestanding; without `terminate`, Binding's issues are the clause's one missing-requirement record
-    // (SPEC 8.6.3). Bind runs no startup check, so neither fact depends on a target's startup rule.
+    // (SPEC 8.6.3), and without `Self is Copy` the one of Platform's parent (SPEC 8.7.1). Bind runs no startup check, so no fact depends on a
+    // target's startup rule.
     [Theory]
-    [InlineData("x86_64-pc-windows-msvc", KernelSources.BoardTerminate, "")]
-    [InlineData("x86_64-pc-windows-msvc", "", "MissingContractImplementation_Kd")]
-    [InlineData("x86_64-unknown-linux-musl", KernelSources.BoardTerminate, "")]
-    [InlineData("x86_64-unknown-linux-musl", "", "MissingContractImplementation_Kd")]
-    [InlineData("x86_64-unknown-none", KernelSources.BoardTerminate, "")]
-    [InlineData("x86_64-unknown-none", "", "MissingContractImplementation_Kd")]
-    public void AProgramsBoardConformsToTheLibrarysPlatform(string target, string terminate, string code)
+    [InlineData("x86_64-pc-windows-msvc", "", "")]
+    [InlineData("x86_64-pc-windows-msvc", KernelSources.BoardTerminate, "MissingContractImplementation_Kd")]
+    [InlineData("x86_64-unknown-linux-musl", "", "")]
+    [InlineData("x86_64-unknown-linux-musl", KernelSources.BoardTerminate, "MissingContractImplementation_Kd")]
+    [InlineData("x86_64-unknown-none", "", "")]
+    [InlineData("x86_64-unknown-none", KernelSources.BoardTerminate, "MissingContractImplementation_Kd")]
+    [InlineData("x86_64-unknown-none", "    Self is Copy\n", "UnsatisfiedConstraint_Kd")]
+    public void AProgramsBoardConformsToTheLibrarysPlatform(string target, string omitted, string code)
     {
+        var board = KernelSources.Board + KernelSources.BoardTerminate;
+        Assert.Contains(omitted, board);
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(target));
         c.Kotonoha.AddSource(new SourceDocument("Hello.kimi", KernelSources.Hello));
-        c.Kotonoha.AddSource(new SourceDocument("Board.kimi", KernelSources.Board + terminate));
+        c.Kotonoha.AddSource(new SourceDocument("Board.kimi", omitted.Length == 0 ? board : board.Replace(omitted, string.Empty)));
         Assert.Empty(TestDiagnostics.Of(c));
         Assert.Equal(code.Length == 0, c.Bind().IsComplete);
         var conformance = c.Binding.GetConformance(Container(c, "Board").TypeOf()!, c.Library.GetSymbol(KimiDeclarationId.Platform)!);

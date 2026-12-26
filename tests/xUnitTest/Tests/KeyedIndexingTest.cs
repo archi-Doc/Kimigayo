@@ -175,6 +175,13 @@ public class KeyedIndexingTest
 
     // SPEC 15.1.3: an explicit Move without a static Move Path is one Language error, and the rejected Move takes nothing, so
     // later uses of the array report no Move. The eligible counterpart moves.
+    // SPEC 4.6.1, 8.7.1: Position's parent Copy lets a generic position be read from its borrow more than once.
+    [Theory]
+    [InlineData("position", "func twice<P>(p: ref/P) -> (P, P)\n    P is Position\n    return (p, p)\n", "")]
+    [InlineData("range", "func twice<R>(r: ref/R) -> (R, R)\n    R is PositionRange\n    return (r, r)\n", "")]
+    public void APositionIsReadFromItsBorrow(string name, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, source + "()", records);
+
     [Fact]
     public void IneligibleMovesAreExplainedOnce()
     {
