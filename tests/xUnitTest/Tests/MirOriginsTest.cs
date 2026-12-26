@@ -460,15 +460,16 @@ public sealed partial class MirOriginsTest
         Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} {site}"], Origins(c));
     }
 
-    // Pinned (DECISIONS BU-25, PLAN P42): an explicit Borrow of static storage is Binding's located Unsupported_Kd until P42, so the MIR
-    // forms no Origin problem for it.
+    // SPEC 11.8, 15.6.4, 15.6.5: a Borrow of mutable static storage is bounded by the body, so a relation that carries it to a fixed Origin is
+    // Refuted, and used in the body it forms no problem; an immutable static's has Origin `static`.
     [Fact]
-    public void AnExplicitStaticBorrowIsBindingsLimitUntilP42()
+    public void AMutableStaticsBorrowStaysInItsBody()
     {
         var c = MirBuildTest.Compile("group State\n    public var count: i32 = 0\n    public let limit: i32 = 10\n    func reads() -> i32\n" +
-            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n" + Main);
-        Assert.Equal([DiagnosticCode.Unsupported_Kd, DiagnosticCode.Unsupported_Kd], c.Binding.Issues.Select(static x => x.Code));
-        Assert.Empty(Origins(c));
+            "        let c = count@ref\n        let l = limit@ref\n        return c@follow + l@follow\n    func lent() -> ref/i32 during static => limit@ref\n" +
+            "    func escapes() -> ref/i32 during static => count@ref\n" + Main);
+        Assert.Empty(c.Binding.Issues);
+        Assert.Equal([$"{nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd)} count@ref"], Origins(c));
     }
 
     // DECISIONS R4-M154 (Revision 4; MirOrigins.Outlives' contract): the walk from an end stops at a Fixed node, its own included, so

@@ -607,7 +607,7 @@ public sealed partial class Binding
     }
 
     // SPEC 3.5, 15.1.5, 23.1.3: the acquisition a bare Place needs spelled, located at the Place with the candidate that writes it, from
-    // the record's facts (FailAcquisition): an exclusive borrow is verified exclusively writable (BorrowablePlace held), a transfer's Take
+    // the record's facts (FailAcquisition): an exclusive borrow is verified exclusively writable (LendsPlace held), a transfer's Take
     // judgment and moving cases were made at the failure.
     private void ReportAcquisition(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem)
     {

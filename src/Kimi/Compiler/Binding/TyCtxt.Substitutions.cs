@@ -92,12 +92,12 @@ internal sealed partial class TyCtxt
     // (Binding.PartsOf, SameContext, MapHeld's callers).
     internal BoundType? HeldInstance(BoundType nested) => HeldType(nested) ?? this.OwnFrame(nested.Kind, nested.Symbol, nested.InstanceContext);
 
-    // SPEC 6.1.3, 3.2.1 (R7-P7b-3): the own frame of a Closure or an Item with no context whose declaring Type is a Type: that Type's own
-    // instance (SelfType); null otherwise. A function of Intern's key, so Intern gives it to the constructor once (BoundType's
+    // SPEC 6.1.3, 3.2.1 (R7-P7b-3): the own frame of a Closure or an Item with no context whose container has an instance (HasInstance): its
+    // own (SelfType); null otherwise. A function of Intern's key, so Intern gives it to the constructor once (BoundType's
     // CarriesOriginOrSlot summarizes it) and HeldInstance reads it for PartsOf: one rule for both.
     internal BoundType? OwnFrame(BoundTypeKind kind, BindingSymbol? symbol, Subst? context)
         => context is null && kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && symbol is not null &&
-            this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Type } declaration ? binding.SelfType(declaration) : null;
+            this.EnclosingDeclaration(symbol) is { } declaration && HasInstance(declaration) ? binding.SelfType(declaration) : null;
 
     // SPEC 6.1.3 (R7-P7b-2, O-560 (a)): the context of a Type-held definition whose held instance a rewrite mapped to `image`
     // (HeldInstance): the context itself where the image is the held instance; else HeldContext's, so an own-frame definition mapped into
@@ -157,9 +157,8 @@ internal sealed partial class TyCtxt
 
     // SPEC 6.1.3, 8.1.3: a closure's substitution, the context of the instance that closed it (a held context keeps its instance's
     // Origins, O-560 (a)); a closure no instance closed is in the identity of the declaration whose instance it holds
-    // (EnclosingDeclaration), a function or a Type, else in its own, as a generic container's group static is, whose group has no
-    // instance (R5-M82, X33 (a)), so the instance collector reports it as the EnclosingInstance gap (R5-M157). The closure is the Type's
-    // definition (ClosureDef.Of; DECISIONS R5-M63, R4-M152).
+    // (EnclosingDeclaration), a function's or a container's (HasInstance), else in its own. The closure is the Type's definition
+    // (ClosureDef.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
         if (closure is not { Symbol: { Declaration: FunctionKoto literal } symbol } || ClosureDef.Of(literal) is null)
@@ -173,7 +172,7 @@ internal sealed partial class TyCtxt
         }
 
         var frame = closure.InstanceContext is null &&
-            this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Type } enclosing ? enclosing : symbol;
+            this.EnclosingDeclaration(symbol) is { } enclosing && (enclosing.Kind == BindingSymbolKind.Function || HasInstance(enclosing)) ? enclosing : symbol;
         return this.Identity(frame.Declaration);
     }
 
@@ -536,4 +535,8 @@ internal sealed class Subst(BindingSymbol target, BoundType? self, BoundType? de
 
     // Binds nothing: the binder's own body.
     internal bool IsIdentity => self is null && declaring is null && types.Length + origins.Length + inputs.Length == 0;
+
+    // Whether a Type it binds has the property.
+    internal bool Any(Predicate<BoundType> property)
+        => (self is not null && property(self)) || (declaring is not null && property(declaring)) || Array.Exists(types, x => x is not null && property(x));
 }

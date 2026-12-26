@@ -18,9 +18,8 @@ namespace Kimi.Compiler;
 //   WritableTemporary, whose whole Temporary Place no lowering writes yet, IsTemporaryPlace); whether a receiver can be
 //   exclusively acquired for indexUniq or an exclusive view (ExclusivelyAcquirable, SPEC 15.1.5; its denial,
 //   ExclusiveAcquisitionDenial); whether a Place offers Take (OffersTake, and TakeJudgment for a repair candidate) and may be
-//   borrowed in a mode (BorrowablePlace; as SPEC lends it: LendsPlace, and a handle's object through the fold's LendsHandle step,
-//   with the static root), with the one diagnostic for a written Borrow it may not (BorrowFailure), the one lending verdict of an
-//   owned input, written or implicit (OwnedLending), and whether an implicit Borrow lends a static root (BorrowsStaticRoot);
+//   borrowed in a mode (LendsPlace, and a handle's object through the fold's LendsHandle step), with the one diagnostic for a written
+//   Borrow it may not (BorrowFailure) and the one lending verdict of an owned input, written or implicit (OwnedLending);
 //   whether an explicit discard's allowed Take of a raw Place destroys it in place (DestroysInPlace, SPEC 14.2.4; the HIR publisher
 //   writes it).
 //   The in-place reads it decides the paths of are Binding.InPlaceReads'.
@@ -35,10 +34,9 @@ namespace Kimi.Compiler;
 //   (ExclusiveAccessType) takes the receiver's ReferentAuthority from the fold, so no rule queries a path again. A shared layer anywhere
 //   on a path bounds it to Read; a path's layer below a Place is its own Type's (LayerAuthority).
 // - Prohibitions: nothing here reports a diagnostic (callers record the failure AccessFailure, BorrowFailure, OwnedLending or
-//   ExclusiveAcquisitionDenial names; a selected input's static-root limit and an owning-layer borrow are JudgeSelectedInput's, an
-//   explicit borrow's owning-layer borrow its conversion's (and its case row's) and a `uniq` match binding's its pattern's, each beside
-//   its Resolved node, RecordOwningLayerBorrow),
-//   selects a candidate or changes a Type.
+//   ExclusiveAcquisitionDenial names; a selected input's owning-layer borrow is JudgeSelectedInput's, an explicit borrow's its
+//   conversion's (and its case row's) and a `uniq` match binding's its pattern's, each beside its Resolved node,
+//   RecordOwningLayerBorrow), selects a candidate or changes a Type.
 public sealed partial class Binding
 {
     private long pathFoldSteps;
@@ -140,8 +138,7 @@ public sealed partial class Binding
         => HirTables.Symbol(KotoHelper.UnwrapParentheses(node))?.Property is { Getter.IsStandard: true, Symbol.Scope.Owner: GroupKoto };
 
     // SPEC 7.7.2, 11.8: whether `symbol`, named in `scope`, is a static Property's `storage` outside its accessor's own function (a
-    // Closure's or nested function's): a static access, neither a capture nor the accessor's binding, so a Borrow of it has a static
-    // root (LendsPlace; DECISIONS BU-25's exception binds only the accessor's own Borrow of its storage).
+    // Closure's or nested function's): a static access, neither a capture nor the accessor's binding.
     private static bool StaticStorageAccess(BindingSymbol symbol, BindingScope scope)
         => symbol.Kind == BindingSymbolKind.Storage && IsStatic(HirTables.Symbol(symbol.Declaration)) && scope.Function != symbol.Scope.Function;
 
@@ -210,7 +207,7 @@ public sealed partial class Binding
         var step = this.NextPathStep(source, out var next);
         PathLend? owner = IsPathRoot(step) ? null : this.LendFold(next, scope, exclusive);
         var path = owner is { } lent ? this.Prefix(source, step, next, lent.Path, []) : this.RootPrefix(source, step);
-        return new(path, exclusive, this.Lends(source, path, owner, scope, exclusive, out var staticRoot), staticRoot);
+        return new(path, exclusive, this.Lends(source, path, owner, scope, exclusive));
     }
 
     // The prefix of a path's root: a root or a raw dereference (no raw Origin denies an access: SPEC 5.7 Authority; condition 3 of SPEC
@@ -625,41 +622,29 @@ public sealed partial class Binding
             (fixedExpectation || (HirTables.TypeOf(source) is { } temporary && !ReferenceEquals(temporary, BoundType.Never)));
     }
 
-    // SPEC 3.4.2, 13.5.5, 13.5.6: whether an object view lends its object in a mode, as BorrowablePlace says of a slot: a Reborrow's
+    // SPEC 3.4.2, 13.5.5, 13.5.6: whether an object view lends its object in a mode, as LendsPlace says of a slot: a Reborrow's
     // lending point is the object, not the slot storing the view, so `objuniq/T` lends exclusively also from a `let` slot unless a shared
     // layer on its path denies (SPEC 15.6.2), and any view lends shared.
     private bool LendsView(Koto source, BoundType view, bool exclusive)
         => !exclusive || (view.Semantics == SemanticsKind.ObjUniq && !this.ReachedThroughShared(source));
 
     // SPEC 13.5.5, 13.5.6, 15.6.2: one step of the lending fold past an owning handle, beside LendsOwner and LendsPart: whether SPEC lends
-    // the handle's object or payload, from the handle Place's prefix fold in the mode (`lent`, with the static Field at its root) or a
-    // Temporary Value materialized for the operation; the handle's own authority (shared for rc and arc) is the caller's. Only the fold
-    // (Lends) calls it; a whole Place's verdict is OwnedLending, whose receiver None is this step at the Place (D-1573).
-    private bool LendsHandle(Koto source, in PathLend lent, out Koto? staticRoot)
-    {
-        staticRoot = lent.StaticRoot;
-        return lent.Lends || this.BorrowableTemporary(source, lent.Exclusive, true, false);
-    }
-
-    // SPEC 15.6.2, PLAN P42: whether Binding lends a Place to a written Borrow: as SPEC does (LendsPlace), except a Place rooted at a
-    // static Field, whose Loans no analysis models yet (BorrowFailure names the Borrow unsupported). An implicit Borrow belongs to an
-    // operation that selection may still discard, so it is lent as SPEC lends it and reported once final (JudgeSelectedInput).
-    private bool BorrowablePlace(Koto source, BindingScope scope, bool exclusive)
-        => this.LendsPlace(source, scope, exclusive, out var staticRoot) && staticRoot is null;
+    // the handle's object or payload, from the handle Place's prefix fold in the mode (`lent`) or a Temporary Value materialized for the
+    // operation; the handle's own authority (shared for rc and arc) is the caller's. Only the fold (Lends) calls it; a whole Place's
+    // verdict is OwnedLending, whose receiver None is this step at the Place (D-1573).
+    private bool LendsHandle(Koto source, in PathLend lent) => lent.Lends || this.BorrowableTemporary(source, lent.Exclusive, true, false);
 
     // SPEC 15.1.5 (the lending rule, exclusive acquisition), 13.5.6, 7.3, 10.2: the one lending verdict of an owned input, a value's or
     // an object handle's, borrowed in a mode, written (AdaptInput's reference-slot arm, ExplicitAdaptations' borrowing case) or implicit
-    // (AdaptInput, AdaptObjectBorrow). A written Borrow outside a Receiver Expression is lent as Binding lends its Place
-    // (BorrowablePlace), an implicit one, a receiver's included, as SPEC does (LendsPlace), otherwise a Temporary Value as
-    // BorrowableTemporary admits it (spelled when written or a receiver). None: lent as is; ExclusiveBorrowRequired: an implicit exclusive
-    // borrow outside a receiver, lent only when spelled; an implicit exclusive acquisition of a Place the rule denies fails as its
-    // written twin does (SPEC 7.3.3: writing the operation means the same; AccessFailure), except that outside a receiver a limit
-    // (Unsupported: the spelled form is valid and meets the limit) leaves the missing spelling as the error; null: nothing is lent (a
-    // written Borrow, whose own check records it, or a Temporary Value).
+    // (AdaptInput, AdaptObjectBorrow): a Place as LendsPlace lends it, otherwise a Temporary Value as BorrowableTemporary admits it
+    // (spelled when written or a receiver). None: lent as is; ExclusiveBorrowRequired: an implicit exclusive borrow outside a receiver,
+    // lent only when spelled; an implicit exclusive acquisition of a Place the rule denies fails as its written twin does (SPEC 7.3.3:
+    // writing the operation means the same; AccessFailure), except that outside a receiver a limit (Unsupported: the spelled form is
+    // valid and meets the limit) leaves the missing spelling as the error; null: nothing is lent (a written Borrow, whose own check
+    // records it, or a Temporary Value).
     private BindingRequirement? OwnedLending(Koto source, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
     {
-        var written = explicitBorrow && !receiver;
-        if (written ? this.BorrowablePlace(source, scope, exclusive) : this.LendsPlace(source, scope, exclusive, out _))
+        if (this.LendsPlace(source, scope, exclusive))
         {
             return exclusive && !explicitBorrow && !receiver ? BindingRequirement.ExclusiveBorrowRequired : BindingRequirement.None;
         }
@@ -678,39 +663,17 @@ public sealed partial class Binding
         return denial == BindingRequirement.Unsupported && !receiver ? BindingRequirement.ExclusiveBorrowRequired : denial;
     }
 
-    // SPEC 15.6.2, 15.6.4: the one diagnostic for a written Borrow of a Place Binding does not lend (BorrowablePlace): one that SPEC
-    // lends but whose root is a static Field is unsupported; otherwise an exclusive borrow names the capability its path denies
-    // (AccessFailure) and a shared one InvalidAssignment.
-    private BindingRequirement BorrowFailure(Koto place, BindingScope scope, bool exclusive)
-        => (this.LendsPlace(place, scope, exclusive, out var staticRoot) && staticRoot is not null, exclusive) switch
-        {
-            (true, _) => BindingRequirement.Unsupported,
-            (_, true) => this.AccessFailure(place, out _),
-            _ => BindingRequirement.InvalidAssignment,
-        };
+    // SPEC 15.6.2, 15.6.4: the one diagnostic for a written Borrow of a Place that is not lent (LendsPlace): an exclusive borrow names the
+    // capability its path denies (AccessFailure) and a shared one InvalidAssignment.
+    private BindingRequirement BorrowFailure(Koto place, bool exclusive) => exclusive ? this.AccessFailure(place, out _) : BindingRequirement.InvalidAssignment;
 
-    // SPEC 15.6, 15.6.2, PLAN P42: whether an implicit Borrow (a Borrow, base borrow or payload projection in a mode) of `source` lends a
-    // Place whose path SPEC roots at a static Field, whose Loans no analysis models yet: a selected input's limit (JudgeSelectedInput).
-    private bool BorrowsStaticRoot(Koto source, ArgumentOperationKind kind, SemanticsKind mode)
-        => kind is ArgumentOperationKind.Borrow or ArgumentOperationKind.BaseBorrow or ArgumentOperationKind.PayloadProjection &&
-            this.LendsPlace(source, this.ConstraintScope(source), IsExclusive(mode), out var staticRoot) && staticRoot is not null;
+    // SPEC 3.4.3, 13.5.5, 15.1.5, 15.6.2: whether SPEC lends a Place in a mode, written or implicit (LendFold, Lends).
+    private bool LendsPlace(Koto source, BindingScope scope, bool exclusive) => this.LendFold(source, scope, exclusive).Lends;
 
-    // SPEC 3.4.3, 13.5.5, 15.1.5: whether SPEC lends a Place in a mode, and staticRoot, the static Field or static storage at the root
-    // of the path that lends it (SPEC 15.6.2: through inline parts, elements and an owning handle's payload, an own step), if any; a
-    // node, not a bool, as the structure limits leave this member one bool parameter, the mode (LendFold, Lends).
-    private bool LendsPlace(Koto source, BindingScope scope, bool exclusive, out Koto? staticRoot)
+    // LendsPlace's rule for one prefix of a lending fold (LendFold): `node`, whose path is `path`, lent in the mode; owner the prefix it
+    // is selected from (LentOwner). Below a pair layer it asks PairCapability.
+    private bool Lends(Koto node, in PathPrefix path, PathLend? owner, BindingScope scope, bool exclusive)
     {
-        var lent = this.LendFold(source, scope, exclusive);
-        staticRoot = lent.StaticRoot;
-        return lent.Lends;
-    }
-
-    // LendsPlace's rule for one prefix of a lending fold (LendFold): `node`, whose path is `path`, lent in the mode, with staticRoot;
-    // owner the prefix it is selected from (LentOwner). Below a pair layer it asks PairCapability and drops the static root: no
-    // static's Type has one.
-    private bool Lends(Koto node, in PathPrefix path, PathLend? owner, BindingScope scope, bool exclusive, out Koto? staticRoot)
-    {
-        staticRoot = null;
         if (exclusive && path.Access == SemanticsKind.Ref)
         {
             return false; // SPEC 15.6.2: a shared layer anywhere on the path denies an exclusive borrow.
@@ -718,7 +681,7 @@ public sealed partial class Binding
 
         if (IsRawRoot(node))
         {
-            return true; // SPEC 5.2.2, 5.7: a raw Place is lent in either mode, never as static storage; only a safe shared layer inside it denies (above).
+            return true; // SPEC 5.2.2, 5.7: a raw Place is lent in either mode; only a safe shared layer inside it denies (above).
         }
 
         if (node is ConversionKoto followed && HirTables.Conversion(followed) == ConversionBinding.Follow)
@@ -744,8 +707,8 @@ public sealed partial class Binding
             {
                 SemanticsKind.ObjRef => !exclusive,
                 SemanticsKind.ObjUniq => !exclusive || lent.Path.Access != SemanticsKind.Ref,
-                SemanticsKind.Obj => this.LendsHandle(payload.Left, lent, out staticRoot),
-                _ => !exclusive && this.LendsHandle(payload.Left, lent, out staticRoot),
+                SemanticsKind.Obj => this.LendsHandle(payload.Left, lent),
+                _ => !exclusive && this.LendsHandle(payload.Left, lent),
             };
         }
 
@@ -763,12 +726,12 @@ public sealed partial class Binding
         {
             // SPEC 3.4.3, 4.8.2, 13.5.5: lent past every layer of its receiver's own Type, as a stored Field (LendsPart); a Slice's
             // element shared.
-            return collection.Kind == BoundTypeKind.Slice ? !exclusive : this.LendsPart(index.Left, owner, scope, exclusive, out staticRoot);
+            return collection.Kind == BoundTypeKind.Slice ? !exclusive : this.LendsPart(index.Left, owner, scope, exclusive);
         }
 
         if (node is MemberAccessKoto element && this.TryBorrowedTupleElement(element, out _, out _))
         {
-            return this.LendsPart(element.Left, owner, scope, exclusive, out staticRoot); // A Tuple element through its receiver's layers.
+            return this.LendsPart(element.Left, owner, scope, exclusive); // A Tuple element through its receiver's layers.
         }
 
         if (HirTables.Symbol(node)?.Property is { } property)
@@ -783,14 +746,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            // SPEC 15.6.2: a static Field, qualified or in its group, is a root Place, lent as its accessors allow (above).
-            if (IsStaticField(node))
-            {
-                staticRoot = node;
-                return true;
-            }
-
-            if (node is MemberAccessKoto access)
+            if (node is MemberAccessKoto access && !IsStaticField(node))
             {
                 // SPEC 15.1.5: a special receiver lends its own initialized Fields as its row says, although the receiver itself is
                 // not an assignable binding (Receiver).
@@ -803,51 +759,37 @@ public sealed partial class Binding
                 if (HirTables.TypeOf(access.Left)?.HandleMode is { } handle)
                 {
                     return (!exclusive || handle.ExclusivePayload) &&
-                        this.LendsHandle(access.Left, this.LentOwner(owner, access.Left, scope, exclusive), out staticRoot);
+                        this.LendsHandle(access.Left, this.LentOwner(owner, access.Left, scope, exclusive));
                 }
 
-                return this.LendsPart(access.Left, owner, scope, exclusive, out staticRoot);
+                return this.LendsPart(access.Left, owner, scope, exclusive);
             }
 
-            return true;
+            return true; // SPEC 15.6.2: a static Field, qualified or in its group, is a root Place, lent as its accessors allow (above).
         }
 
         if (node is BinaryKoto part && this.IsInlinePart(part))
         {
-            return this.LendsOwner(part.Left, this.LentOwner(owner, part.Left, scope, exclusive), out staticRoot);
+            return this.LendsOwner(part.Left, this.LentOwner(owner, part.Left, scope, exclusive));
         }
 
-        // A closure environment binding is a Place of its own (SPEC 7.7.2), borrowable like a local; a static Property's storage outside
-        // its accessor's function is a static root (StaticStorageAccess).
-        if (node is not IdentifierNameKoto || !this.IsBarePlace(node) || (exclusive && !path.Writable))
-        {
-            return false;
-        }
-
-        staticRoot = HirTables.Symbol(node) is { } symbol && StaticStorageAccess(symbol, scope) ? node : null;
-        return true;
+        // A closure environment binding is a Place of its own (SPEC 7.7.2), borrowable like a local.
+        return node is IdentifierNameKoto && this.IsBarePlace(node) && (!exclusive || path.Writable);
     }
 
     // SPEC 3.4.1, 3.4.2, 3.6, 15.1.5: whether the owner of a standard projection lends the part in a mode: a Place it lends (lent, its
     // lending fold, LendFold) or a writable temporary, in whose Temporary Place the part is a Place (WritableTemporary), as WritableOwner
     // grants it Write.
-    private bool LendsOwner(Koto owner, in PathLend lent, out Koto? staticRoot)
-    {
-        staticRoot = lent.StaticRoot;
-        return lent.Lends || this.WritableTemporary(owner);
-    }
+    private bool LendsOwner(Koto owner, in PathLend lent) => lent.Lends || this.WritableTemporary(owner);
 
     // SPEC 3.4.3, 13.5.5: whether a stored Field, a Tuple element or an element of the collection below them (Lends) is lent in a mode
     // past every layer of its receiver's own Type (one or several, as selection reached it; PLAN G1122): past an exclusive layer, a pair
     // layer admitting only uniq included, in either mode; past another reference, view or raw pointer shared; an owned receiver, also
     // past a pair layer admitting owner, as the receiver Place lends it (owner, the receiver's prefix in the lending fold: LentOwner). A
     // shared layer on the path above the receiver is the fold's (Lends).
-    private bool LendsPart(Koto receiver, PathLend? owner, BindingScope scope, bool exclusive, out Koto? staticRoot)
-    {
-        staticRoot = null;
-        return this.LayerAuthority(receiver, []) == SemanticsKind.Uniq ||
-            (HirTables.TypeOf(receiver)?.Kind == BoundTypeKind.Semantics ? !exclusive : this.LendsOwner(receiver, this.LentOwner(owner, receiver, scope, exclusive), out staticRoot));
-    }
+    private bool LendsPart(Koto receiver, PathLend? owner, BindingScope scope, bool exclusive)
+        => this.LayerAuthority(receiver, []) == SemanticsKind.Uniq ||
+            (HirTables.TypeOf(receiver)?.Kind == BoundTypeKind.Semantics ? !exclusive : this.LendsOwner(receiver, this.LentOwner(owner, receiver, scope, exclusive)));
 
     // The forms of one path step (NextPathStep).
     private enum PathStep : byte
@@ -909,7 +851,6 @@ public sealed partial class Binding
     // one (SPEC 5.2); Writable, whether it offers Write (Writes).
     private readonly record struct PathPrefix(PathGrant Grant, SemanticsKind Access, bool Raw, bool Writable);
 
-    // One prefix of a lending fold (LendFold): its path (PathFold's prefix), the query's mode, whether SPEC lends it in that mode, and
-    // the static Field or static storage at the root of the path that lends it (LendsPlace).
-    private readonly record struct PathLend(PathPrefix Path, bool Exclusive, bool Lends, Koto? StaticRoot);
+    // One prefix of a lending fold (LendFold): its path (PathFold's prefix), the query's mode and whether SPEC lends it in that mode.
+    private readonly record struct PathLend(PathPrefix Path, bool Exclusive, bool Lends);
 }

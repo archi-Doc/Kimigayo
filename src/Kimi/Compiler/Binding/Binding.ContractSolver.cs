@@ -88,8 +88,8 @@
 //   the walks of the root's Dec members (row (5), β), a lower key of its own round table restarting it, at most
 //   PremiseClosureLimit rounds and restarts together, one budget that never resets (an entry spends a
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
-//   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a Contract
-//   over its own argument, `A is K<Self, Option<B>>`, supplies without end): past it every supply of the request ends, the request walks
+//   Limited closure is filed for the publication as a Complete one is. A link of any walk holds at most LinkRowLimit rows (a
+//   supply is finite, SPEC 8.3.3, but may double at each Contract of a chain): past it every supply of the request ends, the request walks
 //   once more over the listed facts alone, and the walk refuses its declaration at once, whatever its reader finds, inside a proof or a
 //   candidate trial too (RefuseCut). It is Limited: a reader of rows gets the Limited twin of its table
 //   (CutClasses), so it writes no Language record for a miss, a closure is filed Limited, and nothing formed over the walk is kept
@@ -894,7 +894,7 @@ public sealed partial class Binding
     // (d) (C2C3-5 item 2; SPEC 8.3.2 Contract refinement): the available Contract rows the declaration states at `holder`, appended to
     // `into`: a Contract's own Self row, the view's direct Contract facts stating it as written, and, at a projection, the Contract
     // conjuncts stating it of each such row's supply at its prefix (ContractSupply, row (2)'s match as written). The holder's own chain,
-    // stepped from its root: finite, as SPEC 8.3.3 forbids an expanding pass. An unavailable premise supplies nothing (SPEC 8.3.1).
+    // stepped from its root: finite, as SPEC 8.3.3 forbids a recursive Contract. An unavailable premise supplies nothing (SPEC 8.3.1).
     private void DeclaredRows(BoundType holder, EvidenceView view, List<BindingSymbol> into)
     {
         if (IsContractSelf(holder) && holder.Symbol!.SelfOf is { } self && this.WalkAvailable(this.AvailableContractPremise(self, out var selfRead), selfRead))
@@ -1400,8 +1400,8 @@ public sealed partial class Binding
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
-    // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk (SupplyOf)
-    // and SPEC 8.3.3's expanding recursion (CheckExpandingRecursion, Binding.Contracts.Expansion).
+    // make it (ContractConstraint, not normalized), evaluated when reached. Its readers: AddContractPremises, a link's walk (SupplyOf),
+    // Supplied, SuppliesIdentity and AddClauseParts. SupplyOf and the last two do not ask whether a clause failed (PLAN G3285).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;
