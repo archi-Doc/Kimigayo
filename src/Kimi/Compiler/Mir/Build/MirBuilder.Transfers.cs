@@ -289,8 +289,10 @@ internal sealed partial class MirBuilder
     // assumed path adds no normal completion, so its non-value ends go on to its Check; that check target, -1 for none, a loop's head
     // takes too. A construct no value joins is a Never form (SPEC 14.9.2), which Binding publishes so (BU-101), or one whose every
     // value-less end and delivery went on at its Apart: one that is neither breaks the HIR contract, and its ends join, so the body
-    // stays valid and the record is the only one.
-    private int Close(int after)
+    // stays valid and the record is the only one. Then the scope it holds its Subject in ends (held, -1 for none; SPEC 15.1.6) and, unless
+    // it is a Never form, it delivers its value: SPEC 16.2.2 does so after all cleanup, so what the value borrows must outlast every scope
+    // the construct ends, whether anything reads the value later or not.
+    private int Close(int after, int held = -1)
     {
         var target = this.targets[^1];
         var check = target.Check;
@@ -308,8 +310,23 @@ internal sealed partial class MirBuilder
         this.ends.RemoveRange(target.At.Ends, this.ends.Count - target.At.Ends);
         this.targets.RemoveAt(this.targets.Count - 1);
         this.Hand(after, target.Apart, target.Joined, this.Info(target.Node));
+        if (held >= 0)
+        {
+            this.CloseScope(held);
+        }
+
+        if (check < 0 && this.Lends(target.Into))
+        {
+            this.body.Push(this.current, MirStatement.Of(MirStatementKind.Deliver, target.Into, new(SourceRef.Of(target.Node), target.At.Scope, StatementStart: false)));
+        }
+
         return check;
     }
+
+    // Whether a Loan can stand in a construct's Destination (its Type has an Origin position) that is no part of the body's result, which
+    // the Return, its delivery or the exit request reads.
+    private bool Lends(MirPlace place) => place.Root > 0 && this.body.Locals[place.Root].Role != MirLocalRole.Result &&
+        compilation.Types.Positions(this.body.TypeOf(place)).Length > 0;
 
     // SPEC 14.10.3: a form closes at its join, where building goes on, and hands the block its value-less paths were left at (-1 for
     // none) to its consumer, which takes it right after it (TakeLeft). SPEC 14.9.2 gives a form a Type also where no path holds its value

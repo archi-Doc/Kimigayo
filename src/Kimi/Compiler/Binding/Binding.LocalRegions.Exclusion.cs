@@ -51,10 +51,15 @@ public sealed partial class Binding
     // reader takes as the value of `origin`, a region of a body, in the case whose borrows are `borrows` (A5's class), may not be outlived by every Origin
     // the body puts above the region, so that A5 relates each of the region's in-edges to that value (ReadMeetIn), as a meet's: a call's region leaves out
     // one of its sources (ValueSources), or a bound gives another's candidate less than the bound is (Giving), which bounds the region alone and its
-    // candidate only where a reader takes that as the region's value (Taken). A function of the rows, so of no reader's order.
+    // candidate only where a reader takes that as the region's value (Taken); or a relation that gives the region no bound only checks that value (OnlyChecked). A
+    // function of the rows, so of no reader's order.
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
-        => this.SourcesAreValue(origin) ? this.ValueSources(origin) != this.LocalRegionSources(origin)
-            : this.TakenIn(origin, borrows) && this.LeavesOut(origin, borrows);
+        => this.SourcesAreValue(origin) ? this.OnlyChecked(origin) || this.ValueSources(origin) != this.LocalRegionSources(origin)
+            : this.TakenIn(origin, borrows) && (this.OnlyChecked(origin) || this.LeavesOut(origin, borrows));
+
+    // SPEC 15.3.6 ("What is only checked"): whether a relation that gives `origin` no bound has it at its shorter end (LocalRegion.OnlyChecked): no reader of the
+    // region's candidate took with it what that relation names (MarkTaken).
+    internal bool OnlyChecked(BoundOrigin origin) => this.Region(origin) is { OnlyChecked: true };
 
     // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
     private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
@@ -76,6 +81,22 @@ public sealed partial class Binding
             row.Taken |= pattern;
             this.taken.Add((origin, varying, borrows));
         }
+    }
+
+    // The same in every case, where a judgment made once the bodies are bound reads the region's value by itself (BoundValue).
+    private void Take(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            this.Take(origin.Operands[i]);
+        }
+
+        var (varying, borrows) = (this.VaryingBinders(this.RegionBody(origin)) ?? BorrowPattern.None, BorrowPattern.None);
+        do
+        {
+            this.Take(origin, varying, borrows);
+        }
+        while (!(borrows = borrows.Next(varying)).IsNone);
     }
 
     // SPEC 15.6.5 ("A region outlives its candidate .. in its own body where a Closure captures a value whose Type carries the region, whatever its body does with
