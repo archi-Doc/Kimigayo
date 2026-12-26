@@ -195,7 +195,7 @@ public sealed partial class Binding
             for (var k = 0; k < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); k++)
             {
                 var atom = value.Kind == OriginKind.Intersection ? value.Operands[k] : value;
-                if (SlotRegion(atom) && !IsMutableDeclaration(atom.Binder) && this.Region(atom) is not { FixedBy: not (RegionFixing.None or RegionFixing.Pending) })
+                if (SlotRegion(atom) && !this.VarRegion(atom) && this.Region(atom) is not { FixedBy: not (RegionFixing.None or RegionFixing.Pending) })
                 {
                     return false;
                 }

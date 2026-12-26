@@ -126,6 +126,11 @@ public sealed partial class Binding
             }
 
             this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local, scope), declaration, local, pending, slot--);
+            if (declaration.Forming.Replacements[pending] is var taken && SlotRegion(taken))
+            {
+                this.Region(taken)!.InitializerAlone = local.TypeKoto is not null || !this.SummaryOf(type).Nodes.Contains(pending);
+            }
+
             Debug.Assert(ReferenceEquals(this.originRowsType, type), "The local's rows are read before the next RowsOf, a call's included (InternalInvariant).");
             this.obligationSet.Remove(new(inference));
             this.obligations.RemoveAt(i);

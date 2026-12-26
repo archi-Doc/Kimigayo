@@ -100,6 +100,7 @@ public sealed partial class Binding
 
     private BoundType? BindIteration(ForKoto source, BindingScope scope)
     {
+        var begin = this.obligations.Count;
         var bound = this.BindNode(source.Iterable, scope);
         var iteration = HirTables.Iteration(source);
         if (iteration is null)
@@ -174,7 +175,7 @@ public sealed partial class Binding
 
         if (decomposition is not null)
         {
-            this.FormBindingTypes(decomposition, source, source.Iterable, element);
+            this.FormBindingTypes(decomposition, source, source.Iterable, element, begin);
             this.EndIterationStep(source, decomposition, tuple);
             this.AcquireReferenceBindings(decomposition); // Before the body, which states the item bindings' atoms.
         }

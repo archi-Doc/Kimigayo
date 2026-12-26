@@ -148,6 +148,7 @@ public sealed partial class Binding
         // An Unresolved match is bound again, such as when a use rebinds the declaration it initializes: the plan is this binding's.
         var plan = this.matches[match];
         plan.Reset(match);
+        var begin = this.obligations.Count; // the Subject's rows stand from here on (FormBindingTypes)
         var subject = plan.SubjectType = this.BindNode(match.Expression, scope);
         subject = this.AcquireSubject(match, match.Expression, subject, out var borrow, out var mode);
         plan.SubjectBorrow = borrow;
@@ -183,7 +184,7 @@ public sealed partial class Binding
             this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null, scope);
         }
 
-        this.FormBindingTypes(plan, match, match.Expression, this.BorrowsInPlace(match.Expression, subject) ? null : subject);
+        this.FormBindingTypes(plan, match, match.Expression, this.BorrowsInPlace(match.Expression, subject) ? null : subject, begin);
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
         // A written array shape binds the arms' elements for its holes (SPEC 4.3.1, InferArrayResult), so the Pattern bindings must have their
@@ -686,9 +687,11 @@ public sealed partial class Binding
     // are the body's to complete), and a for slot `_`, which binds nothing (SPEC 15.1.6's `_` row, 14.6.1), stores nothing. Where a `let`
     // binding stands, `held` is stated well formed as a local's Type (FormInferredType, R7-M310). The positions keep the Types their layer
     // step selected, before the opening.
+    // An Origin that a written Type of the Subject omits is such a variable too, whatever binding stores it (15.4.4, the owner's O-1263 (A)):
+    // no call has fixed it, so its region is fixed here first, by the rows recorded from `begin` on, the Subject's (HeldOpening.FixWritten).
     // Linear in distinct parts; never a region per position (identical parts merge, R8-M56) or per binding (two bindings of one variable
     // would differ, 14.8.3).
-    private void FormBindingTypes(PatternPlan plan, Koto construct, Koto subject, BoundType? held)
+    private void FormBindingTypes(PatternPlan plan, Koto construct, Koto subject, BoundType? held, int begin)
     {
         var opening = new HeldOpening(this, construct, subject);
         var declares = false;
@@ -714,10 +717,11 @@ public sealed partial class Binding
             }
         }
 
+        opening.FixWritten(held, begin);
         opening.Begin();
         try
         {
-            if (declares)
+            if (declares || opening.Opened)
             {
                 var opened = this.FormInferredType(opening.Part(held!, OriginVariance.Covariant), construct, subject);
                 _ = !opening.Opened || this.CheckTypeUse(held!, opened, subject, OriginVariance.Covariant, out _);
@@ -1022,6 +1026,28 @@ public sealed partial class Binding
             }
 
             return held!;
+        }
+
+        // SPEC 15.3.6, 15.4.4 (the owner's O-1263 (A)): an Origin that a written Type of the Subject omits, which an enclosing local's open initializer
+        // still infers, is a variable of the held value as a call's region is. No call has fixed it, so its region is fixed here, by the rows that the
+        // Subject has formed (from `begin` on), as a local's declaration fixes its own (Binding.FixHeldRegions); what a Pattern of it relates later bounds neither.
+        internal void FixWritten(BoundType? held, int begin)
+        {
+            Dictionary<BoundOrigin, RegionRow>? rows = null;
+            for (var i = 0; held is not null && i < binding.SummaryOf(held).Nodes.Length; i++)
+            {
+                if (binding.SummaryOf(held).Nodes[i] is var variable && binding.InitializerForms(variable))
+                {
+                    rows ??= binding.RowsOf(held, SlotScope.In(binding.formingBody));
+                    _ = (this.variables ??= new(ReferenceEqualityComparer.Instance)).Add(variable);
+                    (this.regions ??= new(ReferenceEqualityComparer.Instance))[variable] = binding.LocalRegionSlot(construct, this.slot--, rows.GetValueOrDefault(variable));
+                }
+            }
+
+            if (this.regions is not null)
+            {
+                binding.FixHeldRegions(this.regions, begin);
+            }
         }
 
         // The variables a `let` binding stores: its dependency's and its selected part's open ones, each distinct part once (`visit`).

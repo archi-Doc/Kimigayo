@@ -1109,8 +1109,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: whether a region variable takes RegionValue's `var` path, its candidate over all its recorded bounds, rather than
     // FixDeclaredRegions' `let` one: a local input (15.3.4 fixes it once, as its candidate; FixDeclaredRegions publishes only a `let`
-    // local's own slots) and a reassignable region owner's region (O-422 (a)).
-    private static bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || IsMutableDeclaration(origin.Binder!);
+    // local's own slots) and a reassignable region owner's region (O-422 (a)), but for a slot that the owner's initializer alone has
+    // (InitializerAlone; the owner's O-1267 (A)). The one test of it: every reader asks here, never the binder's mutability.
+    private bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || (IsMutableDeclaration(origin.Binder!) && this.Region(origin) is not { InitializerAlone: true });
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
     // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
@@ -1135,7 +1136,7 @@ public sealed partial class Binding
     // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
     // value, or none. ReadsVarPath's first test, and the one test of ValueIn's Cased, CaseEnds (which asks the role alone: RegionValue's own
     // arms then answer a region with no answer yet) and the reading-cycle partition's body-time nodes (CycleNode).
-    private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
+    private bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Published.IsEmpty;
 
     // Whether a region variable has a row: a local input's is written where its declaration binds its Type (LocalInputRows), so a missing or
@@ -2793,7 +2794,7 @@ public sealed partial class Binding
 
         var owner = this.RegionBody(region);
         if (!this.formingBody.IsBody || (owner is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { Classified: true }) ||
-            this.CallRegionComplete(region) || (SlotRegion(region) && !IsMutableDeclaration(region.Binder) && this.Region(region) is { FixedBy: RegionFixing.Declaration }))
+            this.CallRegionComplete(region) || (SlotRegion(region) && !this.VarRegion(region) && this.Region(region) is { FixedBy: RegionFixing.Declaration }))
         {
             return true;
         }
@@ -4718,7 +4719,7 @@ public sealed partial class Binding
             {
                 var atom = entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[i] : entry.Origin;
                 Debug.Assert(
-                    !(SlotRegion(atom) && !IsMutableDeclaration(atom.Binder) && this.Region(atom) is { FixedBy: RegionFixing.None } && !this.Waiting(atom) &&
+                    !(SlotRegion(atom) && !this.VarRegion(atom) && this.Region(atom) is { FixedBy: RegionFixing.None } && !this.Waiting(atom) &&
                         this.RecordedFailure(atom.Binder!) == BindingRequirement.None),
                     "A value names a `let` slot region its declaration has not fixed (InternalInvariant): the declaration fixes every region of its initializer before a later mint reads it (FixDeclaredRegions).");
                 if (IsCallRegion(atom) && this.WrittenRegion(atom) is { FixedBy: RegionFixing.None } row)
@@ -4896,7 +4897,7 @@ public sealed partial class Binding
             {
                 (bodies ??= new()).Add(origin.Body);
             }
-            else if (SlotRegion(origin) && IsMutableDeclaration(origin.Binder) && this.Region(origin) is not null)
+            else if (SlotRegion(origin) && this.VarRegion(origin) && this.Region(origin) is not null)
             {
                 regions.Work.Add(origin);
             }
@@ -5379,17 +5380,12 @@ public sealed partial class Binding
             }
         }
 
-        if (IsMutableDeclaration(local))
-        {
-            return;
-        }
-
         var start = this.pendingCloses.Count;
         if (declaration is not null)
         {
             foreach (var (_, region) in declaration.SubstitutionPairs)
             {
-                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
+                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && !this.VarRegion(region) && this.Region(region) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
                 {
                     this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
                 }
@@ -5400,7 +5396,7 @@ public sealed partial class Binding
         {
             foreach (var (_, region) in initializer.SubstitutionPairs)
             {
-                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { FixedBy: RegionFixing.None } && !this.pendingIndex.ContainsKey(region))
+                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && !this.VarRegion(region) && this.Region(region) is { FixedBy: RegionFixing.None } && !this.pendingIndex.ContainsKey(region))
                 {
                     this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
                 }
@@ -5414,6 +5410,37 @@ public sealed partial class Binding
 
         bool OpenSlot(BoundOrigin end)
             => this.ResolveOrigin(end, declaration!) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
+    }
+
+    // SPEC 15.3.6, 15.4.4, 14.8.3: `regions`, each the region of a match or `for` for an Origin that its Subject's written Types omit, fixed as a `let`
+    // declaration's are (FixDeclaredRegions): each row of the Subject (from `begin` on) over such an Origin bounds its region, then one close.
+    private void FixHeldRegions(Dictionary<BoundOrigin, BoundOrigin> regions, int begin)
+    {
+        for (var i = begin; i < this.obligations.Count; i++)
+        {
+            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row && row.Body == this.formingBody)
+            {
+                var image = new HeldRegionImage(regions);
+                var taken = row with { Longer = this.MeetImage(longer, ref image, out _), Shorter = this.MeetImage(shorter, ref image, out _) };
+                if (!ReferenceEquals(taken.Longer, longer) || !ReferenceEquals(taken.Shorter, shorter))
+                {
+                    this.RecordLocalRegionBound(taken);
+                }
+            }
+        }
+
+        var start = this.pendingCloses.Count;
+        foreach (var region in regions.Values)
+        {
+            this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
+        }
+
+        this.ClosePending(start);
+    }
+
+    private readonly struct HeldRegionImage(Dictionary<BoundOrigin, BoundOrigin> regions) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => regions.GetValueOrDefault(atom, atom);
     }
 
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two
@@ -5959,7 +5986,7 @@ public sealed partial class Binding
             region.Row = default;
             region.Version = -1;
             region.Publish([], BorrowPattern.None);
-            (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
+            (region.Equality, region.Merged, region.Named, region.InitializerAlone, region.FixedBy) = (false, false, false, false, RegionFixing.None);
             region.Body = null;
             (region.Solved, region.StaticClause, region.Taken, region.AtCall, region.Place) = (null, null, 0, null, null);
         }
@@ -6068,13 +6095,13 @@ public sealed partial class Binding
     // entry in any case (an empty row), the fact that a reader of completeness asks (RegionBounded), and
     // the union's empty half (OrderedByBody); in one case: FixedWithNoCandidate.
     private bool FixedWithNoEntry(BoundOrigin origin)
-        => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Published.IsEmpty: true };
+        => SlotRegion(origin) && !this.VarRegion(origin) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Published.IsEmpty: true };
 
     // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-6 (c)): whether `origin` is a `let` local's region its declaration fixed with no value in the case
     // whose borrows are `borrows`, neither a candidate nor what it is read as without one: no entry of its row stands there (RegionCases.In). FixedWithNoEntry: in no case.
     private bool FixedWithNoCandidate(BoundOrigin origin, BorrowPattern borrows)
     {
-        if (!SlotRegion(origin) || IsMutableDeclaration(origin.Binder) || this.Region(origin) is not { FixedBy: RegionFixing.Declaration } row)
+        if (!SlotRegion(origin) || this.VarRegion(origin) || this.Region(origin) is not { FixedBy: RegionFixing.Declaration } row)
         {
             return false;
         }
@@ -7042,6 +7069,10 @@ public sealed partial class Binding
         // of the local's declaration names the region, a slot of the set's Type (`y.s` after `D{y}`). Written where the declaration forms the
         // region of an Origin it leaves open (DeclaredRegion), reset with the values; read by MarkMerged.
         internal bool Named { get; set; }
+
+        // SPEC 15.4.4 (the owner's O-1267 (A)): whether the region is a slot that a local's initializer alone has, none of the local's own Type: read as a
+        // `let` local's, a `var` local's too (VarRegion). Written where the initializer's close forms it (TakeInitializerRegion), reset with the values.
+        internal bool InitializerAlone { get; set; }
 
         // SPEC 15.3.6, 15.4.4 (DECISIONS R8-M56, R7-M225, R7-M256 as amended, R7-M305): whether a `let` region's declaration has fixed it
         // (Declaration, PublishRegionValue; with no Value: FixedWithNoCandidate), and how a call's region is fixed: by a `let` declaration
