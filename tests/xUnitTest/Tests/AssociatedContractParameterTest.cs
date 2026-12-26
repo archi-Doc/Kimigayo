@@ -93,4 +93,43 @@ public class AssociatedContractParameterTest
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code is DiagnosticCode.UnprovenConstraint_Kd or DiagnosticCode.UnsatisfiedConstraint_Kd);
     }
+
+    // SPEC 8.5.4, 8.6.3 (PLAN G3683): a family over another family gives that one its arguments in the order that it writes, on the requirement's and
+    // on the implementation's side; a group, `owner/` or an outer Type changes nothing of it.
+    [Theory]
+    [InlineData("#", "#", "@")]
+    [InlineData("(#)", "#", "@")]
+    [InlineData("owner/#", "#", "@")]
+    [InlineData("Option<#>", "Option<#>", ".Some(@)")]
+    [InlineData("((#), i32)", "(#, i32)", "(@, 1)")]
+    public void AFamilyOverAFamilyKeepsTheOrderOfItsArguments(string required, string given, string value)
+    {
+        const string Head = "contract P\n    associate Two(a, b)\ncontract Q\n    associate View(a, b)\nstruct W<I>\n    I is P\n    Self is Q\n    associate Q.View(a, b) is I.(P).Two(b, a)\n    public init() => ()\n";
+        const string Inputs = "self: ref/Self, x: ref/i32 during a, y: ref/i32 during b";
+        foreach (var swapped in (bool[])[true, false])
+        {
+            var pair = swapped ? "(ref/i32 during b, ref/i32 during a)" : "(ref/i32 during a, ref/i32 during b)";
+            var requirement = $"contract R: P\n    func get({Inputs}) -> {required.Replace("#", "W<Self>.(Q).View(a, b)")}\nstruct S\n    Self is R\n    associate P.Two(p, q) is (ref/i32 during p, ref/i32 during q)\n    public init() => ()\n    public func get({Inputs}) -> {given.Replace("#", pair)} => {value.Replace("@", swapped ? "(y, x)" : "(x, y)")}\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{required} {swapped}", Head + requirement, swapped ? string.Empty : "IncompatibleContractImplementation_Kd Self is R", null);
+            var implementation = $"contract R<X>\n    X is P\n    func get({Inputs}, t: ref/X) -> {given.Replace("#", swapped ? "X.(P).Two(b, a)" : "X.(P).Two(a, b)")}\nstruct U<X>\n    X is P\n    Self is R<X>\n    public init() => ()\n    public func get({Inputs}, t: ref/X) -> {required.Replace("#", "W<X>.(Q).View(a, b)")} => $abort(\"\")\n";
+            OriginRelationDiagnosticTest.AssertRecords($"implementation {required} {swapped}", Head + implementation, swapped ? string.Empty : "IncompatibleContractImplementation_Kd Self is R<X>", null);
+        }
+    }
+
+    // The same place where the wrapper itself supplies an Origin and a projection stands below it: the Origin stays.
+    [Theory]
+    [InlineData("#", "#", "@")]
+    [InlineData("(#)", "#", "@")]
+    [InlineData("owner/(#)", "#", "@")]
+    [InlineData("Option<(#)>", "Option<#>", ".Some(@)")]
+    public void AWrapperOverAProjectionKeepsItsOrigin(string required, string given, string value)
+    {
+        const string Head = "struct G<T> {at}\n    public let v: T\n    public let r: ref/i32 during at\n    public init(v: T, r: ref/i32 during at)\n        self.v = v@move\n        self.r = r\ncontract Q\n    associate Out\ncontract P\n    associate Item\nstruct W<I>\n    I is P\n    Self is Q\n    associate Q.Out is I.(P).Item\n    public init() => ()\n";
+        const string Inputs = "self: ref/Self, x: ref/i32 during a, y: ref/i32 during b";
+        foreach (var valid in (bool[])[true, false])
+        {
+            var program = $"contract R: P\n    func get({Inputs}) -> {required.Replace("#", "G<W<Self>.(Q).Out> during a")}\nstruct S\n    Self is R\n    associate P.Item is i32\n    public init() => ()\n    public func get({Inputs}) -> {given.Replace("#", valid ? "G<i32> during a" : "G<i32> during b")} => {value.Replace("@", valid ? "G<i32>.init(1, x)" : "G<i32>.init(1, y)")}\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{required} {valid}", Head + program, valid ? string.Empty : "IncompatibleContractImplementation_Kd Self is R", null);
+        }
+    }
 }

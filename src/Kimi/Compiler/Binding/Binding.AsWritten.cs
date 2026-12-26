@@ -91,7 +91,7 @@ public sealed partial class Binding
                 this.EnclosingContractSelf(scope) is { Symbol.SelfOf: { } contract } self:
                 return this.ProjectionIdentity(self, associated, this.DeclaringReference(associated, contract.Type!, self)); // SPEC 8.6.1 (B3)
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } operand] } when HirTables.TypeOf(operand) is not null:
-                return this.Through(bound, operand, scope);
+                return this.Written(operand, scope);
             case FunctionTypeKoto function when bound is { Kind: BoundTypeKind.Function, Components: [var inputs, _] }:
                 var input = function.Parameters is TupleTypeKoto list ? this.Composed(inputs, list.ElementNodes, scope, null)
                     : inputs.Components.Count == 1 ? this.Composed(inputs, [function.Parameters], scope, null) : inputs;
@@ -108,7 +108,7 @@ public sealed partial class Binding
             case GenericsKoto generic:
                 return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
-                return this.Through(bound, inner, scope);
+                return this.Written(inner, scope); // it holds the wrapper's completed Type (CompleteOrigins)
             case TypeSemanticsKoto { Type: { } layer } when bound.Components.Count == 1:
                 return this.Composed(bound, [layer], scope, null);
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
@@ -152,14 +152,6 @@ public sealed partial class Binding
         }
 
         throw new InvalidOperationException($"`{reference}` declares no `{associated.Name}` (InternalInvariant; SPEC 8.5.3).");
-    }
-
-    // A wrapper's Type as written: its inner node's, with the wrapper's Origins.
-    private BoundType Through(BoundType bound, Koto inner, BindingScope scope)
-    {
-        var written = this.Written(inner, scope);
-        return ReferenceEquals(written, HirTables.TypeOf(inner)) ? bound
-            : written.Kind == bound.Kind && written.Components.Count == bound.Components.Count ? this.types.Rebuild(written, (BoundType[])written.Components, bound.Origin, (BoundOrigin[])bound.OriginArguments) : written;
     }
 
     // `bound` with its first components the written Types of `parts` (after `first`, a Function Type's inputs, when given) and the rest
