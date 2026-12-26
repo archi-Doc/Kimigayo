@@ -818,7 +818,9 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4 (PLAN G3517, G3518; `f-repairs/g3517/p`): a requirement leaves at what each call of it chooses, an Origin or a Type parameter of its own, every Loan that its body can
     // bring to an Origin which a premise or a callable that the contract hands it leads there, whether or not a clause names that Origin. No Loan rests at the one that leads, and none
-    // comes by what the call itself chooses, a projection of it included, or by a part that is Owned where it is asked.
+    // comes by what the call itself chooses, a projection of it included, or by a part that is Owned where it is asked. A Type parameter of its own that a clause of it makes one with a part of
+    // the Contract, on either side and in any step, is no choice of the call (PLAN G3575; `f-repairs/percall/atk5/p`, `rv4/p`), but one is that no clause names, or that a clause makes a Type
+    // at an Origin which the call chooses. A projection at such an Origin leads on as one of the Contract does, for its Type may name others (`f-repairs/percall/port/p`: pc).
     [Theory]
     [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cv<D, @R>", "W is Cv<@R, @R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
     [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cx<D, @R>", "W is Cx<@R, @R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
@@ -833,6 +835,25 @@ public sealed partial class MirBorrowsTest
     [InlineData("func run<S, T>(self: ref/Self, e: E, s: uniq/S, t: uniq/T)|    S is Src|    T is Take<S.(Src).Item>", "S is Src|T is Take<S.(Src).Item>", "var g = s@move|var z = t@move|x.run<S, T>(e, g@uniq, z@uniq)", "let n = z@move", false)]
     [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R", "", "let r = x.pick<@R>(e, k, k)", "let n = r@follow", false)]
     [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R|    W is Cv<D, Y>", "W is Cv<@R, @R>", "let r = x.pick<@R>(e, k, k)", "let n = r@follow", true)]
+    [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R", "S is @R", "let r = x.pick<S>(e, k, s@move)", "let n = r@follow", false)] // A clause of the caller says what S is.
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    W is Src|    S is W.(Src).Item", "W is Src|S is W.(Src).Item", "var g = s@move|x.run<S>(e, g@uniq)", "let n = g@move", true)]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    W is Src", "W is Src|S is W.(Src).Item", "var g = s@move|x.run<S>(e, g@uniq)", "let n = g@move", false)] // No clause of its own says what S is.
+    [InlineData("func pick<Q>(self: ref/Self, e: E, q: @R) -> @R|    W is Ci<@R>|    Q is W.(Src).Item", "W is Ci<@R>|S is W.(Src).Item", "let r = x.pick<S>(e, k)", "let n = r@follow", true)]
+    [InlineData("func mk<S>(self: ref/Self, e: E) -> S|    W is Src|    S is W.(Src).Item", "W is Src|W.(Src).Item is @R", "let r = x.mk<@R>(e)", "let n = r@follow", true)]
+    [InlineData("func mk<S>(self: ref/Self, e: E) -> S|    W is Src", "W is Src|W.(Src).Item is @R", "let r = x.mk<@R>(e)", "let n = r@follow", false)]
+    [InlineData("func mk<S>(self: ref/Self, e: E) -> S|    W is So<S>", "W is So<@R>", "let r = x.mk<@R>(e)", "let n = r@follow", true)] // Supplied by the Contract.
+    [InlineData("func mk<S>(self: ref/Self, e: E) -> S|    W is Sa<S>", "W is Sa<@R>", "let r = x.mk<@R>(e)", "let n = r@follow", false)]
+    [InlineData("func mk<S, Q>(self: ref/Self, e: E) -> Q|    W is Src|    S is W.(Src).Item|    S is Option<Q>", "W is Src|W.(Src).Item is Option<@R>", "let r = x.mk<Option<@R>, @R>(e)", "let n = r@follow", true)]
+    [InlineData("func mk<S, Q>(self: ref/Self, e: E) -> Q|    W is Src|    S is Option<Q>", "W is Src|W.(Src).Item is Option<@R>", "let r = x.mk<Option<@R>, @R>(e)", "let n = r@follow", false)]
+    [InlineData("func run<S, Q>(self: ref/Self, e: E, s: uniq/S)|    W is Src|    S is (W.(Src).Item, Q)", "W is Src|S is (W.(Src).Item, T)", "var g = s@move|x.run<S, T>(e, g@uniq)", "let n = g@move", true)]
+    [InlineData("func run<S, Q>(self: ref/Self, e: E, s: uniq/Q)|    W is Src|    S is (W.(Src).Item, Q)", "W is Src|S is (W.(Src).Item, T)", "var g = t@move|x.run<S, T>(e, g@uniq)", "let n = g@move", false)]
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R) -> @R|    W is Src|    S is Src|    S.(Src).Item is W.(Src).Item|    W is Cv<S.(Src).Item, @R>", "W is Src|S is Src|S.(Src).Item is W.(Src).Item|W is Cv<S.(Src).Item, @R>", "let r = x.pick<S>(e, k)", "let n = r@follow", true)]
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R) -> @R|    W is Src|    S is Src|    S.(Src).Item is W.(Src).Item|    W is Cv<i32, @R>", "W is Src|S is Src|S.(Src).Item is W.(Src).Item|W is Cv<i32, @R>", "let r = x.pick<S>(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R) -> S|    W is Grp|    S is W.(Grp).Place(u)", "W is Grp", "let r = x.pick<W.(Grp).Place(b)>(e, k)", "let n = r@move", true)]
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R) -> S|    W is Grp", "W is Grp", "let r = x.pick<W.(Grp).Place(b)>(e, k)", "let n = r@move", false)]
+    [InlineData("func pick<S>(self: ref/Self, e: E, q: @R) -> S|    S is Fm.(Grp).Place(u)", "", "let r = x.pick<@R>(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place(u) is Ci<@R>", "W is Grp|W.(Grp).Place(b) is Ci<@R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place(u) is Num", "W is Grp|W.(Grp).Place(b) is Num", "let r = x.pick(e, k)", "let n = r@follow", false)]
     public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
 
@@ -1483,7 +1504,8 @@ public sealed partial class MirBorrowsTest
     // A call by `use` of a requirement of Give<E, D, W> at a Loan of m, a write to m and then `read`; `feed`: a function that may hand it on.
     private static string AsksARequirement(string requirement, string feed, string clauses, string use, string read)
         => "contract Src\n    associate Item\ncontract Num\n    func num(self: ref/Self) -> i32\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Ci<X>: Src\n    func ci(x: Self.(Src).Item) -> X\n" +
-            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
+            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Cc<A, B>\n    func cc(x: A, q: B) -> B\n        B is Copy\ncontract Sa<V>\ncontract So<V>: Src\n    Self.(Src).Item is V\n" +
+            $"contract Grp\n    associate Place(o)\nstruct Fm\n    Self is Grp\n    associate Place(o) is ref/i32 during o\n    public init() => ()\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}{feed}" +
             Lines("func mid<X, W, S, T>(x: X, m: uniq/Array<i32> during a, k: @R, o: ref/i32 during c, s: S, t: T, w: Option<W>, f: (@R) -> @R, h: (i32) -> @R)", 0, "b") +
             $"{Asked(clauses)}    let e: ref/Array<i32> during a = m@follow@ref\n{Lines(use, 4, "b")}    m@follow = [1, 2, 3, 4]\n    {read}\npublic func main() => ()\n";
 
