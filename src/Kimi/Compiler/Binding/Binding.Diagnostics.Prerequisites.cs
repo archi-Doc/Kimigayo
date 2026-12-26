@@ -52,10 +52,11 @@ public sealed partial class Binding
 
     // The pass's change signal (ValidateConstraintEnvironments): advanced by every write of what an environment's judgment reads, in the
     // step that writes it: each failing verdict, whether or not the node held a failure already (AddProblem, KeepsFirst; a conformance's, an
-    // identity's or an Access path's Invalid is written with one); each premise failed (FailPremise, FailFacts); and an inference consumer made Invalid under
-    // its source's use (InvalidateAssociatedEvidence). PublishSourceStates' state, written with no problem at VerifyConformances and
-    // ValidateConformances, only withdraws a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written with a problem
-    // by ValidateClosedTypeConstraints, which ValidateBoundDeclarations runs before the walk.
+    // identity's or an Access path's Invalid is written with one); each premise failed (FailPremise, FailFacts); an inference consumer made Invalid under
+    // its source's use (InvalidateAssociatedEvidence); a use that a provisional pass leaves pending (RequireUnproven); and the pass's start
+    // (ResetPrerequisites). PublishSourceStates' state, written with no problem at VerifyConformances and ValidateConformances, only withdraws
+    // a premise (AvailableContractPremise); the failure an Error reads (InvalidDeclarationContext) is written with a problem by
+    // ValidateClosedTypeConstraints, which ValidateBoundDeclarations runs before the walk.
     private int invalidations;
 
     // R7-C3 (F's C2 ruling 317 (1)): the census of the Failed state (ConstraintEnvironment's contract): every premise newly failed
@@ -425,7 +426,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // The change signal's one writer: AddProblem, KeepsFirst, FailPremise, FailFacts and an evidence record made Invalid with no failure of its own call it.
+    // The change signal's one writer: AddProblem, KeepsFirst, FailPremise, FailFacts, RequireUnproven, ResetPrerequisites and an evidence record made Invalid with no failure of its own call it.
     private void Invalidated() => this.invalidations++;
 
     // An invalid node with a failed part remains rejected while another check is pending; ordinary retries remain pending.

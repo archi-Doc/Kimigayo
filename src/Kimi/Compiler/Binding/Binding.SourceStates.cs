@@ -9,6 +9,8 @@
 //   Completion (W8, DECISIONS R7-M20's whitelist; R7-C2e2 e2-3a): a published Proven or Refuted is Complete within its publication
 //   (it joins nothing inside a proof scope), Pending (a final Unknown included) and Error are Provisional. A publication's start
 //   forgets every table the capability phase kept (ContractSolver's ForgetKeptTables), since a state is final only within one.
+//   Also each Contract's available answer (standingContracts), written by its one reader, ContractSolver's AvailableContractPremise: the
+//   change signal ends it, and a publication's start and the pass's reset empty the table.
 // - Invariants: a closed clause (ClosedClause) holds a closed condition (SPEC 6.1.4's role, RolePart), one that names no input of its
 //   declaration, Contract arguments and a Contract's Self included, and only that part is proven; an unbound clause other than a Self
 //   clause or an `associate` counts as closed (its answer Unknown). One writer, PublishSourceStates, run after
@@ -48,15 +50,25 @@ public sealed partial class Binding
     private readonly Dictionary<BindingSymbol, int> sourceReadStarts = new();
     private readonly List<(BindingSymbol Symbol, int Next)> sourceWalk = new();
 
+    // The Contracts that AvailableContractPremise found available, each and its ancestors Proven in a valid context, with the change signal
+    // (invalidations) of that read. A context fails or is left pending with a signal, and a Proven state is withdrawn by a publication's
+    // start or the pass's reset alone, where this is emptied; so an entry of the current signal is a fresh read's answer. An answer that a
+    // declaration's failed step gave itself (validationStep) is none.
+    private readonly Dictionary<BindingSymbol, int> standingContracts = new();
+
     // The declaration whose check the publication runs, whose reads ReadSourceState records (a check that throws leaves it set until
     // ResetSourceStates, which drops the reads it adds meanwhile).
     private BindingSymbol? sourceReader;
 
-    // The checks this run's publications ran (BeginRun).
+    // The checks this run's publications ran, and the sources its availability reads consulted (BeginRun).
     private int sourceChecks;
+    private int sourceReadSteps;
 
     /// <summary>Gets the declaration checks the latest pass's publications ran, which a scaling check reads.</summary>
     internal int SourceCheckWork => this.sourceChecks;
+
+    /// <summary>Gets the sources, a Contract and each of its ancestors, that the latest pass's availability reads consulted, which a scaling check reads.</summary>
+    internal int SourceReadWork => this.sourceReadSteps;
 
     // SPEC 6.1.4: whether a clause holds a closed condition, its Constraint's closed part (RolePart); an unbound clause counts as closed
     // unless its form is a Self clause's or an `associate`'s.
@@ -83,6 +95,7 @@ public sealed partial class Binding
         this.sourceReads.Clear(); // A publication a failure ended keeps nothing.
         this.sourceReadStarts.Clear();
         this.sourceReader = null;
+        this.standingContracts.Clear();
         foreach (var symbol in this.symbols.Values.In(this.pass))
         {
             if (symbol.Declaration is DeclarationContainerKoto container && HirTables.Symbol(container) is { } own && ReferenceEquals(own, symbol))
@@ -109,6 +122,7 @@ public sealed partial class Binding
             this.ForgetKeptTables();
         }
 
+        this.standingContracts.Clear();
         var declarations = this.sourceDeclarations;
         var order = this.sourceOrder;
         order.Clear();

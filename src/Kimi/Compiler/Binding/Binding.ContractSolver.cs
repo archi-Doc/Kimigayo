@@ -577,13 +577,20 @@ public sealed partial class Binding
     // declaration context and its published source state (Binding.SourceStates). W6: the meet of the states it read (W8); a failed or
     // unresolved context is Provisional. A failed source supplies no evidence, so neither read of it is the cause of an Error that the valid
     // facts give (SPEC 23.1.2). A Refuted source read as the proof's limit is a published, final fact, so the read is Complete
-    // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2).
+    // and a table that keeps its answer keeps the limit too (the class header's Not replayed; R7-C2c2 c2-5b2). An available answer, which has
+    // no effect, is SourceStates' to keep (standingContracts).
     private bool AvailableContractPremise(BindingSymbol contract, out Completion completion)
     {
         completion = Completion.Complete;
+        if (this.standingContracts.TryGetValue(contract, out var signal) && signal == this.invalidations)
+        {
+            return true;
+        }
+
         var ancestors = contract.Contract?.Ancestors;
         for (var i = -1; i < (ancestors?.Count ?? 0); i++)
         {
+            this.sourceReadSteps++;
             var source = i < 0 ? contract : ancestors![i];
             var error = this.ScopeReads.Error;
             this.ScopeReads.Error = null;
@@ -615,6 +622,11 @@ public sealed partial class Binding
 
                 return false;
             }
+        }
+
+        if (this.validationStep is not { } step || HirTables.State(step) != BindingState.Invalid)
+        {
+            this.standingContracts[contract] = this.invalidations; // A failed step's excuse ends with the step (DeclarationFailed).
         }
 
         return true;

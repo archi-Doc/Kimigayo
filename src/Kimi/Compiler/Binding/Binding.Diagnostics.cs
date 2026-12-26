@@ -754,7 +754,7 @@ public sealed partial class Binding
 
     private void ResetPrerequisites()
     {
-        this.invalidations = 0;
+        this.Invalidated(); // No value of the signal returns, so nothing kept in a former pass reads as current.
         this.caseBinders?.Clear();
         this.report.Clear();
         this.nameSteps.Clear();

@@ -448,6 +448,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.receiverOperations.rows"] = Rule.Program, // ReceiverOperations' rows, in the same form.
             ["Binding.comparisonFacts"] = Rule.Program, // The last recording root walk's facts, cleared at each such root's start; a fact's failing pair names Types (OE-419).
             ["Binding.staticPremises"] = Rule.Program, // PremisesProveStatic's facts per signature, cleared with the declarations at each pass's start (PLAN G2080).
+            ["Binding.standingContracts"] = Rule.Program, // SourceStates' available Contracts, emptied by each publication and by each pass's ResetSourceStates.
 
             // A run's view, a per-run cache and a walk's reused scratch the reads after a Bind (MIR's) use too (PLAN G949 S1-1, ruling 199 w1
             // (ii)): rebuilt at the run's first read, current in one run, or cleared at the walk's start, so after a step it holds what the

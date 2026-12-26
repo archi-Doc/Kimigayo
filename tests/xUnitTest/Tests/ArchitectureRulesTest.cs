@@ -1249,7 +1249,7 @@ public class ArchitectureRulesTest
     // that can normalize are told not to. A new callee is read for judgments before it joins the list. PremiseRefines, FirstRows, PremiseRows,
     // ExactAssumption and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the walk; a walk that reaches a request
     // fails at run time (InternalInvariant). The keys read the built table (KeyOf, Representative) and intern (Rebuild); a clause's bound
-    // constraint and a node's symbol are read through their row accessors (HirTables.Constraint, HirTables.Symbol).
+    // constraint, a node's symbol and its state are read through their row accessors (HirTables.Constraint, HirTables.Symbol, HirTables.State).
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
@@ -1264,7 +1264,7 @@ public class ArchitectureRulesTest
             "CongruentKey", "Constraint", "Contains", "ContractConstraint", "FactAt", "FailedClauseRead", "FirstRow", "FreshFamilies", "GetValueOrDefault",
             "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "KeyOf", "Meet", "NextRow", "ProjectionMembers",
             "ProjectionOf", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative", "Return", "RolePart", "RowAtom",
-            "SameClass", "SetKey", "StandingFact", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
+            "SameClass", "SetKey", "StandingFact", "State", "Symbol", "TryGetValue", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }
             .Select(static x => File.ReadAllText(Path.Combine(Repository.Root, "src/Kimi/Compiler/Binding", x)))

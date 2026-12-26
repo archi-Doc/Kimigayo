@@ -1869,6 +1869,22 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.3.3 Recursion, 8.6.2: that second publication, which no failure precedes, withdraws the Contract R, whose `D is C` the first one
+    // proved: Q, checked before or after it, and each use of R read it again (SourceStates' standingContracts).
+    [Theory]
+    [InlineData("contract Q: Copy\n    Held is Copy\n", "")]
+    [InlineData("", "contract Q: Copy\n    Held is Copy\n")]
+    public void AContractThatASecondPublicationWithdrawsIsReadAgain(string before, string after)
+    {
+        foreach (var binding in new[] { "Option<ref/(ref/i32 during s) during static>", "i32" })
+        {
+            var source = $"contract Ke<Q>\n    associate W\nstruct X {{s}}\n    Self is Ke<B>\n    associate Ke<B>.W is i32\n    Self is Ke<D>\n    associate Ke<D>.W is {binding}\n    public let r: Option<ref/i32 during s>\n" +
+                $"{Fam}open struct D : B\n    public init() : base() => ()\n{before}contract R: Copy\n    D is C\n{after}struct Pair<T>\n    T is R\n    Self is Copy\n    var first: T\nstruct Y\n    Self is Copy\n    Self is R\nstruct Held\n    Self is Copy\n    var first: Pair<Y>\n" +
+                "func take<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc caller<T>(x: T) -> i32\n    T is Q\n    return take(x)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{before}|{after} {binding}", source, binding == "i32" ? string.Empty : "UnsatisfiedConstraint_Kd D is C; UnsatisfiedConstraint_Kd Pair<Y>; UnsatisfiedConstraint_Kd Self is R; UnsatisfiedConstraint_Kd var first: Pair<Y>", null);
+        }
+    }
+
     // SPEC 8.6.2, 8.6.1 (`g2677/rescope/build2/p/heir-d-*`): what its implementation uses is judged there too: at D, `U is Mark` rests on MA and MB alike, whose
     // conditions leave c unproven, so D has no path and only its use has a record.
     [Theory]
