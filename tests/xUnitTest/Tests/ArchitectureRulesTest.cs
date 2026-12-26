@@ -236,7 +236,6 @@ public class ArchitectureRulesTest
     [
         "Binding.Access.cs:IsReceiverType=1 declared",
         "Binding.Aliases.cs:PrepareAliases=1 declared",
-        "Binding.ArgumentKinds.Checked.cs:CheckedClass=1 unchanged",
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
