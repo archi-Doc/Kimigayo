@@ -48,6 +48,22 @@ public partial class TypeDagScalingTest
             contracts + "func see<T>(r: ref/i32)\n    T is Mk\n    return\nfunc use<T>(s: ref/T)\n    T is Mk\n    var y: i32 = 1\n    see<T>(y@ref)\n    y = 2\npublic func main() => ()\n",
             records);
 
+    // One requirement with `size` clauses that each lead a projection to a Type parameter of its own (PLAN G3517): each pair of a node and what a call chooses is asked once, by one closure.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(96)]
+    public Task ARequirementOfManyClausesIsReadOncePerChosenOrigin(int size)
+    {
+        string Each(Func<int, string> form, string parted = ", ") => string.Join(parted, Enumerable.Range(0, size).Select(form));
+        string Clauses(string indent) => Each(i => $"{indent}W{i} is Src\n{indent}S{i} is Take<W{i}.(Src).Item>\n", string.Empty);
+        var (contracts, inputs) = (Each(static i => $"W{i}"), Each(static i => $"s{i}: uniq/S{i}"));
+        return Ends(
+            $"contract Src\n    associate Item\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\ncontract Give<E, {contracts}>\n    func run<{Each(static i => $"S{i}")}>(self: ref/Self, e: E, {inputs})\n{Clauses("        ")}" +
+            $"func mid<X, {contracts}, {Each(static i => $"S{i}")}>(x: ref/X, m: uniq/Array<i32> during a, {inputs})\n{Clauses("    ")}    X is Give<ref/Array<i32> during a, {contracts}>\n" +
+            $"    let e: ref/Array<i32> during a = m@follow@ref\n    x.run<{Each(static i => $"S{i}")}>(e, {Each(static i => $"s{i}")})\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n",
+            "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
+    }
+
     private static async Task Ends(string source, string records)
     {
         var cancel = TestContext.Current.CancellationToken;

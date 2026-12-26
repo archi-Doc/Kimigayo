@@ -135,7 +135,8 @@ public sealed partial class Binding
         var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Instance = types, Shown = shown, Meets = [.. meets], Clauses = [.. clauses] };
         if (handed is [.., { Member: not null } itself] && Itself(itself))
         {
-            (flow.Itself, flow.ClausePlaces) = (callables[^1], this.ClausePlaces(itself, inputs, result, named, flow));
+            flow.Itself = callables[^1];
+            flow.ClausePlaces = handed.Length > 1 || clauses.Count > 0 ? this.ClausePlaces(itself, inputs, result, flow) : []; // What premises alone lead there ChosenAt has.
         }
 
         if (origins.Count < 2)
@@ -149,7 +150,7 @@ public sealed partial class Binding
         {
             if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !StatesClauses(handed[i].Member)))
             {
-                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i].Nodes, taker.Above, taker.Into));
+                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i], taker.Above, taker.Into));
                 unseen.Add((handed[i], callables[i]));
             }
             else if (callables[i].Nodes.Length >= 2)
@@ -711,11 +712,11 @@ public sealed partial class Binding
         return origins;
     }
 
-    // SPEC 15.6.4: where a requirement's own clauses meet the body that no one sees: at each Origin that they name and no call chooses (`named`), by each one that a
-    // call of it chooses, as far as its graph leads from the one to the other (HandedPlace.Through). What comes at the chosen one is given to the body at the clause's.
-    // A clause's Origin is no place of the signature, so the body leaves nothing there, unless it leads to a Type parameter of the requirement itself at which the body may
-    // leave a Loan: no group of the declarations holds that one, which stands for what each call gives (Quantifies).
-    private HandedPlace[] ClausePlaces(HandedCallable itself, ReadOnlySpan<BoundType> inputs, BoundType result, List<BoundOrigin> named, ContractFlow flow)
+    // SPEC 15.6.4: how a requirement meets the body that no one sees besides its signature: by each Origin that a call of it chooses, a Type parameter of its own and
+    // a projection of one among them (HandedPlace.Through), as far as its graph leads. What comes at the chosen one is given to the body at each Origin to which it
+    // leads. Where the requirement gives its result or may write, the body leaves at the chosen one each Loan that it can bring to an Origin which leads there, by a
+    // premise or by a callable that the contract hands it, whether or not a clause names that Origin (PLAN G3517, G3518). No Loan rests at the one that leads.
+    private HandedPlace[] ClausePlaces(HandedCallable itself, ReadOnlySpan<BoundType> inputs, BoundType result, ContractFlow flow)
     {
         var chosen = new Dictionary<short, (bool Given, bool Taken)>();
         for (var i = 0; i <= inputs.Length; i++)
@@ -725,14 +726,17 @@ public sealed partial class Binding
                 if (this.PlaceOrigin(place) is { } origin && Free(origin) && flow.Node(origin) is >= 0 and var node)
                 {
                     var known = chosen.GetValueOrDefault((short)node);
-                    chosen[(short)node] = (known.Given || place.Exclusive || i < inputs.Length, known.Taken || (this.Quantifies(itself.Member, origin) && (place.Exclusive || Leaves(place, i == inputs.Length))));
+                    chosen[(short)node] = (known.Given || place.Exclusive || i < inputs.Length, known.Taken || place.Takes || Leaves(place, i == inputs.Length));
                 }
             }
         }
 
-        return [.. named.Where(x => !Free(x)).Select(x => (short)flow.Node(x)).Where(static x => x >= 0).SelectMany(x => chosen.Select(u => new HandedPlace(x, x, u.Value.Given, u.Value.Taken, u.Key)))];
+        var leading = Enumerable.Range(0, flow.Origins.Length).Where(x => flow.Origins[x] is { Kind: not OriginKind.Static } origin && !Free(origin)).Select(static x => (short)x);
+        return [.. leading.SelectMany(x => chosen.Select(u => new HandedPlace(x, x, u.Value.Given, u.Value.Taken, u.Key)))];
 
-        bool Free(BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(itself.Member, origin);
+        // A Type that a call gives for a Type parameter may be an argument of the Contract too; then what it holds is fixed (Quantifies).
+        bool Free(BoundOrigin origin) => this.Chooses(origin, itself.Binder, null) || this.Quantifies(itself.Member, origin) ||
+            (origin.Projection is { Components: [var subject, ..] } && this.OwnedOrigin(subject) is { } root && Free(root));
     }
 
     // SPEC 15.6.4: the Origins to which the clauses of a callable that a requirement hands lead from one of its signature that a call of it chooses, or gives for a Type
@@ -959,7 +963,7 @@ internal sealed class ContractFlow
     /// <summary>Gets the number of words that a row of <see cref="Rows"/> has, a bit for each node.</summary>
     internal int Words => this.words;
 
-    /// <summary>Gets what the callables may do that the contract hands its body, or the callee itself, whose own contract no one knows here (SPEC 15.6.4): entries,
+    /// <summary>Gets what the callables may do that the contract hands its body, or the callee itself but for <see cref="Itself"/>, whose own contract no one knows here (SPEC 15.6.4): entries,
     /// each the nodes of one, its group; the nodes to whose meet a Loan must come, none where these are not known; and the nodes that it comes to then. Which
     /// of the group lead to the meet is decided per call.</summary>
     internal ReadOnlySpan<ulong> StatedUnseen => CollectionsMarshal.AsSpan(this.unseen);
@@ -983,7 +987,8 @@ internal sealed class ContractFlow
     /// <summary>Gets the Types that the requirement's own clauses name, in the terms of the nodes (<see cref="Binding.ClauseTypes"/>); none of any other contract.</summary>
     internal BoundType[] Clauses { get; init; } = [];
 
-    /// <summary>Gets or sets what a requirement itself, whose body no one sees, shows by its signature; null for one whose clauses hand what is not known, and for any other contract.</summary>
+    /// <summary>Gets or sets what a requirement itself, whose body no one sees, shows by its signature; null for one whose clauses hand what is not known, and for any other contract.
+    /// It is no entry of <see cref="StatedUnseen"/>: what its body does leads nothing to where a callable takes it (ContractRow.AddClauses).</summary>
     internal CallableFlow? Itself { get; set; }
 
     /// <summary>Gets or sets where its clauses meet that body, each by an Origin that a call of it chooses (<see cref="HandedPlace.Through"/>).</summary>
@@ -1136,6 +1141,18 @@ internal sealed class ContractFlow
     /// <param name="above">The nodes to whose meet a Loan must come.</param>
     /// <param name="into">The nodes that it comes to then.</param>
     internal void AddUnseen(ReadOnlySpan<short> nodes, ReadOnlySpan<short> above, ReadOnlySpan<short> into) => AddGroup(this.unseen, this.GroupOf(nodes, above, into));
+
+    /// <summary>Adds what a callable may do by one of its takers (<see cref="StatedUnseen"/>), the requirement itself left out (<see cref="Itself"/>).</summary>
+    /// <param name="callable">The callable.</param>
+    /// <param name="above">The nodes to whose meet a Loan must come.</param>
+    /// <param name="into">The nodes that it comes to then.</param>
+    internal void AddUnseen(in CallableFlow callable, ReadOnlySpan<short> above, ReadOnlySpan<short> into)
+    {
+        if (!ReferenceEquals(callable.Takers, this.Itself?.Takers))
+        {
+            this.AddUnseen(callable.Nodes, above, into);
+        }
+    }
 
     /// <summary>Gets an entry of <see cref="StatedUnseen"/>.</summary>
     /// <param name="nodes">Its group.</param>

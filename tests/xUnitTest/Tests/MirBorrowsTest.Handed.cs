@@ -816,6 +816,31 @@ public sealed partial class MirBorrowsTest
             $"func mid<S, G>(m: uniq/Array<i32> during a, s: uniq/S, t: ref/i32 during c)\n    origin a outlives c\n{Lines("S is Vs<@R, G>|G is Mf<(@R) -> @R, @R, @R>", 4, "c")}" +
             "    let e: ref/i32 during c = m@follow[0]@ref\n    s.see(e)\n    m@follow = [1, 2, 3, 4]\npublic func main() => ()\n"));
 
+    // SPEC 15.6.4 (PLAN G3517, G3518; `f-repairs/g3517/p`): a requirement leaves at what each call of it chooses, an Origin or a Type parameter of its own, every Loan that its body can
+    // bring to an Origin which a premise or a callable that the contract hands it leads there, whether or not a clause names that Origin. No Loan rests at the one that leads, and none
+    // comes by what the call itself chooses, a projection of it included, or by a part that is Owned where it is asked.
+    [Theory]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cv<D, @R>", "W is Cv<@R, @R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cx<D, @R>", "W is Cx<@R, @R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Cv<i32, @R>", "W is Cv<i32, @R>", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: uniq/(@R))|    W is Cv<D, @R>", "W is Cv<@R, @R>", "var r: @R = k|x.pick(e, r@uniq)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R, f: (D) -> @R) -> @R", "", "let r = x.pick(e, k, f@move)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R, f: (i32) -> @R) -> @R", "", "let r = x.pick(e, k, h@move)", "let n = r@follow", false)]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    W is Src|    S is Take<W.(Src).Item>", "W is Src|S is Take<W.(Src).Item>", "var g = s@move|x.run<S>(e, g@uniq)", "let n = g@move", true)]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    W is Src|    S is Take<W.(Src).Item>", "W is Src|S is Take<W.(Src).Item>|W.(Src).Item is Owned", "var g = s@move|x.run<S>(e, g@uniq)", "let n = g@move", false)]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: S) -> S|    W is Src|    S is Take<W.(Src).Item>", "W is Src|S is Take<W.(Src).Item>", "let g = x.run<S>(e, s@move)", "let n = g@move", true)]
+    [InlineData("func run<S>(self: ref/Self, e: E, s: uniq/S)|    S is Src|    S.(Src).Item is Num", "S is Src|S.(Src).Item is Num", "var g = s@move|x.run<S>(e, g@uniq)", "let n = g@move", false)]
+    [InlineData("func run<S, T>(self: ref/Self, e: E, s: uniq/S, t: uniq/T)|    S is Src|    T is Take<S.(Src).Item>", "S is Src|T is Take<S.(Src).Item>", "var g = s@move|var o = t@move|x.run<S, T>(e, g@uniq, o@uniq)", "let n = o@move", false)]
+    [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R", "", "let r = x.pick<@R>(e, k, k)", "let n = r@follow", false)]
+    [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R, y: Y) -> @R|    Y is @R|    W is Cv<D, Y>", "W is Cv<@R, @R>", "let r = x.pick<@R>(e, k, k)", "let n = r@follow", true)]
+    public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            "contract Src\n    associate Item\ncontract Num\n    func num(self: ref/Self) -> i32\ncontract Take<V>\n    func take(self: uniq/Self, x: V)\n" +
+            $"contract Cv<A, B>\n    func cv(x: A, q: B) -> B\ncontract Cx<A, B>: Cv<A, B>\ncontract Give<E, D, W>\n{Lines(requirement, 4, "u")}" +
+            Lines("func mid<X, W, S, T>(x: X, m: uniq/Array<i32> during a, k: @R, s: S, t: T, w: Option<W>, f: (@R) -> @R, h: (i32) -> @R)", 0, "b") +
+            $"{(clauses.Length == 0 ? string.Empty : Lines(clauses, 4, "b"))}    X is Give<ref/Array<i32> during a, ref/i32 during b, W>\n    let e: ref/Array<i32> during a = m@follow@ref\n" +
+            $"{Lines(use, 4, "b")}    m@follow = [1, 2, 3, 4]\n    {read}\npublic func main() => ()\n"));
+
     // SPEC 15.6.4 (`f-repairs/percall/atk3/p/{ge5,ad2,wp3}-v`): a declaration that a chain names again, at another reference, is no recursion (SPEC 8.3.3) and no limit.
     [Fact]
     public void ADeclarationThatAChainRepeatsIsWalked()

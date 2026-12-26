@@ -111,7 +111,7 @@ internal sealed partial class TyCtxt
                 foreach (var origin in places.Chosen)
                 {
                     var (above, into) = this.ChosenAt(flow, callable, origin, view);
-                    flow.AddUnseen(places.Nodes, above, into);
+                    flow.AddUnseen(places, above, into);
                     places.Takers.Add((above, into)); // The requirement's own ones take what its clauses give too (ContractRow.AddClauses).
                 }
             }
@@ -393,7 +393,7 @@ internal sealed partial class TyCtxt
         {
             var from = asked.Origins[x];
             var own = Binding.NamesPerCall(from, callable.Binder) || Binding.NamesPerCall(from, signature.Binder);
-            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && (node >= 0 || !binding.Quantifies(callable.Member, from)))
+            if (!own && asked.Proven(x, at) && this.NodeOf(flow, callable, from) is var node && ((node >= 0 && ReferenceEquals(from, origin)) || !binding.Quantifies(callable.Member, from)))
             {
                 above.Add(node >= 0 ? node : throw new InvalidOperationException($"`{from.Name}` of a handed signature has no node in its contract (InternalInvariant)."));
             }

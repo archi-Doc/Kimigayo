@@ -325,7 +325,11 @@ internal sealed partial class MirBorrows
                 this.GatherGroup(row.Unseen.Slice(start + words, words));
                 foreach (var node in this.meeting)
                 {
-                    this.AddGroupEnds(taker, 0, nodes[node], behind);
+                    // None comes to a part that is Owned here.
+                    if (this.Stays(nodes[node]))
+                    {
+                        this.AddGroupEnds(taker, 0, nodes[node], behind);
+                    }
                 }
 
                 if (this.meeting.Count == 0)

@@ -455,6 +455,7 @@ internal sealed class MirContracts(TyCtxt types)
 internal sealed class ContractRow
 {
     private readonly List<ulong> unseen;
+    private readonly List<ulong> handed = []; // `unseen` without what the requirement itself may do (AddClauses).
     private readonly List<FlowTie> ties = new();
     private readonly ulong[] edges; // Closed, of the declarations and the handed callables alone.
     private readonly ulong[] entered; // The same with what enters at a stored meet (MirContracts.Enter); `edges` itself of a contract without one.
@@ -563,26 +564,23 @@ internal sealed class ContractRow
     {
         this.unseen.Clear();
         this.unseen.AddRange(this.Premises.StatedUnseen);
+        this.handed.AddRange(this.Premises.StatedUnseen);
         this.linked = null;
     }
 
-    /// <summary>Adds to the group of a requirement, whose body no one sees, the Origins at which its clauses meet that body (<see cref="ContractFlow.ClausePlaces"/>), as far as
-    /// the row leads: what one gives may lead to the next.</summary>
+    /// <summary>Adds what a requirement itself may do, whose body no one sees (<see cref="ContractFlow.Itself"/>): it takes what its signature gives it and what comes from there to where its
+    /// clauses meet the body, and leaves at each Origin that a call chooses what it can bring to where one leads to it (<see cref="ContractFlow.ClausePlaces"/>).</summary>
     /// <returns>Whether the row changed.</returns>
     internal bool AddClauses()
     {
         var changed = false;
-        for (var more = this.Premises.Itself is not null && this.Premises.ClausePlaces.Length > 0; more; changed |= more)
+        if (this.Premises.Itself is { } own)
         {
-            more = false;
-            var own = this.Premises.Itself!.Value;
             var nodes = own.Nodes.Union(this.Premises.ClausePlaces.Where(x => this.Gives(x)).Select(static x => x.Node)).ToArray();
-            foreach (var (above, into) in own.Takers.Concat(this.Premises.ClausePlaces.Where(x => this.Takes(x)).Select(static x => (new[] { x.Node }, new[] { x.Node }))).ToArray())
+            foreach (var (above, into) in own.Takers.Concat(this.Premises.ClausePlaces.Where(x => this.Takes(x)).Select(static x => (new[] { x.Node }, new[] { x.Through }))).ToArray())
             {
-                more |= ContractFlow.AddGroup(this.unseen, this.Premises.GroupOf(nodes, above, into));
+                changed |= ContractFlow.AddGroup(this.unseen, this.Premises.GroupOf(nodes, above, into));
             }
-
-            this.linked = more ? null : this.linked;
         }
 
         return changed;
@@ -625,7 +623,7 @@ internal sealed class ContractRow
                 group.Slice(words, words).Clear();
             }
 
-            changed |= ContractFlow.AddGroup(this.unseen, group);
+            changed |= ContractFlow.AddGroup(this.handed, group) | ContractFlow.AddGroup(this.unseen, group);
 
             bool Has(int part, int node) => (own.unseen[start + (part * its) + (node >> 6)] & (1UL << node)) != 0;
         }
@@ -651,20 +649,20 @@ internal sealed class ContractRow
         this.Enter();
     }
 
-    // Whether one node leads to another by the edges and by what the callables may do whose contract is not known, whatever a call decides of them.
+    // Whether one node leads to another by the edges and by what the callables may do that the contract hands its body, whatever a call decides of them.
     private bool Links(int from, int to)
     {
         if (this.linked is null)
         {
             var rows = (this.links ?? this.edges).AsSpan().ToArray();
             var words = this.Premises.Words;
-            for (var start = 0; start < this.unseen.Count; start += 3 * words)
+            for (var start = 0; start < this.handed.Count; start += 3 * words)
             {
                 for (var node = 0; node < this.Premises.Origins.Length; node++)
                 {
-                    for (var i = 0; (this.unseen[start + (node >> 6)] & (1UL << node)) != 0 && i < words; i++)
+                    for (var i = 0; (this.handed[start + (node >> 6)] & (1UL << node)) != 0 && i < words; i++)
                     {
-                        rows[(node * words) + i] |= this.unseen[start + (2 * words) + i];
+                        rows[(node * words) + i] |= this.handed[start + (2 * words) + i];
                     }
                 }
             }
