@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   (ExpectedTypeOf).
 // - Inputs: the part, the position's Type and the part's scope (a join's survey); the sources of a join its call classifies (ResultContext).
 // - Outputs: Materialization, U, or null where the part is no such temporary; TemporaryBorrow, the Type of its one shared borrow;
-//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources, TargetAt, TakenBare, a join argument's
+//   HoldsOwnerValue, whether a part is or holds an owner value (SPEC 3.4.1), which ThroughSources, TargetAt, WaitedTypeAt, a join argument's
 //   class (FitComposite) and the borrow of an owned handle (IsOwnerValue) read;
 //   BorrowsOneValue, whether an owner value at a Type is such a temporary, also of a candidate's class (CheckedClass); TargetAt, the
 //   Type a join at a `ref/U` or `objref/U` is decided at (BeginResult, DecideWaiting); OneValueAt, whether it is one value there, which
@@ -113,11 +113,12 @@ public sealed partial class Binding
         => this.BorrowsOneValue(position) && DeliversResult(join) && this.HoldsOwnerValue(join, position) &&
             (this.TemporaryAt(position) is not { } referent || !this.HoldsErasedSource(join, referent));
 
-    // SPEC 14.9.2 step 3, 3.5: whether a source that waited is taken by bare acquisition beside a borrow value of Type `typed`: an owner value
-    // of a join that `position`, an `objref/U`, borrows as one value, whose sources have a common Type of their own (step 2), so none here.
-    // One whose consumer has an operation of its own on it has no position (DecideResult).
-    private bool TakenBare(Koto source, BoundType? position, BoundType typed)
-        => position is not null && this.BorrowsOneValue(typed) && this.HoldsOwnerValue(PartCore(source), typed);
+    // SPEC 14.9.2 steps 2 and 3, 3.5: the Type at which a waiting source of a join without a Target Result Type is checked by a candidate's fit
+    // (FitsPosition) and bound (BindWaited): the common Type of the typed ones, `typed`. None where there is none, and where the source is taken
+    // by bare acquisition beside a borrow value of that Type: an owner value of a join that `position`, an `objref/U`, borrows as one value,
+    // whose sources have a common Type of their own. One whose consumer has an operation of its own on it has no position (DecideResult).
+    private BoundType? WaitedTypeAt(Koto source, BoundType? position, BoundType? typed)
+        => position is not null && this.BorrowsOneValue(typed) && this.HoldsOwnerValue(PartCore(source), typed!) ? null : typed;
 
     // SPEC 14.9.2 step 3, 7.7.4: whether a part of a join, one its call classifies or a declared one (TargetAt), is to be erased at U
     // (`referent`), a common Function Type: a Function Item or concrete Closure, typed or still waiting for its call, or, for a join, whether

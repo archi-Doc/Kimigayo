@@ -40,6 +40,10 @@ public class ScalarTemporaryBorrowTest
         "func pick(x: i32) -> obj/Box => make(1)\nfunc pick(x: i64) -> i32 => 1\nfunc view(k: i32, x: objref/Box) -> objref/Box => x\nfunc view(k: i64, x: objref/Box) -> i32 => 1\n" +
         "func read(x: objref/Box) -> i32 => 1\nfunc readUnit(x: ref/()) -> i32 => 1\nfunc say() -> () => ()\nfunc t(c: bool) -> i32\n    let q = make(3)\n    let u = ()\n";
 
+    private const string Shared = "func see(x: objref/Cell<i64>) -> i32 => 1\nfunc seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seePart(x: (objref/Cell<i64> during a, i32)) -> i32 => 1\n" +
+        "func either(x: objref/Cell<i32>) -> i32 => 1\nfunc either(x: objref/Cell<i64>) -> () => ()\nfunc both(x: objref/Cell<i64>) -> i32 => 1\nfunc both(x: ref/(obj/Cell<i64>)) -> i32 => 1\n" +
+        "func keep(x: objref/Cell<i64>) -> objref/Cell<i64> during x => x\nfunc none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"n\")\nfunc count(x: i32) -> rc/Cell<i64> => Cell<i64>.init(5)@rc\nfunc count(x: i64) -> obj/Cell<i64> => cell(x)\n" + Handles;
+
     private const string Assigns = Boxes + "func t(c: bool, n: i32, u: uniq/Box, q: ref/Box) -> i32\n    let d = Box.init(2)\n    let e = Box.init(3)\n";
 
     private const string FillElements = "func kq(x: (i64, ref/[2 of i64] during a)) -> i32 => 0\nfunc kq32(x: (i64, ref/[2 of i32] during a)) -> i32 => 0\n" +
@@ -367,6 +371,31 @@ public class ScalarTemporaryBorrowTest
     [InlineData("exit-argument", Handles + "    let k = readUnit(loop => exit)\n", "")]
     [InlineData("end", Handles + "    let p: ref/() = do\n        say()\n        say()\n", "")]
     public void ASourceThatWaitsOrHasNoOperandIsAnOwnerValueByItsResult(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 steps 2 and 3, 10.5.1 (PLAN G3619): a source of a join at an `objref/U` argument that waits for its Type is checked at the common Type
+    // of the typed ones, as at a declared `objref/U`; alone (`alone`), or in a literal that each source has for itself (`parts`), it has only the
+    // position, which excludes candidates and gives no Type. The waiting source chooses no candidate of the call (`ambiguous`).
+    [Theory]
+    [InlineData("if", Shared + "    let r = see(if c => cell(5) else => cell(five()))\n", "")]
+    [InlineData("last", Shared + "    let r = see(if c => cell(five()) else => cell(5))\n", "")]
+    [InlineData("nested", Shared + "    let r = see(if c => (if c => cell(5) else => cell(6)) else => (loop => exit cell(five())))\n", "")]
+    [InlineData("moved", Shared + "    let h = cell(five())\n    let r = see(if c => cell(5) else => h@move)\n", "")]
+    [InlineData("slot", Shared + "    let r = seeAny(if c => cell(5) else => cell(five()))\n", "")]
+    [InlineData("tuple", Shared + "    let r = seePart((if c => cell(5) else => cell(five()), 1))\n", "")]
+    [InlineData("case", Shared + "    let r = see(if c => none(.None) else => cell(five()))\n", "")]
+    [InlineData("overload-source", Shared + "    let r = see(if c => count(5) else => cell(five()))\n", "")]
+    [InlineData("overload-shared", Shared + "    let r = see(if c => count(5) else => Cell<i64>.init(6)@rc)\n", "")]
+    [InlineData("overload", Shared + "    let r: () = either(if c => cell(5) else => cell(five()))\n", "")]
+    [InlineData("ambiguous", Shared + "    let r = both(if c => cell(5) else => cell(five()))\n", "AmbiguousBinding_Kd: let r = both(if c => cell(5) else => cell(five()))")]
+    [InlineData("kept", Shared + "    let r = keep(if c => cell(5) else => cell(five()))\n    let k = see(r)\n", "ComparisonLoanConflict_Kd: let r = keep(if c => cell(5) else => cell(five()))")]
+    [InlineData("alone", Shared + "    let r = see(if c => cell(5) else => cell(6))\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => cell(6))")]
+    [InlineData("misfit", Shared + "    let r = see(if c => cell(1.5) else => cell(five()))\n", "NoApplicableOverload_Kd: let r = see(if c => cell(1.5) else => cell(five()))")]
+    [InlineData("other-type", Shared + "    let r = see(if c => cell(5) else => cell(3@i32))\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => cell(3@i32))")]
+    [InlineData("beside-place", Shared + "    let h = cell(five())\n    let r = see(if c => cell(5) else => h)\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => h)")]
+    [InlineData("beside-borrow", Shared + "    let h = cell(five())\n    let r = see(if c => cell(5) else => h@objref)\n", "NoApplicableOverload_Kd: let r = see(if c => cell(5) else => h@objref)")]
+    [InlineData("parts", Shared + "    let r = seePart(if c => (cell(5), 1) else => (cell(five()), 2))\n", "NoApplicableOverload_Kd: let r = seePart(if c => (cell(5), 1) else => (cell(five()), 2))")]
+    public void AWaitingSourceOfAJoinArgumentTakesTheTypeOfTheTypedOnes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 step 3, 3.6: a Target Result Type `ref/U` that a join finds itself is as a declared one where the position acquires the join: with
