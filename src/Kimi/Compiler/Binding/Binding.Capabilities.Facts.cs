@@ -107,14 +107,14 @@ public sealed partial class Binding
         if (proven)
         {
             // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
-            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. When no body is bound, a
-            // question without a function is the second one of top-level statements (the Final loop) or MIR's about an instance's Type, whose
-            // Self can hold the Origins of several functions, none of them the instance's (VirtualApplicability): each is read in the function
-            // that binds it or forms its region, with that function's premises and cases, its value being final.
-            if (function is null && this.formingBody.IsBody)
+            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. Any other question without
+            // a function is a declaration's, asked while a function's body is bound (what a Field's Type requires, PLAN G3482), the second one of
+            // top-level statements (the Final loop) or MIR's about an instance's Type, whose Self can hold the Origins of several functions, none
+            // of them the instance's (VirtualApplicability): each is read in the function that binds it or forms its region, with that function's
+            // premises and cases, its value being final.
+            if (function is null && this.formingBody.IsBody && this.formingBody.Definition?.Declaration is not FunctionKoto)
             {
-                function = this.formingBody.Definition?.Declaration is not FunctionKoto ? this.BodyFunction(this.formingBody)
-                    : throw new InvalidOperationException("A function's body being bound asked through a scope that is not its own (InternalInvariant; PLAN G2990).");
+                function = this.BodyFunction(this.formingBody);
             }
             else if (function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
             {
