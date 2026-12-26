@@ -132,7 +132,7 @@ public sealed partial class Binding
                 // SPEC 7.4.4, 10.5.1: a literal beside a part that awaits its call is one whole with it, and where no part failed its
                 // places are read as an aggregate's (Composite; InferParts, PLAN G2551). A join whose sources are mixed ranges and literals
                 // has no such shape and is one evidence by its parts alone (Such; the owner's O-1256 (A)).
-                if ((this.PartsShape(start, end) is not null || (!failed && Such(start, end))) && (failed ? Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) : Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b))) is { } whole)
+                if ((this.PartsShape(start, end) is not null || (!failed && end - start > 1 && Such(start, end))) && (failed ? Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) : Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b))) is { } whole)
                 {
                     return whole;
                 }
