@@ -568,6 +568,24 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // As above, an argument that has a name at two of its places has it at each (`g3471/gives/rv4/p/{da1,da1c,da2,da2c,db1}-*`): the first of the two and the second are read alike.
+    [Theory]
+    [InlineData("a outlives b", "ref/i32 during b, (ref/i32 during a, ref/i32 during a)", "X, (Y, Z)", "n@follow[0]@ref, m")]
+    [InlineData("a outlives b", "ref/i32 during b, (ref/i32 during a, ref/i32 during a)", "X, (Y, Z)", "m, n@follow[0]@ref")]
+    [InlineData("a outlives b", "(ref/i32 during b, ref/i32 during b), ref/i32 during a", "(X, V), Y", "n@follow[0]@ref, m")]
+    [InlineData("a outlives b", "(ref/i32 during b, ref/i32 during b), ref/i32 during a", "(V, X), Y", "n@follow[0]@ref, m")]
+    [InlineData("a == b", "(ref/i32 during a, ref/i32 during a), (ref/i32 during a, ref/i32 during b)", "(V, X), (Y, Z)", "m, n@follow[0]@ref")]
+    public void AnArgumentHasANameAtEachOfItsPlaces(string relation, string stated, string asked, string arguments)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd n@follow = [1, 2]", Records(Text($"\n    origin {relation}")));
+        Assert.Equal(string.Empty, Records(Text(string.Empty)));
+
+        string Text(string clause)
+            => $"contract P<X, Y>\nstruct S {{a, b}}{clause}\n    Self is P<{stated}>\n    public init() => ()\nfunc run<E, V, X, Y, Z>(e: ref/E, v: uniq/V, x: uniq/X, y: Y, z: Z) -> ()\n    E is P<{asked}>\n" +
+                "    return\nfunc go(e: ref/S{t}, m: ref/i32 during a, n: uniq/Array<i32> during a) -> i32\n    origin t.a == a\n    origin t.b == a\n    var v: ref/i32 during a = m\n" +
+                $"    var x: ref/i32 during a = m\n    run(e, v@uniq, x@uniq, {arguments})\n    let r = x\n    n@follow = [1, 2]\n    return r@follow\npublic func main() => ()\n";
+    }
+
     // As above, two Origins inside one Type parameter are two names (`g3471/gives/pair/p/wide-{own,none}-v`): what y has at the first of T reaches x at the second where T is Owned.
     [Theory]
     [InlineData(" when T is Owned", true)]

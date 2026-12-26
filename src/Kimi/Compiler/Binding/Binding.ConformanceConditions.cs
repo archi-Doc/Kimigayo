@@ -1907,7 +1907,8 @@ public sealed partial class Binding
         rows.RemoveAll(static x => ReferenceEquals(x.Longer, x.Shorter));
         var one = this.MadeOne(rows);
         var places = stated.ConvertAll(x => (x.Asked, x.Stated, x.Argument, One: One(x.Stated)));
-        var heads = places.DistinctBy(static x => (x.One, x.Argument)).ToList(); // Each other name that the argument has at the place reaches it, and is reached, through this one.
+        // One name of each argument at a place, wherever the argument has it: what the argument has at another name there reaches it, and is reached, through this one.
+        var heads = places.GroupBy(static x => (x.One, x.Argument)).SelectMany(static at => at.Where(x => ReferenceEquals(x.Stated, at.First().Stated))).ToList();
         var (placed, met) = (new HashSet<OriginRelation>(), new HashSet<BoundOrigin>());
         foreach (var row in rows)
         {

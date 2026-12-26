@@ -1484,10 +1484,11 @@ public sealed partial class Binding
             way.ForEach(x => this.AddPremise(environment, x.Longer, x.Shorter, equality: false, OriginPremiseRule.Handed, RegionCases.Every));
             var graph = environment.Closure;
             HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> proven = [];
+            var left = each?.Select(static x => x.Shorter).ToHashSet();
             for (var node = 0; node < graph.NodeCount; node++)
             {
                 var shorter = graph.Origin(node)!;
-                if (each?.Any(x => ReferenceEquals(x.Shorter, shorter)) == false)
+                if (left?.Contains(shorter) == false)
                 {
                     continue; // Nothing above it is left that this way could prove too.
                 }
