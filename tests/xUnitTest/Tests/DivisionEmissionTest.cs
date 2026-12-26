@@ -127,7 +127,7 @@ public class DivisionEmissionTest
     {
         var c = MinimalEmissionTest.Analyze("1 / 1");
         var ir = CompilationTestHelper.WriteIr(c);
-        Assert.Equal(18, AbortReasons.All.Length);
+        Assert.Equal(19, AbortReasons.All.Length);
         var count = AbortReasons.All.Length;
         Assert.Equal(2, Regex.Matches(ir, $@"\[{count} x \{{ ptr, i64 \}}\]").Count);
         var codes = new HashSet<string>(StringComparer.Ordinal);

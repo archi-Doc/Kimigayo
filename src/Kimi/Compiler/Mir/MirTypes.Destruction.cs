@@ -50,6 +50,16 @@ internal static partial class MirTypes
         return Destruction(types, type, cases, ref any) || MirDepths.StaysPast(entered);
     }
 
+    /// <summary>Gets whether shutdown passes over a static slot of a Type (SPEC 22.4.3): its OwnedOrigins are empty (<see cref="TyCtxt.OwnsOrigin"/>,
+    /// SPEC 15.2.3) and it holds plain values alone (<see cref="HoldsPlain"/>). Not <see cref="MayNeedDrop"/>: a raw pointer, a stored borrow and
+    /// `[0 of string]` destroy nothing, yet shutdown finishes them.</summary>
+    /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
+    /// <param name="type">The Type, closed; null for a Field Binding did not substitute, a dependent of its rejection.</param>
+    /// <param name="entered">The Types met, cleared by the caller.</param>
+    /// <returns>Whether shutdown passes over the slot.</returns>
+    internal static bool PassesOver(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
+        => HoldsPlain(types, type, entered) && (type is null || type.IsScalar || !types.OwnsOrigin(type));
+
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'
     /// answer (<see cref="MirOutcome"/>): its <see cref="Destruction"/> reaches a struct that declares a drop, which observes all it reaches,
     /// a Function value, whose destruction is unknown, or an owning handle whose payload is not proven Sealed, or is and observes, since
@@ -185,6 +195,51 @@ internal static partial class MirTypes
         }
 
         return AdtDef.Base(types, type) is { } parent && Destruction(types, parent, cases, ref visitor, depth + 1);
+    }
+
+    /// <summary>Gets whether a Type is a Scalar, Unit, Never or a Function Item Type, or a struct, enum, Tuple, fixed array (of any length) or
+    /// Closure without a drop whose bases, Fields, payloads, components, elements and captures all are such Types (SPEC 22.4.3), whatever their
+    /// depth: each is stored inline, so the walk ends.</summary>
+    /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
+    /// <param name="type">The Type, closed; null for a Field Binding did not substitute, a dependent of its rejection.</param>
+    /// <param name="entered">The Types met, cleared by the caller.</param>
+    /// <returns>Whether the Type is one.</returns>
+    private static bool HoldsPlain(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
+    {
+        if (type is null || type.IsScalar || !entered.TryAdd(type, 0))
+        {
+            return true;
+        }
+
+        if (AdtDef.IsInlineStorage(type) || AdtDef.Destructor(type) is not null)
+        {
+            return false;
+        }
+
+        var parts = type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
+            ? (IReadOnlyList<BoundType?>)type.Components : AdtDef.CaseTypes(types, type);
+        if (parts is null && !AdtDef.IsStruct(type))
+        {
+            return type.Kind == BoundTypeKind.FunctionItem || ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.Never);
+        }
+
+        for (var i = 0; i < parts?.Count; i++)
+        {
+            if (!HoldsPlain(types, parts[i], entered))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; AdtDef.IsStruct(type) && i < AdtDef.Count(type); i++)
+        {
+            if (!HoldsPlain(types, AdtDef.FieldType(types, type, i), entered))
+            {
+                return false;
+            }
+        }
+
+        return HoldsPlain(types, AdtDef.Base(types, type), entered);
     }
 
     // An Array or a Dictionary: a collection, whose elements live in managed storage (the drop glue's DropGlueRow.Collection).

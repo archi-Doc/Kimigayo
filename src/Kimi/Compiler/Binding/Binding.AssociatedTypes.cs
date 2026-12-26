@@ -1280,8 +1280,9 @@ public sealed partial class Binding
     // clause substitutes none or its sources disagree. Undecided (R7-C2e2 e2-5b, design R3.3.5, CC-63; SPEC 8.5.5): no Type because the
     // binding itself is not decided yet, each arm's own fact, never the pass-wide flag or a hold: an inference hole before the pass's
     // inference is ready or whose batch is not published, a revisit, or an inferred binding's evidence with no image yet. Failed
-    // (DECISIONS R7-M233): no Type because Binding rejected the binding, the owner's fact: its conformance refused, its formation failed
-    // (state 3) or an inferred binding on an inline cycle; an inherited path's is its source's.
+    // (DECISIONS R7-M233): no Type for good, the owner's fact: its conformance refused, its formation failed (state 3), its published inference
+    // names none (a conflict, an inline cycle, no evidence), or nothing specifies or infers it (a specification that did not bind); an
+    // inherited path's is its source's.
     private ProjectionOutcome ResolveAssociated(BoundConformancePath path, BoundRequirement associated)
     {
         var pending = this.AssociatedEvidencePending;
@@ -1302,6 +1303,11 @@ public sealed partial class Binding
         if (this.AssociatedBindingOf(path, associated) is not { } binding)
         {
             return Answer(null, pending, false);
+        }
+
+        if (binding.InlineCycle)
+        {
+            return Answer(null, pending, false) with { Failed = true }; // SPEC 6.2, DECISIONS BU-128: it names no Type, written or inferred
         }
 
         // Its arm is the binding's basis (BindingBasisOf), the one choice Discovery's agreement entries read.
@@ -1345,9 +1351,7 @@ public sealed partial class Binding
                 this.ValidateInferenceRead(batch, this.inferenceRequest >= 0 && this.inferenceBindingIndex.TryGetValue(binding, out var readEntry) ? readEntry : -1);
 
                 // SPEC 8.5.5, 8.6.3 (PLAN G1001): a formation reads an inferred binding as its normal form, a requirement's evidence as its
-                // sources wrote it (InferredEvidence). SPEC 6.2, DECISIONS BU-128: one on an inline cycle names no Type to either reader
-                // after the failed Binding, as a written one does (its failed specification fails the conformance's environment, so its
-                // path's conditions are Error).
+                // sources wrote it (InferredEvidence). SPEC 6.2, DECISIONS BU-128: one on an inline cycle names no Type to either reader.
                 if (this.inferenceRequest >= 0 && batch.Component == this.inferenceRequest && this.inferenceBindingIndex.TryGetValue(binding, out var heldIndex))
                 {
                     // R7-C4 (SPEC 8.5.5, 8.3.3): a binding of the component under request is its answer under the reading run's hold, a
@@ -1356,10 +1360,10 @@ public sealed partial class Binding
                     return Answer(this.HeldValue(binding, this.inferenceOpen.Hold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
                 }
 
-                // An inference hole whose batch is not published yet is undecided; a conflict, an inline cycle or no inferred Type is none.
-                if (!batch.Published || binding.InferenceConflict || binding.InlineCycle || binding.Inferred is null)
+                // An inference hole whose batch is not published yet is undecided; one with a conflict, on an inline cycle or with no inferred Type is Failed.
+                if (!batch.Published || binding.InferenceConflict || binding.Inferred is null)
                 {
-                    return Answer(null, pending, !batch.Published) with { Failed = batch.Published && binding.InlineCycle };
+                    return Answer(null, pending, !batch.Published) with { Failed = batch.Published };
                 }
 
                 if (this.FormationRead)
@@ -1394,9 +1398,10 @@ public sealed partial class Binding
                 return Answer(evidence, noImage, noImage);
             }
 
-            // Pending declaration evidence is not a cached negative result (`pending`); once complete, nothing specifies it. Before the
-            // pass's inference is ready no batch is read, so a hole (InferenceHole, the binding's own fact) is undecided (CC-64).
-            return Answer(null, pending, !this.associatedInferenceReady && this.InferenceHole(path, associated));
+            // Pending declaration evidence is not a cached negative result (`pending`). Before the pass's inference is ready no batch is
+            // read, so a hole (InferenceHole, the binding's own fact) is undecided (CC-64). Once it is ready a definition with a hole has a
+            // batch, so nothing specifies this binding and nothing infers it: Failed here, not when its conformance is refused for it.
+            return Answer(null, pending, !this.associatedInferenceReady && this.InferenceHole(path, associated)) with { Failed = this.associatedInferenceReady };
         }
 
         if (basis != BindingBasis.Written)
