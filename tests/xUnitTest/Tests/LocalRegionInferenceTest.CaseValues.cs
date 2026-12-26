@@ -128,8 +128,10 @@ public partial class LocalRegionInferenceTest
     [InlineData("later-meet", "C{y}", "    let k2: Option<S during (b and y.s)> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>) = (i2@move, k2@move)\n    let v3: Option<S{x3}> = t1.0@move\n    let e2: Option<ref/(ref/i32 during x3.s) during x2.s> = .None\n")]
     [InlineData("fixed", "S{y}", "    let j2: Option<S during b> = .None\n    let k2: Option<S during y.s> = .None\n    let t2: (Option<C{x2}>, Option<S during x2.s>, Option<S during x2.s>) = (i2@move, j2@move, k2@move)\n    let e2: Option<ref/(ref/i32 during m) during x2.s> = .None\n")]
     public void AVarRegionEqualToAFixedOriginIsThatOriginForASlotThatItBounds(string form, string slot, string rest)
-        => AssertInEachCase(form, ContraSlot + OverAVarInCases + "    origin b outlives m\n" + OverAnEqualVar + $"    let ty: (Option<{slot}>, Option<(s/i32 during y.s) -> i32>) = (.None, iy@move)\n    let i2: Option<C during x1.s> = .None\n" + rest +
-            "    return 1\npublic func main() => ()\n", "let e2", "");
+    {
+        var body = $"    let ty: (Option<{slot}>, Option<(s/i32 during y.s) -> i32>) = (.None, iy@move)\n    let i2: Option<C during x1.s> = .None\n" + rest + "    return 1\n";
+        AssertInEachCase(form, ContraSlot + OverAVarInCases + "    origin b outlives m\n" + OverAnEqualVar + body + "public func main() => ()\n", "let e2", string.Empty);
+    }
 
     // The records of `program`, whose function `k` has the pair layer `s`, are those of its spelled forms, with an owned value at `owner` and with a Borrow at `reference`.
     private static void AssertInEachCase(string form, string program, string owner, string reference)
