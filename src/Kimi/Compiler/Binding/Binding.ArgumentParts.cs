@@ -97,6 +97,11 @@ public sealed partial class Binding
     // Place and Origin facts. A prepared input is a Temporary Value (SPEC 3.6): no Place, reached through nothing.
     private bool IsBarePlace(in ArgumentPart part) => part.Node is { } node && this.IsBarePlace(node);
 
+    // SPEC 3.4.1, 14.9.2 step 3: whether an input whose Type is no borrow value's is an owner value at `position`: no Place, and of a join one
+    // that holds an owner value (HoldsOwnerValue). The input's Type is its caller's, since a call under its own trial has none yet.
+    private bool IsOwnerValue(in ArgumentPart part, BoundType position)
+        => part.Node is not { } node || (PartCore(node) is var core && DeliversResult(core) ? this.HoldsOwnerValue(core, position) : !this.IsBarePlace(core));
+
     private bool ReachedThroughShared(in ArgumentPart part) => part.Node is { } node && this.ReachedThroughShared(node);
 
     // A prepared input is lent as a Temporary Value that has no syntax and is no receiver (BorrowableTemporary, unspelled; its Type is

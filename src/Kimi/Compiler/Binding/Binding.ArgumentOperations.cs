@@ -606,8 +606,11 @@ public sealed partial class Binding
             quality = actual.Semantics == target ? ArgumentAdaptation.SameSemanticsReborrow : ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.Reborrow;
         }
-        else if (actual.Semantics is SemanticsKind.Owner or SemanticsKind.Raw || (explicitBorrow && TryAdaptationSelector(actual, out _)))
+        else if (actual.Semantics is SemanticsKind.Owner or SemanticsKind.Raw || (explicitBorrow && TryAdaptationSelector(actual, out _)) ||
+            (target == SemanticsKind.Ref && !receiver && actual.HandleMode is not null && this.IsOwnerValue(source, pattern)))
         {
+            // SPEC 10.2 rows 1 and 2, 3.4.1 (PLAN G954): an owned handle is shared-borrowed as any owner temporary of its Type is; only a
+            // Place that stores one, a handle slot, is not. A receiver's handle lends its object (7.3), by the arms above.
             // SPEC 13.5.6: an explicit borrow of a slot storing a pair layer, an application or an adaptation family (SPEC 13.5.5,
             // TryAdaptationSelector), borrows that slot like a stored value, whatever each admitted case stores.
             // SPEC 15.1.5 lending rule (OwnedLending): an owned Place is lent exclusively by @uniq at every position other than a
