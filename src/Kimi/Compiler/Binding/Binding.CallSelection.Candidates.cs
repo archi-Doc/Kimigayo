@@ -333,8 +333,11 @@ public sealed partial class Binding
         this.MatchResultOrigins(pattern, read, solution.Binder, origins, inputs);
         if (pattern.CarriesOrigin)
         {
+            var inference = solution.BeginInference();
             solution.ExpectedResult = pattern;
-            this.CollectOriginInference(pattern, read, solution.BeginInference(), node, result: true);
+            inference.Source = (ComparisonFailure.ResultStep, null, false);
+            this.CollectOriginInference(pattern, read, inference, node, result: true);
+            inference.Source = default;
         }
     }
 

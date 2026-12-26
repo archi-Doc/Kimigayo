@@ -28,7 +28,6 @@ public sealed partial class Binding
             Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
             Receiver = evaluation.Target.Receiver,
-            Callee = evaluation.Callee,
             ReceiverPath = evaluation.Target.Receiver is null ? null : evaluation.Target.BasePath,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
@@ -141,7 +140,6 @@ public sealed partial class Binding
         internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal Koto? Receiver; // A candidate's call's receiver (CallEvaluation.Target), Solution's view; null for every other solution.
-        internal Koto? Callee; // Its written callee (CallEvaluation.Callee), as Receiver.
         internal BoundMemberPath? ReceiverPath; // Its base path to the declaring Type; null for none and for a call without a receiver.
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
@@ -651,70 +649,24 @@ public sealed partial class Binding
             return proof;
         }
 
-        // SPEC 15.3.6, 15.2.2, 10.1 step 5: the declaring Type whose Origins the callee's Constraints read before selection. A region that the call opened in it (OpenOccurrence) has no value
-        // yet, so a clause that names one would be Unknown. The receiver bounds each by its own Origin there, which is its value unless a position shortens it (Shortens): the opened Type
-        // stays then, whole, though a clause may read only its other regions. A relation `==` makes the parameter's Type name the region itself, so its argument is asked; what an `outlives` relation
-        // gives through another Origin of the signature is not asked. The selected call owes its clauses and relations at its own regions all the same.
+        // SPEC 15.3.6, 10.1 step 5: the declaring Type as the callee's Constraints read it before selection: each region that the call opened in it (OpenOccurrence) at the value that the evidence
+        // gives it (OriginInference.Occurrence), one without a value as it is, so that a clause that names it is Unknown. The selected call owes its clauses at its own regions all the same.
         private readonly BoundType? TrialOccurrence()
         {
-            var (binding, symbol) = (this.Binding, HirTables.Symbol(this.Function)!);
-            if (this.Receiver is null || this.DeclaringType is not { } opened || this.Function.TypeConstraints.Count == 0 || !binding.HasOpenOriginOf(opened, this.Call))
+            if (this.DeclaringType is not { } opened || this.Kept is not [{ Occurrence.Count: not 0 } solved])
             {
                 return this.DeclaringType;
             }
 
-            var given = this with { DeclaringType = binding.DeclaringOccurrence(this.Callee, symbol, this.Scope) };
-            var shortened = this.Shortens(given, new(-1, -1, 0, this.Receiver, binding.ParameterOf(this.Signature, symbol.ReceiverIndex), null, Contribution.Evidence), true);
-            for (var i = 0; !shortened && i < this.Rows.Length; i++)
+            var query = this.Binding.rewrittenParts.Begin(this.Binding.storageVersion);
+            try
             {
-                binding.ChildGroup(this, i, out var start, out var end);
-                shortened = start == end && this.Shortens(given, this.Rows[i]);
-                for (var j = start; !shortened && j < end; j++)
-                {
-                    shortened = binding.IsLeaf(this.ChildSlice[0], j, end) && this.Shortens(given, binding.childRows[j]);
-                }
+                return new OccurrenceReading(this.Binding, solved, query).Part(opened, OriginVariance.Covariant);
             }
-
-            return shortened ? opened : given.DeclaringType;
-        }
-
-        // Whether the position `row` gives a region of the opened declaring Type a bound below the receiver's Origin: its part has a Type of its own (10.5.1), or a header that writes
-        // one (HeaderShortens), that does not fit the position's Type at the receiver's Origins (`given`). A region in it that has no answer yet gives nothing (RelationWalk.Answered); a callable at a Function Type is asked by its contract, all of it.
-        private readonly bool Shortens(in SlotSolution given, in PositionRow row, bool receiver = false)
-        {
-            if (row.Pattern is { } at && Core(row.Part).Node is FunctionKoto literal)
+            finally
             {
-                return given.Type(at) is { Kind: BoundTypeKind.Function } asked && !ReferenceEquals(asked, this.Type(at)) && this.HeaderShortens(literal, asked);
+                this.Binding.rewrittenParts.End(query);
             }
-
-            if (row is not { Contribution: Contribution.Evidence, Pattern: { } pattern, Part: var part } || BoundTypeOf(Core(part)) is not { } actual ||
-                given.Type(pattern) is not { } type || ReferenceEquals(type, this.Type(pattern)) ||
-                given.AdaptPart(given.Pattern(pattern), this.Binding.ArgumentType(part, actual), part, receiver ? this.ReceiverPath : null, receiver) is not { } own)
-            {
-                return false;
-            }
-
-            return IsErasure(own, type) ? this.Binding.ErasureFits(own, type, this.Call, null).Proof != ConstraintProof.Proven
-                : !new RelationWalk(this.Binding, this.Binding, this.Call, OriginPart.Judged) { Answered = type }.Fits(own, type);
-        }
-
-        // SPEC 10.5.4: whether a parameter or result Type that `literal`'s header writes, evidence for its position, does not fit `asked`, the Function Type at the receiver's Origins, in its
-        // place there (10.7). The literal's own per-call Origins bound nothing of the call (RelationWalk.PerCall).
-        private readonly bool HeaderShortens(FunctionKoto literal, BoundType asked)
-        {
-            var (binding, inputs) = (this.Binding, asked.Components[0].Components);
-            var scope = binding.ClosureHeaderScope(literal);
-            for (var i = 0; i < Math.Min(inputs.Count, literal.Parameters.Count); i++)
-            {
-                if (literal.Parameters[i].Type is not SyntaxFormKoto { Akind: KotoKind.InferredType } && binding.BindType(literal.Parameters[i].Type, scope) is { } input &&
-                    !new RelationWalk(binding, binding, this.Call, OriginPart.Judged) { Answered = asked, PerCall = literal }.Fits(input, inputs[i], OriginVariance.Contravariant))
-                {
-                    return true;
-                }
-            }
-
-            return literal.ReturnType is not null && binding.ClosureResultType(literal, binding.ClosureExpectation(literal, asked).Components[0], scope) is { } result &&
-                !new RelationWalk(binding, binding, this.Call, OriginPart.Judged) { Answered = asked, PerCall = literal }.Fits(result, RequiredResult(result, asked.Components[1]));
         }
 
         // SPEC 7.7.4, 10.7, 10.8, 15.3.6: whether `argument` is decided by its per-call stand-in (FitPerCall), a fact of the solve: an

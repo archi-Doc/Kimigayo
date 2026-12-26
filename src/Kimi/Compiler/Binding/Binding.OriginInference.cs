@@ -5,7 +5,7 @@
 //   (CollectOriginInference, CollectDeclaredRelations, CollectPositions), the variables that the callee's relations and its declared Types'
 //   clauses make `static` (SPEC 15.3.6, the owner's O-835 (A): CloseStatics, which a construction and a local declaration share), and the
 //   strongest lower bound, which a comparison's solve reads until PLAN G2962 (StrongestLowerBound; a call's reads StrongestOf). The solve of a call is
-//   Binding.OriginInference.Calls.cs' (SolveCall), a contract comparison's Binding.OriginInference.Comparisons.cs' (SolveComparison).
+//   Binding.OriginInference.Calls.cs' (SolveCall, and SolveOccurrence before it, which values the regions of the receiver's Type for step five alone), a contract comparison's Binding.OriginInference.Comparisons.cs' (SolveComparison).
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
 // - Outputs: the bounds, premises and positions, each in its Semantics cases; the variables made `static` with the clause that fixed each
 //   (OriginInference.Statics, which RecordOpenings publishes as LocalRegion.StaticClause), and the failed equalities (OriginInference.Marked,
@@ -623,6 +623,7 @@ public sealed partial class Binding
         inference.StaticClauses.Clear();
         inference.Statics.Clear();
         inference.Positions.Clear();
+        inference.Occurrence.Clear();
         return inference;
     }
 
@@ -759,6 +760,18 @@ public sealed partial class Binding
     private void CollectPositions(OriginInference inference, in SlotSolution solution)
     {
         inference.NamePositions();
+        if (solution is { Receiver: not null, DeclaringType: { } opened, Binder: FunctionKoto { TypeConstraints.Count: not 0 } })
+        {
+            foreach (var origin in this.NamedOrigins(opened))
+            {
+                if (IsDeclaringSlot(origin) && ReferenceEquals(origin.Binder, solution.Call))
+                {
+                    inference.Occurrence.Add((origin, null));
+                    inference.Positions.Add((origin, default));
+                }
+            }
+        }
+
         for (var i = 0; inference.Positions.Count != 0 && i < solution.Signature.InputCount; i++)
         {
             // An argument's row holds its parameter's Type as written and over the frame of this solve (Contribute); a receiver and a default have none.
@@ -990,7 +1003,7 @@ public sealed partial class Binding
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
         // ComparisonFailure.ResultStep), else its Clause, the declared clause or, for a premise that the binder's result publishes, the
-        // binder itself (IsResultPremise); neither, an argument's or an expected result's bound of a call. Its Cases are those of the pair
+        // binder itself (IsResultPremise); neither, an argument's bound of a call, whose expected result's has the result's member. Its Cases are those of the pair
         // binders that it holds in (SPEC 15.6.5, 8.15.2: PairSlotCondition), a comparison's the Condition alone (Add). A bound's cases are
         // the union of its entries' (Add), so it exists in every case exactly when one entry does. It bounds both of its ends: the shorter from
         // above, the longer from below.
@@ -1077,6 +1090,11 @@ public sealed partial class Binding
         // variable, whose equality the call's fits still owe (FixedBySeveral; SPEC 10.8, the owner's O-1183 (B)). The selected candidate's are the region graph's records
         // (RecordOpenings); a trial's are read by EntryIn alone.
         internal List<(BoundOrigin Region, RegionEntry Entry, bool Waits, bool Owed)> Opened { get; } = new();
+
+        // SPEC 15.3.6, 10.1 step 5: each region that the call opened in its receiver's Type (OpenOccurrence), where the candidate has Constraints, with the one value that the evidence of the
+        // call gives it in every case, null for none (a clause that names it is Unknown). No variable of the call's solve: another's value names the region, which the selected call's relations
+        // bound. Written by CollectPositions (the regions) and SolveOccurrence (the values); read by SlotSolution.TrialOccurrence.
+        internal List<(BoundOrigin Region, BoundOrigin? Value)> Occurrence { get; } = new();
 
         // Whether the run formed a candidate with an Origin of the place that its call is a part of (PlaceEnd).
         internal bool AsksPlace { get; set; }
@@ -1214,7 +1232,8 @@ public sealed partial class Binding
             for (var i = 0; i < this.Bounds.Count; i++)
             {
                 var known = this.Bounds[i];
-                if (!ReferenceEquals(known.Longer, longer) || !ReferenceEquals(known.Shorter, shorter) || known.LongerVariable != longerVariable || known.ShorterVariable != shorterVariable)
+                if (!ReferenceEquals(known.Longer, longer) || !ReferenceEquals(known.Shorter, shorter) || known.LongerVariable != longerVariable || known.ShorterVariable != shorterVariable ||
+                    (known.Member != this.Source.Member && !InComparison(this.Comparison)))
                 {
                     continue;
                 }

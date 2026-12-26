@@ -956,6 +956,40 @@ public sealed partial class Binding
         }
     }
 
+    // OpenOccurrence's opened Type with each region at its value (OriginInference.Occurrence), each distinct part once (`query`, of rewrittenParts).
+    private struct OccurrenceReading(Binding binding, OriginInference solved, uint query) : IPartRewrite
+    {
+        public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
+        {
+            foreach (var (region, value) in solved.Occurrence)
+            {
+                if (ReferenceEquals(region, origin))
+                {
+                    return value ?? origin;
+                }
+            }
+
+            return origin;
+        }
+
+        public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
+        {
+            if (!current.RelatesOrigin)
+            {
+                return current;
+            }
+
+            if (binding.rewrittenParts.TryGet(current, query, out var known) && known is not null)
+            {
+                return known;
+            }
+
+            var read = current.Kind == BoundTypeKind.Function ? binding.RebuildEachPart(current, variance, ref this) : binding.OpenPart(current, variance, ref this);
+            binding.rewrittenParts.Set(current, query, read);
+            return read;
+        }
+    }
+
     private readonly struct OpenKnownImage(Binding binding, Koto? binder, Koto? source, Koto call) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom) => binding.OpenKnownOrigin(atom, binder, source, call);

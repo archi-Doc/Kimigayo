@@ -3,12 +3,14 @@
 // The Origin solve of a call (SPEC 15.3.6, 8.15.2, 15.6.4 step 3).
 // - Responsibility: what each fresh Origin of a call is in each Semantics case, each case solved alone: the classes of variables that the case makes equal,
 //   each class's one candidate, and what is read of one without a candidate. Two feeders of one solve: the bounds that a candidate's evidence, clauses and premises
-//   give (SolveCall), and those that the body has recorded on the regions of a call after its last relation (SolveCallRegions). Also the equalities that both this
-//   solve and a comparison's read before any value (MarkEqualities).
+//   give (SolveCall), and those that the body has recorded on the regions of a call after its last relation (SolveCallRegions). Before the first, where the candidate has
+//   Constraints and the call opened its receiver's Type, the same solve with those regions as variables too gives each the value that step five reads (SolveOccurrence).
+//   Also the equalities that both this solve and a comparison's read before any value (MarkEqualities).
 // - Inputs: OriginInference's bounds, premises, positions, clauses and waiting variables; the rows of the body's regions; the premises at the use in the case.
 // - Outputs: a value for each variable, or its region with an entry for each case (OriginInference.Opened); of a call's regions, their published values (PublishCallValue).
 // - Invariants: no relation is taken away, split or given one side; a candidate depends on no order of the bounds or the variables; a region whose value is not
-//   known yet is named, never guessed; the values are told apart by one set of numbers for a call (RegionCases.Exact). One solve is open at a time: its nodes, relations
+//   known yet is named, never guessed; SolveOccurrence writes OriginInference.Occurrence alone, so what the solve after it gives is as without it; the values are told
+//   apart by one set of numbers for a call (RegionCases.Exact). One solve is open at a time: its nodes, relations
 //   and values end with it (EndCallSolve), and the lists that each case builds its classes and graph in are filled anew before they are read. A solve records nothing: a
 //   trial's values are records only once its candidate is selected (RecordOpenings).
 // - Prohibitions: no value folded over the cases; no judgment of a relation, which is owed after selection where it stands; no comparison (SolveComparison).
@@ -94,53 +96,115 @@ public sealed partial class Binding
         Debug.Assert(!InComparison(inference.Comparison), "A contract comparison has its own solve (InternalInvariant; SolveComparison).");
         CloseStatics(inference.Statics, inference.StaticClauses, 0);
         this.MarkEqualities(inference);
+        if (inference.Occurrence.Count != 0)
+        {
+            this.SolveOccurrence(inference);
+        }
+
         this.BeginCallSolve(inference.Use, inference);
         try
         {
-            foreach (var (variable, polarity) in inference.Variables)
-            {
-                if (inference.FixedAt(variable) is { } value)
-                {
-                    this.callGiven.Add((this.callNodes.Count, RegionCases.Every, new(value)));
-                }
-
-                this.AddCallNode(this.CallName(inference, variable), inference.RowOf(variable), inference.OpensRegion.Contains(variable), polarity == 3);
-            }
-
-            this.callSolved = this.callNodes.Count;
-            foreach (var (region, entry, waits, _) in inference.Opened)
-            {
-                if (!this.callIndex.TryGetValue(region, out var node))
-                {
-                    node = this.callNodes.Count;
-                    this.callGiven.Add((node, RegionCases.Every, default));
-                    this.AddCallNode(region, default, false, false);
-                }
-
-                if (node >= this.callSolved)
-                {
-                    this.callGiven.Add((node, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded, Waits = waits }));
-                }
-            }
-
-            var varying = this.VaryingBinders(Definition(inference.Use));
-            foreach (var bound in inference.Bounds)
-            {
-                this.Relate(this.EndAtCall(inference, bound.Longer, bound.LongerVariable), this.EndAtCall(inference, bound.Shorter, bound.ShorterVariable), varying is null ? default : bound.Cases, false);
-            }
-
-            foreach (var (longer, shorter, substitute, cases) in inference.WellFormed)
-            {
-                this.Relate(this.EndAtCall(inference, longer, substitute), this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
-            }
-
-            this.SolveCases(varying ?? BorrowPattern.None);
+            this.SolveCases(this.RelateCall(inference, []));
             this.WriteCallValues(inference, origins, inputs, slotValues);
         }
         finally
         {
             this.EndCallSolve();
         }
+    }
+
+    // SPEC 15.3.6, 10.1 step 5: what the evidence of the call gives each region of its receiver's Type (OriginInference.Occurrence): the same solve with those regions as variables
+    // beside the others. It writes their values alone and takes their rows out of Positions again, so what the solve of the others gives and the selected call reads is as without it.
+    // Its evidence is what the arguments give: the receiver, each typed argument part and each written header (RelateCall leaves the rest to the selected call). A value is one of every case.
+    // "Until a candidate is selected" a region without an answer, such as a `var` local's, gives nothing, whatever the bound; a value that names a variable still to be solved is none.
+    private void SolveOccurrence(OriginInference inference)
+    {
+        this.BeginCallSolve(inference.Use, inference);
+        try
+        {
+            this.SolveCases(this.RelateCall(inference, CollectionsMarshal.AsSpan(inference.Occurrence)));
+            var entries = this.valueAtoms;
+            for (var i = 0; i < inference.Occurrence.Count; i++)
+            {
+                var start = entries.Count;
+                if (!this.CallEntries(inference.Variables.Count + i, entries) && entries.Count == start + 1 && entries[start] is { Cases.IsEvery: true, Recorded: false } entry && !this.NamesCall(entry.Origin))
+                {
+                    var image = new AnsweredImage(this);
+                    var value = this.MeetImage(entry.Origin, ref image, out _);
+                    inference.Occurrence[i] = (inference.Occurrence[i].Region, ReferenceEquals(value, BoundOrigin.Static) && !ReferenceEquals(entry.Origin, value) ? null : value);
+                }
+
+                entries.RemoveRange(start, entries.Count - start);
+            }
+        }
+        finally
+        {
+            this.EndCallSolve();
+        }
+
+        inference.Positions.RemoveRange(inference.Positions.Count - inference.Occurrence.Count, inference.Occurrence.Count);
+    }
+
+    // An operand without an answer yet as a meet's unit, any other as it is.
+    private readonly struct AnsweredImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.NoAnswerYet(atom) ? BoundOrigin.Static : atom;
+    }
+
+    // The nodes of a call's solve, its variables, then the regions `occurrence` of its receiver's Type, which are solved with them, then the regions that an earlier run opened, and the relations between them.
+    // Answers the binders whose cases vary.
+    private BorrowPattern RelateCall(OriginInference inference, ReadOnlySpan<(BoundOrigin Region, BoundOrigin? Value)> occurrence)
+    {
+        foreach (var (variable, polarity) in inference.Variables)
+        {
+            if (inference.FixedAt(variable) is { } value)
+            {
+                this.callGiven.Add((this.callNodes.Count, RegionCases.Every, new(value)));
+            }
+
+            this.AddCallNode(this.CallName(inference, variable), inference.RowOf(variable), inference.OpensRegion.Contains(variable), polarity == 3);
+        }
+
+        foreach (var (region, _) in occurrence)
+        {
+            this.AddCallNode(region, inference.RowOf(region), false, false); // What a clause makes `static` (FixedAt) is the selected call's, as an `outlives` clause's bound is.
+        }
+
+        this.callSolved = this.callNodes.Count;
+        foreach (var (region, entry, waits, _) in inference.Opened)
+        {
+            if (!this.callIndex.TryGetValue(region, out var node))
+            {
+                node = this.callNodes.Count;
+                this.callGiven.Add((node, RegionCases.Every, default));
+                this.AddCallNode(region, default, false, false);
+            }
+
+            if (node >= this.callSolved)
+            {
+                this.callGiven.Add((node, entry.Cases, new(entry.Origin) { Lower = entry.Lower, Recorded = entry.Recorded, Waits = waits }));
+            }
+        }
+
+        var varying = this.VaryingBinders(Definition(inference.Use));
+        foreach (var bound in inference.Bounds)
+        {
+            // SPEC 10.3, 15.6.1: before selection the arguments alone bound a region of the receiver's Type: an `outlives` clause or a result premise of the callee and the Origins of the
+            // expected result bound the selected call's. An `==` clause makes its ends one variable.
+            if (!occurrence.IsEmpty && (bound.Member == ComparisonFailure.ResultStep || bound is { Clause: not null, Equality: false }))
+            {
+                continue;
+            }
+
+            this.Relate(this.EndAtCall(inference, bound.Longer, bound.LongerVariable), this.EndAtCall(inference, bound.Shorter, bound.ShorterVariable), varying is null ? default : bound.Cases, false);
+        }
+
+        foreach (var (longer, shorter, substitute, cases) in inference.WellFormed)
+        {
+            this.Relate(this.EndAtCall(inference, longer, substitute), this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
+        }
+
+        return varying ?? BorrowPattern.None;
     }
 
     // SPEC 15.3.6, 15.4.4: each call of the body being bound with a region that waits is solved once more, now that the body's relations are complete, in the calls' order, a

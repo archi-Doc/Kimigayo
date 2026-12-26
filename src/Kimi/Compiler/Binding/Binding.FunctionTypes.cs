@@ -368,8 +368,7 @@ public sealed partial class Binding
 
     // SPEC 7.7.4, 10.7, 15.3.7, 15.6.1: the receiver and signature part of an erasure as its conversion reads it, under the premises
     // of `use`: a Closure's Shared receiver and its contract (DefinitionContractFits), a Function Item's contract (ItemSignatureFits).
-    // ErasesToFunction's, and SlotSolution.Shortens', which asks before selection what the Origins of a callable argument bound and drops no
-    // candidate by it: every fit before the conversion, a join source's late Type included (LateAdaptation), reads the structural part
+    // ErasesToFunction's alone: every fit before it, a join source's late Type included (LateAdaptation), reads the structural part
     // (ErasureSignatureFits; ArgFlow ruling 184). `rows` takes the comparison's region conjuncts (CallableInstance.Rows).
     private OwedContract ErasureFits(BoundType actual, BoundType expected, Koto use, List<BindingObligation>? rows)
         => actual.Kind == BoundTypeKind.Closure

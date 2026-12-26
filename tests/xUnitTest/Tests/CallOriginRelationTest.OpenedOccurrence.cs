@@ -234,8 +234,9 @@ public partial class CallOriginRelationTest
     // SPEC 10.1 step 5, 10.5.1, 15.2.2, 15.3.6: before selection a clause reads the receiver's Type at the receiver's own Origins, so `T is not W` is refuted where T is W there and the second
     // overload is selected, unless an argument with a Type of its own (typed, let; part: a literal's; fnb, fnv: what the header of an anonymous function writes, fnr: never its own per-call Origin) or the
     // receiver's own borrow (self) shortens one of them: it is Unknown then, and neither overload is better.
-    // Nothing else shortens one: a `var` local's region (var, van), whose Type's written Origins and whose fellow operands of a meet are asked all the same (mxr, mxt, mxm), a leading-dot Case, another
-    // clause, a declared `outlives` relation (`==` makes the parameter's Type name the Origin itself). owed: the selected call owes its clause at its regions.
+    // Nothing else shortens one: a `var` local's region (var, van; lmo, lmt, lmj: a `let` that holds it; vre: the receiver's own), whatever a later line gives it (lmo-late), whose Type's written Origins
+    // and whose fellow operands of a meet are asked all the same (mxr, mxt, mxm), a leading-dot Case, another clause, a declared `outlives` relation, which bounds the selected call
+    // alone (`==` makes the parameter's Type name the Origin itself). fnj: each source of a join is asked. owed: the selected call owes its clause at its regions.
     [Theory]
     [InlineData("typed-v", "", "", "w: ref/i32 during a", "", "return k.nz(x, z)", "")]
     [InlineData("typed-i", "", "", "w: ref/i32 during a", "", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
@@ -247,15 +248,27 @@ public partial class CallOriginRelationTest
     [InlineData("mxt-i", "", "", "w: (ref/i32 during e, ref/i32 during a)", "", "var l: (ref/i32, ref/i32 during d) = (z, y)\n    l = (z, y)\n    return k.nz(x, l)", "AmbiguousBinding_Kd: return k.nz(x, l)")]
     [InlineData("mxm-i", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    return k.nz(x, two(l, y))", "AmbiguousBinding_Kd: return k.nz(x, two(l, y))")]
     [InlineData("mxm-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    return k.nz(x, two(l, z))", "")]
+    [InlineData("lmo-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    let m = l\n    return k.nz(x, m)", "")]
+    [InlineData("lmo-late-v", "", "", "w: ref/i32 during a", "", "var l = z\n    let m = l\n    let r = k.nz(x, m)\n    l = y\n    return r", "")]
+    [InlineData("lmt-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    let m = two(l, z)\n    return k.nz(x, m)", "")]
+    [InlineData("lmt-i", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    let m = two(l, y)\n    return k.nz(x, m)", "AmbiguousBinding_Kd: return k.nz(x, m)")]
+    [InlineData("lmj-v", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    let m = if z@follow > 3 => l else => z\n    return k.nz(x, m)", "")]
+    [InlineData("lmj-i", "", "", "w: ref/i32 during a", "", "var l = z\n    l = z\n    let m = if z@follow > 3 => l else => y\n    return k.nz(x, m)", "AmbiguousBinding_Kd: return k.nz(x, m)")]
+    [InlineData("vre-v", "", "", "w: ref/i32 during a", "", "var q = Nz.init(z)\n    q = Nz.init(z)\n    return q.nz(x, z)", "")]
+    [InlineData("vre-i", "", "", "w: ref/i32 during a", "", "var q = Nz.init(z)\n    q = Nz.init(z)\n    return q.nz(x, y)", "AmbiguousBinding_Kd: return q.nz(x, y)")]
     [InlineData("case-v", "", "", "w: Option<ref/i32 during a>", "", "return k.nz(x, .Some(y))", "")]
     [InlineData("clause-v", "", ", U", "w: U", "U is ref/i32 during a", "return k.nz(x, y)", "")]
     [InlineData("relation-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, z)", "")]
+    [InlineData("relation-d-v", "", "", "w: ref/i32 during e", "origin e outlives a", "return k.nz(x, y)", "")]
+    [InlineData("relation-same-i", "", "", "w: ref/i32 during e", "origin e == a", "return k.nz(x, y)", "AmbiguousBinding_Kd: return k.nz(x, y)")]
     [InlineData("part-i", "", "", "w: (i32, ref/i32 during a)", "", "return k.nz(x, (1, y))", "AmbiguousBinding_Kd: return k.nz(x, (1, y))")]
     [InlineData("fnb-i", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, func () -> ref/i32 during d => $abort(\"x\"))", "AmbiguousBinding_Kd: return k.nz(x, func () -> ref/i32 during d => $abort(\"x\"))")]
     [InlineData("fnb-v", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, func () -> ref/i32 during n.a => $abort(\"x\"))", "")]
     [InlineData("fnr-v", "", "", "w: (ref/i32 during a) -> ref/i32 during a", "", "return k.nz(x, func (v: ref/i32) -> ref/i32 => v)", "")]
     [InlineData("fnv-i", "", "", "w: (uniq/(ref/i32 during a)) -> i32", "", "return k.nz(x, func (v: uniq/(ref/i32 during d)) -> i32 => 1)", "AmbiguousBinding_Kd: return k.nz(x, func (v: uniq/(ref/i32 during d)) -> i32 => 1)")]
     [InlineData("fnv-v", "", "", "w: (uniq/(ref/i32 during a)) -> i32", "", "return k.nz(x, func (v: uniq/(ref/i32 during n.a)) -> i32 => 1)", "")]
+    [InlineData("fnj-i", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, (if z@follow > 3 => func () -> ref/i32 during n.a => $abort(\"x\") else => func () -> ref/i32 during d => $abort(\"x\")))", "AmbiguousBinding_Kd: return k.nz(x, (if z@follow > 3 => func () -> ref/i32 during n.a => $abort(\"x\") else => func () -> ref/i32 during d => $abort(\"x\")))")]
+    [InlineData("fnj-v", "", "", "w: () -> ref/i32 during a", "", "return k.nz(x, (if z@follow > 3 => func () -> ref/i32 during n.a => $abort(\"x\") else => func () -> ref/i32 during n.a => $abort(\"x\")))", "")]
     [InlineData("owed-i", "", "", "w: i32", "", "return k.eq(x, .Some(y))", "UnprovenConstraint_Kd: return k.eq(x, .Some(y))")]
     public void AnArgumentOfItsOwnTypeAloneShortensAnOriginThatAClauseReads(string form, string self, string slots, string parameter, string clause, string body, string records)
     {
@@ -268,6 +281,22 @@ public partial class CallOriginRelationTest
             "func h(k: ref/Nz{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d, z: ref/i32 during n.a) -> i32\n    origin n.a outlives d\n" + $"    {body}\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
+
+    // SPEC 10.1 step 5, 15.3.6: each region of the receiver's Type has its own value before selection, whether the declaration names it (two) or a Type argument does (own), and in a contravariant slot
+    // (contra), where the receiver bounds it from below. lower: a function's input, written or of a typed value, is a lower bound, which shortens nothing (its twins: fnv-i, fnb-i above). again: what a clause was given before selection is judged at the selected call's regions.
+    [Theory]
+    [InlineData("two-v", Two, "b", "k: ref/Two{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d) -> i32\n    origin n.b outlives d\n    return k.nx(x, y)", "")]
+    [InlineData("two-i", Two, "a", "k: ref/Two{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d) -> i32\n    origin n.a outlives d\n    return k.nx(x, y)", "AmbiguousBinding_Kd: return k.nx(x, y)")]
+    [InlineData("own-v", Own, "V", "k: ref/Own<ref/i32 during c, ref/i32 during c>, x: ref/(ref/i32 during c), y: ref/i32 during d) -> i32\n    origin c outlives d\n    return k.nx(x, y)", "")]
+    [InlineData("own-i", Own, "W", "k: ref/Own<ref/i32 during c, ref/i32 during c>, x: ref/(ref/i32 during c), y: ref/i32 during d) -> i32\n    origin c outlives d\n    return k.nx(x, y)", "AmbiguousBinding_Kd: return k.nx(x, y)")]
+    [InlineData("contra-v", Contra, "W", "k: ref/Contra<ref/i32 during c>, x: ref/(ref/i32 during c), y: ref/i32 during c) -> i32\n    return k.nx(x, y)", "")]
+    [InlineData("contra-i", Contra, "W", "k: ref/Contra<ref/i32 during c>, x: ref/(ref/i32 during c), y: ref/i32 during b) -> i32\n    origin b outlives c\n    return k.nx(x, y)", "AmbiguousBinding_Kd: return k.nx(x, y)")]
+    [InlineData("lower-v", Lower, "ref/i32", "k: ref/Lower{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d, f: (ref/i32 during d) -> i32) -> i32\n    return k.nx(x, y, func (v: ref/i32 during d) -> i32 => 1)", "")]
+    [InlineData("lower-value-v", Lower, "ref/i32", "k: ref/Lower{n}, x: ref/(ref/i32 during n.a), y: ref/i32 during d, f: (ref/i32 during d) -> i32) -> i32\n    return k.nx(x, y, f@move)", "")]
+    [InlineData("again-v", Again, "W", "k: ref/Again<ref/i32 during c>, q: ref/i32 during c, z: ref/i32 during d) -> ref/i32 during c\n    return k.tk(q, q)", "")]
+    [InlineData("again-i", Again, "W", "k: ref/Again<ref/i32 during c>, q: ref/i32 during c, z: ref/i32 during d) -> ref/i32 during c\n    return k.tk(q, z)", "UnprovenConstraint_Kd: return k.tk(q, z)")]
+    public void ARegionThatNoArgumentBoundsKeepsTheReceiversOrigin(string form, string type, string parameter, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, type.Replace("PARAMETER", parameter is "a" or "b" ? "ref/i32 during " + parameter : parameter, StringComparison.Ordinal) + "func h(" + body + "\n" + Main, records);
 
     // A call that no parameter, clause or relation of its method ties to the receiver's Type opens none of its Origins (Binding.NamesOccurrence): it asks what a call of a
     // method of a Type without Origins asks, also where the evidence of its signature has a declaration that holds no relation (held: T is Keeper).
@@ -317,6 +346,26 @@ public partial class CallOriginRelationTest
             return allocated;
         }
     }
+
+    private const string Two =
+        "struct Two {a, b}\n    public let r: ref/i32 during a\n    public let q: ref/i32 during b\n    public init(r: ref/i32 during a, q: ref/i32 during b)\n        self.r = r\n        self.q = q\n    public func nx<T>(self: ref/Self, x: ref/T, w: PARAMETER) -> i32\n        T is not ref/i32 during a\n        return 7\n" +
+        "    public func nx<Y>(self: ref/Self, x: ref/(ref/Y during v), w: PARAMETER) -> i32 => 8\n";
+
+    private const string Own =
+        "struct Own<V, W>\n    public let o: Option<W>\n    public let p: Option<V>\n    public init(o: Option<W>, p: Option<V>)\n        self.o = o@move\n        self.p = p@move\n    public func nx<T>(self: ref/Self, x: ref/T, w: PARAMETER) -> i32\n        T is not W\n        return 7\n" +
+        "    public func nx<Y>(self: ref/Self, x: ref/(ref/Y during v), w: PARAMETER) -> i32 => 8\n";
+
+    private const string Contra =
+        "struct Contra<W>\n    public let f: (W) -> i32\n    public init(f: (W) -> i32) => self.f = f@move\n    public func nx<T>(self: ref/Self, x: ref/T, w: PARAMETER) -> i32\n        T is not W\n        return 7\n" +
+        "    public func nx<Y>(self: ref/Self, x: ref/(ref/Y during v), w: PARAMETER) -> i32 => 8\n";
+
+    private const string Lower =
+        "struct Lower {a}\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n" +
+        "    public func nx<T>(self: ref/Self, x: ref/T, u: ref/i32 during e, w: (PARAMETER during a) -> i32) -> i32\n        T is not ref/i32 during a\n        return 7\n" +
+        "    public func nx<Y>(self: ref/Self, x: ref/(ref/Y during v), u: ref/i32 during e, w: (PARAMETER during e) -> i32) -> i32 => 8\n";
+
+    private const string Again =
+        "struct Again<W>\n    public let o: Option<W>\n    public init(o: Option<W>) => self.o = o@move\n    public func tk<T>(self: ref/Self, x: T, y: W) -> T\n        T is W\n        T is Copy\n        W is Copy\n        return y\n";
 
     private const string LayerTypes =
         "contract Wk<W>\nstruct Pg<X>\n    Self is Wk<X>\n    public let x: X\n    public init(x: X) => self.x = x@move\n" +

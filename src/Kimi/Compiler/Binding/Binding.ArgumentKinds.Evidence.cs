@@ -227,6 +227,35 @@ public sealed partial class Binding
             return binding.AtPlace(last, returns) && fits;
         }
 
+        // SPEC 10.5.4, 15.3.6: what the Types that `literal`'s header writes give the regions that the call opened in its receiver's Type, each at its place in the call signature of its position's pattern where
+        // that names one. An own Origin of the callee waits for the function's fit instead (OriginInference.OpensRegion).
+        private void BoundByHeader(BoundType pattern, FunctionKoto literal)
+        {
+            var binding = this.Binding;
+            if (this.DeclaringType is not { } opened || !binding.HasOpenOriginOf(opened, this.Call) || !binding.TryCallable(pattern, binding.ConstraintScope(this.Binder), out var signature, out _) ||
+                this.OccurrencePattern(this.Pattern(signature)) is not { } asked)
+            {
+                return;
+            }
+
+            var (inputs, scope) = (asked.Components[0].Components, binding.ClosureHeaderScope(literal));
+            for (var i = 0; i <= Math.Min(inputs.Count, literal.Parameters.Count); i++)
+            {
+                var result = i == Math.Min(inputs.Count, literal.Parameters.Count);
+                var (position, written) = result ? (asked.Components[1], literal.ReturnType) : (inputs[i], literal.Parameters[i].Type);
+                if (written is not (null or SyntaxFormKoto { Akind: KotoKind.InferredType }) && binding.HasOpenOriginOf(position, this.Call) && binding.BindType(written, scope) is { } header)
+                {
+                    binding.CollectOriginInference(position, header, this.EvidenceInference(), this.Frame.Node, result ? 1 : binding.ComponentPolarity(asked, 0, 1, default), known: literal);
+                }
+            }
+        }
+
+        // SPEC 15.3.6: `pattern` with the slots that the declaring Type fixes read, where it then names a region that the call opened in that Type (OpenOccurrence), so that evidence there bounds the
+        // region; null where it names none, whose fixed slots are no variable of the call.
+        internal readonly BoundType? OccurrencePattern(BoundType pattern)
+            => this.DeclaringType is { } opened && this.Binding.HasOpenOriginOf(opened, this.Call) &&
+                FixedPattern.Of(this.Binding, pattern, this.Fixed, default).Type is { } read && this.Binding.HasOpenOriginOf(read, this.Call) ? read : null;
+
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
         // inputs, before expected results and literal defaults. An anonymous waiting body is never evidence; its written header is
         // handled separately. The signature's own per-call Origins are the call's evidence variables (OpenKnownOrigins,
@@ -581,8 +610,11 @@ public sealed partial class Binding
         // An anonymous function: once bound, its Type at any pattern but a Function Type (where its signature meets the pattern after
         // selection); always the Types its header writes, at a pattern with a call signature (InferClosureHeader).
         private bool InferAnonymous(BoundType pattern, Koto part, FunctionKoto closure)
-            => (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
+        {
+            this.BoundByHeader(pattern, closure);
+            return (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
                 this.InferClosureHeader(pattern, closure);
+        }
 
         // SPEC 10.8, 10.2: a Type at the pattern of its position, through the common adaptation.
         private bool InferAdapted(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
@@ -710,6 +742,7 @@ public sealed partial class Binding
             {
                 binding.MatchInputOrigins(matched, actual, binder, this.Origins, this.Inputs, quantifier);
                 var instantiated = known is { } occurrence ? binding.OpenKnownOrigins(actual, occurrence.Binder, occurrence.Source, this.Frame.Node) : actual;
+                matched = this.OccurrencePattern(matched) ?? matched;
                 if (actual.CarriesOrigin && (matched.CarriesOrigin || (known is not null && this.Instantiates(instantiated))))
                 {
                     // SPEC 10.8 (O-854 (I)), 10.7, 15.3.6: the known signature's per-call Origins are instantiated in this comparison as the
@@ -763,6 +796,14 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             var typed = false;
+            for (var i = start; !late && i < end; i++)
+            {
+                if (Core(binding.positionParts[i]).Node is FunctionKoto literal)
+                {
+                    this.BoundByHeader(pattern, literal); // SPEC 10.5.1: each source of a join is evidence as the same expression alone. Its slots are bound by no header here.
+                }
+            }
+
             switch (binding.PositionKind(start, end, out var type, ref typed, out var failed))
             {
                 case PartKind.Aggregate:
