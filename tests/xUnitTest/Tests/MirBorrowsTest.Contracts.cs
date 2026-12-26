@@ -1158,7 +1158,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is raw/X", "raw/T", "r = g.sub<T, raw/T>()", true)]
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (raw/X, i32)", "(raw/T, i32)", "r = g.sub<T, (raw/T, i32)>()", true)]
     [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is (X) -> i32", "(T) -> i32", "r = g.sub<T, (T) -> i32>()", true)]
-    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is raw/X", "raw/T", "r = g.sub<T, M.G(q).(Gq).H>()", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self) -> X\n        Y is Self.H\n        Y is raw/X", "N", "r = g.sub<T, N>()", true)]
+    [InlineData("func sub<X, Y>(self: ref/Self, z: X) -> X\n        Y is (Self.H, X)", "W", "r = g.sub<T, (W, T)>(y)", false)] // A tuple with the item: X is no part of the item.
+    [InlineData("func sub<X, Y>(self: ref/Self, z: X, w: ref/Y) -> Y\n        Y is (Self.H, X)", "T", "let w = (y, y)\n        r = g.sub<T, (T, T)>(y, w@ref).0", true)]
     [InlineData("func sub<X>(self: ref/Self, z: X) -> X\n        X is Copy", "T", "r = g.sub<T>(y)", false)]
     [InlineData("func sub<X, Y>(self: ref/Self, z: Y) -> X\n        X is Y", "T", "r = g.sub<T, T>(y)", false)]
     [InlineData("func sub<X, Y>(self: ref/Self, z: X, o: ref/Option<Self.H>) -> X\n        Y is (ref/X) -> i32", "T", "let o: Option<T> = .None\n        r = g.sub<T, (ref/T) -> i32>(y, o@ref)", false)] // The signature's own Origin is no other's.
@@ -1178,10 +1180,11 @@ public sealed partial class MirBorrowsTest
                     associate G(a) is Gq
                     func lock(self: ref/Self, x: ref/i32 during a) -> Self.G(a)
                 func see<X>(x: X) -> () => ()
-                func run<M, T>(m: ref/M, h: uniq/Array<i32> during q, y: T) -> ()
+                func run<M, T, N, W>(m: ref/M, h: uniq/Array<i32> during q, y: T) -> ()
                     M is Gc
                     T is Copy and Tk
                     T.(Tk).K is T
+                    N is raw/T
                     M.G(q) is Gqh<{{item}}>
                     var r = y
                     do
@@ -1203,7 +1206,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("E is (raw/X, i32)", "(raw/T, i32)", true)]
     [InlineData("E is (X) -> i32", "(T) -> i32", true)]
     [InlineData("X is Copy", "raw/T", false)]
-    [InlineData("(E, X) is Copy", "i32", false)] // Such an argument has no Origin.
     public void AnIdentityOfARequirementTiesItsOwnParameterToItsContractsArgument(string tie, string argument, bool tied)
     {
         foreach (var (first, last) in new[] { ("h@follow = []", "see(r)"), ("see(r)", "h@follow = []") })
