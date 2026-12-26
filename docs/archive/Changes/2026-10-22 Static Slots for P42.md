@@ -1,7 +1,7 @@
 # Static Slots for P42
 
-Status: adopted by the owner (2026-10-22, OQ-S1 (a), OQ-S2 (a); DECISIONS R4-M103); not implemented. Integrated: none (no SPEC
-change). Open: the key and the package, transferred to P42's design package when it exists, after which this file closes. Date: 2026-10-22. Base: `dev` `4902dd3c`. Written by
+Status: 取り込み済み (closed 2026-12-26; dispositions in `docs/archive/INTEGRATED.md`). Adopted by the owner (2026-10-22, OQ-S1 (a), OQ-S2 (a);
+DECISIONS R4-M103). Date: 2026-10-22. Base: `dev` `4902dd3c`. Written by
 the R4 planning session on the owner's instruction (2026-10-21): 「この勢いで、先ほどの新しく挙げる候補 2、4、5、6の提案書も書いてください。」
 (candidate 2). It proposes no SPEC change: on a closer reading, SPEC already states one model of static storage (§1). It proposes
 how P42's design is organized, and answers two optional SPEC narrowings recorded in the A5 plan. No unit waits for it before P42,
@@ -13,12 +13,12 @@ the non-blocking notes are applied. "(H)" marks a claim no run has checked.
 
 | Rule | SPEC |
 | --- | --- |
-| A static stored Property needs an initializer and an Owned complete storage Type; each slot initializes on first actual access | [§11.8](../../docs/spec/11-properties.md#118-static-storage) |
-| A slot is Not started, Initializing, Initialized or Finished; every access checks the state; a cycle Aborts with `KIMI_E_STATIC_CYCLE`; shutdown destroys `var` slots, then `let` slots, in reverse initialization order | [§22.4.3](../../docs/spec/22-core-execution-and-foreign-functions.md#2243-static-initialization-and-shutdown) |
-| A slot's identity is its **static storage key**: the Field declaration plus the enclosing Type arguments with Origins erased; one slot, one state and one destruction per key; Loan checking and effect summaries treat all keys of one Field as one root | [§22.4.4](../../docs/spec/22-core-execution-and-foreign-functions.md#2244-static-storage-keys) |
-| A root of an access path is "a local, parameter or temporary, the keys of a static Field, or the fresh anchor of a raw Place borrow" | [§15.6.2](../../docs/spec/15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts) |
-| An effect summary includes reads, borrows, writes, replacements, destructions and first-access initializations of static Fields, also through lazy initialization and cleanup | [§15.6.4](../../docs/spec/15-ownership-and-lifetime-analysis.md#1564-calls) |
-| A Borrow of mutable static storage is bounded by the body; a shared borrow of initialized immutable static storage may be `during static` | §11.8, [§15.6.5](../../docs/spec/15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations) |
+| A static stored Property needs an initializer and an Owned complete storage Type; each slot initializes on first actual access | [§11.8](../../spec/11-properties.md#118-static-storage) |
+| A slot is Not started, Initializing, Initialized or Finished; every access checks the state; a cycle Aborts with `KIMI_E_STATIC_CYCLE`; shutdown destroys `var` slots, then `let` slots, in reverse initialization order | [§22.4.3](../../spec/22-core-execution-and-foreign-functions.md#2243-static-initialization-and-shutdown) |
+| A slot's identity is its **static storage key**: the Field declaration plus the enclosing Type arguments with Origins erased; one slot, one state and one destruction per key; Loan checking and effect summaries treat all keys of one Field as one root | [§22.4.4](../../spec/22-core-execution-and-foreign-functions.md#2244-static-storage-keys) |
+| A root of an access path is "a local, parameter or temporary, the keys of a static Field, or the fresh anchor of a raw Place borrow" | [§15.6.2](../../spec/15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts) |
+| An effect summary includes reads, borrows, writes, replacements, destructions and first-access initializations of static Fields, also through lazy initialization and cleanup | [§15.6.4](../../spec/15-ownership-and-lifetime-analysis.md#1564-calls) |
+| A Borrow of mutable static storage is bounded by the body; a shared borrow of initialized immutable static storage may be `during static` | §11.8, [§15.6.5](../../spec/15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations) |
 
 So the SPEC has two identities with distinct roles: the **key** for storage, state and destruction (per instance), and the
 **Field** for Loans and effects (one root). Nothing is missing at the language level that this proposal found.
