@@ -336,8 +336,8 @@ public sealed partial class Binding
         var written = this.Identities(this.ConstraintScope(member.Target.Declaration), null)!;
         for (var i = 0; i < written.Count; i++)
         {
-            var (left, right) = written[i];
-            if (Own(right) || !Own(left)) // Else the parts of the right side say what the parameter has.
+            var (left, right) = written[i]; // What a parameter has beside another's part or a constructed Type, the parts of that side say.
+            if (Own(right) || !Own(left))
             {
                 Tie(left, this.InView(identities[i].Right, view));
             }
@@ -360,14 +360,14 @@ public sealed partial class Binding
 
         bool Own(BoundType part) => part.IsAbstract && ReferenceEquals((this.OwnedOrigin(part) ?? this.OuterOrigin(part))?.Declaration, member.Target.Declaration);
 
-        // `part`: one of an identity as written; `other`: what the other side has there.
+        // `part`: one of an identity as written; `other`: what the other side has there. A known family's has only what the call gives for the Origins that it names.
         void Tie(BoundType part, BoundType other)
         {
             if (part.IsAbstract)
             {
                 var stated = Stated(this.Instantiated(part, member)!);
                 var chosen = Array.ConvertAll(this.NamedOrigins(part).ToArray(), x => x.IsOwned ? null : this.InstanceOrigin(x, member));
-                if (Own(part) || !stated.TrueForAll(chosen.Contains)) // A known family's has there only what the call gives for the Origins that the part names.
+                if (Own(part) || !stated.TrueForAll(chosen.Contains))
                 {
                     ties.Add([.. stated, .. this.StatedOrigins(other), .. Own(part) ? Array.Empty<BoundOrigin>() : [BoundOrigin.Static]]);
                 }
