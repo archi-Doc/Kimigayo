@@ -520,11 +520,11 @@ public class ComponentSummaryTest
     // SPEC 8.3.2, 8.3.3 Limits, 8.6.1, 8.6.3, 8.8.2, 23.1.2 (R7-C5 r3; DECISIONS BU-22): a conformance's own parts are one judgment, so
     // their limits (the stored Type's located Unsupported_Kd) settle at its close, and an exact refutation in another part decides: through
     // an ancestor's verification (c5-anc-both, c5-anc-rev), a conditional's (c5-cond) and a requirement's compatibility (c5-eff); an
-    // ancestor's Unknown stays the refinement's record (c5-anc-u). The ancestors' verifications are parts of the scope (R7-M258): an
-    // intrinsic parent is a requirement of the Contract's body (8.7.1), so its limit is the refinement's alone (rev-own; alone,
-    // rev-own-v and, with a Transferable parent, 15.2.4, rev-transferable-v; Sealed reads no stored Type, 8.7.2, so rev-sealed has
-    // no limit and rev-sealed-v is valid), while an ancestor conformance is also its own
-    // judgment (8.6.1), whose limit is its record beside the refinement's
+    // ancestor's Unknown stays the refinement's record (c5-anc-u). The ancestors' verifications are parts of the scope (R7-M258). An
+    // intrinsic parent's conformance is the capability judgment (8.7.1) and records no limit of its own: the one limit is the refinement's, the
+    // only record where nothing else fails (rev-own-v; rev-transferable-v, 15.2.4) and none beside a refutation (rev-own, rev-transferable).
+    // Sealed reads no stored Type (8.7.2), so rev-sealed has no limit and rev-sealed-v is valid. An ancestor conformance that is no intrinsic
+    // parent's is also its own judgment (8.6.1), whose limit is its record beside the refinement's
     // refutation (c5-anc-split, two ancestors deep c5-anc-deep, two ancestors each with its own limit c5-anc-two); alone, the limit's
     // (the -v rows; each ancestor's own in c5-anc-two-v). Beside a missing implementation the root fails in the pass's first run, before
     // its answers are verdicts, and is not verified again, so its ancestor's limit has no judgment: c5-anc-item is Explicit at its label
@@ -558,6 +558,7 @@ public class ComponentSummaryTest
     [InlineData("guard", "rev-own-v", SiteNodes + SiteContract + "contract VO: Owned\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "Unsupported_Kd: " + Kids)]
     [InlineData("guard", "rev-sealed", SiteNodes + SiteContract + "contract VO: Sealed\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is VO")]
     [InlineData("guard", "rev-sealed-v", SiteNodes + SiteContract + "contract VO: Sealed\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "")]
+    [InlineData("Q1687", "rev-transferable", SiteNodes + SiteContract + "contract VO: Transferable\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is VO")]
     [InlineData("guard", "rev-transferable-v", SiteNodes + SiteContract + "contract VO: Transferable\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is VO\n    let n: TreeNode<U>\n    associate VO.B is i32\n", "Unsupported_Kd: " + Kids)]
     [InlineData("guard", "c5-item", SiteNodes + SiteContract + "contract VF\n    associate A is Owned\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is VF\n    associate VF.A is TreeNode<U>\n", "MissingContractImplementation_Kd: Self is VF")]
     [InlineData("guard", "c5-prem", SiteNodes + SiteContract + "struct Y<U>\n    U is Option<U>\n    Self is V\n    associate V.A is i32\n    associate V.B is Plain\n", "InvalidConstraint_Kd: U is Option<U> | UnsatisfiedConstraint_Kd: Self is V")]
