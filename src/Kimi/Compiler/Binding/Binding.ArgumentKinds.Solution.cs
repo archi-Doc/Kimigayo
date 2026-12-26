@@ -734,9 +734,9 @@ public sealed partial class Binding
             var binding = this.Binding;
             var end = binding.positionParts.Count;
             var target = binding.LiteralInputType(pattern);
-            if (this.FrameType(target) is not null)
+            if (start == end || this.FrameType(target) is not null)
             {
-                return;
+                return; // SPEC 10.8: a place whose sources are all Never supplies nothing.
             }
 
             for (var i = asked; i < binding.aloneTypes.Count; i++)
@@ -747,7 +747,7 @@ public sealed partial class Binding
                 }
             }
 
-            var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.ChildPositions(start, end);
+            var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.EvidencePlaces(start, end);
             if (places == 0 && binding.PlaceAlone(start, this.Scope, this.Call) is { } alone && !IntegerAtWrapping(target, alone))
             {
                 binding.aloneTypes.Add((target, alone));
@@ -756,7 +756,7 @@ public sealed partial class Binding
             for (var i = 0; i < places; i++)
             {
                 var child = binding.positionParts.Count;
-                this.AskAlone(child, binding.AddChildPosition(start, end, i, target) ?? target, asked);
+                this.AskAlone(child, binding.AddEvidencePlace(start, end, i, target) ?? target, asked);
                 binding.ClosePosition(child);
             }
         }

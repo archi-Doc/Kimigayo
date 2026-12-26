@@ -35,6 +35,14 @@ public partial class ApplicabilityChainRegressionTest
         "func stop() -> Never => $abort(\"stop\")\nfunc make<T>(action: () -> T) -> T => action()\nenum W<T>\n    Make(T, Option<T>)\n    Empty\n" +
         "func mkP<A, B>(x: A, w: Option<B>) -> i32 => 0\nenum P<A, B>\n    Make(A, Option<B>)\n    Empty\n";
 
+    private const string OnePlace =
+        "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\n" +
+        "func none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"none\")\nfunc stop() -> Never => $abort(\"stop\")\nfunc identity<T>(v: T) -> T => v@move\n" +
+        "func same<T>(v: T) -> T => v@move\nfunc wrap<T>(v: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return $abort(\"wrap\")\n" +
+        "func lent<T>(v: T) -> ref/T during static => $abort(\"lent\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
+        "func under<s/T, X>(a: s/T, b: s/(ref/X during c) during c) -> i32\n    s is owner or ref\n    return 0\n" +
+        "func seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seeNever(x: objref/Cell<Never>) -> i32 => 1\nfunc t(c: bool, d: bool) -> i32\n";
+
     private const string WrapOpt = "func wrapOpt<T>(o: Option<T>) -> Option<T> => o@move\n";
 
     [Theory]
@@ -146,12 +154,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func make<T>(value: i32) -> Option<T> => .None\nfunc keep(o: Option<i32>) => ()\nkeep(make(missing))", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
 
     // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a) and O-679 (B); K's G924 SPEC revision 11): the invalid twins of
-    // LiteralDefaultsBindBeforeANestedCallTakesItsOwnType. A whole a slot takes holds its parts' own Types (`mkZero()` alone fails; the
-    // slot rests on it, SPEC 23.1.2; PLAN G1874: V under O-679 (B), the slot's late pass still needing every part's own Type); a nested
-    // call at a place no literal reaches takes its own Type (`[1: mkZero()]`), and one a literal's default reaches is checked against it
+    // LiteralDefaultsBindBeforeANestedCallTakesItsOwnType. A nested call at a place no literal reaches takes its own Type (`[1: mkZero()]`), and one a literal's default reaches is checked against it
     // (`[1, id(2.0)]`, as at a join); conflicting evidence; a Never part and an anonymous function's body are no evidence (10.5.2's own
     // example).
-    [InlineData(OwnTypeDeclarations + "let a = identity([1, mkZero()])", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
     [InlineData(OwnTypeDeclarations + "let a = [1: mkZero()]", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "mkZero()")]
     [InlineData(OwnTypeDeclarations + "func id<T>(v: T) -> T => v@move\nlet a = [1, id(2.0)]", nameof(DiagnosticCode.NoApplicableOverload_Kd), "id(2.0)")]
     [InlineData(OwnTypeDeclarations + "let r = mkT(1@i32, mkNone<i64>())", nameof(DiagnosticCode.NoApplicableOverload_Kd), "mkT(1@i32, mkNone<i64>())")]
@@ -222,6 +227,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "let r = mkT(identity(1), .None)")]
     [InlineData(OwnTypeDeclarations + "let r = f(identity(1), [])")]
     [InlineData(OwnTypeDeclarations + "let a = [1, mkZero()]")]
+    [InlineData(OwnTypeDeclarations + "let a = identity([1, mkZero()])")]
     [InlineData(OwnTypeDeclarations + "let c = true\nlet j = if c => (1, 0) else => (mkZero(), 0)")]
     [InlineData(OwnTypeDeclarations + "let a = [(1, 0), (mkZero(), 0)]")]
     [InlineData(OwnTypeDeclarations + "let c = true\nlet a = [if c => 1 else => mkZero()]")]
@@ -261,6 +267,41 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("fit", OwnTypeDeclarations + "let a = [identity(99999999999999999999)]", "InvalidNumericLiteral_Kd: let a = [identity(99999999999999999999)]")]
     public void ASlotThatNoNestedCallBindsAloneIsAnError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 4.3.1 Places, 14.9.2 step 3, 10.5.1 (PLAN G3354, G3702, G1874): the parts of one place take one Type at a slot that nothing binds, as they do
+    // behind a `let`: the literals that the slot takes whole, from every argument, and the sources of a selection at one position. A literal's
+    // default or the Type that one call takes alone reaches every other part, whatever the order. Two Types, and two arguments at one slot that
+    // are no whole, are an error.
+    [Theory]
+    [InlineData("list", "let r = identity([same(if d => 5 else => 6), wrap(5)])", "")]
+    [InlineData("list-last", "let r = identity([wrap(5), same(if d => 5 else => 6)])", "")]
+    [InlineData("list-calls", "let r = identity([same(5), wrap(5)])", "")]
+    [InlineData("list-lists", "let r = identity([same(if d => [5, 6] else => [7, 8]), same([2 of 5])])", "")]
+    [InlineData("list-beside-call", "let r = identity([[5, 6], same([wrap(5), wrap(6)])])", "")]
+    [InlineData("list-read", "let r = identity([lent(5), 6])", "")]
+    [InlineData("list-types", "let r = identity([same(if d => 5 else => 6), same(\"a\")])", "NoApplicableOverload_Kd: let r = identity([same(if d => 5 else => 6), same(\"a\")])")]
+    [InlineData("sources", "let r = identity(if c => [same(if d => 5 else => 6)] else => [wrap(5)])", "")]
+    [InlineData("sources-tuple", "let r = identity(if c => (wrap(5), 2) else => (same(if d => 5 else => 6), 1))", "")]
+    [InlineData("sources-types", "let r = identity(if c => [same(5)] else => [same(\"a\")])", "NoApplicableOverload_Kd: let r = identity(if c => [same(5)] else => [same(\"a\")])")]
+    [InlineData("arguments", "let r = first([same(if d => 5 else => 6)], [wrap(5)])", "")]
+    [InlineData("arguments-last", "let r = first([wrap(5)], [same(5)])", "")]
+    [InlineData("arguments-tuple", "let r = first((same(5), 1), (wrap(5), 2))", "")]
+    [InlineData("arguments-types", "let r = first([same(5)], [same(\"a\")])", "NoApplicableOverload_Kd: let r = first([same(5)], [same(\"a\")])")]
+    [InlineData("arguments-no-whole", "let r = first(same(if d => 5 else => 6), wrap(5))", "NoApplicableOverload_Kd: let r = first(same(if d => 5 else => 6), wrap(5))")]
+    [InlineData("selection", "let r = identity(if c => cell(if d => 5 else => 6) else => cell(wrap(5)))", "")]
+    [InlineData("selection-lists", "let r = identity(if c => [5, 6] else => same([wrap(5), wrap(6)]))", "")]
+    [InlineData("selection-object", "let r = seeAny(if c => cell(5) else => cell(wrap(5)))", "")]
+    [InlineData("selection-object-types", "let r = seeAny(if c => cell(5) else => cell(\"a\"))", "NoApplicableOverload_Kd: let r = seeAny(if c => cell(5) else => cell(\"a\"))")]
+    [InlineData("selection-borrow", "let r = under(7, if c => 5 else => wrap(6))", "")]
+    [InlineData("selection-borrow-last", "let r = under(7, if c => wrap(6) else => 5)", "")]
+    [InlineData("selection-borrow-types", "let r = under(7, if c => 5 else => same(\"a\"))", "TypeMismatch_Kd: let r = under(7, if c => 5 else => same(\"a\"))")]
+    [InlineData("selection-beside-literal", "let r = first(5, if c => 5 else => wrap(6))", "NoApplicableOverload_Kd: let r = first(5, if c => 5 else => wrap(6))")]
+    [InlineData("never-tuple", "let r = identity(if c => (stop(), 1) else => (same(5), 2))", "")]
+    [InlineData("never", "let r = seeAny(if c => cell(stop()) else => cell(5))", "")]
+    [InlineData("never-alone", "let r = seeNever(if c => cell(stop()) else => none(.None))", "NoApplicableOverload_Kd: let r = seeNever(if c => cell(stop()) else => none(.None))")]
+    [InlineData("never-sources", "let r = seeNever(if c => cell(if d => stop() else => stop()) else => none(.None))", "NoApplicableOverload_Kd: let r = seeNever(if c => cell(if d => stop() else => stop()) else => none(.None))")]
+    public void ThePartsOfOnePlaceTakeOneTypeAtASlot(string form, string statement, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, OnePlace + "    " + statement + "\n    return 0\n()", records);
 
     // SPEC 10.5.1 (PLAN G924, rulings 113 B1 and 115 B2): the valid twins of NestedInferenceHasOneBoundary's B1 and B2 rows generate: a
     // nested call or Case checked at the Type the defaults or an own Type fixed is completed there; completion skips only a part that failed.

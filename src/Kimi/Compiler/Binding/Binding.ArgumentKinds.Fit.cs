@@ -318,7 +318,7 @@ public sealed partial class Binding
         var end = this.positionParts.Count;
         var typed = false;
         var kind = this.PositionKind(start, end, out var common, ref typed, out var failed);
-        if (target is null && kind == PartKind.Call && !failed && this.positionParts[start].Node! is var first)
+        if (target is null && kind == PartKind.Call && !typed && !failed && this.positionParts[start].Node! is var first)
         {
             common = this.PlaceAlone(start, this.ConstraintScope(first), first);
             if (common is not null && !this.AdmitsAt(common, type, first))

@@ -474,7 +474,7 @@ public sealed partial class Binding
         // tells whether any own Type applied.
         internal readonly Koto? DefaultArguments(OwnTypeRow row, out bool applied)
         {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
+            var (unsolved, wholes) = (this.Binding.RentSlotSet(CallSlotCount(this.Binder)), this.Binding.wholes.Count);
             try
             {
                 this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
@@ -486,10 +486,11 @@ public sealed partial class Binding
                     misfit = this.DefaultPart(PartAt(this.Call, i), pattern, unsolved, row, ref applied) ?? misfit;
                 }
 
-                return misfit;
+                return this.DefaultWholes(wholes, unsolved, row, ref applied) ?? misfit;
             }
             finally
             {
+                this.Binding.wholes.RemoveRange(wholes, this.Binding.wholes.Count - wholes);
                 this.Binding.ReturnSlotSet(unsolved);
             }
         }
@@ -1075,8 +1076,7 @@ public sealed partial class Binding
                 this.Binding.Infer(pattern, type, this.Solve, this.Frame, lengths: true);
 
         // The own Types of a part's leaves of `kind` at the positions that hold an unsolved slot: the part itself, the elements of a
-        // Tuple or array literal (a whole a slot takes included: its place is a hole until every part has one, BindWholes) and the
-        // literal-only boundary of a mixed range.
+        // Tuple or array literal (a whole a slot takes recorded for DefaultWholes) and the literal-only boundary of a mixed range.
         private readonly Koto? DefaultPart(in ArgumentPart part, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var start = this.Binding.OpenPosition(part);
@@ -1096,6 +1096,55 @@ public sealed partial class Binding
                 return null;
             }
 
+            if (binding.LiteralInputType(pattern) is not { Kind: BoundTypeKind.Parameter } slot || binding.PartsShape(start, end) is null)
+            {
+                return this.DefaultPlace(start, pattern, unsolved, row, ref applied);
+            }
+
+            for (var i = start; i < end; i++)
+            {
+                binding.wholes.Add((slot, binding.positionParts[i].Node!));
+            }
+
+            return null;
+        }
+
+        // SPEC 4.3.1 Places, 10.5.1: the own Types of the parts of the literals that a slot takes whole, which the walk recorded from `mark` on:
+        // their places are one, from every argument together (as BindWholes meets them, but for a whole that holds a part of Type Never, whose
+        // other parts take theirs too).
+        private readonly Koto? DefaultWholes(int mark, SlotSet unsolved, OwnTypeRow row, ref bool applied)
+        {
+            var binding = this.Binding;
+            Koto? misfit = null;
+            for (var i = mark; i < binding.wholes.Count; i++)
+            {
+                if (binding.wholes[i].Slot is not { } slot)
+                {
+                    continue;
+                }
+
+                var place = binding.positionParts.Count;
+                for (var j = i; j < binding.wholes.Count; j++)
+                {
+                    if (ReferenceEquals(binding.wholes[j].Slot, slot))
+                    {
+                        binding.positionParts.Add(binding.wholes[j].Part);
+                        binding.wholes[j] = default;
+                    }
+                }
+
+                misfit = this.DefaultPlace(place, slot, unsolved, row, ref applied) ?? misfit;
+                binding.ClosePosition(place);
+            }
+
+            return misfit;
+        }
+
+        // The own Types of the parts of one place, at `pattern` or within the whole that its slot takes.
+        private readonly Koto? DefaultPlace(int start, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
+        {
+            var binding = this.Binding;
+            var end = binding.positionParts.Count;
             if (end - start != 1)
             {
                 return this.DefaultParts(start, end, pattern, unsolved, row, ref applied);
@@ -1128,21 +1177,33 @@ public sealed partial class Binding
         // SPEC 10.5.1, 10.2.1 (the owner, 2026-10-26; O-341 (a), O-408 (a)): one join rule for literals: in the literal step a position's
         // literals take its first literal's default, which each must fit (its own record otherwise), at a Literal position (its Never
         // parts with them, SPEC 14.9.2 step 3) and at one that waits for its call beside its literals alike; in the call step each
-        // waiting nested call at a waiting position takes its own Type (OwnType); an Aggregate position goes by its child positions, and
+        // waiting nested call at a waiting position takes its own Type (OwnType); an Aggregate position goes by its places, and
         // so, in both steps, a waiting one with no typed part where no part failed (InferParts; PLAN G2551); the others take none.
+        // The parts of a waiting position without a typed part are one place (SPEC 14.9.2 step 3, 4.3.1 Places), which has one Type
+        // (PlaceAlone): its calls are bound at it, and its literals take their defaults only where these form it (LiteralsGive), else they
+        // are checked at it. Where the place has none, or one that names an Origin, which only a call's own binding gives, each call takes
+        // its own Type.
         private readonly Koto? DefaultParts(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             Koto? misfit = null;
             var typed = false;
             var position = binding.PositionKind(start, end, out _, ref typed, out var failed);
-            var places = position == PartKind.Call && !typed && !failed && binding.PartsShape(start, end) is not null;
+            var alone = position == PartKind.Call && !typed && !failed ? binding.PlaceAlone(start, this.Scope, this.Call) : null;
+            var given = alone is null || this.LiteralsGive(start, end, alone);
+            alone = alone is { CarriesAnyOrigin: true } ? null : alone;
+            var places = position == PartKind.Call && !typed && !failed && given && binding.PartsShape(start, end) is not null;
             switch (position)
             {
                 case PartKind.Literal or PartKind.Call when row.Kind == PartKind.Literal:
                     for (var i = start; i < end; i++)
                     {
                         misfit = binding.MixedRangeOf(i) is { } range ? this.DefaultRange(range, pattern, unsolved, ref applied) ?? misfit : misfit;
+                    }
+
+                    if (!given)
+                    {
+                        return misfit;
                     }
 
                     if (binding.FirstLiteral(start, end) is not { } first)
@@ -1166,9 +1227,9 @@ public sealed partial class Binding
                 case PartKind.Call:
                     for (var i = start; i < end; i++)
                     {
-                        if (binding.TakesOwnType(binding.positionParts[i].Node!, row))
+                        if (binding.positionParts[i].Node! is var part && binding.TakesOwnType(part, row))
                         {
-                            misfit = this.Default(binding.positionParts[i].Node!, binding.OwnType(binding.positionParts[i].Node!, this.Scope), ref applied) ?? misfit;
+                            misfit = this.Default(part, binding.OwnType(part, this.Scope, alone), ref applied) ?? misfit;
                         }
                     }
 
@@ -1178,15 +1239,34 @@ public sealed partial class Binding
             }
         }
 
+        // Whether the parts of the place [start, end) that do not wait take `alone`, the place's Type, together.
+        private readonly bool LiteralsGive(int start, int end, BoundType alone)
+        {
+            var binding = this.Binding;
+            var literals = binding.positionParts.Count;
+            for (var i = start; i < end; i++)
+            {
+                if (!binding.AwaitsCall(binding.positionParts[i]))
+                {
+                    binding.positionParts.Add(binding.positionParts[i]);
+                }
+            }
+
+            var gives = binding.SameAlone(alone, binding.PlaceAlone(literals, this.Scope, this.Call));
+            binding.ClosePosition(literals);
+            return gives;
+        }
+
         private readonly Koto? DefaultChildren(int start, int end, BoundType pattern, SlotSet unsolved, OwnTypeRow row, ref bool applied)
         {
             var binding = this.Binding;
             Koto? misfit = null;
-            for (var i = 0; i < binding.ChildPositions(start, end); i++)
+            for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
                 var child = binding.positionParts.Count;
-                var element = binding.AddChildPosition(start, end, i, pattern) ?? pattern;
-                misfit = this.DefaultPosition(child, element, unsolved, row, ref applied) ?? misfit;
+                misfit = (binding.AddEvidencePlace(start, end, i, pattern) is { } element
+                    ? this.DefaultPosition(child, element, unsolved, row, ref applied)
+                    : this.DefaultPlace(child, pattern, unsolved, row, ref applied)) ?? misfit; // Within the slot's whole.
                 binding.ClosePosition(child);
             }
 

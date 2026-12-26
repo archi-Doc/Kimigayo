@@ -553,7 +553,7 @@ public sealed partial class Binding
     {
         for (var i = start; i < this.ownTypeParts.Count; i++)
         {
-            _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]), result);
+            _ = this.OwnType(this.ownTypeParts[i], this.ConstraintScope(this.ownTypeParts[i]), result: result);
         }
 
         return this.ownTypeParts.Count > start;
