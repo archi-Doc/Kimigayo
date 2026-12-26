@@ -1530,14 +1530,14 @@ public sealed partial class Binding
         => ConformanceArguments(this.Seen(subject, this.retentionViews.Instantiated), this.Seen(required, this.retentionViews.Instantiated))
             .ConvertAll(x => new OriginRelation(x.Reference, x.Conformance, true, use, RegionCases.Every, OriginPremiseRule.Evidence));
 
-    // A Function's Origins are not told apart from another's (PlacesApart), so they give none.
+    // Each Origin that `subject` stores, in the signature of a callable too, but for those that a call chooses.
     private List<OriginRelation> OwnedRows(BoundType subject, in EvidenceUse at)
     {
         List<OriginRelation> rows = [];
         var scope = new UseScope(at.Use);
         foreach (var stored in new StoredOrigins(this, subject, ref scope, at.Comparison))
         {
-            if (stored is { Held: false, Origin: { Kind: not OriginKind.Static } origin })
+            if (stored is { Origin: { Kind: not OriginKind.Static, IsPerCall: false } origin })
             {
                 rows.Add(new(origin, BoundOrigin.Static, false, at.Use, RegionCases.Every, OriginPremiseRule.Evidence));
             }
@@ -1936,13 +1936,11 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => atom.OwnedType is { } type ? binding.OwnedEnd(binding.Seen(type, view), at.Use, at.Comparison) ?? atom : atom;
     }
 
-    // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there. A
-    // Function's part is a contract and keeps its own. Past PlaceBound places equal parts share theirs, so that a Type that names one part twice at each level is not written
+    // A Type with a fixed Origin of `declaration` at each place (Part), and of each the Origin that the Type has there (Of). One at `static` stays, as no Loan stands there, and so
+    // does one that a call of a part chooses. Past FlowBound places equal parts share theirs, so that a Type that names one part twice at each level is not written
     // out; such an Origin is that of several places (Shares), which a relation at it then relates.
     private struct PlacesApart(Binding binding, Koto declaration) : IPartRewrite, IOriginImage
     {
-        internal const int PlaceBound = 64;
-
         internal readonly List<(BoundOrigin Held, BoundOrigin Atom)> Places = [];
         private readonly Dictionary<BoundType, (BoundType Apart, int Start, int End)> parts = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<BoundOrigin> shared = [];
@@ -1951,7 +1949,7 @@ public sealed partial class Binding
 
         public readonly BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
-            if (origin.Kind == OriginKind.Static || binding.ReadsStatic(origin))
+            if (origin.Kind == OriginKind.Static || origin.IsPerCall || binding.ReadsStatic(origin))
             {
                 return origin;
             }
@@ -1963,13 +1961,13 @@ public sealed partial class Binding
 
         public BoundType Part(BoundType part, OriginVariance row, in PartSite at = default)
         {
-            if (!part.CarriesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+            if (!part.CarriesOrigin)
             {
                 return part;
             }
 
             var start = this.Places.Count;
-            if (start >= PlaceBound && this.parts.TryGetValue(part, out var known))
+            if (start >= TyCtxt.FlowBound && this.parts.TryGetValue(part, out var known))
             {
                 this.shared.UnionWith(this.Places[known.Start..known.End].Select(static x => x.Atom));
                 return known.Apart;
